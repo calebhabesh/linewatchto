@@ -379,9 +379,14 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     // Still too narrow beside an open sidebar (half-screen and quarter tiles): the toolbar
     // stands as an icon column under the right-hand buttons, as map apps stack their zoom
     // buttons, as wide as the info button and flush with its right edge. It drops the
-    // network switch, which the sidebar repeats. The Map View keeps its row: its layer
-    // switches hang beneath it as a second deck.
-    if (placement.top !== 20 && sidebarRight !== null && !rail.querySelector(".map-view-layers-row")) {
+    // network switch, so it stacks only while the sidebar shows its own (Status does; a
+    // station's details don't, and a 1280px window then had no switch at all). The Map View
+    // keeps its row: its layer switches hang beneath it as a second deck.
+    const sidebarElement = shell?.querySelector<HTMLElement>(".desktop-sidebar-container") ?? null;
+    const sidebarHasNetworkSwitch = Boolean(sidebarElement
+      && [...sidebarElement.querySelectorAll(".network-selector")].some((selector) => visibleRect(selector)));
+    if (placement.top !== 20 && sidebarRight !== null && sidebarHasNetworkSwitch
+      && !rail.querySelector(".map-view-layers-row")) {
       rail.dataset.orientation = "vertical";
       rail.dataset.hideNetwork = "true";
       // Its drawn width: 3.5rem is fractional at some root sizes, and offsetWidth rounds it.
@@ -443,6 +448,15 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     resizeObserver.observe(element);
     classObserver.observe(element, { attributes: true, attributeFilter: ["class", "aria-hidden", "style"] });
   }
+  // Whether the toolbar may stand as a column depends on the sidebar showing a network switch,
+  // which a change of view at the same width adds or removes. Only those changes re-place it.
+  const holdsSwitch = (node: Node) => node instanceof Element
+    && (node.matches(".network-selector") || node.querySelector(".network-selector") !== null);
+  const switchObserver = new MutationObserver((records) => {
+    if (records.some((record) => [...record.addedNodes, ...record.removedNodes].some(holdsSwitch))) schedule();
+  });
+  const sidebarForSwitch = shell?.querySelector<HTMLElement>(".desktop-sidebar-container");
+  if (sidebarForSwitch) switchObserver.observe(sidebarForSwitch, { childList: true, subtree: true });
   window.addEventListener("resize", schedule);
   return () => {
     if (frame !== null) window.cancelAnimationFrame(frame);
@@ -450,6 +464,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     activeRailPlacements.delete(place);
     resizeObserver.disconnect();
     classObserver.disconnect();
+    switchObserver.disconnect();
     window.removeEventListener("resize", schedule);
     workspace?.style.removeProperty("--desktop-rail-center");
   };
