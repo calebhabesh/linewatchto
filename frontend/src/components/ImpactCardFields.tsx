@@ -96,10 +96,11 @@ export function formatClosureScheduleValue(value: string) {
  */
 export function plannedAdvisoryWindowRows(
   closureId: string | null | undefined,
-  closures: Pick<PlannedClosure, "id" | "activeNow" | "activeWindowLabel" | "nextWindowLabel" | "window">[],
+  closures: Pick<PlannedClosure, "id" | "activeNow" | "activeWindowLabel" | "nextWindowLabel" | "window" | "windowPrecision">[],
 ) {
   const closure = closureId ? closures.find((item) => item.id === closureId) : undefined;
-  if (!closure) return undefined;
+  // GO/UP's posted period is not a planned service window.
+  if (!closure || closure.windowPrecision === "source-period") return undefined;
   const windowLabel = (closure.activeNow ? closure.activeWindowLabel : closure.nextWindowLabel) ?? closure.window;
   return windowLabel
     ? [{ label: PLANNED_WINDOW_LABEL, value: formatClosureScheduleValue(windowLabel) }]

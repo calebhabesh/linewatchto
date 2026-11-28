@@ -4,6 +4,7 @@ import { impactDirectionLabel } from "./entire-line.ts";
 import { formatCompactDuration } from "./impact-time.ts";
 import type { ActiveAlert, DelayAlert, IncidentRiderDetails, ImpactKind, LineStatus, PlannedClosure, ReducedSpeedZone } from "./linewatch-data.ts";
 import { upcomingCountdown } from "./planned-advisory-status.ts";
+import { formatServiceDay, lastServiceDay, serviceDayRange } from "./planned-advisory-schedule.ts";
 import { countReducedSpeedZones } from "./reduced-speed-zone-count.ts";
 import { compareSurfaceNotices } from "./surface-notice-groups.ts";
 
@@ -50,6 +51,46 @@ export function windowTime(value: string | null | undefined, now: number, ending
   const label = `${day} at ${clock}`;
   const remaining = remainingWindowTime(time, now);
   return `${ending ? "Ends " : ""}${label}${remaining ? ` (${remaining})` : ""}`;
+}
+
+const torontoDayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" });
+const torontoWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Toronto", weekday: "short" });
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** "Today", "Tomorrow", "Sun" within the week, else "Sun, Dec 6". */
+function serviceDayName(time: number, now: number): string | undefined {
+  if (!Number.isFinite(time)) return undefined;
+  if (now > 0) {
+    const day = torontoDayKey.format(time);
+    if (day === torontoDayKey.format(now)) return "Today";
+    if (day === torontoDayKey.format(now + DAY_MS)) return "Tomorrow";
+    if (time - now > 6 * DAY_MS) return formatServiceDay(time) ?? undefined;
+  }
+  return torontoWeekday.format(time);
+}
+
+type ClosureWindow = Pick<PlannedClosure, "activeNow" | "activeWindowStart" | "activeWindowEnd" | "nextWindowStart" | "nextWindowEnd" | "windowPrecision" | "windowDates">;
+
+/**
+ * Current Service timing for a planned closure. GO/UP service-day windows name days, not the
+ * midnight bounds they are stored with ("Through Sun", "All Day Sat – Sun"); GO/UP's posted period
+ * makes no claim at all. Otherwise the window's end ("Ends Mon at 3:30 AM (1d 13h)") or start.
+ */
+export function plannedClosureTiming(closure: ClosureWindow | undefined, now: number, inEffect: boolean): string | undefined {
+  if (!closure || closure.windowPrecision === "source-period") return undefined;
+  const end = closure.activeWindowEnd ?? closure.nextWindowEnd;
+  if (closure.windowPrecision === "service-days") {
+    if (inEffect) {
+      const through = serviceDayName(lastServiceDay(end) ?? Number.NaN, now);
+      return through ? `Through ${through}` : undefined;
+    }
+    const start = Date.parse(closure.nextWindowStart || "");
+    const first = serviceDayName(start, now);
+    const last = serviceDayName(lastServiceDay(closure.nextWindowEnd) ?? Number.NaN, now);
+    if (!first) return serviceDayRange(closure, closure.nextWindowStart, closure.nextWindowEnd) ?? undefined;
+    return `All Day ${first}${last && last !== first ? ` – ${last}` : ""}`;
+  }
+  return inEffect ? windowTime(end, now, true) : windowTime(closure.nextWindowStart, now);
 }
 
 function remainingWindowTime(time: number, now: number): string | undefined {
@@ -148,7 +189,9 @@ export function currentServiceSummary(data: CurrentServiceData, now = 0) {
     lineId: alert.lineId, lineNumber: alert.lineNumber,
     condition: planned ? "Planned Closure in Effect" : /\bbypass(?:ing|ed)?\b/i.test(alert.title) ? "Bypassing Station" : alert.severity === "delay" ? "Delays" : alert.severity === "planned" ? "Closure in effect" : "No Service",
     iconKind: planned ? "suspension" : undefined,
-    timing: planned ? windowTime(closure?.activeWindowEnd, now, true) : undefined,
+    timing: planned
+      ? closure?.windowPrecision ? plannedClosureTiming(closure, now, true) : windowTime(closure?.activeWindowEnd, now, true)
+      : undefined,
     timingTarget: planned ? closure?.activeWindowEnd : undefined,
     location: alert.location || alert.title,
     direction: impactDirectionLabel(alert), shuttle: alert.shuttle,
@@ -191,7 +234,9 @@ export function currentServiceSummary(data: CurrentServiceData, now = 0) {
         ? active ? "Limited Service" : "Planned Limited Service"
         : active ? "Planned Closure in Effect" : "Upcoming Closure",
       iconKind: active ? closure.serviceEffect === "limited-service" ? "delay" : "suspension" : undefined,
-      timing: windowTime(active ? closure.nextWindowEnd : closure.nextWindowStart, now, active),
+      timing: closure.windowPrecision
+        ? plannedClosureTiming(closure, now, active)
+        : windowTime(active ? closure.nextWindowEnd : closure.nextWindowStart, now, active),
       timingTarget: active ? closure.nextWindowEnd : closure.nextWindowStart,
       location: closure.location || closure.title,
       direction: impactDirectionLabel(closure),
@@ -303,7 +348,7 @@ export function currentServiceIncidentPresentation(row: CurrentServiceRow, now =
   const timing = row.timing;
   return {
     title: startsIn ? `${title} · ${startsIn}` : title,
-    timing: timing && row.priority === 2 && !/^(Starts|Ends) /.test(timing)
+    timing: timing && row.priority === 2 && !/^(Starts|Ends|Through|All Day) /.test(timing)
       ? `Starts ${timing}`
       : timing,
   };

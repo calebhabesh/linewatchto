@@ -341,7 +341,16 @@ export function RegionalStationDetailPanel({
   const routes = REGIONAL_ROUTE_DEFINITIONS.filter((route) => station.lineIds.includes(route.id));
   const impacts = useMemo(() => {
     const related = new Map<string, RegionalStationImpact>();
-    const add = (kind: ImpactKind, id: string, fallbackTitle: string) => {
+    const add = (impactKind: ImpactKind, impactId: string, fallbackTitle: string) => {
+      // Planned work in effect is one current closure, whether reached by its map overlay or its
+      // planned advisory: "Planned Closure · In Effect", selected as the suspension (as on TTC).
+      const plannedInEffect = dashboard.activeAlerts.filter((item) => item.severity === "planned");
+      const inEffect = impactKind === "suspension" || impactKind === "planned-closure"
+        ? plannedInEffect.find((item) => item.id === impactId)
+          ?? plannedInEffect.find((item) => item.relatedPlannedClosureId === impactId)
+        : undefined;
+      const kind: ImpactKind = inEffect ? "suspension" : impactKind;
+      const id = inEffect?.id ?? impactId;
       const active = dashboard.activeAlerts.find((item) => item.id === id);
       const delay = dashboard.delays.find((item) => item.id === id);
       const planned = dashboard.plannedClosures.find((item) => item.id === id);
@@ -356,7 +365,9 @@ export function RegionalStationDetailPanel({
               ? "active"
               : "delay";
       const classification =
-        kind === "reduced-speed-zone"
+        inEffect
+          ? PLANNED_CLOSURE_IN_EFFECT
+          : kind === "reduced-speed-zone"
           ? "Reduced Speed Zone"
           : kind === "planned-closure"
             ? active ? PLANNED_CLOSURE_IN_EFFECT : serviceEffectLabel(planned ?? {}, true)

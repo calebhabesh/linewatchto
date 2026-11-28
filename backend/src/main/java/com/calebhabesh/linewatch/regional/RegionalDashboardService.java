@@ -27,6 +27,8 @@ public class RegionalDashboardService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.CANADA);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.CANADA);
     private static final DateTimeFormatter WINDOW = DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a", Locale.CANADA);
+    private static final DateTimeFormatter SERVICE_DAY = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH);
+    private static final DateTimeFormatter WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH);
 
     private final RegionalAlertStore alertStore;
     private final RegionalIngestionRunStore runStore;
@@ -64,6 +66,7 @@ public class RegionalDashboardService {
                 ? "degraded"
                 : fresh ? alertCoverageIncomplete ? "degraded" : "available" : "unavailable";
         List<RegionalNormalizedAlert> alerts = fresh ? alertStore.findActiveAlerts() : List.of();
+        Map<String, String> dayOfCopies = RegionalPlannedWorkLinks.dayOfCopies(alerts);
         OffsetDateTime sourceUpdatedAt = latestSuccessful.map(IngestionRunSnapshot::sourceFeedUpdatedAt).orElse(null);
         return new DashboardResponses.DashboardResponse(
             RegionalNetworkCatalog.NETWORK_ID,
@@ -78,10 +81,10 @@ public class RegionalDashboardService {
             message(availability, latestSuccessful),
             map(alerts),
             status(alerts, sourceUpdatedAt, latestSuccessful.orElse(null), fresh, alertCoverageIncomplete),
-            activeAlerts(alerts),
+            activeAlerts(alerts, dayOfCopies),
             delays(alerts),
             List.of(),
-            plannedClosures(alerts),
+            plannedClosures(alerts, dayOfCopies),
             unavailablePerformance(),
             incidentDetails(alerts)
         );
@@ -98,10 +101,17 @@ public class RegionalDashboardService {
                 alert.publishedAt(), RegionalStationSpan.coversWholeLine(alert),
                 alert.replacementService() == null ? List.of()
                     : stationNamesInRouteOrder(alert.lineId(),
-                        skipped.getOrDefault(alert.sourceSystem() + ":" + alert.sourceId(), List.of()))
+                        skipped.getOrDefault(alert.sourceSystem() + ":" + alert.sourceId(), List.of())),
+                windowPrecision(alert)
             ));
         }
         return details;
+    }
+
+    private static String windowPrecision(RegionalNormalizedAlert alert) {
+        if (alert.hasDateOnlyServiceWindow()) return DashboardResponses.IncidentDetails.SERVICE_DAYS;
+        return alert.activePeriodStart() == null && alert.activePeriodEnd() == null
+            ? null : DashboardResponses.IncidentDetails.SOURCE_PERIOD;
     }
 
     private static List<String> stationNamesInRouteOrder(String lineId, List<String> stationIds) {
@@ -264,15 +274,24 @@ public class RegionalDashboardService {
         );
     }
 
-    private List<AlertDashboardService.ActiveAlertDto> activeAlerts(List<RegionalNormalizedAlert> alerts) {
+    /**
+     * Current closures. Planned work in effect is shown as TTC shows a planned closure: severity
+     * {@code planned}, sharing its id with the planned advisory it stays listed as, or, for a day-of copy
+     * ({@link RegionalPlannedWorkLinks}), linked to the announced advisory as TTC links a standalone child.
+     */
+    private List<AlertDashboardService.ActiveAlertDto> activeAlerts(
+        List<RegionalNormalizedAlert> alerts,
+        Map<String, String> dayOfCopies
+    ) {
         return alerts.stream().filter(alert -> "suspension".equals(alert.impactKind()))
             .map(alert -> {
                 RegionalStationSpan.Span span = RegionalStationSpan.describe(alert);
                 return new AlertDashboardService.ActiveAlertDto(
-                    alert.id(), alert.lineId(), lineNumber(alert), alert.title(), "suspension", location(alert),
+                    alert.id(), alert.lineId(), lineNumber(alert), alert.title(),
+                    alert.plannedWork() ? "planned" : "suspension", location(alert),
                     span.displayDirection(), alert.description(), alert.activePeriodStart(), alert.sourceUpdatedAt(),
-                    alert.affectedSegmentIds(), false, sourceLabel(alert), alert.cause(), null, null, alert.title(),
-                    span.displayLocation()
+                    alert.affectedSegmentIds(), false, sourceLabel(alert), alert.cause(), null,
+                    dayOfCopies.get(alert.id()), alert.title(), span.displayLocation()
                 );
             }).toList();
     }
@@ -289,23 +308,88 @@ public class RegionalDashboardService {
             }).toList();
     }
 
-    private List<AlertDashboardService.PlannedClosureDto> plannedClosures(List<RegionalNormalizedAlert> alerts) {
-        return alerts.stream().filter(alert -> "planned-closure".equals(alert.impactKind()))
-            .map(alert -> {
-                RegionalStationSpan.Span span = RegionalStationSpan.describe(alert);
-                // A dated window that has not started is the advisory's next window, so cards show
-                // "Next: Sat, Nov 14" rather than an incomplete schedule. Undated ones stay unknown.
-                boolean upcoming = alert.activePeriodStart() != null
-                    && alert.activePeriodStart().isAfter(OffsetDateTime.now(clock));
-                return new AlertDashboardService.PlannedClosureDto(
-                    alert.id(), alert.lineId(), lineNumber(alert), alert.title(), window(alert), location(alert),
-                    span.displayDirection(), alert.description(), alert.activePeriodStart(), alert.sourceUpdatedAt(),
-                    alert.affectedSegmentIds(), false, sourceLabel(alert), alert.cause(), null,
-                    false, upcoming ? "upcoming" : "unknown", false, null, null, null,
-                    upcoming ? alert.activePeriodStart() : null, upcoming ? alert.activePeriodEnd() : null,
-                    null, null, null, alert.title(), "bidirectional", alert.stationIds(), null
-                ).withDisplayLocation(span.displayLocation());
-            }).toList();
+    /**
+     * Upcoming closures, and planned work in effect (the suspension it shows as links back to it). An
+     * incident that closes service is a suspension only. Windows from dates a notice states are service
+     * days: they are labelled by date, never by the midnight bounds they are stored with.
+     */
+    private List<AlertDashboardService.PlannedClosureDto> plannedClosures(
+        List<RegionalNormalizedAlert> alerts,
+        Map<String, String> dayOfCopies
+    ) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return alerts.stream()
+            .filter(alert -> "planned-closure".equals(alert.impactKind())
+                || "suspension".equals(alert.impactKind()) && alert.plannedWork())
+            // A day-of copy is the current presentation of the advisory that announced it.
+            .filter(alert -> !dayOfCopies.containsKey(alert.id()))
+            .map(alert -> plannedClosure(alert, alerts, dayOfCopies, now))
+            .toList();
+    }
+
+    private AlertDashboardService.PlannedClosureDto plannedClosure(
+        RegionalNormalizedAlert alert,
+        List<RegionalNormalizedAlert> alerts,
+        Map<String, String> dayOfCopies,
+        OffsetDateTime now
+    ) {
+        RegionalStationSpan.Span span = RegionalStationSpan.describe(alert);
+        OffsetDateTime start = alert.activePeriodStart();
+        OffsetDateTime end = alert.activePeriodEnd();
+        boolean activeNow = "suspension".equals(alert.impactKind());
+        // A dated window that has not started is the advisory's next window, so cards show
+        // "Next: Sat, Nov 14" rather than an incomplete schedule. Undated ones stay unknown.
+        boolean upcoming = !activeNow && start != null && start.isAfter(now);
+        String dates = serviceDays(alert);
+        // Only a window that nothing else on the line follows may say regular service returns after it.
+        OffsetDateTime serviceResumes = dates != null && !followedOnItsLine(alert, alerts, dayOfCopies) ? end : null;
+        String windowLabel = dates == null ? null
+            : dates + " · All Day" + (serviceResumes == null ? ""
+                : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE)));
+        return new AlertDashboardService.PlannedClosureDto(
+            alert.id(), alert.lineId(), lineNumber(alert), alert.title(), window(alert), location(alert),
+            span.displayDirection(), alert.description(), start, alert.sourceUpdatedAt(),
+            alert.affectedSegmentIds(), false, sourceLabel(alert), alert.cause(), null,
+            activeNow, activeNow ? "active-now" : upcoming ? "upcoming" : "unknown", false,
+            activeNow ? start : null, activeNow ? end : null, activeNow ? windowLabel : null,
+            upcoming ? start : null, upcoming ? end : null, upcoming ? windowLabel : null,
+            dates == null ? null : "All Day", dates, alert.title(), "bidirectional", alert.stationIds(),
+            // Every GO/UP closure is a no-service notice; its effect is established.
+            "suspension", span.displayLocation(), start != null && end != null ? 1 : null, serviceResumes
+        );
+    }
+
+    /** "Sat, Nov 28 – Sun, Nov 29" for a window from dates the notice states, else null. */
+    private static String serviceDays(RegionalNormalizedAlert alert) {
+        if (!alert.hasDateOnlyServiceWindow()) return null;
+        var first = alert.activePeriodStart().atZoneSameInstant(TORONTO_ZONE).toLocalDate();
+        var last = alert.activePeriodEnd().atZoneSameInstant(TORONTO_ZONE).toLocalDate().minusDays(1);
+        if (last.isBefore(first)) return null;
+        return first.equals(last) ? SERVICE_DAY.format(first)
+            : SERVICE_DAY.format(first) + " – " + SERVICE_DAY.format(last);
+    }
+
+    /**
+     * Whether another closure or delay on the alert's line is under way when its window ends, or starts on
+     * the day service would return (Stouffville, Nov. 28-29, then Nov. 30-Dec. 1 from separate notices).
+     * Its own day-of copies do not count: their posted period is not a service window.
+     */
+    private static boolean followedOnItsLine(
+        RegionalNormalizedAlert alert,
+        List<RegionalNormalizedAlert> alerts,
+        Map<String, String> dayOfCopies
+    ) {
+        OffsetDateTime end = alert.activePeriodEnd();
+        if (end == null) return true;
+        OffsetDateTime returnDayEnds = end.atZoneSameInstant(TORONTO_ZONE).toLocalDate().plusDays(1)
+            .atStartOfDay(TORONTO_ZONE).toOffsetDateTime();
+        return alerts.stream()
+            .filter(other -> other != alert && !other.id().equals(alert.id()))
+            .filter(other -> !alert.id().equals(dayOfCopies.get(other.id())))
+            .filter(other -> alert.lineId().equals(other.lineId()))
+            .filter(other -> !"advisory".equals(other.impactKind()))
+            .anyMatch(other -> (other.activePeriodStart() == null || other.activePeriodStart().isBefore(returnDayEnds))
+                && (other.activePeriodEnd() == null || other.activePeriodEnd().isAfter(end)));
     }
 
     private String location(RegionalNormalizedAlert alert) {
@@ -326,6 +410,8 @@ public class RegionalDashboardService {
 
     private String window(RegionalNormalizedAlert alert) {
         if (alert.activePeriodStart() == null) return "Timing published by Metrolinx";
+        String dates = serviceDays(alert);
+        if (dates != null) return dates + " · All Day";
         String start = WINDOW.format(alert.activePeriodStart().atZoneSameInstant(TORONTO_ZONE));
         if (alert.activePeriodEnd() == null) return start;
         return start + " – " + WINDOW.format(alert.activePeriodEnd().atZoneSameInstant(TORONTO_ZONE));

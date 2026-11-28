@@ -110,6 +110,32 @@ class RegionalIngestionHealthControllerTest {
     }
 
     @Test
+    void listsCurrentClosuresReadAsIncidentsForReview() {
+        RegionalIngestionRunStore runStore = mock(RegionalIngestionRunStore.class);
+        RegionalIngestionFreshness freshness = mock(RegionalIngestionFreshness.class);
+        RegionalFeedAvailabilityService availabilityService = mock(RegionalFeedAvailabilityService.class);
+        com.calebhabesh.linewatch.regional.RegionalAlertStore alertStore =
+            mock(com.calebhabesh.linewatch.regional.RegionalAlertStore.class);
+        when(runStore.findLatest()).thenReturn(Optional.empty());
+        when(availabilityService.summarize()).thenReturn(availability());
+        when(freshness.isFresh()).thenReturn(true);
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-30T17:51:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(new com.calebhabesh.linewatch.regional.RegionalNormalizedAlert(
+            "regional-go-struck-lw", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "I1", "regional-lw", "suspension",
+            "Lakeshore West - Person struck by a train", "There is no train service between Mimico GO and Port Credit GO.",
+            "Unknown cause", start, null, start, List.of(), List.of(), "source-active-period", "", null, null, start)));
+
+        var response = new RegionalIngestionHealthController(
+            new MetrolinxProperties(), runStore, freshness, availabilityService, normalizer(), alertStore
+        ).health();
+
+        assertThat(response.plannedWork()).singleElement().satisfies(note -> {
+            assertThat(note.alertId()).isEqualTo("regional-go-struck-lw");
+            assertThat(note.outcome()).isEqualTo("incident-closure");
+        });
+    }
+
+    @Test
     void reportsTheLatestPollsPossibleDuplicates() {
         RegionalIngestionRunStore runStore = mock(RegionalIngestionRunStore.class);
         RegionalFeedAvailabilityService availabilityService = mock(RegionalFeedAvailabilityService.class);

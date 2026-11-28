@@ -4,8 +4,10 @@ import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.regional.MetrolinxAlertNormalizer;
 import com.calebhabesh.linewatch.regional.MetrolinxProperties;
 import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
+import com.calebhabesh.linewatch.regional.RegionalAlertStore;
 import com.calebhabesh.linewatch.regional.RegionalIngestionFreshness;
 import com.calebhabesh.linewatch.regional.RegionalIngestionRunStore;
+import com.calebhabesh.linewatch.regional.RegionalPlannedWorkLinks;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -13,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,6 +32,7 @@ public class RegionalIngestionHealthController {
     private final RegionalIngestionFreshness freshness;
     private final RegionalFeedAvailabilityService availabilityService;
     private final MetrolinxAlertNormalizer normalizer;
+    private final RegionalAlertStore alertStore;
 
     public RegionalIngestionHealthController(
         MetrolinxProperties properties,
@@ -37,11 +41,24 @@ public class RegionalIngestionHealthController {
         RegionalFeedAvailabilityService availabilityService,
         MetrolinxAlertNormalizer normalizer
     ) {
+        this(properties, runStore, freshness, availabilityService, normalizer, null);
+    }
+
+    @Autowired
+    public RegionalIngestionHealthController(
+        MetrolinxProperties properties,
+        RegionalIngestionRunStore runStore,
+        RegionalIngestionFreshness freshness,
+        RegionalFeedAvailabilityService availabilityService,
+        MetrolinxAlertNormalizer normalizer,
+        RegionalAlertStore alertStore
+    ) {
         this.properties = properties;
         this.runStore = runStore;
         this.freshness = freshness;
         this.availabilityService = availabilityService;
         this.normalizer = normalizer;
+        this.alertStore = alertStore;
     }
 
     @GetMapping
@@ -74,7 +91,9 @@ public class RegionalIngestionHealthController {
             availabilityService.summarize(),
             publicSourceEndpoints(),
             normalizer.possibleDuplicates(),
-            normalizer.lineAttribution()
+            normalizer.lineAttribution(),
+            alertStore == null || !freshness.isFresh() ? List.of()
+                : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts())
         );
     }
 
@@ -133,7 +152,9 @@ public class RegionalIngestionHealthController {
         /** Events from the latest poll that may be one rider event but stay separate; for review. */
         List<MetrolinxAlertNormalizer.PossibleDuplicate> possibleDuplicates,
         /** Events from the latest poll shown on other lines than Metrolinx tagged them with; for review. */
-        List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution
+        List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution,
+        /** Current closures read as incidents, and day-of copies linked to announced planned work; for review. */
+        List<RegionalPlannedWorkLinks.ReviewNote> plannedWork
     ) {}
 
     public record CollectionHealth(

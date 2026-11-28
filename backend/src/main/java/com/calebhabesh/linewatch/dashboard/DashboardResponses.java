@@ -44,12 +44,28 @@ public final class DashboardResponses {
      * marks an impact on every segment of its line; {@code replacementSkippedStations} names, in
      * route order, the stations the replacement service does not serve.
      */
+    /**
+     * @param windowPrecision how exact the impact's window is: {@code service-days} when it comes from dates
+     *     the notice states (its bounds are service-day boundaries, not service times), {@code source-period}
+     *     when it is the provider's posted period, null when there is no window
+     */
     public record IncidentDetails(
         String replacementService, Integer maximumDelayMinutes,
-        OffsetDateTime publishedAt, Boolean wholeLine, List<String> replacementSkippedStations
+        OffsetDateTime publishedAt, Boolean wholeLine, List<String> replacementSkippedStations,
+        String windowPrecision
     ) {
+        public static final String SERVICE_DAYS = "service-days";
+        public static final String SOURCE_PERIOD = "source-period";
+
         public IncidentDetails {
             replacementSkippedStations = replacementSkippedStations == null ? List.of() : List.copyOf(replacementSkippedStations);
+        }
+
+        public IncidentDetails(
+            String replacementService, Integer maximumDelayMinutes,
+            OffsetDateTime publishedAt, Boolean wholeLine, List<String> replacementSkippedStations
+        ) {
+            this(replacementService, maximumDelayMinutes, publishedAt, wholeLine, replacementSkippedStations, null);
         }
 
         public IncidentDetails(String replacementService, Integer maximumDelayMinutes, OffsetDateTime publishedAt) {

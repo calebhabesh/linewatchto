@@ -69,6 +69,14 @@ public record RegionalNormalizedAlert(
         );
     }
 
+    /**
+     * Planned work rather than an incident (see {@link RegionalPlannedWork}). Once its window starts, a
+     * planned closure stays a planned advisory in effect, linked to the suspension it shows as.
+     */
+    public boolean plannedWork() {
+        return RegionalPlannedWork.planned(this);
+    }
+
     public boolean hasDateOnlyServiceWindow() {
         return "text-date-range".equals(activePeriodBasis)
             && activePeriodStart != null

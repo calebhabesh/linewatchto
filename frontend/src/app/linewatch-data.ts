@@ -126,6 +126,12 @@ export type IncidentRiderDetails = {
   wholeLine?: boolean | null;
   /** GO/UP: station names, in route order, that the replacement service does not serve. */
   replacementSkippedStations?: string[] | null;
+  /**
+   * GO/UP: how exact the impact's window is. `service-days` windows come from dates the notice states, so
+   * their bounds are service-day boundaries, never service times; `source-period` is Metrolinx's posted
+   * period, not a service window. Absent (TTC) means the window states service times.
+   */
+  windowPrecision?: "service-days" | "source-period" | null;
 };
 
 export type ActiveAlert = IncidentRiderDetails & {

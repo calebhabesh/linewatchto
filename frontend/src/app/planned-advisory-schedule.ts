@@ -15,8 +15,13 @@ export type PlannedScheduleRow = { label: string; value: string; moment?: boolea
  *   current window as one self-contained row, then when regular service returns
  *   after the last window.
  *
- * Null when the source gives no exact window, so callers keep the published
- * date/hour labels instead.
+ * - Service days (GO/UP dates a notice states): the days it covers, then the
+ *   day regular service returns when nothing else on the line follows. Never a
+ *   time: the window is stored from midnight to midnight, and trains run past
+ *   midnight on either side.
+ *
+ * Null when the source gives no exact window (or only GO/UP's posted period,
+ * which is not a service window), so callers keep the published labels instead.
  */
 export type PlannedScheduleView = {
   heading: string;
@@ -38,6 +43,7 @@ type ScheduleInput = Pick<
   | "windowHours"
   | "windowCount"
   | "lastWindowEnd"
+  | "windowPrecision"
 >;
 
 const TORONTO_TIME_ZONE = "America/Toronto";
@@ -100,7 +106,53 @@ function spanLabel(input: ScheduleInput): string {
   return "Dates";
 }
 
+/** "Sat, Nov 28" in Toronto, kept on one line. */
+export function formatServiceDay(timestamp: string | number | null | undefined): string | null {
+  const date = typeof timestamp === "number" ? new Date(timestamp) : parseTimestamp(timestamp);
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return dateFormat.format(date).replace(/\s+/g, NBSP);
+}
+
+/**
+ * The last service day of a window stored as midnight to midnight: the day before it ends. Noon
+ * before the end lands on that day whatever the daylight-saving shift.
+ */
+export function lastServiceDay(endExclusive: string | null | undefined): number | null {
+  const end = parseTimestamp(endExclusive);
+  return end ? end.getTime() - 12 * 60 * 60 * 1000 : null;
+}
+
+/** "Sat, Nov 28 – Sun, Nov 29" (or one day) for a service-day window. */
+export function serviceDayRange(input: Pick<ScheduleInput, "windowDates">, start: string | null | undefined, end: string | null | undefined): string | null {
+  const dates = input.windowDates?.trim();
+  if (dates) return dates;
+  const first = formatServiceDay(start);
+  const last = formatServiceDay(lastServiceDay(end));
+  if (!first) return null;
+  return !last || last === first ? first : `${first} – ${last}`;
+}
+
+function serviceDaySchedule(input: ScheduleInput): PlannedScheduleView | null {
+  const current = Boolean(input.activeNow);
+  const start = current ? input.activeWindowStart : input.nextWindowStart;
+  const end = current ? input.activeWindowEnd : input.nextWindowEnd;
+  const days = serviceDayRange(input, start, end);
+  if (!days) return null;
+  const windowLabel = `${current ? "Current" : "Next"} ${effectNoun(input)}`;
+  const resumes = plannedAdvisoryEffect(input) ? formatServiceDay(input.lastWindowEnd) : null;
+  return {
+    heading: windowLabel,
+    windowLabel,
+    rows: [
+      { label: spanLabel(input), value: `All day, ${days}` },
+      ...(resumes ? [{ label: "Regular Service Resumes", value: resumes, moment: true }] : []),
+    ],
+  };
+}
+
 export function plannedAdvisorySchedule(input: ScheduleInput): PlannedScheduleView | null {
+  if (input.windowPrecision === "source-period") return null;
+  if (input.windowPrecision === "service-days") return serviceDaySchedule(input);
   const current = Boolean(input.activeNow);
   const startDate = parseTimestamp(current ? input.activeWindowStart : input.nextWindowStart);
   const endDate = parseTimestamp(current ? input.activeWindowEnd : input.nextWindowEnd);

@@ -50,6 +50,11 @@ final class RegionalAlertTextDateParser {
             && !range.endExclusive().isAfter(first.endExclusive())) ? first : null;
     }
 
+    /** Whether the text states a month and day ("Nov. 28-29", "Sept. 12"), whatever its year. */
+    static boolean statesDates(String text) {
+        return text != null && DATE_RANGE.matcher(text).find();
+    }
+
     static List<DateRange> ranges(String text, OffsetDateTime publishedAt) {
         if (text == null || text.isBlank()) return List.of();
         LocalDate anchor = publishedAt == null ? null : publishedAt.atZoneSameInstant(TORONTO).toLocalDate();

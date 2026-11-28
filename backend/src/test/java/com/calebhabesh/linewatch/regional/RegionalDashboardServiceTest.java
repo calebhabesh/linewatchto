@@ -92,7 +92,8 @@ class RegionalDashboardServiceTest {
         )));
         var dashboard = service.dashboard();
         assertThat(dashboard.incidentDetails().get("rider-details"))
-            .isEqualTo(new DashboardResponses.IncidentDetails("go-bus", 20, OffsetDateTime.parse("2026-07-27T15:00:00Z")));
+            .isEqualTo(new DashboardResponses.IncidentDetails("go-bus", 20, OffsetDateTime.parse("2026-07-27T15:00:00Z"),
+                false, List.of(), DashboardResponses.IncidentDetails.SOURCE_PERIOD));
         assertThat(dashboard.delays().getFirst().cause()).isEqualTo("Signal Problems");
         assertThat(dashboard.delays().getFirst().location()).isEqualTo("Bloor");
         assertThat(dashboard.delays().getFirst().updatedAt()).isEqualTo(OffsetDateTime.parse("2026-07-28T18:12:00Z"));
@@ -167,6 +168,169 @@ class RegionalDashboardServiceTest {
         assertThat(closures).filteredOn(closure -> "undated".equals(closure.id())).singleElement().satisfies(closure -> {
             assertThat(closure.timingStatus()).isEqualTo("unknown");
             assertThat(closure.nextWindowStart()).isNull();
+        });
+    }
+
+    @Test
+    void plannedWorkInEffectStaysAPlannedAdvisoryLinkedToTheSuspensionItShowsAs() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        // Stored from "Jul. 28-29: Service adjustments" (dates in its title), posted two weeks ahead.
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-28T00:00:00-04:00");
+        OffsetDateTime end = OffsetDateTime.parse("2026-07-30T00:00:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
+            "regional-go-weekend-st", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "W1", "regional-st", "suspension",
+            "Jul. 28-29: Service adjustments", "There will be no GO train service on the Stouffville line.",
+            "Construction", start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
+            RegionalNetworkCatalog.segmentIds("regional-st", List.of()), "text-date-range", "", "go-bus", null,
+            OffsetDateTime.parse("2026-07-14T13:00:00-04:00")
+        )));
+
+        var dashboard = service.dashboard();
+
+        assertThat(dashboard.activeAlerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.id()).isEqualTo("regional-go-weekend-st");
+            assertThat(alert.severity()).isEqualTo("planned");
+            assertThat(alert.startedAt()).isEqualTo(start);
+        });
+        assertThat(dashboard.plannedClosures()).singleElement().satisfies(closure -> {
+            assertThat(closure.id()).isEqualTo("regional-go-weekend-st");
+            assertThat(closure.activeNow()).isTrue();
+            assertThat(closure.timingStatus()).isEqualTo("active-now");
+            assertThat(closure.serviceEffect()).isEqualTo("suspension");
+            assertThat(closure.activeWindowStart()).isEqualTo(start);
+            assertThat(closure.activeWindowEnd()).isEqualTo(end);
+            assertThat(closure.nextWindowStart()).isNull();
+            // Dates the notice states are service days: never "12:00 AM" bounds.
+            assertThat(closure.windowDates()).isEqualTo("Tue, Jul 28 – Wed, Jul 29");
+            assertThat(closure.windowHours()).isEqualTo("All Day");
+            assertThat(closure.window()).isEqualTo("Tue, Jul 28 – Wed, Jul 29 · All Day");
+            assertThat(closure.activeWindowLabel()).isEqualTo("Tue, Jul 28 – Wed, Jul 29 · All Day · Resumes Thu");
+            assertThat(closure.windowCount()).isEqualTo(1);
+            assertThat(closure.lastWindowEnd()).isEqualTo(end);
+        });
+        assertThat(dashboard.incidentDetails().get("regional-go-weekend-st").windowPrecision())
+            .isEqualTo(DashboardResponses.IncidentDetails.SERVICE_DAYS);
+        assertThat(dashboard.map().segments()).filteredOn(segment -> "regional-st".equals(segment.lineId()))
+            .allSatisfy(segment -> assertThat(segment.overlay()).isEqualTo("suspension"));
+    }
+
+    @Test
+    void anIncidentThatClosesServiceIsASuspensionWithoutAPlannedAdvisory() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-28T13:51:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
+            "regional-go-struck-lw", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "I1", "regional-lw", "suspension",
+            "Update 1 - Lakeshore West - Person struck by a train",
+            "A person has been struck by a train west of Long Branch GO, and the area is now in the hands of "
+                + "emergency services. There is no train service between Mimico GO and Port Credit GO.",
+            "Unknown cause", start, null, OffsetDateTime.parse("2026-07-28T18:12:00Z"),
+            List.of("mimico", "port-credit"), RegionalSpans.segmentIds("regional-lw", List.of("mimico", "port-credit")),
+            "source-active-period", "", null, null, start.plusMinutes(5)
+        )));
+
+        var dashboard = service.dashboard();
+
+        assertThat(dashboard.activeAlerts()).singleElement()
+            .satisfies(alert -> assertThat(alert.severity()).isEqualTo("suspension"));
+        assertThat(dashboard.plannedClosures()).isEmpty();
+        assertThat(dashboard.incidentDetails().get("regional-go-struck-lw").windowPrecision())
+            .isEqualTo(DashboardResponses.IncidentDetails.SOURCE_PERIOD);
+    }
+
+    @Test
+    void aClosureThatAnotherFollowsOnItsLineDoesNotSayRegularServiceResumes() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        // Stouffville, Nov. 28-29 then "Nov. 30-Dec. 1: Service adjustments", from separate notices.
+        OffsetDateTime weekend = OffsetDateTime.parse("2026-07-28T00:00:00-04:00");
+        OffsetDateTime following = OffsetDateTime.parse("2026-07-30T00:00:00-04:00");
+        OffsetDateTime published = OffsetDateTime.parse("2026-07-14T13:00:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert("weekend", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "W1", "regional-st",
+                "suspension", "Jul. 28-29: Service adjustments", "No GO train service on the Stouffville line.",
+                "Construction", weekend, following, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
+                RegionalNetworkCatalog.segmentIds("regional-st", List.of()), "text-date-range", "", "go-bus", null,
+                published),
+            new RegionalNormalizedAlert("following", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "W2", "regional-st",
+                "planned-closure", "Jul. 30-31: Service adjustments", "No GO train service on the Stouffville line.",
+                "Construction", following, following.plusDays(2), OffsetDateTime.parse("2026-07-28T18:12:00Z"),
+                List.of(), RegionalNetworkCatalog.segmentIds("regional-st", List.of()), "text-date-range", "",
+                "go-bus", null, published)));
+
+        var closures = service.dashboard().plannedClosures();
+
+        assertThat(closures).filteredOn(closure -> "weekend".equals(closure.id())).singleElement().satisfies(closure -> {
+            assertThat(closure.lastWindowEnd()).isNull();
+            assertThat(closure.activeWindowLabel()).isEqualTo("Tue, Jul 28 – Wed, Jul 29 · All Day");
+        });
+        assertThat(closures).filteredOn(closure -> "following".equals(closure.id())).singleElement().satisfies(closure -> {
+            assertThat(closure.timingStatus()).isEqualTo("upcoming");
+            assertThat(closure.lastWindowEnd()).isEqualTo(following.plusDays(2));
+            assertThat(closure.nextWindowLabel()).isEqualTo("Thu, Jul 30 – Fri, Jul 31 · All Day · Resumes Sat");
+        });
+    }
+
+    @Test
+    void plannedWorkPostedOnTheDayKeepsTheSourcePeriodWithoutServiceTimes() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-28T04:21:00-04:00");
+        OffsetDateTime end = OffsetDateTime.parse("2026-07-29T20:01:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
+            "regional-up-today-up", MetrolinxSourceSystem.UP_GTFS_ALERTS, "U1", "regional-up", "suspension",
+            "Today, service is adjusted due to planned construction.",
+            "There is no UP Express train service.GO buses run direct between Union and Pearson.", "Construction",
+            start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
+            RegionalNetworkCatalog.segmentIds("regional-up", List.of()), "source-active-period", "", "go-bus", null,
+            start.plusMinutes(3)
+        )));
+
+        var dashboard = service.dashboard();
+
+        assertThat(dashboard.activeAlerts()).singleElement()
+            .satisfies(alert -> assertThat(alert.severity()).isEqualTo("planned"));
+        assertThat(dashboard.plannedClosures()).singleElement().satisfies(closure -> {
+            assertThat(closure.activeNow()).isTrue();
+            assertThat(closure.activeWindowEnd()).isEqualTo(end);
+            // The posted period is not a service window: no dates, hours, or return of regular service.
+            assertThat(closure.windowDates()).isNull();
+            assertThat(closure.windowHours()).isNull();
+            assertThat(closure.activeWindowLabel()).isNull();
+            assertThat(closure.lastWindowEnd()).isNull();
+        });
+        assertThat(dashboard.incidentDetails().get("regional-up-today-up").windowPrecision())
+            .isEqualTo(DashboardResponses.IncidentDetails.SOURCE_PERIOD);
+    }
+
+    @Test
+    void aDayOfRepostIsACurrentClosureLinkedToTheAdvisoryThatAnnouncedTheWork() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-28T00:00:00-04:00");
+        OffsetDateTime end = OffsetDateTime.parse("2026-07-30T00:00:00-04:00");
+        OffsetDateTime posted = OffsetDateTime.parse("2026-07-28T04:21:00-04:00");
+        List<String> upLine = RegionalNetworkCatalog.segmentIds("regional-up", List.of());
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert("announced", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "A1", "regional-up",
+                "suspension", "Jul. 28-29: UP Express service adjustments", "GO buses replace UP Express trains.",
+                "Construction", start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(), upLine,
+                "text-date-range", "", "go-bus", null, OffsetDateTime.parse("2026-07-14T13:00:00-04:00")),
+            // Its posted period runs past the stated dates; that is not service, so service still resumes Thu.
+            new RegionalNormalizedAlert("today", MetrolinxSourceSystem.UP_GTFS_ALERTS, "U1", "regional-up",
+                "suspension", "Today, service is adjusted due to planned construction.",
+                "There is no UP Express train service.", "Construction", posted, end.plusHours(20),
+                OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(), upLine, "source-active-period", "", "go-bus",
+                null, posted.plusMinutes(3))));
+
+        var dashboard = service.dashboard();
+
+        assertThat(dashboard.activeAlerts()).filteredOn(alert -> "today".equals(alert.id())).singleElement()
+            .satisfies(alert -> {
+                assertThat(alert.severity()).isEqualTo("planned");
+                assertThat(alert.relatedPlannedClosureId()).isEqualTo("announced");
+            });
+        assertThat(dashboard.activeAlerts()).filteredOn(alert -> "announced".equals(alert.id())).singleElement()
+            .satisfies(alert -> assertThat(alert.relatedPlannedClosureId()).isNull());
+        assertThat(dashboard.plannedClosures()).singleElement().satisfies(closure -> {
+            assertThat(closure.id()).isEqualTo("announced");
+            assertThat(closure.lastWindowEnd()).isEqualTo(end);
         });
     }
 

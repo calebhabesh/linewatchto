@@ -1,0 +1,63 @@
+package com.calebhabesh.linewatch.regional;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Whether a GO/UP closure is planned work, the counterpart of a TTC scheduled advisory.
+ *
+ * <p>Metrolinx publishes no parent/child link between a planned notice and the closure it
+ * becomes, and every no-service notice is stored as {@code planned-closure} until its window
+ * starts, planned or not. Its category does not say either: weekend construction arrives as
+ * "Service Disruption / Information", "E-Ticket", "Train Delay", "Top Red Banner" and "Broadcast
+ * Message". So provenance is read from what the notice states:</p>
+ *
+ * <ul>
+ *   <li>It was announced ahead of its window (published at least an hour before it starts), so riders
+ *   saw it as a planned advisory before it took effect. This always counts.</li>
+ *   <li>Otherwise, unless its text or cause describes an incident (a person struck, a signal issue,
+ *   "unplanned" repairs, police activity), its cause is construction or maintenance, it says the work is planned, or its title
+ *   states its dates or "this weekend" (day-of reposts: "Today, service is adjusted due to planned
+ *   construction.", "Oct. 24-25: Lakeshore West service adjustments" posted on Oct. 24).</li>
+ * </ul>
+ *
+ * <p>Model readings never decide it: every input is deterministic notice text or source timing.</p>
+ */
+final class RegionalPlannedWork {
+    static final Duration ADVANCE_NOTICE = Duration.ofHours(1);
+
+    private static final Pattern PLANNED_CAUSE = Pattern.compile("(?i)^\\s*(?:construction|maintenance)\\s*$");
+    // \b keeps "Unplanned track repairs" (Kitchener, Nov. 13) out: "planned" inside a word is no match.
+    private static final Pattern PLANNED_WORDING = Pattern.compile(
+        "(?i)\\b(?:planned|scheduled\\s+(?:maintenance|work|construction|service\\s+change)|track\\s*work"
+            + "|maintenance\\s+work|construction|this\\s+(?:coming\\s+)?weekend)\\b"
+    );
+    private static final Pattern INCIDENT_WORDING = Pattern.compile(
+        "(?i)\\b(?:unplanned|emergency|police|medical|struck|collision|investigation|trespass\\w*|derail\\w*"
+            + "|mechanical|power\\s+(?:outage|failure|issue)|(?:signal|switch|track)\\s+(?:issue|problem|failure)s?"
+            + "|repair\\s+personnel|operational\\s+issue|crew\\s+constraints?|unexpected|accident"
+            + "|technical\\s+problem)\\b"
+    );
+
+    private RegionalPlannedWork() {}
+
+    static boolean planned(RegionalNormalizedAlert alert) {
+        if (announcedAhead(alert.publishedAt(), alert.activePeriodStart())) return true;
+        String text = nullToEmpty(alert.title()) + " " + nullToEmpty(alert.description());
+        if (INCIDENT_WORDING.matcher(text + " " + nullToEmpty(alert.cause())).find()) return false;
+        return PLANNED_CAUSE.matcher(nullToEmpty(alert.cause())).matches()
+            || PLANNED_WORDING.matcher(text).find()
+            || RegionalAlertTextDateParser.statesDates(alert.title());
+    }
+
+    static boolean announcedAhead(OffsetDateTime publishedAt, OffsetDateTime windowStart) {
+        return publishedAt != null && windowStart != null
+            && !windowStart.isBefore(publishedAt.plus(ADVANCE_NOTICE));
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.CANADA);
+    }
+}
