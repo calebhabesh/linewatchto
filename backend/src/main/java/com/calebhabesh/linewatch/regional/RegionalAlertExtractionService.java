@@ -238,8 +238,11 @@ public class RegionalAlertExtractionService {
         return delay.compareTo(properties.getMaxRetryBackoff()) > 0 ? properties.getMaxRetryBackoff() : delay;
     }
 
+    /** Trip cancellations and timetable announcements are decided by rule; a reading could not change them. */
     private static boolean eligible(RegionalAlertClassification classification) {
-        return !classification.lineIds().isEmpty() && !SKIPPED_EFFECTS.contains(classification.serviceEffect());
+        return !classification.lineIds().isEmpty() && !SKIPPED_EFFECTS.contains(classification.serviceEffect())
+            && (classification.fieldSources() == null
+                || !classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD));
     }
 
     String inputJson(RegionalAlertExtractionInput input) {

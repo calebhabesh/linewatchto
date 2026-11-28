@@ -14,7 +14,7 @@ import java.util.Set;
  * replacement and skipped stops; dates, timing, delay minutes and rider text stay deterministic
  * because the model does not produce them. The deterministic classification stands when there is
  * no high-confidence reading, when Metrolinx's structure already decides the event (structured
- * trip cancellations, explicit resolution notices), when the reading cannot say what happened, or
+ * trip cancellations, explicit resolution notices, timetable announcements), when the reading cannot say what happened, or
  * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one.
  * A reading never changes which lines the event is on; {@link RegionalLineAttribution} decides that.
  */
@@ -89,6 +89,9 @@ final class RegionalAlertExtractionPolicy {
     ) {
         if (extraction == null || !extraction.highConfidence()) return classification;
         if (STRUCTURAL_EFFECTS.contains(classification.serviceEffect())) return classification;
+        // A timetable announcement is a Service Notice by rule. A reading of "Saturday schedule ... no GO
+        // train service on Richmond Hill or Milton lines" as a closure would close the line it was posted on.
+        if (timetableAnnouncement(classification)) return classification;
         if (!READING_EFFECTS.contains(extraction.effect())) return classification;
         // Service adjustments are not drawn, so a reading that turns a stated closure into one would
         // hide it. Nov. 14-15: "GO trains will run between Mount Pleasant and Mount Dennis GO ... no GO
@@ -188,6 +191,11 @@ final class RegionalAlertExtractionPolicy {
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), List.copyOf(span), Map.copyOf(roles),
             Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution());
+    }
+
+    private static boolean timetableAnnouncement(RegionalAlertClassification classification) {
+        return classification.fieldSources() != null
+            && classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD);
     }
 
     private static boolean fromRunningSection(RegionalAlertClassification classification) {

@@ -230,6 +230,35 @@ class RegionalSurfaceServiceNoticeServiceTest {
     }
 
     @Test
+    void showsARetimedScheduleFiledAsATrainDelayAsOneTimetableNotice() {
+        String title = "Nov. 30 – Dec. 13: Service Adjustment";
+        String body = "Trains will arrive and depart up to two minutes earlier or later than regularly scheduled. "
+            + "Please check your schedules before travelling.";
+        when(freshness.isFresh()).thenReturn(true);
+        when(properties.getMaxDashboardAge()).thenReturn(java.time.Duration.ofMinutes(10));
+        when(repository.findActiveRecords(any())).thenReturn(List.of(
+            record(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000534406", """
+                {"Code":"M0000534406","SubjectEnglish":"%s","BodyEnglish":"%s",
+                 "SubCategory":"Train Delay","Lines":[{"Code":"LE"}],"Stops":[]}
+                """.formatted(title, body)),
+            record(MetrolinxSourceSystem.GO_GTFS_ALERTS, "534406", """
+                {"id":"534406","alert":{"effect":"SIGNIFICANT_DELAYS",
+                 "header_text":{"translation":[{"language":"en","text":"%s"}]},
+                 "description_text":{"translation":[{"language":"en","text":"%s"}]},
+                 "informed_entity":[{"route_id":"11260127-LE"}]}}
+                """.formatted(title, body))
+        ));
+
+        var notices = service().getSurfaceNotices(null, null, null).notices();
+
+        assertThat(notices).singleElement().satisfies(notice -> {
+            assertThat(notice.category()).isEqualTo("service-change");
+            assertThat(notice.routeIds()).containsExactly("LE");
+            assertThat(notice.title()).isEqualTo(title);
+        });
+    }
+
+    @Test
     void gtfsOnlyTimetableNoticeRemainsVisibleAndSearchableByCorridor() {
         when(freshness.isFresh()).thenReturn(true);
         when(properties.getMaxDashboardAge()).thenReturn(java.time.Duration.ofMinutes(10));

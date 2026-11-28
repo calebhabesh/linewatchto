@@ -587,6 +587,7 @@ public class MetrolinxAlertNormalizer {
         addSources(fieldSources, "title", ordered, value -> !value.title().isBlank() && value.title().equals(title));
         addSources(fieldSources, "description", ordered, value -> !value.description().isBlank() && riderDescription(title, value).equals(description));
         addSources(fieldSources, "classification", ordered, value -> true);
+        if (scheduleAnnouncement) addSources(fieldSources, TIMETABLE_FIELD, ordered, value -> true);
         if (!tripSpan.isEmpty()) addSources(fieldSources, TRIP_SPAN_FIELD, ordered,
             value -> !value.stationIds().isEmpty() || structuredStations.isEmpty());
         if (tripEnd != null) addSources(fieldSources, "tripEnd", ordered, value -> value.title().equals(title));
@@ -625,6 +626,12 @@ public class MetrolinxAlertNormalizer {
 
     /** fieldSources key marking a span drawn from one late trip's listed stops. */
     static final String TRIP_SPAN_FIELD = "tripSpan";
+
+    /**
+     * fieldSources key marking a timetable announcement ({@link RegionalScheduleAnnouncement}): a
+     * Service Notice by rule, whatever Metrolinx's delay category or a model reading says.
+     */
+    static final String TIMETABLE_FIELD = "timetableAnnouncement";
 
     /** A notice about one train: one listed trip number, or none and a timed trip in the title. */
     static boolean namesOneTrip(String title, List<String> tripNumbers, List<String> lineIds) {

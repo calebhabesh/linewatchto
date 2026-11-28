@@ -144,6 +144,22 @@ class RegionalAlertExtractionServiceTest {
     }
 
     @Test
+    void neverSendsATimetableAnnouncementForReading() {
+        var base = classification("service-adjustment");
+        var announcement = new RegionalAlertClassification(base.canonicalEventId(), base.sources(), base.lineIds(),
+            base.tripNumbers(), base.timing(), base.serviceEffect(), base.operatingChange(), "corridor", base.cause(),
+            null, null, base.title(), base.description(), base.activePeriodStart(), base.activePeriodEnd(),
+            base.activePeriodBasis(), base.sourceActivePeriodStart(), base.sourceActivePeriodEnd(), base.publishedAt(),
+            List.of(), List.of(), Map.of(),
+            Map.of(MetrolinxAlertNormalizer.TIMETABLE_FIELD, List.of("go-service-alerts:M1")), "{}", base.impacts());
+
+        service.observe(List.of(announcement));
+        service.readNew(List.of(announcement));
+
+        verify(store, never()).observe(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void classifiesFromStoredReadingsOnlyInPrimaryMode() {
         RegionalAlertClassification deterministic = classification("no-service");
         when(store.findSucceeded(any(), any(), any())).thenReturn(Map.of(upInput().contentHash(), """
