@@ -328,6 +328,32 @@ class RegionalSurfaceServiceNoticeServiceTest {
         assertThat(notices).allSatisfy(notice -> assertThat(notice.routeIds()).contains("UP"));
     }
 
+    @Test
+    void linkedNoticesOfACrossPostListTheLinesItDescribesNotTheLinesItWasPostedFor() throws Exception {
+        String payload = """
+            {"Code":"M0000528002","PostedDateTime":"2026-09-18 09:00:00",
+             "SubjectEnglish":"Lakeshore West closure September 19–20",
+             "BodyEnglish":"Starting late-evening tonight, GO buses replace trains. No train service on Lakeshore West September 19–20. On Monday September 21, the timetable will be adjusted.",
+             "Lines":[{"Code":"BR"},{"Code":"GT"}],"Stops":[]}
+            """;
+        MetrolinxFetchedRecord record = new MetrolinxFetchedRecord(
+            MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000528002", payload);
+        var classification = new MetrolinxAlertNormalizer(CLOCK).classify(new MetrolinxFeed(
+            OffsetDateTime.parse("2026-09-18T14:00:00Z"), List.of(record), java.util.Map.of())).getFirst();
+        String json = JsonMapper.builder().findAndAddModules().build().writeValueAsString(classification);
+        when(freshness.isFresh()).thenReturn(true);
+        when(properties.getMaxDashboardAge()).thenReturn(java.time.Duration.ofMinutes(10));
+        when(repository.findActiveRecords(any())).thenReturn(List.of(
+            new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
+                record.sourceSystem(), record.sourceId(), payload,
+                OffsetDateTime.parse("2026-09-18T14:00:00Z"), json)));
+
+        var notices = service().getSurfaceNotices(null, null, null).notices();
+
+        assertThat(classification.lineIds()).containsExactly("regional-lw");
+        assertThat(notices).isNotEmpty().allSatisfy(notice -> assertThat(notice.routeIds()).containsExactly("LW"));
+    }
+
     private RegionalSurfaceServiceNoticeReadRepository.SourceRecord record(String source, String id, String payload) {
         return new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
             source, id, payload, OffsetDateTime.parse("2026-07-30T13:55:00Z")

@@ -22,7 +22,9 @@ import java.util.regex.Pattern;
  * one event that still references every source record.
  *
  * <p>Each notice has a role. Line notices are the events riders see. Station lists and banners are
- * supplementary: they fold into the one line notice they describe and never lead. Any notice can be a
+ * supplementary: they fold into the one line notice they describe and never lead. A cross-post, posted
+ * for riders of other lines about the lines it names, folds into those lines' own notices and is shown
+ * only on a line that publishes none for that time. Any notice can be a
  * republication of another with identical rider content, and a line notice can be restated by a later
  * one that changes a sentence but states the same facts. Updates and resolutions change the title,
  * place, window, or facts, so they never match the notice they follow and need no role of their own.
@@ -34,7 +36,7 @@ final class MetrolinxNoticeConsolidator {
     private static final Pattern FOLLOW_UP_TITLE = Pattern.compile(
         "^\\s*(?:update|final)\\b|\\bresolved\\b", Pattern.CASE_INSENSITIVE);
 
-    enum NoticeRole { LINE_NOTICE, STATION_LIST, BANNER }
+    enum NoticeRole { LINE_NOTICE, STATION_LIST, BANNER, CROSS_POST }
 
     enum MergeReason {
         /** Identical rider content republished under another notice ID. */
@@ -44,7 +46,9 @@ final class MetrolinxNoticeConsolidator {
         /** Station-information list of stops inside the line notice's span. */
         STATION_LIST,
         /** Top Red Banner restating the line notice. */
-        BANNER
+        BANNER,
+        /** Notice posted for other lines' riders about this line, which publishes its own notice. */
+        CROSS_POSTED
     }
 
     record Merge(String leadEventId, String absorbedEventId, MergeReason reason) {}
@@ -69,7 +73,8 @@ final class MetrolinxNoticeConsolidator {
         List<RegionalAlertClassification> consolidated = mergeRepublishedEvents(events, reclassify, merges);
         Map<String, NoticeRole> roles = new LinkedHashMap<>();
         for (RegionalAlertClassification event : consolidated) {
-            roles.put(event.canonicalEventId(), bannerEventIds.contains(event.canonicalEventId()) ? NoticeRole.BANNER
+            roles.put(event.canonicalEventId(), event.crossPost() ? NoticeRole.CROSS_POST
+                : bannerEventIds.contains(event.canonicalEventId()) ? NoticeRole.BANNER
                 : "listed-stations".equals(event.scope()) ? NoticeRole.STATION_LIST
                 : NoticeRole.LINE_NOTICE);
         }
@@ -79,6 +84,9 @@ final class MetrolinxNoticeConsolidator {
             roles.get(detail.canonicalEventId()) == NoticeRole.STATION_LIST
                 && roles.get(lead.canonicalEventId()) == NoticeRole.LINE_NOTICE
                 && stationListFoldsInto(detail, lead));
+        // Notices on several lines, or on lines other than their tags, fold line by line; a banner left
+        // on one line then folds like any other banner.
+        consolidated = foldAcrossLines(consolidated, roles, merges);
         consolidated = foldInto(consolidated, MergeReason.BANNER, merges, (detail, lead) ->
             roles.get(detail.canonicalEventId()) == NoticeRole.BANNER
                 && roles.get(lead.canonicalEventId()) == NoticeRole.LINE_NOTICE
@@ -164,12 +172,16 @@ final class MetrolinxNoticeConsolidator {
         List<Merge> merges
     ) {
         List<List<RegionalAlertClassification>> clusters = new ArrayList<>();
+        // Cross-posts restate each other too ("Oct. 17-18: Service adjustments on Lakeshore West" was
+        // posted twice), but never a line notice: they fold into it per line instead.
         events.stream()
-            .filter(event -> roles.get(event.canonicalEventId()) == NoticeRole.LINE_NOTICE)
+            .filter(event -> roles.get(event.canonicalEventId()) == NoticeRole.LINE_NOTICE
+                || roles.get(event.canonicalEventId()) == NoticeRole.CROSS_POST)
             .sorted(Comparator.comparing((RegionalAlertClassification event) -> noticeNumber(event.canonicalEventId()))
                 .thenComparing(RegionalAlertClassification::canonicalEventId))
             .forEach(event -> clusters.stream()
-                .filter(cluster -> restates(event, cluster.getFirst()))
+                .filter(cluster -> roles.get(cluster.getFirst().canonicalEventId()) == roles.get(event.canonicalEventId())
+                    && restates(event, cluster.getFirst()))
                 .findFirst()
                 .ifPresentOrElse(cluster -> cluster.add(event),
                     () -> clusters.add(new ArrayList<>(List.of(event)))));
@@ -249,6 +261,95 @@ final class MetrolinxNoticeConsolidator {
                 ? event.withAdditionalSources(absorbed.get(event.canonicalEventId()))
                 : event)
             .toList();
+    }
+
+    /**
+     * Folds notices that describe lines other than, or more lines than, the line notices they restate.
+     *
+     * <p>A cross-post describes lines that publish their own notices: the Nov. 28-29 Lakeshore East and
+     * Stouffville closure was posted for Barrie, Kitchener and Lakeshore West riders as well as on both
+     * lines. Each line's own notice is the authority on that line, so a line is covered by any of its
+     * line notices whose window overlaps the cross-post's (one with the same effect first, then the
+     * earliest). A multi-line Top Red Banner covers a line where it restates that line's notice, by the
+     * single-line banner rules.
+     *
+     * <p>A notice covered on every line folds into the notice covering its first line. One covered on
+     * some lines stays on the others only, so a line without its own notice still shows it.
+     */
+    private static List<RegionalAlertClassification> foldAcrossLines(
+        List<RegionalAlertClassification> events,
+        Map<String, NoticeRole> roles,
+        List<Merge> merges
+    ) {
+        List<RegionalAlertClassification> leads = events.stream()
+            .filter(event -> roles.get(event.canonicalEventId()) == NoticeRole.LINE_NOTICE)
+            .toList();
+        Map<String, String> crossPostLeads = new LinkedHashMap<>();
+        Map<String, String> bannerLeads = new LinkedHashMap<>();
+        Map<String, List<String>> narrowed = new LinkedHashMap<>();
+        for (RegionalAlertClassification detail : events) {
+            NoticeRole role = roles.get(detail.canonicalEventId());
+            boolean crossPost = role == NoticeRole.CROSS_POST;
+            if (!crossPost && !(role == NoticeRole.BANNER && detail.lineIds().size() > 1)) continue;
+            Map<String, RegionalAlertClassification> coverByLine = new LinkedHashMap<>();
+            for (String lineId : detail.lineIds()) {
+                RegionalAlertClassification cover = crossPost ? crossPostCover(detail, lineId, leads)
+                    : bannerCover(detail, lineId, leads);
+                if (cover != null) coverByLine.put(lineId, cover);
+            }
+            if (coverByLine.isEmpty()) continue;
+            if (coverByLine.size() == detail.lineIds().size()) {
+                String lead = coverByLine.get(detail.lineIds().getFirst()).canonicalEventId();
+                (crossPost ? crossPostLeads : bannerLeads).put(detail.canonicalEventId(), lead);
+            } else {
+                narrowed.put(detail.canonicalEventId(),
+                    detail.lineIds().stream().filter(lineId -> !coverByLine.containsKey(lineId)).toList());
+            }
+        }
+        List<RegionalAlertClassification> remaining = absorb(events, crossPostLeads, MergeReason.CROSS_POSTED, merges);
+        remaining = absorb(remaining, bannerLeads, MergeReason.BANNER, merges);
+        return remaining.stream()
+            .map(event -> narrowed.containsKey(event.canonicalEventId())
+                ? event.withLineIds(narrowed.get(event.canonicalEventId()))
+                : event)
+            .toList();
+    }
+
+    private static RegionalAlertClassification crossPostCover(
+        RegionalAlertClassification crossPost, String lineId, List<RegionalAlertClassification> leads
+    ) {
+        return leads.stream()
+            .filter(lead -> lead.lineIds().contains(lineId) && windowsOverlap(crossPost, lead))
+            .min(Comparator.comparing((RegionalAlertClassification lead) ->
+                    !Objects.equals(lead.serviceEffect(), crossPost.serviceEffect()))
+                .thenComparing(lead -> noticeNumber(lead.canonicalEventId()))
+                .thenComparing(RegionalAlertClassification::canonicalEventId))
+            .orElse(null);
+    }
+
+    /** The one single-line notice a multi-line banner restates on {@code lineId}, or null. */
+    private static RegionalAlertClassification bannerCover(
+        RegionalAlertClassification banner, String lineId, List<RegionalAlertClassification> leads
+    ) {
+        RegionalAlertClassification onLine = banner.withLineIds(List.of(lineId));
+        List<RegionalAlertClassification> matches = leads.stream()
+            .filter(lead -> lead.lineIds().equals(List.of(lineId)))
+            .filter(lead -> Objects.equals(banner.serviceEffect(), lead.serviceEffect())
+                && Objects.equals(banner.scope(), lead.scope())
+                && ("corridor".equals(lead.scope()) || !lead.spanStationIds().isEmpty()
+                    && sectionsOn(lineId, banner.spanStationIds()).equals(sectionsOn(lineId, lead.spanStationIds())))
+                && windowsOverlap(banner, lead)
+                && bannerAddsNoFacts(onLine, lead))
+            .toList();
+        return matches.size() == 1 ? matches.getFirst() : null;
+    }
+
+    private static Set<Set<String>> sectionsOn(String lineId, List<String> span) {
+        RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
+        Set<Set<String>> sections = new LinkedHashSet<>();
+        if (route == null) return sections;
+        RegionalSpans.pairs(span).stream().filter(route.stationIds()::containsAll).forEach(pair -> sections.add(Set.copyOf(pair)));
+        return sections;
     }
 
     /**

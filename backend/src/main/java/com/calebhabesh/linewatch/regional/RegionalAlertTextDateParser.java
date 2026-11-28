@@ -17,9 +17,11 @@ final class RegionalAlertTextDateParser {
     private static final String MONTH =
         "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
             + "sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+    /** A month abbreviation's full stop may stand in for the space after it: "Tuesday, Dec.1". */
+    private static final String MONTH_DAY_GAP = "(?:\\.\\s*|\\s+)";
     private static final Pattern DATE_RANGE = Pattern.compile(
-        "(?i)\\b" + MONTH + "\\.?\\s+(\\d{1,2})"
-            + "(?:\\s*(?:-|–|—|to|and)\\s*(?:" + MONTH + "\\.?\\s+)?(\\d{1,2}))?"
+        "(?i)\\b" + MONTH + MONTH_DAY_GAP + "(\\d{1,2})"
+            + "(?:\\s*(?:-|–|—|to|and)\\s*(?:" + MONTH + MONTH_DAY_GAP + ")?(\\d{1,2}))?"
             + "(?:,?\\s+(20\\d{2}))?\\b"
     );
     /** "This weekend" or "this coming weekend", without a stated date. */

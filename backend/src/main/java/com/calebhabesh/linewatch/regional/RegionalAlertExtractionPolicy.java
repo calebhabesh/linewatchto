@@ -16,6 +16,7 @@ import java.util.Set;
  * no high-confidence reading, when Metrolinx's structure already decides the event (structured
  * trip cancellations, explicit resolution notices), when the reading cannot say what happened, or
  * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one.
+ * A reading never changes which lines the event is on; {@link RegionalLineAttribution} decides that.
  */
 final class RegionalAlertExtractionPolicy {
     /** Deterministic effects that come from Metrolinx structure or an explicit title status. */
@@ -186,7 +187,7 @@ final class RegionalAlertExtractionPolicy {
             classification.activePeriodStart(), classification.activePeriodEnd(), classification.activePeriodBasis(),
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), List.copyOf(span), Map.copyOf(roles),
-            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts);
+            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution());
     }
 
     private static boolean fromRunningSection(RegionalAlertClassification classification) {

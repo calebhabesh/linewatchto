@@ -28,8 +28,10 @@ class MetrolinxDuplicateAuditTest {
             .map(line -> line.split("\u001f", 3))
             .map(fields -> new MetrolinxFetchedRecord(fields[0], fields[1], fields[2]))
             .toList();
-        var result = new MetrolinxAlertNormalizer(Clock.systemUTC())
-            .consolidate(new MetrolinxFeed(OffsetDateTime.now(), records, Map.of()));
+        var normalizer = new MetrolinxAlertNormalizer(Clock.systemUTC());
+        var feed = new MetrolinxFeed(OffsetDateTime.now(), records, Map.of());
+        var result = normalizer.consolidate(feed);
+        normalizer.normalize(feed, normalizer.classify(feed));
         Map<String, RegionalAlertClassification> events = result.events().stream()
             .collect(Collectors.toMap(RegionalAlertClassification::canonicalEventId, event -> event));
 
@@ -52,6 +54,12 @@ class MetrolinxDuplicateAuditTest {
                     .append(event.title()).append('\n');
             }
             report.append('\n');
+        }
+        if (!normalizer.lineAttribution().isEmpty()) report.append("\nShown on other lines than tagged:\n");
+        for (var note : normalizer.lineAttribution()) {
+            report.append("  ").append(note.eventId()).append(" tagged ").append(note.taggedLineIds())
+                .append(" -> ").append(note.lineIds()).append(' ').append(note.outcome())
+                .append(note.foldedInto() == null ? "" : " into " + note.foldedInto()).append('\n');
         }
         Files.writeString(reportFile, report);
 

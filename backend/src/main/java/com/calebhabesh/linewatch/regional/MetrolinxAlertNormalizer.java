@@ -140,6 +140,10 @@ public class MetrolinxAlertNormalizer {
     private final Set<MetrolinxNoticeConsolidator.NearDuplicate> warnedNearDuplicates =
         java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile List<PossibleDuplicate> possibleDuplicates = List.of();
+    private volatile List<LineAttributionNote> crossPostNotes = List.of();
+    private volatile List<LineAttributionNote> unconfirmedLineNotes = List.of();
+    private final Set<String> warnedCrossPosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> warnedUnconfirmedLines = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * Two events from the latest poll that may describe one rider event but stay separate (same line,
@@ -168,6 +172,7 @@ public class MetrolinxAlertNormalizer {
         List<RegionalAlertClassification> classifications
     ) {
         List<RegionalNormalizedAlert> alerts = new ArrayList<>();
+        Map<String, LineAttributionNote> unconfirmed = new LinkedHashMap<>();
         for (RegionalAlertClassification classification : classifications) {
             List<RegionalAlertClassification.Impact> impacts = classification.impacts().isEmpty()
                 ? List.of(new RegionalAlertClassification.Impact("main", classification.serviceEffect(),
@@ -176,34 +181,125 @@ public class MetrolinxAlertNormalizer {
                 : classification.impacts();
             for (RegionalAlertClassification.Impact impact : impacts) {
                 if (impact.endExclusive() != null && !impact.endExclusive().isAfter(OffsetDateTime.now(clock))) continue;
-                String impactKind = dashboardImpactKind(impact);
-                if (impactKind == null) continue;
+                if (dashboardImpactKind(impact) == null) continue;
                 for (String lineId : classification.lineIds()) {
                     RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
                     if (route == null) continue;
-                    List<String> scopedStations = scopedStations(classification, impact, route);
-                    if ("segment-span".equals(impact.scope()) && !RegionalSpans.valid(scopedStations)) continue;
-                    if ("listed-stations".equals(impact.scope()) && scopedStations.isEmpty()) continue;
-                    alerts.add(normalized(classification, impact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
+                    RegionalAlertClassification.Impact lineImpact = impact;
+                    // Backstop for line attribution: a notice that describes other lines never closes or
+                    // delays this one; it stays visible as an advisory that says so.
+                    String reason = "advisory".equals(dashboardImpactKind(impact)) ? null
+                        : RegionalLineAttribution.unconfirmed(classification.title(), classification.description(), lineId);
+                    if (reason != null) {
+                        lineImpact = impact.withUncertainty(reason);
+                        unconfirmed.putIfAbsent(classification.canonicalEventId() + "/" + lineId,
+                            note(classification, List.of(lineId), LineAttributionNote.UNCONFIRMED_LINE));
+                    }
+                    String impactKind = dashboardImpactKind(lineImpact);
+                    List<String> scopedStations = scopedStations(classification, lineImpact, route);
+                    if ("segment-span".equals(lineImpact.scope()) && !RegionalSpans.valid(scopedStations)) continue;
+                    if ("listed-stations".equals(lineImpact.scope()) && scopedStations.isEmpty()) continue;
+                    alerts.add(normalized(classification, lineImpact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
                 }
             }
         }
+        unconfirmedLineNotes = List.copyOf(unconfirmed.values());
+        warnedUnconfirmedLines.retainAll(unconfirmed.keySet());
+        unconfirmed.forEach((key, note) -> {
+            if (warnedUnconfirmedLines.add(key)) {
+                log.warn("Metrolinx event {} is tagged {} but describes other lines; shown there as an advisory only",
+                    note.eventId(), note.lineIds());
+            }
+        });
         return List.copyOf(alerts);
+    }
+
+    /**
+     * An event from the latest poll whose lines differ from Metrolinx's line tags, for review. See
+     * {@link RegionalLineAttribution}: a new cross-posting shape shows up here before riders see it.
+     *
+     * @param lineIds the lines the event is shown on (for {@link #UNCONFIRMED_LINE}, the line it was not drawn on)
+     * @param outcome what happened to it; {@code foldedInto} names the line notice that absorbed it
+     */
+    public record LineAttributionNote(
+        String eventId, List<String> taggedLineIds, List<String> lineIds, String outcome, String foldedInto
+    ) {
+        /** A cross-post folded into the notice its line publishes itself. */
+        public static final String FOLDED = "cross-post-folded";
+        /** A cross-post shown on lines that have no notice of their own for that time. */
+        public static final String SHOWN = "cross-post-shown";
+        /** Tagged lines the notice does not describe were left out. */
+        public static final String AUDIENCE_DROPPED = "audience-lines-dropped";
+        /** A closure or delay not drawn on a tagged line, because the notice describes other lines. */
+        public static final String UNCONFIRMED_LINE = "unconfirmed-line";
+    }
+
+    private static LineAttributionNote note(RegionalAlertClassification event, List<String> lineIds, String outcome) {
+        return new LineAttributionNote(event.canonicalEventId(), event.lineAttribution().taggedLineIds(),
+            lineIds, outcome, null);
+    }
+
+    /** The latest poll's events whose lines differ from their tags; see {@link LineAttributionNote}. */
+    public List<LineAttributionNote> lineAttribution() {
+        List<LineAttributionNote> notes = new ArrayList<>(crossPostNotes);
+        notes.addAll(unconfirmedLineNotes);
+        return List.copyOf(notes);
+    }
+
+    private List<LineAttributionNote> crossPostNotes(
+        List<RegionalAlertClassification> classified, MetrolinxNoticeConsolidator.Result result
+    ) {
+        Map<String, String> crossPostLeads = new LinkedHashMap<>();
+        result.merges().stream()
+            .filter(merge -> merge.reason() == MetrolinxNoticeConsolidator.MergeReason.CROSS_POSTED)
+            .forEach(merge -> crossPostLeads.put(merge.absorbedEventId(), merge.leadEventId()));
+        Map<String, RegionalAlertClassification> survivors = new LinkedHashMap<>();
+        result.events().forEach(event -> survivors.put(event.canonicalEventId(), event));
+        List<LineAttributionNote> notes = new ArrayList<>();
+        // A copy merged into another notice for another reason (a republication) is noted with that notice.
+        for (RegionalAlertClassification event : classified) {
+            if (event.lineAttribution().audienceLineIds().isEmpty()) continue;
+            String lead = crossPostLeads.get(event.canonicalEventId());
+            RegionalAlertClassification survivor = survivors.get(event.canonicalEventId());
+            if (lead != null) {
+                notes.add(new LineAttributionNote(event.canonicalEventId(), event.lineAttribution().taggedLineIds(),
+                    event.lineIds(), LineAttributionNote.FOLDED, lead));
+            } else if (survivor != null) {
+                notes.add(note(survivor, survivor.lineIds(),
+                    survivor.crossPost() ? LineAttributionNote.SHOWN : LineAttributionNote.AUDIENCE_DROPPED));
+            }
+        }
+        return List.copyOf(notes);
     }
 
     /** Returns all deterministically bucketed rail events, including conservative non-dashboard buckets. */
     public List<RegionalAlertClassification> classify(MetrolinxFeed feed) {
-        MetrolinxNoticeConsolidator.Result result = consolidate(feed);
+        Consolidation consolidation = consolidation(feed);
+        MetrolinxNoticeConsolidator.Result result = consolidation.result();
         for (MetrolinxNoticeConsolidator.Merge merge : result.merges()) {
             log.debug("Metrolinx event {} consolidated into {} ({})",
                 merge.absorbedEventId(), merge.leadEventId(), merge.reason());
         }
         warnNearDuplicates(result);
+        crossPostNotes = crossPostNotes(consolidation.classified(), result);
+        warnedCrossPosts.retainAll(crossPostNotes.stream().map(LineAttributionNote::eventId).toList());
+        for (LineAttributionNote note : crossPostNotes) {
+            if (LineAttributionNote.SHOWN.equals(note.outcome()) && warnedCrossPosts.add(note.eventId())) {
+                log.info("Metrolinx event {} is tagged {} but describes {}, which publish no notice of their own "
+                    + "for that time; shown on {}", note.eventId(), note.taggedLineIds(), note.lineIds(), note.lineIds());
+            }
+        }
         return result.events();
     }
 
     /** Classifies each notice and consolidates notices describing the same rider event. */
     MetrolinxNoticeConsolidator.Result consolidate(MetrolinxFeed feed) {
+        return consolidation(feed).result();
+    }
+
+    private record Consolidation(List<RegionalAlertClassification> classified, MetrolinxNoticeConsolidator.Result result) {}
+
+    private Consolidation consolidation(MetrolinxFeed feed) {
         Map<String, List<Evidence>> grouped = new LinkedHashMap<>();
         for (MetrolinxFetchedRecord record : feed.records()) {
             Evidence evidence = evidence(record);
@@ -214,14 +310,15 @@ public class MetrolinxAlertNormalizer {
             .filter(entry -> entry.getValue().stream().anyMatch(MetrolinxAlertNormalizer::bannerEvidence))
             .map(Map.Entry::getKey)
             .collect(java.util.stream.Collectors.toSet());
-        return MetrolinxNoticeConsolidator.consolidate(
-            grouped.values().stream()
-                .map(this::classifyEvent)
-                .filter(classification -> !classification.lineIds().isEmpty())
-                .toList(),
+        List<RegionalAlertClassification> classified = grouped.values().stream()
+            .map(this::classifyEvent)
+            .filter(classification -> !classification.lineIds().isEmpty())
+            .toList();
+        return new Consolidation(classified, MetrolinxNoticeConsolidator.consolidate(
+            classified,
             bannerEventIds,
             eventIds -> classifyEvent(eventIds.stream().flatMap(eventId -> grouped.get(eventId).stream()).toList())
-        );
+        ));
     }
 
     /** Possible duplicates among the latest poll's events; see {@link PossibleDuplicate}. */
@@ -368,7 +465,10 @@ public class MetrolinxAlertNormalizer {
         String title = firstValue(ordered, Evidence::title, "Regional service update");
         String description = withoutRepeatedTitle(title,
             trimRiderBoilerplate(firstValue(ordered, Evidence::description, title)));
-        List<String> lineIds = ordered.stream().flatMap(value -> value.lineIds().stream()).distinct().toList();
+        // Tags say whose riders see the notice; its own words say which lines it is about.
+        RegionalLineAttribution.Attributed attributed = RegionalLineAttribution.attribute(
+            ordered.stream().flatMap(value -> value.lineIds().stream()).distinct().toList(), title, description);
+        List<String> lineIds = attributed.lineIds();
         List<String> tripNumbers = ordered.stream().flatMap(value -> value.tripNumbers().stream()).distinct().toList();
         List<String> structuredStations = ordered.stream().flatMap(value -> value.stationIds().stream()).distinct().toList();
         OffsetDateTime sourceStartsAt = ordered.stream().map(Evidence::startsAt).filter(java.util.Objects::nonNull)
@@ -384,11 +484,20 @@ public class MetrolinxAlertNormalizer {
             .toLowerCase(Locale.CANADA);
         List<RegionalAlertTextDateParser.DateRange> titleDates = RegionalAlertTextDateParser.ranges(title, publishedAt);
         List<RegionalAlertTextDateParser.DateRange> bodyDates = RegionalAlertTextDateParser.ranges(description, publishedAt);
-        if (titleDates.isEmpty() && bodyDates.isEmpty()) {
+        if (titleDates.isEmpty()) {
             // No stated date: "This weekend, GO buses replace UP Express trains" names the weekend it was
             // posted in. Without this the window started at posting (Friday 3:01 AM, while UP ran).
-            titleDates = RegionalAlertTextDateParser.thisWeekend(title, publishedAt);
-            if (titleDates.isEmpty()) bodyDates = RegionalAlertTextDateParser.thisWeekend(description, publishedAt);
+            List<RegionalAlertTextDateParser.DateRange> titleWeekend =
+                RegionalAlertTextDateParser.thisWeekend(title, publishedAt);
+            // Weekdays the body dates after the title's weekend are separate clauses, not the notice's
+            // window: "... adjustments this weekend." adding "On Monday, Nov. 30 and Tuesday, Dec.1, train
+            // service will be adjusted on the Stouffville line" closed Lakeshore East and Stouffville on
+            // that Monday instead of the weekend. Body dates on or before a weekend still date it.
+            if (!titleWeekend.isEmpty() && (bodyDates.isEmpty() || laterWeekdays(bodyDates, titleWeekend.getFirst()))) {
+                titleDates = titleWeekend;
+            } else if (bodyDates.isEmpty()) {
+                bodyDates = RegionalAlertTextDateParser.thisWeekend(description, publishedAt);
+            }
         }
         RegionalAlertTextDateParser.DateRange textDateRange = !titleDates.isEmpty() ? titleDates.getFirst()
             : bodyDates.size() == 1 ? bodyDates.getFirst() : null;
@@ -500,8 +609,18 @@ public class MetrolinxAlertNormalizer {
             maximumDelayMinutes, title, description, startsAt, endsAt, activePeriodBasis,
             sourceStartsAt, sourceEndsAt, publishedAt,
             structuredStations, spanStations, Map.copyOf(stationRoles), Map.copyOf(fieldSources),
-            primary.record().rawPayload(), impacts
+            primary.record().rawPayload(), impacts, attributed.attribution()
         );
+    }
+
+    /** Every date starts once the weekend has ended and covers only weekdays. */
+    private static boolean laterWeekdays(
+        List<RegionalAlertTextDateParser.DateRange> dates, RegionalAlertTextDateParser.DateRange weekend
+    ) {
+        return dates.stream().allMatch(date -> !date.start().isBefore(weekend.endExclusive())
+            && date.start().atZoneSameInstant(TORONTO_ZONE).toLocalDate()
+                .datesUntil(date.endExclusive().atZoneSameInstant(TORONTO_ZONE).toLocalDate())
+                .noneMatch(day -> day.getDayOfWeek().getValue() >= 6));
     }
 
     /** fieldSources key marking a span drawn from one late trip's listed stops. */

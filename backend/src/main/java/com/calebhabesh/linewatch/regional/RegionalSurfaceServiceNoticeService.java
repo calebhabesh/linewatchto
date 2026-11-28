@@ -98,9 +98,10 @@ public class RegionalSurfaceServiceNoticeService {
                 .normalize(feed, List.of(classification)).stream()
                 .anyMatch(alert -> !"advisory".equals(alert.impactKind()));
             if (canonicalImpact) notices.clear();
-            JsonNode message = objectMapper.readTree(record.rawPayload());
-            List<String> routes = values(message.path("Lines"), "Code").stream()
-                .map(this::canonicalRouteCode).distinct().toList();
+            // The lines the notice describes, not the lines Metrolinx posted it for (RegionalLineAttribution).
+            List<String> routes = classification.lineIds().stream()
+                .map(RegionalNetworkCatalog::route).flatMap(java.util.Optional::stream)
+                .map(RegionalNetworkCatalog.Route::number).distinct().toList();
             for (RegionalAlertClassification.Impact impact : classification.impacts()) {
                 boolean timetable = "service-adjustment".equals(impact.serviceEffect())
                     && impact.id().startsWith("timetable-");

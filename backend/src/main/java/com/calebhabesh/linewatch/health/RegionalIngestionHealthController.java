@@ -73,7 +73,8 @@ public class RegionalIngestionHealthController {
             collections,
             availabilityService.summarize(),
             publicSourceEndpoints(),
-            normalizer.possibleDuplicates()
+            normalizer.possibleDuplicates(),
+            normalizer.lineAttribution()
         );
     }
 
@@ -130,7 +131,9 @@ public class RegionalIngestionHealthController {
         RegionalFeedAvailabilityService.RegionalFeedAvailability feedAvailability,
         List<String> sourceEndpoints,
         /** Events from the latest poll that may be one rider event but stay separate; for review. */
-        List<MetrolinxAlertNormalizer.PossibleDuplicate> possibleDuplicates
+        List<MetrolinxAlertNormalizer.PossibleDuplicate> possibleDuplicates,
+        /** Events from the latest poll shown on other lines than Metrolinx tagged them with; for review. */
+        List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution
     ) {}
 
     public record CollectionHealth(

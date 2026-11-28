@@ -38,4 +38,18 @@ class RegionalAlertTextDateParserTest {
             OffsetDateTime.parse("2026-11-12T12:00:00-05:00"))).singleElement()
             .satisfies(range -> assertThat(range.start()).isEqualTo(OffsetDateTime.parse("2026-11-21T00:00:00-05:00")));
     }
+
+    @Test
+    void readsADayWrittenStraightAfterTheMonthsFullStop() {
+        OffsetDateTime published = OffsetDateTime.parse("2026-11-24T14:00:00-05:00");
+
+        assertThat(RegionalAlertTextDateParser.ranges("Dec.1 – Dec. 13: Service adjustments", published))
+            .singleElement().satisfies(range -> {
+                assertThat(range.start()).isEqualTo(OffsetDateTime.parse("2026-12-01T00:00:00-05:00"));
+                assertThat(range.endExclusive()).isEqualTo(OffsetDateTime.parse("2026-12-14T00:00:00-05:00"));
+            });
+        assertThat(RegionalAlertTextDateParser.ranges("On Monday, Nov. 30 and Tuesday, Dec.1, service is adjusted.",
+            published)).extracting(RegionalAlertTextDateParser.DateRange::start).containsExactly(
+                OffsetDateTime.parse("2026-11-30T00:00:00-05:00"), OffsetDateTime.parse("2026-12-01T00:00:00-05:00"));
+    }
 }

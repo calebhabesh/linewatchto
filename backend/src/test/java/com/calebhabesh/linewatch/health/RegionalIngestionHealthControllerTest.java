@@ -127,6 +127,25 @@ class RegionalIngestionHealthControllerTest {
         assertThat(response.possibleDuplicates()).containsExactly(pair);
     }
 
+    @Test
+    void reportsTheLatestPollsLineAttribution() {
+        RegionalIngestionRunStore runStore = mock(RegionalIngestionRunStore.class);
+        RegionalFeedAvailabilityService availabilityService = mock(RegionalFeedAvailabilityService.class);
+        when(runStore.findLatest()).thenReturn(Optional.empty());
+        when(availabilityService.summarize()).thenReturn(availability());
+        MetrolinxAlertNormalizer normalizer = mock(MetrolinxAlertNormalizer.class);
+        var note = new MetrolinxAlertNormalizer.LineAttributionNote("go-534034",
+            List.of("regional-br", "regional-ki", "regional-lw"), List.of("regional-le", "regional-st"),
+            MetrolinxAlertNormalizer.LineAttributionNote.FOLDED, "go-533119");
+        when(normalizer.lineAttribution()).thenReturn(List.of(note));
+
+        var response = new RegionalIngestionHealthController(
+            new MetrolinxProperties(), runStore, mock(RegionalIngestionFreshness.class), availabilityService, normalizer
+        ).health();
+
+        assertThat(response.lineAttribution()).containsExactly(note);
+    }
+
     private static MetrolinxAlertNormalizer normalizer() {
         return new MetrolinxAlertNormalizer(java.time.Clock.systemUTC());
     }
