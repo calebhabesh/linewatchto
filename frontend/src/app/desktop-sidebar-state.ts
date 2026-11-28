@@ -182,8 +182,11 @@ export function restingSidebarRight(sidebar: HTMLElement | null | undefined): nu
   return rect.left - slide + (Number.isFinite(width) && width > 0 ? width : rect.width);
 }
 
-/** Windows narrower than this are half-screen or quarter tiles (map-legends.css uses the same 1024px). */
-const DESKTOP_TILED_WINDOW_MAX_WIDTH = 1024;
+/**
+ * Windows narrower than this are half-screen or quarter tiles: about 1040-1055px on a 1440p
+ * monitor, under 1000px on 1080p. Laptop windows (1260px at 133%, 1280px) sit above it.
+ */
+const DESKTOP_TILED_WINDOW_MAX_WIDTH = 1200;
 
 /** The toolbar's height as a row (56px, map-controls.css). */
 const DESKTOP_CONTROL_RAIL_ROW_HEIGHT = 56;
@@ -380,7 +383,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
       placement = placeWith(rail.offsetWidth);
     }
     // Still too narrow beside an open sidebar on a tiled window (half-screen and quarter
-    // tiles, under 1024px, the legend's tile breakpoint): the toolbar stands as an icon column
+    // tiles, under 1200px): the toolbar stands as an icon column
     // under the right-hand buttons, as map apps stack their zoom buttons, as wide as the info
     // button and flush with its right edge. Laptop windows keep the second row. The column
     // drops the network switch, so it stacks only while the sidebar shows its own (Status
