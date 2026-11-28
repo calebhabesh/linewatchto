@@ -190,6 +190,15 @@ describe("desktop map insets and occlusion helpers", () => {
     };
     assert.equal(measureDesktopMapInsets(mockContainer, railWithDeck).top, 184);
 
+    // Standing as a column down the map's edge, the toolbar insets the map only as far as a
+    // second row of it would.
+    const verticalRail = {
+      ...mockRail,
+      dataset: { orientation: "vertical" },
+      getBoundingClientRect: () => ({ width: 72, height: 260, top: 88, bottom: 348 }),
+    };
+    assert.equal(measureDesktopMapInsets(mockContainer, verticalRail).top, 144);
+
     globalThis.window = origWindow;
   });
 

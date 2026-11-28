@@ -56,6 +56,15 @@ describe("desktop toolbar placement", () => {
     assert.equal(placement.left + 298, 944);
   });
 
+  it("puts a toolbar standing as a column under the right-hand buttons, even where it fits the top row", () => {
+    // A quarter tile: 920px map, sidebar edge at 420, buttons 667-904; the 56px column would
+    // fit the gap between them, where it floated mid-map. It sits flush under the info button.
+    const placement = placeDesktopControlRail({
+      containerWidth: 920, workspaceLeft: 420, railWidth: 56, rightControls: { left: 667, right: 904, bottom: 76 }, secondRow: true,
+    });
+    assert.deepEqual(placement, { left: 848, top: 84 });
+  });
+
   it("keeps a second row clear of the sidebar when it can't reach the buttons' edge", () => {
     const placement = placeDesktopControlRail({
       containerWidth: 760, workspaceLeft: 420, railWidth: 330, rightControls: { left: 507, right: 744, bottom: 76 },

@@ -277,7 +277,8 @@
 }
 
 .dark .desktop-nav-rail {
-  background: #06090e;
+  /* About 7 levels under the sidebar's #0a0c10 (the gap it had to the old #0c1017 sidebar). */
+  background: #040507;
   border-right: none;
   box-shadow: 1px 0 2px rgba(0, 0, 0, 0.2);
 }
@@ -408,8 +409,12 @@
   border-color: currentColor;
 }
 
+/* Tabs keep a fixed 6px left inset rather than centring. A short window (a quarter tile) makes
+   the list scroll; its scrollbar narrowed the list, centred tabs shifted to x 1, and the active
+   tab's indicator (6px left of the tab) was clipped by the list's overflow. */
 .desktop-rail-items {
-  align-items: center;
+  align-items: flex-start;
+  box-sizing: border-box;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -420,6 +425,7 @@
   overscroll-behavior: contain;
   scrollbar-color: rgba(100, 116, 139, 0.32) transparent;
   scrollbar-width: thin;
+  padding-left: 6px;
   width: 100%;
 }
 
@@ -456,7 +462,8 @@
   padding: 6px 4px;
   position: relative;
   transition: background-color 100ms ease, color 100ms ease;
-  width: 68px;
+  /* 4px narrower beside the scrollbar. */
+  width: min(68px, 100%);
 }
 
 .desktop-rail-item:hover {
@@ -818,7 +825,7 @@
 }
 
 .desktop-rail-notice-shortcuts {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -846,7 +853,7 @@
 }
 
 .desktop-rail-alert-shortcuts {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -916,7 +923,7 @@
 }
 
 .desktop-rail-bottom-group {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -930,7 +937,8 @@
   border-radius: 1px;
   flex-shrink: 0;
   height: 1px;
-  margin: 6px auto;
+  /* Centred under a 68px tab from the list's left inset. */
+  margin: 6px 0 6px 16px;
   width: 36px;
 }
 
@@ -1024,7 +1032,8 @@
 }
 
 .dark .desktop-sidebar-container {
-  background: #0c1017;
+  /* The map controls' surface (--panel-opaque), so sidebar, toolbar and buttons are one black. */
+  background: var(--panel-opaque, #0a0c10);
   border-right: none;
   box-shadow: 1px 0 2px rgba(0, 0, 0, 0.2);
 }
@@ -1837,9 +1846,10 @@
   padding: 3px 8px;
   width: 100%;
   color: var(--text, #0f172a);
-  font-size: 16px;
+  /* Key info: one size under the card's 18px title (desktop-status-incident-title), never over it. */
+  font-size: 17px;
   font-weight: 650;
-  line-height: 22px;
+  line-height: 24px;
 }
 
 .dark .desktop-status-incident-location {

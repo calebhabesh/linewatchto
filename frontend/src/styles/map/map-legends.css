@@ -63,7 +63,7 @@
   }
 
   .dark .desktop-map-legend::before {
-    background: rgb(12 16 23 / 0.82); /* sidebar: #0c1017 */
+    background: rgb(10 12 16 / 0.82); /* sidebar: #0a0c10 */
   }
 
   .high-contrast .desktop-map-legend::before {

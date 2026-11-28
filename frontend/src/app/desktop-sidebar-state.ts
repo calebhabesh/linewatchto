@@ -182,6 +182,9 @@ export function restingSidebarRight(sidebar: HTMLElement | null | undefined): nu
   return rect.left - slide + (Number.isFinite(width) && width > 0 ? width : rect.width);
 }
 
+/** The toolbar's height as a row (56px, map-controls.css). */
+const DESKTOP_CONTROL_RAIL_ROW_HEIGHT = 56;
+
 /** The sidebar's open, close and resize curve; the toolbar moves on it. */
 const DESKTOP_RAIL_GLIDE: KeyframeAnimationOptions = {
   duration: 160,
@@ -198,7 +201,9 @@ export type DesktopControlRailPlacement = { left: number; top: number };
  * centered over the whole map and moves only to clear the right-hand buttons. When the gap is too
  * narrow (tiled and half-screen windows) it tucks under the right-hand buttons on a second row,
  * right edges aligned, so the two stack as one group in the corner; centered under the map they
- * sat on a diagonal. It never moves left past the sidebar's edge.
+ * sat on a diagonal. It never moves left past the sidebar's edge. A toolbar standing as a column
+ * (`secondRow`) always takes the second row (in the gap on the top row it floated mid-map), 8px
+ * under the buttons, the gap between them.
  */
 export function placeDesktopControlRail({
   containerWidth,
@@ -207,6 +212,7 @@ export function placeDesktopControlRail({
   rightControls,
   margin = 16,
   top = 20,
+  secondRow = false,
 }: {
   containerWidth: number;
   workspaceLeft: number;
@@ -214,11 +220,12 @@ export function placeDesktopControlRail({
   rightControls: { left: number; right?: number; bottom: number } | null;
   margin?: number;
   top?: number;
+  secondRow?: boolean;
 }): DesktopControlRailPlacement {
   const rightEdge = rightControls?.left ?? containerWidth;
   const lowestLeft = workspaceLeft > 0 ? workspaceLeft + margin : margin;
   const highestLeft = rightEdge - margin - railWidth;
-  if (highestLeft >= lowestLeft) {
+  if (!secondRow && highestLeft >= lowestLeft) {
     const preferred = workspaceLeft > 0
       ? (workspaceLeft + rightEdge - railWidth) / 2
       : (containerWidth - railWidth) / 2;
@@ -226,9 +233,11 @@ export function placeDesktopControlRail({
   }
 
   const rowRight = rightControls?.right ?? containerWidth - margin;
+  const rowLeft = Math.max(lowestLeft, rowRight - railWidth);
   return {
-    left: Math.round(Math.max(lowestLeft, rowRight - railWidth)),
-    top: Math.round((rightControls?.bottom ?? top) + 12),
+    // A column's right edge meets the info button's exactly, fractional or not.
+    left: secondRow ? rowLeft : Math.round(rowLeft),
+    top: Math.round((rightControls?.bottom ?? top) + (secondRow ? 8 : 12)),
   };
 }
 
@@ -312,6 +321,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
       }
       delete rail.dataset.compact;
       delete rail.dataset.hideNetwork;
+      delete rail.dataset.orientation;
       stopGlide();
       placed = null;
       const cluster = shell?.querySelector<HTMLElement>(".map-utility-cluster");
@@ -331,6 +341,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
         containerWidth: containerRect.width,
         workspaceLeft,
         railWidth,
+        secondRow: rail.dataset.orientation === "vertical",
         rightControls: cluster
           ? {
             left: cluster.left - containerRect.left,
@@ -355,6 +366,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     if (!clusterHeld) setCompact(clusterElement, false);
     setCompact(rail, false);
     delete rail.dataset.hideNetwork;
+    delete rail.dataset.orientation;
     let placement = placeWith(rail.offsetWidth);
     if (placement.top !== 20) {
       setCompact(rail, true);
@@ -363,6 +375,17 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     if (placement.top !== 20 && !clusterHeld) {
       setCompact(clusterElement, true);
       placement = placeWith(rail.offsetWidth);
+    }
+    // Still too narrow beside an open sidebar (half-screen and quarter tiles): the toolbar
+    // stands as an icon column under the right-hand buttons, as map apps stack their zoom
+    // buttons, as wide as the info button and flush with its right edge. It drops the
+    // network switch, which the sidebar repeats. The Map View keeps its row: its layer
+    // switches hang beneath it as a second deck.
+    if (placement.top !== 20 && sidebarRight !== null && !rail.querySelector(".map-view-layers-row")) {
+      rail.dataset.orientation = "vertical";
+      rail.dataset.hideNetwork = "true";
+      // Its drawn width: 3.5rem is fractional at some root sizes, and offsetWidth rounds it.
+      placement = placeWith(rail.getBoundingClientRect().width);
     }
     // Beside a floating sidebar on a narrow window even the second row can be
     // too short. The sidebar has its own network switch, so drop the toolbar's.
@@ -465,7 +488,14 @@ export function measureDesktopMapInsets(
     if (railRect.width > 0 && railRect.height > 0) {
       // The TTC Map View's layer switches hang under the toolbar as its second deck.
       const deck = effectiveRail.querySelector<HTMLElement>(".map-view-layers-row")?.getBoundingClientRect();
-      const railBottom = deck && deck.height > 0 ? Math.max(railRect.bottom, deck.bottom) : railRect.bottom;
+      // A toolbar standing as a column under the right-hand buttons runs down the map's edge
+      // rather than across its top; the map is framed below its first button-height, where a
+      // second row of the toolbar would end, so the camera doesn't change with its shape.
+      const railBottom = deck && deck.height > 0
+        ? Math.max(railRect.bottom, deck.bottom)
+        : effectiveRail.dataset?.orientation === "vertical"
+          ? Math.min(railRect.bottom, railRect.top + DESKTOP_CONTROL_RAIL_ROW_HEIGHT)
+          : railRect.bottom;
       top = Math.min(containerRect.height, Math.max(0, Math.round(railBottom - containerRect.top)));
     }
   }
