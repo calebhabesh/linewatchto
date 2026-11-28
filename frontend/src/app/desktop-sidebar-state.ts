@@ -182,6 +182,9 @@ export function restingSidebarRight(sidebar: HTMLElement | null | undefined): nu
   return rect.left - slide + (Number.isFinite(width) && width > 0 ? width : rect.width);
 }
 
+/** Windows narrower than this are half-screen or quarter tiles (map-legends.css uses the same 1024px). */
+const DESKTOP_TILED_WINDOW_MAX_WIDTH = 1024;
+
 /** The toolbar's height as a row (56px, map-controls.css). */
 const DESKTOP_CONTROL_RAIL_ROW_HEIGHT = 56;
 
@@ -376,16 +379,18 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
       setCompact(clusterElement, true);
       placement = placeWith(rail.offsetWidth);
     }
-    // Still too narrow beside an open sidebar (half-screen and quarter tiles): the toolbar
-    // stands as an icon column under the right-hand buttons, as map apps stack their zoom
-    // buttons, as wide as the info button and flush with its right edge. It drops the
-    // network switch, so it stacks only while the sidebar shows its own (Status does; a
-    // station's details don't, and a 1280px window then had no switch at all). The Map View
-    // keeps its row: its layer switches hang beneath it as a second deck.
+    // Still too narrow beside an open sidebar on a tiled window (half-screen and quarter
+    // tiles, under 1024px, the legend's tile breakpoint): the toolbar stands as an icon column
+    // under the right-hand buttons, as map apps stack their zoom buttons, as wide as the info
+    // button and flush with its right edge. Laptop windows keep the second row. The column
+    // drops the network switch, so it stacks only while the sidebar shows its own (Status
+    // does; a station's details don't). The Map View keeps its row: its layer switches hang
+    // beneath it as a second deck.
     const sidebarElement = shell?.querySelector<HTMLElement>(".desktop-sidebar-container") ?? null;
     const sidebarHasNetworkSwitch = Boolean(sidebarElement
       && [...sidebarElement.querySelectorAll(".network-selector")].some((selector) => visibleRect(selector)));
-    if (placement.top !== 20 && sidebarRight !== null && sidebarHasNetworkSwitch
+    if (placement.top !== 20 && window.innerWidth < DESKTOP_TILED_WINDOW_MAX_WIDTH
+      && sidebarRight !== null && sidebarHasNetworkSwitch
       && !rail.querySelector(".map-view-layers-row")) {
       rail.dataset.orientation = "vertical";
       rail.dataset.hideNetwork = "true";
