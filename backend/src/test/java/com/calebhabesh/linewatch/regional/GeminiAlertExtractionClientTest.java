@@ -68,7 +68,11 @@ class GeminiAlertExtractionClientTest {
         assertThat(request.path("generationConfig").path("responseMimeType").asText()).isEqualTo("application/json");
         JsonNode section = schema.path("properties").path("spans").path("items");
         assertThat(schema.path("properties").path("spans").path("type").asText()).isEqualTo("ARRAY");
-        assertThat(section.path("required")).extracting(JsonNode::asText).containsExactly("from", "to");
+        // The notice's words come before the stations they name.
+        assertThat(section.path("required")).extracting(JsonNode::asText).containsExactly("quote", "from", "to");
+        assertThat(section.path("propertyOrdering")).extracting(JsonNode::asText).containsExactly("quote", "from", "to");
+        assertThat(schema.path("properties").path("listedStations").path("items").path("required"))
+            .extracting(JsonNode::asText).containsExactly("quote", "station");
         for (String end : List.of("from", "to")) {
             assertThat(section.path("properties").path(end).path("enum")).extracting(JsonNode::asText)
                 .containsExactly("bloor", "mount-dennis", "pearson-airport", "union", "weston");
@@ -76,7 +80,7 @@ class GeminiAlertExtractionClientTest {
         assertThat(schema.path("properties").has("spanFrom")).isFalse();
         // Where trains still run is reported as sections; the closed rest of the line is worked out in code.
         assertThat(schema.path("properties").path("runningSections").path("items").path("required"))
-            .extracting(JsonNode::asText).containsExactly("from", "to");
+            .extracting(JsonNode::asText).containsExactly("quote", "from", "to");
         assertThat(schema.path("propertyOrdering")).extracting(JsonNode::asText)
             .startsWith("effect", "scope", "runningSections", "spans");
         assertThat(schema.path("properties").path("skippedStations").path("items").path("enum"))
@@ -114,11 +118,18 @@ class GeminiAlertExtractionClientTest {
         String text = GeminiAlertExtractionClient.noticeText(new RegionalAlertExtractionInput("go-534591",
             List.of("regional-st"), "Dec. 12 and 13: Service adjustments",
             "GO trains will run between Old Elm/Mount Joy GO and Scarborough GO.", List.of()));
+        assertThat(text).contains("- Scarborough (not a Stouffville Line station) lies on the stretch between Union "
+            + "and Kennedy. A running section ending at Scarborough ends at kennedy when its trains come from the Kennedy "
+            + "side, and at union when they come from the Union side. An affected section (spans) ending there covers the "
+            + "whole Union-Kennedy stretch: it ends at union when its other end is on the Kennedy side, and at kennedy "
+            + "when it is on the Union side.");
+        // "A track switch issue between Danforth GO and Kennedy GO" delays Stouffville trains between Union and Kennedy.
         assertThat(text).contains("Other stations these trains reach:\n- Danforth (not a Stouffville Line station)");
-        assertThat(text).contains("- Scarborough (not a Stouffville Line station) "
-            + "lies on the stretch between Union and Kennedy: a section ending at Scarborough ends at kennedy when its "
-            + "trains come from the Kennedy side, and at union when they come from the Union side.");
-        assertThat(GeminiAlertExtractionClient.noticeText(INPUT)).doesNotContain("Other stations");
+        assertThat(GeminiAlertExtractionClient.noticeText(INPUT)).doesNotContain("Other stations").doesNotContain("branch");
+        // Route order lists Hamilton GO Centre between West Harbour and Confederation; it is a branch from Aldershot.
+        assertThat(GeminiAlertExtractionClient.noticeText(new RegionalAlertExtractionInput("go-1", List.of("regional-lw"),
+            "Dec. 5-6: Service adjustments", "GO trains will run between Niagara Falls and Aldershot GO.", List.of())))
+            .contains("Lakeshore West branches at Aldershot: hamilton (Hamilton GO Centre) is on a short branch");
     }
 
     @Test

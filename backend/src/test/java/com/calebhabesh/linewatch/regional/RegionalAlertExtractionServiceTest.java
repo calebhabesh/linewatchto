@@ -55,7 +55,8 @@ class RegionalAlertExtractionServiceTest {
         when(store.findDue(eq(MODEL), anyString(), any(), any(), eq(5))).thenReturn(List.of(
             new RegionalAlertExtractionStore.Due(11, service.inputJson(input), deterministicJson("union", "weston"), 0)));
         when(client.extract(any())).thenReturn(objectMapper.readTree("""
-            {"effect":"no-service","scope":"segment-span","spanFrom":"union","spanTo":"pearson-airport",
+            {"effect":"no-service","scope":"segment-span","spans":[{"from":"union","to":"pearson-airport",
+             "quote":"GO buses replace UP Express trains between Union Station and Pearson Airport"}],
              "listedStations":[],"replacement":"go-bus","skippedStations":["weston"],"statedWindow":null,
              "confidence":"high"}
             """));
@@ -86,6 +87,28 @@ class RegionalAlertExtractionServiceTest {
         service.processDue();
 
         verify(store).finish(eq(12L), eq("rejected"), eq("schema:unknown-station"), any());
+        verify(store, never()).succeed(any(Long.class), any(), any(), any());
+    }
+
+    @Test
+    void rejectsReadingsThatPlaceTheNoticeWhereItsWordsDoNot() {
+        when(store.findDue(any(), any(), any(), any(), anyInt())).thenReturn(List.of(
+            new RegionalAlertExtractionStore.Due(15, service.inputJson(upInput()), deterministicJson("union", "weston"), 0),
+            new RegionalAlertExtractionStore.Due(16, service.inputJson(upInput()), deterministicJson("union", "weston"), 0)));
+        when(client.extract(any())).thenReturn(
+            objectMapper.readTree("""
+                {"effect":"no-service","scope":"segment-span","spans":[{"from":"bloor","to":"weston",
+                 "quote":"No UP Express service between Bloor and Weston"}],"replacement":"go-bus","confidence":"high"}
+                """),
+            objectMapper.readTree("""
+                {"effect":"no-service","scope":"segment-span","spanFrom":"union","spanTo":"weston",
+                 "replacement":"go-bus","confidence":"high"}
+                """));
+
+        service.processDue();
+
+        verify(store).finish(eq(15L), eq("rejected"), eq("evidence:span-quote-not-in-notice"), any());
+        verify(store).finish(eq(16L), eq("rejected"), eq("evidence:span-quote-missing"), any());
         verify(store, never()).succeed(any(Long.class), any(), any(), any());
     }
 
@@ -255,7 +278,7 @@ class RegionalAlertExtractionServiceTest {
 
     private static RegionalAlertExtractionInput upInput() {
         return new RegionalAlertExtractionInput("up-1", List.of("regional-up"), "Weekend service adjustments",
-            "GO buses replace UP Express trains.", List.of());
+            "GO buses replace UP Express trains between Union Station and Pearson Airport.", List.of());
     }
 
     private String deterministicJson(String from, String to) {
@@ -268,7 +291,8 @@ class RegionalAlertExtractionServiceTest {
         return new RegionalAlertClassification("up-1",
             List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M1")),
             List.of("regional-up"), List.of(), "planned", effect, null, "segment-span", null, "go-bus", null,
-            "Weekend service adjustments", "GO buses replace UP Express trains.", start, start.plusDays(2),
+            "Weekend service adjustments", "GO buses replace UP Express trains between Union Station and Pearson Airport.",
+            start, start.plusDays(2),
             "text-date-range", start, start.plusDays(2), start, List.of(), List.of("union", "weston"), Map.of(),
             Map.of(), "{}", List.of(new RegionalAlertClassification.Impact("window-0", effect, "segment-span",
                 List.of("union", "weston"), start, start.plusDays(2), "text-date-range", "explicit service window", null)));

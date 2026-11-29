@@ -121,12 +121,19 @@ class NoticeReadingEvalTest {
         }
     }
 
-    /** Validates and grades one model reply as production would use it. */
+    /** Validates, checks the evidence of, and grades one model reply as production would use it. */
     static Run judge(NoticeReadingCases.Case notice, int attempt, JsonNode reply) {
         RegionalAlertExtractionInput input = notice.input();
         RegionalAlertExtraction.Validation validation = RegionalAlertExtraction.validate(reply, input);
         if (!validation.valid()) return new Run(notice, attempt, "rejected", null, validation.rejection(), null, reply);
         NoticeReadingCases.Grade grade = NoticeReadingCases.grade(notice, validation.extraction());
+        // A reading whose quotes do not back its places is rejected in production; record whether it was right.
+        String unsupported = RegionalReadingEvidence.check(reply, validation.extraction(), input);
+        if (unsupported != null) {
+            return new Run(notice, attempt, grade.correct() ? "unsupported-correct" : "unsupported-wrong",
+                validation.extraction(), "evidence:" + unsupported + (grade.correct() ? "" : "; " + grade.reason()),
+                grade.skippedAgrees(), reply);
+        }
         return new Run(notice, attempt, grade.correct() ? "correct" : "wrong", validation.extraction(),
             grade.reason(), grade.skippedAgrees(), reply, shown(notice, validation.extraction()));
     }

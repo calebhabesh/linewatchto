@@ -270,6 +270,13 @@ public class RegionalAlertExtractionService {
                         input.canonicalEventId(), validation.rejection());
                     continue;
                 }
+                String unsupported = RegionalReadingEvidence.check(reply, validation.extraction(), input);
+                if (unsupported != null) {
+                    store.finish(item.id(), "rejected", "evidence:" + unsupported, OffsetDateTime.now(clock));
+                    log.warn("Model reading for Metrolinx event {} placed it where the notice does not say ({}); "
+                        + "using the deterministic classification", input.canonicalEventId(), unsupported);
+                    continue;
+                }
                 List<String> differences = RegionalAlertExtractionPolicy.differences(
                     parseReading(item.deterministicJson()), validation.extraction());
                 store.succeed(item.id(), resultJson(validation.extraction()),

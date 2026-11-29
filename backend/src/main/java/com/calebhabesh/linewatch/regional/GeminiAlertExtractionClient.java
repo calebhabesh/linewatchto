@@ -45,21 +45,28 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         - unknown: none of the above is stated.
         scope:
         - corridor: the whole line is affected.
-        - segment-span: one or more sections of line, each between two stations, are affected.
+        - segment-span: one or more sections of line, each between two stations, are affected; give them in \
+        spans or runningSections. A notice that names no section is unknown, not segment-span.
         - listed-stations: only specific stations are closed or affected; the track between them is not.
         - unknown: the notice does not say where.
+        Every section and listed station carries quote: the words of the notice that state it, copied \
+        exactly (one sentence or clause) and naming its stations. A place no words of the notice state is \
+        not reported.
         runningSections: when the notice says where trains still run ("GO trains will run between X and \
-        Y"), every such section as {from, to}; otherwise an empty list. Where buses run is never a \
+        Y"), every such section as {quote, from, to}; otherwise an empty list. Where buses run is never a \
         running section. A slash or "or" between two stations ("Old Elm/Mount Joy GO", "Stratford or \
         Kitchener GO") names alternative ends of one section, because some trips end at each: use the \
         one farther from the section's other end. A station that is not in the line's list counts as the \
         line station given for it under "Other stations these trains reach".
-        spans: for segment-span only, every affected section as {from, to}: the two stations that bound \
-        it, in the order the notice names them. List each separate section once. When a no-service \
+        spans: for segment-span only, every affected section as {quote, from, to}: the two stations that \
+        bound it, in the order the notice names them. A closed section's quote says there is no service or \
+        that buses replace trains there. List each separate section once. When a no-service \
         notice says where trains still run, give runningSections and leave spans empty: the closed \
         sections are the rest of the line, and they are worked out from runningSections. Stations a \
         replacement bus skips are never section ends.
-        listedStations: for listed-stations only, the stations the notice names as affected.
+        listedStations: for listed-stations only, each station the notice names as affected, as {quote, \
+        station}; a station Metrolinx tagged on a notice that names no station ("No GO train service at \
+        this station") quotes that sentence.
         replacement: go-bus when GO buses replace trains, bus for other buses, none when no replacement is \
         mentioned, unknown otherwise.
         skippedStations: stations the replacement service does not serve.
@@ -67,6 +74,12 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         confidence: high only when the effect, scope and stations are all stated explicitly; medium when \
         one of them needs interpretation; low otherwise.
         """;
+
+    /** Lines whose route order hides a branch. */
+    private static final java.util.Map<String, String> BRANCH_NOTES = java.util.Map.of("regional-lw",
+        "Lakeshore West branches at Aldershot: hamilton (Hamilton GO Centre) is on a short branch of its own, and "
+            + "west-harbour, confederation, st-catharines and niagara-falls continue the main line. A section on one "
+            + "side of Aldershot does not include the other branch.");
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -150,14 +163,22 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
             for (RegionalNetworkCatalog.PassingStation station : RegionalNetworkCatalog.passingStations(lineId)) {
                 RegionalNetworkCatalog.route(lineId).ifPresent(route -> passing.add("- " + name(station.stationId())
                     + " (not a " + route.displayName() + " station) lies on the stretch between "
-                    + name(station.routeStationA()) + " and " + name(station.routeStationB()) + ": a section ending at "
-                    + name(station.stationId()) + " ends at " + station.routeStationB() + " when its trains come from the "
-                    + name(station.routeStationB()) + " side, and at " + station.routeStationA() + " when they come from the "
+                    + name(station.routeStationA()) + " and " + name(station.routeStationB()) + ". A running section "
+                    + "ending at " + name(station.stationId()) + " ends at " + station.routeStationB() + " when its trains "
+                    + "come from the " + name(station.routeStationB()) + " side, and at " + station.routeStationA()
+                    + " when they come from the " + name(station.routeStationA()) + " side. An affected section (spans) "
+                    + "ending there covers the whole " + name(station.routeStationA()) + "-" + name(station.routeStationB())
+                    + " stretch: it ends at " + station.routeStationA() + " when its other end is on the "
+                    + name(station.routeStationB()) + " side, and at " + station.routeStationB() + " when it is on the "
                     + name(station.routeStationA()) + " side."));
             }
         }
         if (!passing.isEmpty()) {
             text.append("Other stations these trains reach:\n").append(String.join("\n", passing)).append('\n');
+        }
+        for (String lineId : input.lineIds()) {
+            String note = BRANCH_NOTES.get(lineId);
+            if (note != null) text.append(note).append('\n');
         }
         if (!input.structuredStationIds().isEmpty()) {
             text.append("Stations Metrolinx tagged on this notice: ")
@@ -179,7 +200,7 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         enumField(fields, "scope", RegionalAlertExtraction.SCOPES, false);
         sectionList(fields, "runningSections", stations);
         sectionList(fields, "spans", stations);
-        stationList(fields, "listedStations", stations);
+        quotedStationList(fields, "listedStations", stations);
         enumField(fields, "replacement", RegionalAlertExtraction.REPLACEMENTS, false);
         stationList(fields, "skippedStations", stations);
         fields.putObject("statedWindow").put("type", "STRING").put("nullable", true);
@@ -200,20 +221,36 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         values.stream().sorted().forEach(allowed::add);
     }
 
+    /** Sections as [{quote, from, to}]: the notice's words come first, then the stations they name. */
     private static void sectionList(ObjectNode fields, String name, List<String> stations) {
         ObjectNode field = fields.putObject(name);
         field.put("type", "ARRAY");
         ObjectNode section = field.putObject("items");
         section.put("type", "OBJECT");
         ObjectNode ends = section.putObject("properties");
+        ends.putObject("quote").put("type", "STRING");
         for (String end : List.of("from", "to")) {
             ObjectNode station = ends.putObject(end);
             station.put("type", "STRING");
             ArrayNode allowed = station.putArray("enum");
             stations.stream().sorted().forEach(allowed::add);
         }
-        section.putArray("required").add("from").add("to");
-        section.putArray("propertyOrdering").add("from").add("to");
+        section.putArray("required").add("quote").add("from").add("to");
+        section.putArray("propertyOrdering").add("quote").add("from").add("to");
+    }
+
+    /** Listed stations as [{quote, station}]. */
+    private static void quotedStationList(ObjectNode fields, String name, List<String> stations) {
+        ObjectNode field = fields.putObject(name);
+        field.put("type", "ARRAY");
+        ObjectNode item = field.putObject("items");
+        item.put("type", "OBJECT");
+        ObjectNode properties = item.putObject("properties");
+        properties.putObject("quote").put("type", "STRING");
+        ArrayNode allowed = properties.putObject("station").put("type", "STRING").putArray("enum");
+        stations.forEach(allowed::add);
+        item.putArray("required").add("quote").add("station");
+        item.putArray("propertyOrdering").add("quote").add("station");
     }
 
     private static void stationList(ObjectNode fields, String name, List<String> stations) {

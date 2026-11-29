@@ -166,6 +166,20 @@ class RegionalAlertExtractionPolicyTest {
         assertThat(refined.scope()).isEqualTo("segment-span");
         assertThat(refined.spanStationIds()).containsExactly("guelph-central", "stratford");
 
+        // An end naming alternatives reaches the farther one, as the quoted words read: trains ran to
+        // Allandale Waterfront, so Aurora to Allandale Waterfront stays open.
+        RegionalAlertExtractionInput barrie = new RegionalAlertExtractionInput("go-524721", List.of("regional-br"),
+            "Barrie line service adjusted Sept. 12- 13 and 19- 20", "This weekend, there will be no GO Transit service "
+                + "between Downsview Park GO and Union Station due to planned construction. GO trains will run between "
+                + "Allandale Waterfront/Aurora and Downsview Park GO.", List.of());
+        var alternatives = RegionalAlertExtraction.validate(reply("""
+            {"effect":"no-service","scope":"segment-span","runningSections":[{"from":"aurora","to":"downsview-park",
+             "quote":"GO trains will run between Allandale Waterfront/Aurora and Downsview Park GO"}],
+             "replacement":"none","confidence":"high"}
+            """), barrie).extraction();
+        assertThat(alternatives.span()).containsExactly("union", "downsview-park");
+        assertThat(alternatives.runningSections()).containsExactly("downsview-park", "allandale-waterfront");
+
         // Running sections that close nothing say where trains run, not where they do not.
         assertThat(RegionalAlertExtraction.validate(reply("""
             {"effect":"service-adjustment","scope":"segment-span","runningSections":[{"from":"union","to":"stratford"}],

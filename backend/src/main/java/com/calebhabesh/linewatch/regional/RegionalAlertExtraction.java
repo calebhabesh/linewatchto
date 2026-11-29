@@ -104,6 +104,7 @@ record RegionalAlertExtraction(
         // A closure that says where trains still run closes the rest of its one line.
         RegionalNetworkCatalog.Route line = input.lineIds().size() == 1
             ? RegionalNetworkCatalog.route(input.lineIds().getFirst()).orElse(null) : null;
+        if (line != null) running = widened(reply.path("runningSections"), running, line, input.lineIds());
         List<String> outside = "no-service".equals(effect) && !running.isEmpty() && line != null
             ? RegionalSpans.outside(line, running) : List.of();
         if (!outside.isEmpty()) {
@@ -137,6 +138,40 @@ record RegionalAlertExtraction(
             : RegionalSpans.flatten(running.stream().map(section -> inRouteOrder(line, section)).toList());
         return new Validation(new RegionalAlertExtraction(effect, scope, span, listed, replacement,
             skipped, window, confidence, outside.isEmpty() ? List.of() : runningPairs), null);
+    }
+
+    /**
+     * A running section reaches as far as the words it quotes, read as the classifier reads them: an end
+     * naming alternatives ("Allandale Waterfront/Aurora and Downsview Park GO": some trips end at each)
+     * reaches the farther one. Readings took the nearer alternative and closed Aurora to Allandale
+     * Waterfront, where trains ran. A quote that does not read cleanly, or reads as no section containing
+     * the reading's, leaves the section as read.
+     */
+    private static List<List<String>> widened(JsonNode items, List<List<String>> running,
+        RegionalNetworkCatalog.Route route, List<String> lineIds) {
+        if (!items.isArray() || running.isEmpty()) return running;
+        List<List<String>> result = new ArrayList<>();
+        for (List<String> section : running) {
+            List<String> reach = section;
+            for (JsonNode item : items) {
+                if (!section.equals(List.of(item.path("from").asText("").strip().toLowerCase(Locale.ROOT),
+                    item.path("to").asText("").strip().toLowerCase(Locale.ROOT)))) continue;
+                RegionalRunningSections.Reading quoted = RegionalRunningSections.read(item.path("quote").asText(""), lineIds);
+                List<List<String>> covering = !quoted.clean() ? List.of() : quoted.running().stream()
+                    .filter(parsed -> covers(route, parsed, section)).toList();
+                if (covering.size() == 1) reach = covering.getFirst();
+                break;
+            }
+            if (!result.contains(reach)) result.add(reach);
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean covers(RegionalNetworkCatalog.Route route, List<String> outer, List<String> inner) {
+        List<String> stations = route.stationIds();
+        int outerLow = Math.min(stations.indexOf(outer.getFirst()), stations.indexOf(outer.getLast()));
+        int outerHigh = Math.max(stations.indexOf(outer.getFirst()), stations.indexOf(outer.getLast()));
+        return outerLow >= 0 && inner.stream().map(stations::indexOf).allMatch(index -> outerLow <= index && index <= outerHigh);
     }
 
     private static List<String> inRouteOrder(RegionalNetworkCatalog.Route route, List<String> section) {
@@ -189,7 +224,9 @@ record RegionalAlertExtraction(
         List<String> stations = new ArrayList<>();
         JsonNode values = reply.path(field);
         if (!values.isArray()) return List.of();
-        for (JsonNode value : values) {
+        for (JsonNode item : values) {
+            // Listed stations come as {quote, station}; stored readings keep the bare station.
+            JsonNode value = item.isObject() ? item.path("station") : item;
             if (!value.isString() || value.asString().isBlank()) continue;
             String stationId = value.asString().strip().toLowerCase(Locale.ROOT);
             if (!stations.contains(stationId)) stations.add(stationId);
