@@ -398,6 +398,24 @@ public final class RegionalNetworkCatalog {
         return SEGMENTS;
     }
 
+    /**
+     * A station of another line that a line's trains can turn back at, on the stretch between two
+     * of the line's own stations. Notices name it as a running section's end ("GO trains will run
+     * between Old Elm/Mount Joy GO and Scarborough GO"); on the line it stands for the route station
+     * on the running side, since the stretch past it is one segment.
+     */
+    public record PassingStation(String lineId, String stationId, String routeStationA, String routeStationB) {}
+
+    // Stouffville trains turn back at Scarborough (Lakeshore East) during Stouffville line work
+    // (Nov. 21 and Dec. 12-13, 2026), reached from Kennedy on the Kennedy-Union stretch.
+    private static final List<PassingStation> PASSING_STATIONS = List.of(
+        new PassingStation("regional-st", "scarborough", "union", "kennedy")
+    );
+
+    public static List<PassingStation> passingStations(String lineId) {
+        return PASSING_STATIONS.stream().filter(station -> station.lineId().equals(lineId)).toList();
+    }
+
     public static List<String> segmentIds(String lineId, List<String> affectedStationIds) {
         Route route = route(lineId).orElse(null);
         if (route == null) {

@@ -10,6 +10,22 @@ class RegionalAlertTextDateParserTest {
     private static final OffsetDateTime MONDAY = OffsetDateTime.parse("2026-11-16T00:00:00-05:00");
 
     @Test
+    void aStatedTimeOnTheLastDayEndsTheWindowThen() {
+        var window = RegionalAlertTextDateParser.ranges("Nov. 30-Dec. 1: Service adjustments",
+            OffsetDateTime.parse("2026-11-12T13:00:00-05:00")).getFirst();
+        assertThat(RegionalAlertTextDateParser.statedEnd(
+            "On Monday, Nov. 30 until 12:00 on Dec. 1, GO trains will run between Old Elm/Mount Joy GO to Unionville GO.",
+            window)).isEqualTo(OffsetDateTime.parse("2026-12-01T12:00:00-05:00"));
+        assertThat(RegionalAlertTextDateParser.statedEnd("Service is adjusted until 3 p.m. on Tuesday, Dec. 1.", window))
+            .isEqualTo(OffsetDateTime.parse("2026-12-01T15:00:00-05:00"));
+        // Only a time on the window's last day ends it; a bare hour is not a clock time.
+        assertThat(RegionalAlertTextDateParser.statedEnd("Trains run until 12:00 on Nov. 30.", window)).isNull();
+        assertThat(RegionalAlertTextDateParser.statedEnd("Trains run until 12 on Dec. 1.", window)).isNull();
+        assertThat(RegionalAlertTextDateParser.statedEnd("On Tuesday, Dec. 1, after 12:00 PM, service will be adjusted.",
+            window)).isNull();
+    }
+
+    @Test
     void thisWeekendIsTheSaturdayAndSundayOfTheWeekItWasPublished() {
         for (String published : new String[] {
             "2026-11-09T09:00:00-05:00", "2026-11-13T03:01:59-05:00", "2026-11-14T10:00:00-05:00",

@@ -74,12 +74,30 @@ class GeminiAlertExtractionClientTest {
                 .containsExactly("bloor", "mount-dennis", "pearson-airport", "union", "weston");
         }
         assertThat(schema.path("properties").has("spanFrom")).isFalse();
+        // Where trains still run is reported as sections; the closed rest of the line is worked out in code.
+        assertThat(schema.path("properties").path("runningSections").path("items").path("required"))
+            .extracting(JsonNode::asText).containsExactly("from", "to");
+        assertThat(schema.path("propertyOrdering")).extracting(JsonNode::asText)
+            .startsWith("effect", "scope", "runningSections", "spans");
         assertThat(schema.path("properties").path("skippedStations").path("items").path("enum"))
             .extracting(JsonNode::asText).containsExactly("union", "bloor", "mount-dennis", "weston", "pearson-airport");
         String prompt = request.path("contents").path(0).path("parts").path(0).path("text").asText();
         assertThat(prompt).contains("pearson-airport = Pearson Airport")
             .contains("Notice: GO buses will run direct between Union Station Bus Terminal");
         server.verify();
+    }
+
+    @Test
+    void tellsTheModelWhereAStationOfAnotherLineSitsOnTheNoticesLine() {
+        // "GO trains will run between Old Elm/Mount Joy GO and Scarborough GO": Scarborough is a Lakeshore
+        // East station, so a Stouffville reading must name the Stouffville station that stands for it.
+        String text = GeminiAlertExtractionClient.noticeText(new RegionalAlertExtractionInput("go-534591",
+            List.of("regional-st"), "Dec. 12 and 13: Service adjustments",
+            "GO trains will run between Old Elm/Mount Joy GO and Scarborough GO.", List.of()));
+        assertThat(text).contains("Other stations these trains reach:\n- Scarborough (not a Stouffville Line station) "
+            + "lies on the stretch between Union and Kennedy: a section ending at Scarborough ends at kennedy when its "
+            + "trains come from the Kennedy side, and at union when they come from the Union side.");
+        assertThat(GeminiAlertExtractionClient.noticeText(INPUT)).doesNotContain("Other stations");
     }
 
     @Test

@@ -72,7 +72,8 @@ public final class SavedCommuteNotificationSchedule {
             ? commute.getNotificationReturnDayMask()
             : commute.getNotificationOutboundDayMask();
         LocalDate date = startInclusive.atZoneSameInstant(TORONTO_ZONE).toLocalDate();
-        LocalDate end = endExclusive.atZoneSameInstant(TORONTO_ZONE).toLocalDate();
+        // A window can end at a stated time ("until 12:00 on Dec. 1"); its last day still counts.
+        LocalDate end = endExclusive.minusNanos(1).atZoneSameInstant(TORONTO_ZONE).toLocalDate().plusDays(1);
         while (date.isBefore(end)) {
             if (includes(dayMask, date)) {
                 return true;

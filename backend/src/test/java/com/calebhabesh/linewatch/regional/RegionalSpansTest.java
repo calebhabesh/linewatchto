@@ -51,11 +51,15 @@ class RegionalSpansTest {
 
     @Test
     void closesTheLineOutsideTheSectionWhereTrainsStillRun() {
-        assertThat(RegionalSpans.outside(KITCHENER, "mount-pleasant", "mount-dennis"))
+        assertThat(RegionalSpans.outside(KITCHENER, List.of(List.of("mount-pleasant", "mount-dennis"))))
             .containsExactly("union", "mount-dennis", "mount-pleasant", "stratford");
-        assertThat(RegionalSpans.outside(KITCHENER, "union", "bramalea"))
+        assertThat(RegionalSpans.outside(KITCHENER, List.of(List.of("union", "bramalea"))))
             .containsExactly("bramalea", "stratford");
-        assertThat(RegionalSpans.outside(KITCHENER, "union", "stratford")).isEmpty();
+        assertThat(RegionalSpans.outside(KITCHENER, List.of(List.of("union", "stratford")))).isEmpty();
+        // Several running sections close what lies between and beyond them; overlapping ones merge.
+        assertThat(RegionalSpans.outside(KITCHENER, List.of(List.of("kitchener", "guelph-central"),
+            List.of("union", "bloor"), List.of("bloor", "weston"))))
+            .containsExactly("weston", "guelph-central", "kitchener", "stratford");
     }
 
     @Test

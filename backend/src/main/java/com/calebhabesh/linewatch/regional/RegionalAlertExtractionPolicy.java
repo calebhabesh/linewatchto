@@ -15,8 +15,11 @@ import java.util.Set;
  * because the model does not produce them. The deterministic classification stands when there is
  * no high-confidence reading, when Metrolinx's structure already decides the event (structured
  * trip cancellations, explicit resolution notices, timetable announcements), when the reading cannot say what happened, or
- * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one.
- * A reading never changes which lines the event is on; {@link RegionalLineAttribution} decides that.
+ * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one,
+ * or when it would close other sections than a running section the classifier read cleanly from the
+ * notice's own words. Each high-confidence reading a rule overrules is reported ({@link Overruled}) so
+ * the disagreement can be reviewed. A reading never changes which lines the event is on;
+ * {@link RegionalLineAttribution} decides that.
  */
 final class RegionalAlertExtractionPolicy {
     /** Deterministic effects that come from Metrolinx structure or an explicit title status. */
@@ -79,6 +82,19 @@ final class RegionalAlertExtractionPolicy {
     }
 
     /**
+     * A high-confidence reading a rule set aside: {@code rule} names the rule, {@code kept} and
+     * {@code reading} the classification's answer and the reading's.
+     */
+    record Overruled(String rule, String kept, String reading) {
+        static final String CLOSURE_KEPT = "closure-kept";
+        static final String ONE_TRAIN = "one-train";
+        static final String RUNNING_SECTION = "running-section";
+    }
+
+    /** The classification to use, and the rule that set the reading aside, if one did. */
+    record Refinement(RegionalAlertClassification classification, Overruled overruled) {}
+
+    /**
      * Classifies the event from a validated reading where the rules allow, or returns the
      * deterministic classification unchanged. {@code provenance} names the model and prompt version.
      */
@@ -87,37 +103,56 @@ final class RegionalAlertExtractionPolicy {
         RegionalAlertExtraction extraction,
         String provenance
     ) {
-        if (extraction == null || !extraction.highConfidence()) return classification;
-        if (STRUCTURAL_EFFECTS.contains(classification.serviceEffect())) return classification;
+        return decide(classification, extraction, provenance).classification();
+    }
+
+    static Refinement decide(
+        RegionalAlertClassification classification,
+        RegionalAlertExtraction extraction,
+        String provenance
+    ) {
+        Refinement unchanged = new Refinement(classification, null);
+        if (extraction == null || !extraction.highConfidence()) return unchanged;
+        if (STRUCTURAL_EFFECTS.contains(classification.serviceEffect())) return unchanged;
         // A timetable announcement is a Service Notice by rule. A reading of "Saturday schedule ... no GO
         // train service on Richmond Hill or Milton lines" as a closure would close the line it was posted on.
-        if (timetableAnnouncement(classification)) return classification;
-        if (!READING_EFFECTS.contains(extraction.effect())) return classification;
+        if (timetableAnnouncement(classification)) return unchanged;
+        if (!READING_EFFECTS.contains(extraction.effect())) return unchanged;
         // Service adjustments are not drawn, so a reading that turns a stated closure into one would
         // hide it. Nov. 14-15: "GO trains will run between Mount Pleasant and Mount Dennis GO ... no GO
         // Transit service at Bloor GO" was read as a Bloor service adjustment and the Kitchener
         // closure vanished. Readings may still move a closure's place or call it a delay.
         if ("no-service".equals(classification.serviceEffect()) && "service-adjustment".equals(extraction.effect())) {
-            return classification;
+            return new Refinement(classification,
+                new Overruled(Overruled.CLOSURE_KEPT, "no-service", "service-adjustment"));
         }
         // A notice about one train cannot affect every train on the line: "Train moving - Union Station
         // 22:34 - Kitchener GO 00:26" was read as a whole-line delay and drawn over the entire line.
         if ("corridor".equals(extraction.scope()) && !"corridor".equals(classification.scope())
             && MetrolinxAlertNormalizer.namesOneTrip(classification.title(), classification.tripNumbers(),
                 classification.lineIds())) {
-            return classification;
+            return new Refinement(classification, new Overruled(Overruled.ONE_TRAIN, classification.scope(), "corridor"));
         }
 
         String effect = extraction.effect();
         String scope = extraction.scope();
         List<String> span;
         List<String> scopeStations;
-        // Sections the classifier derived from "trains will run between X and Y" follow the notice's
-        // own words to the line's ends, so a closure reading keeps them.
+        Overruled overruled = null;
+        // Sections the classifier read cleanly from "trains will run between X and Y" are the notice's
+        // own words carried to the line's ends, so a closure reading keeps them. Readings disagreed
+        // with them where the notice was plain: Nov. 14-15 "between Mount Pleasant and Mount Dennis GO"
+        // got three high-confidence readings (a Bloor closure, a service adjustment, and sections ending
+        // at the bus stops Georgetown and Kitchener). A running clause the classifier cannot read
+        // cleanly ("Old Elm/Mount Joy" before the fix) leaves it no section, so the reading decides.
         if ("no-service".equals(effect) && fromRunningSection(classification)) {
             scope = classification.scope();
             span = classification.spanStationIds();
             scopeStations = span;
+            String reading = place(extraction);
+            if (reading != null && !("segment-span".equals(extraction.scope()) && sameSections(extraction.span(), span))) {
+                overruled = new Overruled(Overruled.RUNNING_SECTION, String.join("-", span), reading);
+            }
         } else switch (scope) {
             case "segment-span" -> {
                 span = extraction.span();
@@ -158,7 +193,7 @@ final class RegionalAlertExtractionPolicy {
             || !span.equals(classification.spanStationIds())
             || !Objects.equals(replacement, classification.replacementService())
             || !roles.equals(classification.stationRoles());
-        if (!changed) return classification;
+        if (!changed) return new Refinement(classification, overruled);
 
         List<RegionalAlertClassification.Impact> impacts = new ArrayList<>();
         boolean primaryImpact = false;
@@ -183,14 +218,25 @@ final class RegionalAlertExtractionPolicy {
             ? Map.of() : classification.fieldSources());
         fieldSources.put("modelReading", List.of(provenance));
 
-        return new RegionalAlertClassification(classification.canonicalEventId(), classification.sources(),
+        return new Refinement(new RegionalAlertClassification(classification.canonicalEventId(), classification.sources(),
             classification.lineIds(), classification.tripNumbers(), classification.timing(), effect,
             classification.operatingChange(), scope, classification.cause(), replacement,
             classification.maximumDelayMinutes(), classification.title(), classification.description(),
             classification.activePeriodStart(), classification.activePeriodEnd(), classification.activePeriodBasis(),
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), List.copyOf(span), Map.copyOf(roles),
-            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution());
+            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution()),
+            overruled);
+    }
+
+    /** Where a reading places the event, as text for review, or null when it cannot say. */
+    private static String place(RegionalAlertExtraction extraction) {
+        return switch (extraction.scope()) {
+            case "segment-span" -> String.join("-", extraction.span());
+            case "listed-stations" -> "listed " + String.join(", ", extraction.listedStations());
+            case "corridor" -> "whole line";
+            default -> null;
+        };
     }
 
     private static boolean timetableAnnouncement(RegionalAlertClassification classification) {

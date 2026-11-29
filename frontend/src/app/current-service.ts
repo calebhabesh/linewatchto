@@ -4,7 +4,7 @@ import { impactDirectionLabel } from "./entire-line.ts";
 import { formatCompactDuration } from "./impact-time.ts";
 import type { ActiveAlert, DelayAlert, IncidentRiderDetails, ImpactKind, LineStatus, PlannedClosure, ReducedSpeedZone } from "./linewatch-data.ts";
 import { upcomingCountdown } from "./planned-advisory-status.ts";
-import { formatServiceDay, lastServiceDay, serviceDayRange } from "./planned-advisory-schedule.ts";
+import { formatServiceDay, lastServiceDay, serviceDayRange, serviceEndTime } from "./planned-advisory-schedule.ts";
 import { countReducedSpeedZones } from "./reduced-speed-zone-count.ts";
 import { compareSurfaceNotices } from "./surface-notice-groups.ts";
 
@@ -80,6 +80,9 @@ export function plannedClosureTiming(closure: ClosureWindow | undefined, now: nu
   if (!closure || closure.windowPrecision === "source-period") return undefined;
   const end = closure.activeWindowEnd ?? closure.nextWindowEnd;
   if (closure.windowPrecision === "service-days") {
+    // A stated end time ("until 12:00 on Dec. 1") is named like any timed end.
+    const endTime = serviceEndTime(end);
+    if (inEffect && endTime) return windowTime(end, now, true);
     if (inEffect) {
       const through = serviceDayName(lastServiceDay(end) ?? Number.NaN, now);
       return through ? `Through ${through}` : undefined;
@@ -88,6 +91,7 @@ export function plannedClosureTiming(closure: ClosureWindow | undefined, now: nu
     const first = serviceDayName(start, now);
     const last = serviceDayName(lastServiceDay(closure.nextWindowEnd) ?? Number.NaN, now);
     if (!first) return serviceDayRange(closure, closure.nextWindowStart, closure.nextWindowEnd) ?? undefined;
+    if (endTime) return `${first}${last && last !== first ? ` – ${last}` : ""}, until ${endTime}`;
     return `All Day ${first}${last && last !== first ? ` – ${last}` : ""}`;
   }
   return inEffect ? windowTime(end, now, true) : windowTime(closure.nextWindowStart, now);

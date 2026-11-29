@@ -18,7 +18,9 @@ export type PlannedScheduleRow = { label: string; value: string; moment?: boolea
  * - Service days (GO/UP dates a notice states): the days it covers, then the
  *   day regular service returns when nothing else on the line follows. Never a
  *   time: the window is stored from midnight to midnight, and trains run past
- *   midnight on either side.
+ *   midnight on either side. The one exception is an end time the notice states
+ *   ("until 12:00 on Dec. 1"): the last day is named with that time, and service
+ *   resumes then (not "regular" service: such notices go on to adjust it).
  *
  * Null when the source gives no exact window (or only GO/UP's posted period,
  * which is not a service window), so callers keep the published labels instead.
@@ -122,6 +124,17 @@ export function lastServiceDay(endExclusive: string | null | undefined): number 
   return end ? end.getTime() - 12 * 60 * 60 * 1000 : null;
 }
 
+/**
+ * The time a service-day window ends on its last day when the notice states one
+ * ("until 12:00 on Dec. 1" → "12:00 PM"); null for a window that ends at midnight.
+ */
+export function serviceEndTime(endExclusive: string | number | null | undefined): string | null {
+  const end = typeof endExclusive === "number" ? new Date(endExclusive) : parseTimestamp(endExclusive);
+  if (!end || Number.isNaN(end.getTime())) return null;
+  const time = timeFormat.format(end).replace(/[\s ]+/g, NBSP);
+  return time === `12:00${NBSP}AM` ? null : time;
+}
+
 /** "Sat, Nov 28 – Sun, Nov 29" (or one day) for a service-day window. */
 export function serviceDayRange(input: Pick<ScheduleInput, "windowDates">, start: string | null | undefined, end: string | null | undefined): string | null {
   const dates = input.windowDates?.trim();
@@ -139,13 +152,16 @@ function serviceDaySchedule(input: ScheduleInput): PlannedScheduleView | null {
   const days = serviceDayRange(input, start, end);
   if (!days) return null;
   const windowLabel = `${current ? "Current" : "Next"} ${effectNoun(input)}`;
-  const resumes = plannedAdvisoryEffect(input) ? formatServiceDay(input.lastWindowEnd) : null;
+  const endTime = serviceEndTime(end);
+  const resumesTimed = Boolean(serviceEndTime(input.lastWindowEnd));
+  const resumes = !plannedAdvisoryEffect(input) ? null
+    : resumesTimed ? formatScheduleMoment(input.lastWindowEnd) : formatServiceDay(input.lastWindowEnd);
   return {
     heading: windowLabel,
     windowLabel,
     rows: [
-      { label: spanLabel(input), value: `All day, ${days}` },
-      ...(resumes ? [{ label: "Regular Service Resumes", value: resumes, moment: true }] : []),
+      { label: spanLabel(input), value: endTime ? `${days}, until ${endTime}` : `All day, ${days}` },
+      ...(resumes ? [{ label: resumesTimed ? "Service Resumes" : "Regular Service Resumes", value: resumes, moment: true }] : []),
     ],
   };
 }

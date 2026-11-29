@@ -113,23 +113,97 @@ class RegionalAlertExtractionPolicyTest {
     @Test
     void keepsSectionsDerivedFromTheRunningSectionWhileTheReadingSuppliesTheRest() {
         List<String> sections = List.of("union", "bloor", "weston", "pearson-airport");
-        RegionalAlertClassification base = classification("no-service", "segment-span", sections, List.of(), null);
+        RegionalAlertClassification fromRunning = fromRunningSection(
+            classification("no-service", "segment-span", sections, List.of(), null));
+
+        RegionalAlertExtractionPolicy.Refinement refinement = RegionalAlertExtractionPolicy.decide(fromRunning,
+            new RegionalAlertExtraction("no-service", "segment-span", List.of("union", "bloor", "weston", "mount-dennis"),
+                List.of(), "go-bus", List.of(), null, "high"), "m");
+        RegionalAlertClassification refined = refinement.classification();
+
+        assertThat(refined.spanStationIds()).containsExactlyElementsOf(sections);
+        assertThat(refined.replacementService()).isEqualTo("go-bus");
+        assertThat(refined.fieldSources()).containsKey("modelReading");
+        // The disagreement is reported for review.
+        assertThat(refinement.overruled()).isEqualTo(new RegionalAlertExtractionPolicy.Overruled(
+            "running-section", "union-bloor-weston-pearson-airport", "union-bloor-weston-mount-dennis"));
+        // A reading that agrees, in any order, is not.
+        assertThat(RegionalAlertExtractionPolicy.decide(fromRunning,
+            new RegionalAlertExtraction("no-service", "segment-span", List.of("pearson-airport", "weston", "bloor", "union"),
+                List.of(), "go-bus", List.of(), null, "high"), "m").overruled()).isNull();
+        // Nor one that cannot say where.
+        assertThat(RegionalAlertExtractionPolicy.decide(fromRunning,
+            new RegionalAlertExtraction("no-service", "unknown", List.of(), List.of(), "go-bus", List.of(), null, "high"),
+            "m").overruled()).isNull();
+    }
+
+    @Test
+    void closesTheRestOfTheLineFromWhereAReadingSaysTrainsStillRun() {
+        // Dec. 12-13 Kitchener: "GO trains will run between Guelph Central GO and Union Station" was read
+        // with high confidence as closing only Kitchener to Stratford, leaving Guelph Central to Kitchener.
+        var input = new RegionalAlertExtractionInput("go-534522", List.of("regional-ki"),
+            "Dec. 12-13: Service adjustments", "GO trains will run between Guelph Central GO and Union Station.", List.of());
+        var valid = RegionalAlertExtraction.validate(reply("""
+            {"effect":"no-service","scope":"segment-span",
+             "runningSections":[{"from":"guelph-central","to":"union"}],
+             "spans":[{"from":"kitchener","to":"stratford"}],
+             "listedStations":[],"replacement":"go-bus","skippedStations":[],"statedWindow":null,"confidence":"high"}
+            """), input);
+        assertThat(valid.valid()).isTrue();
+        assertThat(valid.extraction().scope()).isEqualTo("segment-span");
+        assertThat(valid.extraction().span()).containsExactly("guelph-central", "stratford");
+        assertThat(valid.extraction().runningSections()).containsExactly("union", "guelph-central");
+        assertThat(valid.extraction().closedFromRunningSections()).isTrue();
+
+        // Without a clean running section from the classifier, that reading decides the place.
+        RegionalAlertClassification refined = RegionalAlertExtractionPolicy.refine(new RegionalAlertClassification(
+            "go-534522", List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M1")),
+            List.of("regional-ki"), List.of(), "planned", "no-service", null, "unknown", "construction", null, null,
+            input.title(), input.description(), START, END, "text-date-range", START, END, START.minusDays(1),
+            List.of(), List.of(), Map.of(), Map.of(), "{}", List.of(new RegionalAlertClassification.Impact("window-0",
+                "no-service", "unknown", List.of(), START, END, "text-date-range", "explicit service window", null))),
+            valid.extraction(), "m");
+        assertThat(refined.scope()).isEqualTo("segment-span");
+        assertThat(refined.spanStationIds()).containsExactly("guelph-central", "stratford");
+
+        // Running sections that close nothing say where trains run, not where they do not.
+        assertThat(RegionalAlertExtraction.validate(reply("""
+            {"effect":"service-adjustment","scope":"segment-span","runningSections":[{"from":"union","to":"stratford"}],
+             "spans":[],"replacement":"none","confidence":"high"}
+            """), input).extraction().scope()).isEqualTo("unknown");
+        assertThat(RegionalAlertExtraction.validate(reply("""
+            {"effect":"no-service","scope":"segment-span","runningSections":[{"from":"union","to":"union"}],
+             "replacement":"none","confidence":"high"}
+            """), input).rejection()).isEqualTo("running-single-station");
+        assertThat(RegionalAlertExtraction.validate(reply("""
+            {"effect":"no-service","scope":"segment-span","runningSections":[{"from":"union"}],
+             "replacement":"none","confidence":"high"}
+            """), input).rejection()).isEqualTo("running-missing-end");
+    }
+
+    @Test
+    void reportsEveryHighConfidenceReadingARuleSetsAside() {
+        RegionalAlertClassification closure = classification("no-service", "segment-span",
+            List.of("union", "mount-dennis"), List.of("bloor"), "go-bus");
+        assertThat(RegionalAlertExtractionPolicy.decide(closure,
+            new RegionalAlertExtraction("service-adjustment", "listed-stations", List.of(), List.of("bloor"),
+                "unknown", List.of(), null, "high"), "m").overruled())
+            .isEqualTo(new RegionalAlertExtractionPolicy.Overruled("closure-kept", "no-service", "service-adjustment"));
+        // An unsure reading is not a disagreement anyone acted on.
+        assertThat(RegionalAlertExtractionPolicy.decide(closure,
+            new RegionalAlertExtraction("service-adjustment", "listed-stations", List.of(), List.of("bloor"),
+                "unknown", List.of(), null, "medium"), "m").overruled()).isNull();
+    }
+
+    private static RegionalAlertClassification fromRunningSection(RegionalAlertClassification base) {
         Map<String, List<String>> sources = new java.util.HashMap<>(base.fieldSources());
         sources.put(MetrolinxAlertNormalizer.RUNNING_SECTION_FIELD, List.of("go-service-alerts:M1"));
-        RegionalAlertClassification fromRunning = new RegionalAlertClassification(base.canonicalEventId(), base.sources(),
+        return new RegionalAlertClassification(base.canonicalEventId(), base.sources(),
             base.lineIds(), base.tripNumbers(), base.timing(), base.serviceEffect(), base.operatingChange(), base.scope(),
             base.cause(), base.replacementService(), base.maximumDelayMinutes(), base.title(), base.description(),
             base.activePeriodStart(), base.activePeriodEnd(), base.activePeriodBasis(), base.sourceActivePeriodStart(),
             base.sourceActivePeriodEnd(), base.publishedAt(), base.stationIds(), base.spanStationIds(), base.stationRoles(),
             Map.copyOf(sources), base.primaryRawPayload(), base.impacts());
-
-        RegionalAlertClassification refined = RegionalAlertExtractionPolicy.refine(fromRunning,
-            new RegionalAlertExtraction("no-service", "segment-span", List.of("union", "bloor", "weston", "mount-dennis"),
-                List.of(), "go-bus", List.of(), null, "high"), "m");
-
-        assertThat(refined.spanStationIds()).containsExactlyElementsOf(sections);
-        assertThat(refined.replacementService()).isEqualTo("go-bus");
-        assertThat(refined.fieldSources()).containsKey("modelReading");
     }
 
     @Test

@@ -79,4 +79,29 @@ describe("GO/UP planned work", () => {
     assert.equal(plannedClosureWhen(inEffect).replace(/\u00A0/g, " "), "Through Sun, Nov 29");
     assert.equal(plannedClosureWhen(upcoming), "Sat, Nov 28 – Sun, Nov 29 · All Day");
   });
+
+  // "Nov. 30-Dec. 1: Service adjustments ... On Monday, Nov. 30 until 12:00 on Dec. 1": trains return
+  // at noon on Tuesday, and the notice adjusts the trains after that, so it is not "regular" service.
+  const untilNoon = {
+    ...weekend,
+    windowDates: "Mon, Nov 30 – Tue, Dec 1",
+    windowHours: "Until 12:00 PM",
+    lastWindowEnd: "2026-12-01T17:00:00Z",
+  };
+  const untilNoonInEffect = { ...untilNoon, activeNow: true, timingStatus: "active-now", activeWindowStart: "2026-11-30T05:00:00Z", activeWindowEnd: "2026-12-01T17:00:00Z" };
+  const untilNoonUpcoming = { ...untilNoon, activeNow: false, timingStatus: "upcoming", nextWindowStart: "2026-11-30T05:00:00Z", nextWindowEnd: "2026-12-01T17:00:00Z" };
+  const plain = (value) => value.replace(/[\u00A0\u202F]/g, " ");
+
+  it("names a stated end time instead of all day", () => {
+    assert.deepEqual(rows(plannedAdvisorySchedule(untilNoonUpcoming)).map(([label, value]) => [label, plain(value)]), [
+      ["Closed", "Mon, Nov 30 – Tue, Dec 1, until 12:00 PM"],
+      ["Service Resumes", "Tue, Dec 1 · 12:00 PM"],
+    ]);
+    assert.equal(plain(plannedClosureTiming(untilNoonUpcoming, Date.parse("2026-11-29T19:00:00Z"), false)), "Tomorrow – Tue, until 12:00 PM");
+    assert.equal(plannedClosureTiming(untilNoonInEffect, Date.parse("2026-12-01T14:00:00Z"), true), "Ends today at 12:00 PM (3h)");
+    assert.equal(plain(plannedClosureWhen(untilNoonUpcoming)), "Mon, Nov 30 – Tue, Dec 1 · Until 12:00 PM");
+    assert.equal(plain(plannedClosureWhen(untilNoonInEffect)), "Until Tue, Dec 1 · 12:00 PM");
+    // A whole-day window is unchanged.
+    assert.equal(rows(plannedAdvisorySchedule(inEffect))[0][1], "All day, Sat, Nov 28 – Sun, Nov 29");
+  });
 });

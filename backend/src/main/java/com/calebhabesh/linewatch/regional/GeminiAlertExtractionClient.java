@@ -47,12 +47,17 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         - segment-span: one or more sections of line, each between two stations, are affected.
         - listed-stations: only specific stations are closed or affected; the track between them is not.
         - unknown: the notice does not say where.
+        runningSections: when the notice says where trains still run ("GO trains will run between X and \
+        Y"), every such section as {from, to}; otherwise an empty list. Where buses run is never a \
+        running section. A slash or "or" between two stations ("Old Elm/Mount Joy GO", "Stratford or \
+        Kitchener GO") names alternative ends of one section, because some trips end at each: use the \
+        one farther from the section's other end. A station that is not in the line's list counts as the \
+        line station given for it under "Other stations these trains reach".
         spans: for segment-span only, every affected section as {from, to}: the two stations that bound \
         it, in the order the notice names them. List each separate section once. When a no-service \
-        notice says only where trains still run, the affected sections are the rest of that line, from \
-        each end of the running section to the last station listed for that end of the line, even when \
-        the notice names an earlier station as a bus terminus. Stations a replacement bus skips are \
-        never section ends.
+        notice says where trains still run, give runningSections and leave spans empty: the closed \
+        sections are the rest of the line, and they are worked out from runningSections. Stations a \
+        replacement bus skips are never section ends.
         listedStations: for listed-stations only, the stations the notice names as affected.
         replacement: go-bus when GO buses replace trains, bus for other buses, none when no replacement is \
         mentioned, unknown otherwise.
@@ -131,6 +136,20 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
                 text.append('\n');
             });
         }
+        List<String> passing = new java.util.ArrayList<>();
+        for (String lineId : input.lineIds()) {
+            for (RegionalNetworkCatalog.PassingStation station : RegionalNetworkCatalog.passingStations(lineId)) {
+                RegionalNetworkCatalog.route(lineId).ifPresent(route -> passing.add("- " + name(station.stationId())
+                    + " (not a " + route.displayName() + " station) lies on the stretch between "
+                    + name(station.routeStationA()) + " and " + name(station.routeStationB()) + ": a section ending at "
+                    + name(station.stationId()) + " ends at " + station.routeStationB() + " when its trains come from the "
+                    + name(station.routeStationB()) + " side, and at " + station.routeStationA() + " when they come from the "
+                    + name(station.routeStationA()) + " side."));
+            }
+        }
+        if (!passing.isEmpty()) {
+            text.append("Other stations these trains reach:\n").append(String.join("\n", passing)).append('\n');
+        }
         if (!input.structuredStationIds().isEmpty()) {
             text.append("Stations Metrolinx tagged on this notice: ")
                 .append(String.join(", ", input.structuredStationIds())).append('\n');
@@ -139,12 +158,17 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         return text.toString();
     }
 
+    private static String name(String stationId) {
+        return RegionalNetworkCatalog.station(stationId).map(station -> station.name()).orElse(stationId);
+    }
+
     private ObjectNode schema(List<String> stations) {
         ObjectNode schema = objectMapper.createObjectNode();
         schema.put("type", "OBJECT");
         ObjectNode fields = schema.putObject("properties");
         enumField(fields, "effect", RegionalAlertExtraction.EFFECTS, false);
         enumField(fields, "scope", RegionalAlertExtraction.SCOPES, false);
+        sectionList(fields, "runningSections", stations);
         sectionList(fields, "spans", stations);
         stationList(fields, "listedStations", stations);
         enumField(fields, "replacement", RegionalAlertExtraction.REPLACEMENTS, false);
@@ -152,7 +176,7 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         fields.putObject("statedWindow").put("type", "STRING").put("nullable", true);
         enumField(fields, "confidence", RegionalAlertExtraction.CONFIDENCES, false);
         ArrayNode required = schema.putArray("required");
-        List.of("effect", "scope", "spans", "listedStations", "replacement", "skippedStations",
+        List.of("effect", "scope", "runningSections", "spans", "listedStations", "replacement", "skippedStations",
             "statedWindow", "confidence").forEach(required::add);
         ArrayNode ordering = schema.putArray("propertyOrdering");
         required.forEach(ordering::add);

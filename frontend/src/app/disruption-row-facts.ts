@@ -2,7 +2,7 @@ import { alertCauseReason } from "./alert-cause.ts";
 import type { AccountMatchedImpact } from "./commute-data.ts";
 import type { DashboardData } from "./dashboard-contract.ts";
 import type { PlannedClosure } from "./linewatch-data.ts";
-import { formatScheduleMoment, formatServiceDay, lastServiceDay, plannedAdvisorySchedule, serviceDayRange } from "./planned-advisory-schedule.ts";
+import { formatScheduleMoment, formatServiceDay, lastServiceDay, plannedAdvisorySchedule, serviceDayRange, serviceEndTime } from "./planned-advisory-schedule.ts";
 
 /**
  * The key facts an Active Disruptions row shows under its stretch (My Commutes
@@ -29,10 +29,14 @@ type ClosureTiming = Pick<
 export function plannedClosureWhen(closure: ClosureTiming): string | null {
   // GO/UP dates a notice states: days, never the midnight bounds they are stored with.
   if (closure.windowPrecision === "service-days") {
+    // A stated end time ("until 12:00 on Dec. 1") names the last day's time instead of "All Day".
+    const end = closure.activeNow ? closure.activeWindowEnd : closure.nextWindowEnd ?? closure.activeWindowEnd;
+    const endTime = serviceEndTime(end);
+    if (closure.activeNow && endTime && formatScheduleMoment(end)) return `Until ${formatScheduleMoment(end)}`;
     const through = closure.activeNow ? formatServiceDay(lastServiceDay(closure.activeWindowEnd)) : null;
     if (through) return `Through ${through}`;
     const days = serviceDayRange(closure, closure.nextWindowStart ?? closure.activeWindowStart, closure.nextWindowEnd ?? closure.activeWindowEnd);
-    if (days) return `${days} · All Day`;
+    if (days) return `${days} · ${endTime ? `Until ${endTime}` : "All Day"}`;
   }
   const schedule = plannedAdvisorySchedule(closure);
   if (schedule) {

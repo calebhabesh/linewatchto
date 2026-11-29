@@ -270,6 +270,27 @@ class RegionalDashboardServiceTest {
     }
 
     @Test
+    void aClosureThatEndsAtAStatedTimeNamesItInsteadOfAllDay() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        // "Nov. 30-Dec. 1: Service adjustments ... On Monday, Nov. 30 until 12:00 on Dec. 1".
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-30T00:00:00-04:00");
+        OffsetDateTime noon = OffsetDateTime.parse("2026-07-31T12:00:00-04:00");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert("noon", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "N1", "regional-st",
+                "planned-closure", "Jul. 30-31: Service adjustments", "GO trains will run between Old Elm and Unionville GO.",
+                "Construction", start, noon, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of("union", "unionville"),
+                RegionalNetworkCatalog.segmentIds("regional-st", List.of("union", "unionville")), "text-date-range", "",
+                "go-bus", null, OffsetDateTime.parse("2026-07-14T13:00:00-04:00"))));
+
+        assertThat(service.dashboard().plannedClosures()).singleElement().satisfies(closure -> {
+            assertThat(closure.windowDates()).isEqualTo("Thu, Jul 30 – Fri, Jul 31");
+            assertThat(closure.windowHours()).isEqualTo("Until 12:00 PM");
+            assertThat(closure.nextWindowLabel()).isEqualTo("Thu, Jul 30 – Fri, Jul 31 · Until 12:00 PM · Resumes Fri 12:00 PM");
+            assertThat(closure.lastWindowEnd()).isEqualTo(noon);
+        });
+    }
+
+    @Test
     void plannedWorkPostedOnTheDayKeepsTheSourcePeriodWithoutServiceTimes() {
         when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
         OffsetDateTime start = OffsetDateTime.parse("2026-07-28T04:21:00-04:00");

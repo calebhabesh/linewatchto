@@ -275,6 +275,98 @@ class MetrolinxAlertNormalizerTest {
             });
     }
 
+    @Test
+    void readsARunningSectionWhoseEndNamesAlternativeLastStops() throws Exception {
+        // Nov. 30-Dec. 1: some trips end at Mount Joy and others continue to Old Elm, so trains run from
+        // Unionville to Old Elm and only Union to Unionville is closed. Read as its first two stations
+        // (Old Elm, Mount Joy), it closed Union to Mount Joy, including the running Unionville-Mount Joy.
+        MetrolinxFetchedRecord notice = serviceAlert(objectMapper.writeValueAsString(java.util.Map.of(
+            "Code", "M0000533127",
+            "PostedDateTime", "2026-11-12 13:00:00",
+            "SubjectEnglish", "Nov. 30-Dec. 1: Service adjustments",
+            "BodyEnglish", "On Monday, Nov. 30 until 12:00 on Dec. 1, GO trains will run between Old Elm/Mount Joy GO "
+                + "to Unionville GO. GO buses will depart Unionville GO running direct to Hwy 407 Bus Terminal to connect "
+                + "to TTC Line 1 to Union Station. There will be no GO Transit service at Milliken, Agincourt and Kennedy "
+                + "GO. Please be advised, on Tuesday, Dec. 1, after 12:00 PM, service will be adjusted on GO trains "
+                + "departing Union Station. Learn more about this and upcoming construction on the Stouffville line.",
+            "Category", "Service Disruption",
+            "SubCategory", "Broadcast Message",
+            "Lines", List.of(java.util.Map.of("Code", "ST")),
+            "Stops", List.of())));
+
+        assertThat(normalizer.classify(feed(notice))).singleElement().satisfies(classification -> {
+            assertThat(classification.serviceEffect()).isEqualTo("no-service");
+            assertThat(classification.spanStationIds()).containsExactly("union", "unionville");
+            assertThat(classification.fieldSources()).containsKey(MetrolinxAlertNormalizer.RUNNING_SECTION_FIELD);
+            assertThat(classification.replacementService()).isEqualTo("go-bus");
+            // Trains return at noon on Dec. 1, not the next morning.
+            assertThat(classification.activePeriodStart()).isEqualTo(OffsetDateTime.parse("2026-11-30T00:00:00-05:00"));
+            assertThat(classification.activePeriodEnd()).isEqualTo(OffsetDateTime.parse("2026-12-01T12:00:00-05:00"));
+            assertThat(classification.impacts()).noneMatch(impact -> impact.id().startsWith("unresolved-"));
+        });
+        assertThat(normalizer.normalize(feed(notice))).filteredOn(alert -> !"advisory".equals(alert.impactKind()))
+            .singleElement().satisfies(alert -> {
+                assertThat(alert.affectedSegmentIds()).containsExactlyElementsOf(
+                    RegionalNetworkCatalog.segmentIds("regional-st", List.of("union", "unionville")));
+                assertThat(RegionalStationSpan.describe(alert).displayLocation()).isEqualTo("Union ⇄ Unionville");
+                assertThat(alert.hasDateOnlyServiceWindow()).isTrue();
+                assertThat(RegionalServiceDateFormatter.format(alert.activePeriodStart(), alert.activePeriodEnd()))
+                    .isEqualTo("Nov 30–Dec 1, until 12:00 PM");
+            });
+    }
+
+    @Test
+    void closesTheLineBeyondWhereTrainsTurnBackEvenWithoutSayingNoService() throws Exception {
+        // Dec. 12-13 notices say only where trains run; buses, "only", or trains that stop short of Union
+        // make them closures of the rest of the line.
+        MetrolinxFetchedRecord kitchener = serviceAlert(objectMapper.writeValueAsString(java.util.Map.of(
+            "Code", "M0000534522",
+            "PostedDateTime", "2026-11-26 13:00:00",
+            "SubjectEnglish", "Dec. 12-13: Service adjustments",
+            "BodyEnglish", "On Saturday, Dec. 12 and Sunday, Dec. 13, planned construction is taking place on the "
+                + "Kitchener line. GO trains will run between Guelph Central GO and Union Station. There will be select "
+                + "GO buses running between Stratford or Kitchener GO to Guelph Central GO. There will also be some "
+                + "late-evening service adjustments on Friday, Dec. 11.",
+            "Category", "Service Disruption",
+            "SubCategory", "Broadcast Message",
+            "Lines", List.of(java.util.Map.of("Code", "GT")),
+            "Stops", List.of())));
+        // Stouffville trains turn back at Scarborough, a Lakeshore East station reached from Kennedy.
+        MetrolinxFetchedRecord stouffville = serviceAlert(objectMapper.writeValueAsString(java.util.Map.of(
+            "Code", "M0000534591",
+            "PostedDateTime", "2026-11-26 13:00:00",
+            "SubjectEnglish", "Dec. 12 and 13: Service adjustments",
+            "BodyEnglish", "On Saturday, Dec. 12 and Sunday, Dec. 13, planned construction is taking place on the "
+                + "Stouffville line. GO trains will run between Old Elm/Mount Joy GO and Scarborough GO. Lakeshore East "
+                + "hourly train service to Union Station will be available at Scarborough GO.",
+            "Category", "Service Disruption",
+            "SubCategory", "Broadcast Message",
+            "Lines", List.of(java.util.Map.of("Code", "ST")),
+            "Stops", List.of())));
+        // A running section that reaches Union, with nothing else, may describe a timetable.
+        MetrolinxFetchedRecord timetable = serviceAlert(objectMapper.writeValueAsString(java.util.Map.of(
+            "Code", "M0000534999",
+            "PostedDateTime", "2026-11-26 13:00:00",
+            "SubjectEnglish", "Barrie line schedule adjustments",
+            "BodyEnglish", "Starting Monday, Dec. 14, GO trains will run between Union Station and Aurora GO every 30 minutes.",
+            "Category", "Service Disruption",
+            "SubCategory", "Broadcast Message",
+            "Lines", List.of(java.util.Map.of("Code", "BR")),
+            "Stops", List.of())));
+
+        assertThat(normalizer.classify(feed(kitchener))).singleElement().satisfies(classification -> {
+            assertThat(classification.serviceEffect()).isEqualTo("no-service");
+            assertThat(classification.spanStationIds()).containsExactly("guelph-central", "stratford");
+            assertThat(classification.fieldSources()).containsKey(MetrolinxAlertNormalizer.RUNNING_SECTION_FIELD);
+        });
+        assertThat(normalizer.classify(feed(stouffville))).singleElement().satisfies(classification -> {
+            assertThat(classification.serviceEffect()).isEqualTo("no-service");
+            assertThat(classification.spanStationIds()).containsExactly("union", "kennedy");
+        });
+        assertThat(normalizer.classify(feed(timetable))).singleElement()
+            .satisfies(classification -> assertThat(classification.serviceEffect()).isNotEqualTo("no-service"));
+    }
+
     private static final String KITCHENER_WEEKEND_BODY = "On Saturday, Aug. 8 and Sunday, Aug. 9, GO trains will run "
         + "between Mount Pleasant and Mount Dennis GO. There will be select GO buses running between Kitchener GO "
         + "and Hwy 407 Bus Terminal. There will be no GO Transit service at Bloor GO.";

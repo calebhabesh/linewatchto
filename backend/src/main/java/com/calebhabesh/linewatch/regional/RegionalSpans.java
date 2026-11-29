@@ -74,17 +74,28 @@ final class RegionalSpans {
             .toList();
     }
 
-    /** The parts of a line outside the section where trains still run, as span pairs. */
-    static List<String> outside(RegionalNetworkCatalog.Route route, String runsFrom, String runsTo) {
-        int[] running = interval(route, List.of(runsFrom, runsTo));
+    /**
+     * The parts of a line no running section covers, as span pairs in route order: the line closed
+     * around where a notice says trains still run. Empty when the sections cover the whole line.
+     */
+    static List<String> outside(RegionalNetworkCatalog.Route route, List<List<String>> running) {
+        List<int[]> intervals = running.stream().map(section -> interval(route, section))
+            .sorted(Comparator.comparingInt(interval -> interval[0])).toList();
         List<String> stations = route.stationIds();
         List<String> closed = new ArrayList<>();
-        if (running[0] > 0) {
-            closed.add(stations.getFirst());
-            closed.add(stations.get(running[0]));
+        int covered = -1;
+        for (int[] interval : intervals) {
+            if (covered < 0 && interval[0] > 0) {
+                closed.add(stations.getFirst());
+                closed.add(stations.get(interval[0]));
+            } else if (covered >= 0 && interval[0] > covered) {
+                closed.add(stations.get(covered));
+                closed.add(stations.get(interval[0]));
+            }
+            covered = Math.max(covered, interval[1]);
         }
-        if (running[1] < stations.size() - 1) {
-            closed.add(stations.get(running[1]));
+        if (covered >= 0 && covered < stations.size() - 1) {
+            closed.add(stations.get(covered));
             closed.add(stations.getLast());
         }
         return List.copyOf(closed);

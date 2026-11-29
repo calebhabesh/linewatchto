@@ -41,6 +41,16 @@ public class RegionalAlertExtractionService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private volatile LocalDate budgetExhaustedOn;
+    private volatile List<OverruledReading> overruledReadings = List.of();
+
+    /**
+     * A high-confidence model reading the latest poll set aside by rule ({@code rule}: closure-kept,
+     * one-train, running-section), with the place or effect kept and the one the reading gave. Two
+     * independent readers disagreeing is where a misread notice shows; these are for review.
+     */
+    public record OverruledReading(
+        String eventId, List<String> lineIds, String rule, String kept, String reading
+    ) {}
 
     public RegionalAlertExtractionService(
         RegionalAlertExtractionProperties properties,
@@ -83,7 +93,10 @@ public class RegionalAlertExtractionService {
 
     /** In primary mode, classifies notices from stored readings; otherwise returns them unchanged. */
     public List<RegionalAlertClassification> refine(List<RegionalAlertClassification> classifications) {
-        if (!properties.primary() || classifications.isEmpty()) return classifications;
+        if (!properties.primary() || classifications.isEmpty()) {
+            overruledReadings = List.of();
+            return classifications;
+        }
         try {
             Map<String, RegionalAlertExtractionInput> inputs = new LinkedHashMap<>();
             for (RegionalAlertClassification classification : classifications) {
@@ -93,15 +106,28 @@ public class RegionalAlertExtractionService {
             }
             Map<String, String> results = store.findSucceeded(inputs.keySet(), properties.getModel(),
                 RegionalAlertExtractionClient.PROMPT_VERSION);
-            if (results.isEmpty()) return classifications;
+            if (results.isEmpty()) {
+                overruledReadings = List.of();
+                return classifications;
+            }
             String provenance = properties.getModel() + "@" + RegionalAlertExtractionClient.PROMPT_VERSION;
             List<RegionalAlertClassification> refined = new ArrayList<>(classifications.size());
+            List<OverruledReading> overruled = new ArrayList<>();
             for (RegionalAlertClassification classification : classifications) {
                 RegionalAlertExtractionInput input = eligible(classification)
                     ? RegionalAlertExtractionInput.of(classification) : null;
                 String result = input == null ? null : results.get(input.contentHash());
                 RegionalAlertExtraction extraction = result == null ? null : parseResult(result, input);
-                RegionalAlertClassification next = RegionalAlertExtractionPolicy.refine(classification, extraction, provenance);
+                RegionalAlertExtractionPolicy.Refinement refinement =
+                    RegionalAlertExtractionPolicy.decide(classification, extraction, provenance);
+                RegionalAlertClassification next = refinement.classification();
+                if (refinement.overruled() != null) {
+                    var rule = refinement.overruled();
+                    overruled.add(new OverruledReading(classification.canonicalEventId(), classification.lineIds(),
+                        rule.rule(), rule.kept(), rule.reading()));
+                    log.info("Model reading for Metrolinx event {} was set aside ({}): kept {}, reading {}",
+                        classification.canonicalEventId(), rule.rule(), rule.kept(), rule.reading());
+                }
                 if (next != classification) {
                     log.debug("Metrolinx event {} refined by model reading: scope {} -> {}, span {} -> {}",
                         classification.canonicalEventId(), classification.scope(), next.scope(),
@@ -109,11 +135,17 @@ public class RegionalAlertExtractionService {
                 }
                 refined.add(next);
             }
+            overruledReadings = List.copyOf(overruled);
             return List.copyOf(refined);
         } catch (RuntimeException exception) {
             log.warn("Metrolinx model readings were not applied this poll: {}", exception.getClass().getSimpleName());
             return classifications;
         }
+    }
+
+    /** The latest poll's overruled readings; see {@link OverruledReading}. */
+    public List<OverruledReading> overruledReadings() {
+        return overruledReadings;
     }
 
     /**
@@ -292,6 +324,9 @@ public class RegionalAlertExtractionService {
         ArrayNode spans = node.putArray("spans");
         RegionalSpans.pairs(extraction.spans()).forEach(pair ->
             spans.addObject().put("from", pair.getFirst()).put("to", pair.getLast()));
+        ArrayNode running = node.putArray("runningSections");
+        RegionalSpans.pairs(extraction.runningSections()).forEach(pair ->
+            running.addObject().put("from", pair.getFirst()).put("to", pair.getLast()));
         strings(node.putArray("listedStations"), extraction.listedStations());
         node.put("replacement", extraction.replacement());
         strings(node.putArray("skippedStations"), extraction.skippedStations());

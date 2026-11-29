@@ -24,6 +24,10 @@ final class RegionalAlertTextDateParser {
             + "(?:\\s*(?:-|–|—|to|and)\\s*(?:" + MONTH + MONTH_DAY_GAP + ")?(\\d{1,2}))?"
             + "(?:,?\\s+(20\\d{2}))?\\b"
     );
+    /** "Until 12:00 on Dec. 1", "until 12 p.m. on Tuesday, Dec. 1": when a dated window ends. */
+    private static final Pattern UNTIL_TIME = Pattern.compile(
+        "(?i)\\buntil\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(a\\.?\\s?m\\.?|p\\.?\\s?m\\.?)?\\s+on\\s+"
+            + "(?:[a-z]+day,?\\s+)?" + MONTH + MONTH_DAY_GAP + "(\\d{1,2})\\b");
     /** "This weekend" or "this coming weekend", without a stated date. */
     private static final Pattern THIS_WEEKEND = Pattern.compile("(?i)\\bthis (?:coming )?weekend\\b");
     private static final Map<String, Integer> MONTHS = Map.ofEntries(
@@ -113,6 +117,39 @@ final class RegionalAlertTextDateParser {
         Integer month = MONTHS.get(value.toLowerCase(Locale.CANADA));
         if (month == null) throw new DateTimeException("Unsupported month");
         return month;
+    }
+
+    /**
+     * The time a dated window ends on its last day, when the text states one ("On Monday, Nov. 30
+     * until 12:00 on Dec. 1"): service returns then, not the next morning. Null unless the stated day
+     * is the window's last day. Clock times without a.m. or p.m. are 24-hour, as Metrolinx writes them.
+     */
+    static OffsetDateTime statedEnd(String text, DateRange window) {
+        if (text == null || window == null) return null;
+        Matcher matcher = UNTIL_TIME.matcher(text);
+        LocalDate lastDay = window.endExclusive().atZoneSameInstant(TORONTO).toLocalDate().minusDays(1);
+        while (matcher.find()) {
+            try {
+                int hour = Integer.parseInt(matcher.group(1));
+                int minute = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+                String meridiem = matcher.group(3) == null ? "" : matcher.group(3).toLowerCase(Locale.CANADA);
+                if (meridiem.startsWith("p") && hour < 12) hour += 12;
+                if (meridiem.startsWith("a") && hour == 12) hour = 0;
+                if (meridiem.isEmpty() && matcher.group(2) == null) continue;
+                if (month(matcher.group(4)) != lastDay.getMonthValue()
+                    || Integer.parseInt(matcher.group(5)) != lastDay.getDayOfMonth()) continue;
+                OffsetDateTime end = lastDay.atTime(hour, minute).atZone(TORONTO).toOffsetDateTime();
+                if (end.isAfter(window.start())) return end;
+            } catch (DateTimeException | NumberFormatException ignored) {
+                // Not a clock time.
+            }
+        }
+        return null;
+    }
+
+    /** The day a window's last service falls on: the day before a midnight end, else its end's own day. */
+    static LocalDate lastServiceDay(OffsetDateTime endExclusive) {
+        return RegionalServiceDateFormatter.lastServiceDay(endExclusive);
     }
 
     record DateRange(OffsetDateTime start, OffsetDateTime endExclusive, int from, int to) {}

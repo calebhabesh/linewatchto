@@ -30,6 +30,17 @@ class SavedCommuteTripTimesTest {
     }
 
     @Test
+    void aServiceDayWindowThatEndsAtAStatedTimeStillCoversItsLastDay() {
+        // "Until 12:00 on Mon": the weekend closure reaches Monday morning's trip.
+        var untilMondayNoon = new CommuteResponses.ServiceWindow(OffsetDateTime.parse("2026-11-28T00:00:00-05:00"),
+            OffsetDateTime.parse("2026-11-30T12:00:00-05:00"), true);
+        var weekend = new CommuteResponses.ServiceWindow(OffsetDateTime.parse("2026-11-28T00:00:00-05:00"),
+            OffsetDateTime.parse("2026-11-30T00:00:00-05:00"), true);
+        assertThat(SavedCommuteTripTimes.meets(commute, "outbound", untilMondayNoon)).isTrue();
+        assertThat(SavedCommuteTripTimes.meets(commute, "outbound", weekend)).isFalse();
+    }
+
+    @Test
     void completeListMissingEveryTripIsOutsideAndNeverPushed() {
         CommuteResponses.MatchedImpactResponse nightly = planned(List.of(monNight), true);
         assertThat(SavedCommuteTripTimes.outside(commute, "outbound", nightly)).isTrue();

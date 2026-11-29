@@ -343,9 +343,13 @@ public class RegionalDashboardService {
         String dates = serviceDays(alert);
         // Only a window that nothing else on the line follows may say regular service returns after it.
         OffsetDateTime serviceResumes = dates != null && !followedOnItsLine(alert, alerts, dayOfCopies) ? end : null;
+        // A window that ends at a stated time ("until 12:00 on Dec. 1") names that time, not "All Day".
+        boolean timedEnd = end != null && RegionalServiceDateFormatter.endTime(end) != null;
+        String hours = dates == null ? null : timedEnd ? "Until " + RegionalServiceDateFormatter.clock(end) : "All Day";
         String windowLabel = dates == null ? null
-            : dates + " · All Day" + (serviceResumes == null ? ""
-                : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE)));
+            : dates + " · " + hours + (serviceResumes == null ? ""
+                : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE))
+                    + (timedEnd ? " " + RegionalServiceDateFormatter.clock(serviceResumes) : ""));
         return new AlertDashboardService.PlannedClosureDto(
             alert.id(), alert.lineId(), lineNumber(alert), alert.title(), window(alert), location(alert),
             span.displayDirection(), alert.description(), start, alert.sourceUpdatedAt(),
@@ -353,7 +357,7 @@ public class RegionalDashboardService {
             activeNow, activeNow ? "active-now" : upcoming ? "upcoming" : "unknown", false,
             activeNow ? start : null, activeNow ? end : null, activeNow ? windowLabel : null,
             upcoming ? start : null, upcoming ? end : null, upcoming ? windowLabel : null,
-            dates == null ? null : "All Day", dates, alert.title(), "bidirectional", alert.stationIds(),
+            hours, dates, alert.title(), "bidirectional", alert.stationIds(),
             // Every GO/UP closure is a no-service notice; its effect is established.
             "suspension", span.displayLocation(), start != null && end != null ? 1 : null, serviceResumes
         );
@@ -363,7 +367,7 @@ public class RegionalDashboardService {
     private static String serviceDays(RegionalNormalizedAlert alert) {
         if (!alert.hasDateOnlyServiceWindow()) return null;
         var first = alert.activePeriodStart().atZoneSameInstant(TORONTO_ZONE).toLocalDate();
-        var last = alert.activePeriodEnd().atZoneSameInstant(TORONTO_ZONE).toLocalDate().minusDays(1);
+        var last = RegionalServiceDateFormatter.lastServiceDay(alert.activePeriodEnd());
         if (last.isBefore(first)) return null;
         return first.equals(last) ? SERVICE_DAY.format(first)
             : SERVICE_DAY.format(first) + " – " + SERVICE_DAY.format(last);

@@ -9,6 +9,11 @@ import tools.jackson.databind.JsonNode;
 /**
  * A model's reading of one Metrolinx notice, after validation against the network catalog.
  * Every station is a catalog ID on the notice's lines; free text never reaches riders.
+ *
+ * <p>When a closure notice says only where trains still run, the model reports those running
+ * sections and the closed sections are worked out here, as the rest of the line: models read
+ * "GO trains will run between Guelph Central GO and Union Station" reliably but did not reliably
+ * close everything beyond it (Kitchener to Stratford, leaving Guelph Central to Kitchener open).
  */
 record RegionalAlertExtraction(
     String effect,
@@ -19,7 +24,9 @@ record RegionalAlertExtraction(
     String replacement,
     List<String> skippedStations,
     String statedWindow,
-    String confidence
+    String confidence,
+    /** Where the notice says trains still run, as consecutive station pairs; empty when it does not say. */
+    List<String> runningSections
 ) {
     static final Set<String> EFFECTS = Set.of("no-service", "delay", "service-adjustment", "trip-cancellation",
         "service-resumed", "service-recovering", "unknown");
@@ -31,6 +38,17 @@ record RegionalAlertExtraction(
         spans = spans == null ? List.of() : List.copyOf(spans);
         listedStations = listedStations == null ? List.of() : List.copyOf(listedStations);
         skippedStations = skippedStations == null ? List.of() : List.copyOf(skippedStations);
+        runningSections = runningSections == null ? List.of() : List.copyOf(runningSections);
+    }
+
+    RegionalAlertExtraction(String effect, String scope, List<String> spans, List<String> listedStations,
+        String replacement, List<String> skippedStations, String statedWindow, String confidence) {
+        this(effect, scope, spans, listedStations, replacement, skippedStations, statedWindow, confidence, List.of());
+    }
+
+    /** Whether the closed sections were worked out from where the notice says trains still run. */
+    boolean closedFromRunningSections() {
+        return "no-service".equals(effect) && "segment-span".equals(scope) && !runningSections.isEmpty();
     }
 
     boolean highConfidence() {
@@ -63,18 +81,37 @@ record RegionalAlertExtraction(
         if (scope == null) return reject("scope");
         if (replacement == null) replacement = "unknown";
         if (confidence == null) return reject("confidence");
-        List<List<String>> sections = sections(reply);
+        List<List<String>> sections = sections(reply.path("spans"), reply);
+        List<List<String>> running = sections(reply.path("runningSections"), null);
+        if (running == null) return reject("running-missing-end");
         if (sections == null) {
-            if ("segment-span".equals(scope)) return reject("span-missing");
+            if ("segment-span".equals(scope) && running.isEmpty()) return reject("span-missing");
             sections = List.of();
         }
         List<String> listed = stations(reply, "listedStations");
         List<String> skipped = stations(reply, "skippedStations");
         List<String> mentioned = new ArrayList<>(RegionalSpans.flatten(sections));
+        mentioned.addAll(RegionalSpans.flatten(running));
         mentioned.addAll(listed);
         mentioned.addAll(skipped);
         for (String stationId : mentioned) {
             if (!candidates.contains(stationId)) return reject("unknown-station");
+        }
+        for (List<String> section : running) {
+            if (section.getFirst().equals(section.getLast())) return reject("running-single-station");
+            if (RegionalSpans.route(input.lineIds(), section).isEmpty()) return reject("running-off-line");
+        }
+        // A closure that says where trains still run closes the rest of its one line.
+        RegionalNetworkCatalog.Route line = input.lineIds().size() == 1
+            ? RegionalNetworkCatalog.route(input.lineIds().getFirst()).orElse(null) : null;
+        List<String> outside = "no-service".equals(effect) && !running.isEmpty() && line != null
+            ? RegionalSpans.outside(line, running) : List.of();
+        if (!outside.isEmpty()) {
+            scope = "segment-span";
+            sections = RegionalSpans.pairs(outside);
+        } else if ("segment-span".equals(scope) && sections.isEmpty() && !running.isEmpty()) {
+            // Running sections that close nothing say where trains run, not where they do not.
+            scope = "unknown";
         }
         List<String> span = List.of();
         switch (scope) {
@@ -96,17 +133,23 @@ record RegionalAlertExtraction(
         skipped = skipped.stream().filter(stationId -> !endpoints.contains(stationId)).toList();
         String window = reply.path("statedWindow").isString() ? reply.path("statedWindow").asString().strip() : null;
         if (window != null && (window.isEmpty() || window.length() > 200)) window = null;
+        List<String> runningPairs = line == null ? RegionalSpans.flatten(running)
+            : RegionalSpans.flatten(running.stream().map(section -> inRouteOrder(line, section)).toList());
         return new Validation(new RegionalAlertExtraction(effect, scope, span, listed, replacement,
-            skipped, window, confidence), null);
+            skipped, window, confidence, outside.isEmpty() ? List.of() : runningPairs), null);
+    }
+
+    private static List<String> inRouteOrder(RegionalNetworkCatalog.Route route, List<String> section) {
+        return route.stationIds().indexOf(section.getFirst()) <= route.stationIds().indexOf(section.getLast())
+            ? section : List.of(section.getLast(), section.getFirst());
     }
 
     /**
-     * The reply's closed sections: {@code spans} as [{from, to}], or the earlier single
-     * {@code spanFrom}/{@code spanTo} pair. Null when a section is missing an end.
+     * A list of sections as [{from, to}], or for closed sections the earlier single
+     * {@code spanFrom}/{@code spanTo} pair of {@code legacy}. Null when a section is missing an end.
      */
-    private static List<List<String>> sections(JsonNode reply) {
+    private static List<List<String>> sections(JsonNode spans, JsonNode legacy) {
         List<List<String>> sections = new ArrayList<>();
-        JsonNode spans = reply.path("spans");
         if (spans.isArray()) {
             for (JsonNode section : spans) {
                 String from = station(section, "from");
@@ -117,8 +160,9 @@ record RegionalAlertExtraction(
             }
             return List.copyOf(sections);
         }
-        String from = station(reply, "spanFrom");
-        String to = station(reply, "spanTo");
+        if (legacy == null) return List.of();
+        String from = station(legacy, "spanFrom");
+        String to = station(legacy, "spanTo");
         if (from == null && to == null) return List.of();
         if (from == null || to == null) return null;
         return List.of(List.of(from, to));

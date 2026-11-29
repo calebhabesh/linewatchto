@@ -4,6 +4,7 @@ import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.regional.MetrolinxAlertNormalizer;
 import com.calebhabesh.linewatch.regional.MetrolinxProperties;
 import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
+import com.calebhabesh.linewatch.regional.RegionalAlertExtractionService;
 import com.calebhabesh.linewatch.regional.RegionalAlertStore;
 import com.calebhabesh.linewatch.regional.RegionalIngestionFreshness;
 import com.calebhabesh.linewatch.regional.RegionalIngestionRunStore;
@@ -33,6 +34,7 @@ public class RegionalIngestionHealthController {
     private final RegionalFeedAvailabilityService availabilityService;
     private final MetrolinxAlertNormalizer normalizer;
     private final RegionalAlertStore alertStore;
+    private final RegionalAlertExtractionService extractionService;
 
     public RegionalIngestionHealthController(
         MetrolinxProperties properties,
@@ -44,7 +46,6 @@ public class RegionalIngestionHealthController {
         this(properties, runStore, freshness, availabilityService, normalizer, null);
     }
 
-    @Autowired
     public RegionalIngestionHealthController(
         MetrolinxProperties properties,
         RegionalIngestionRunStore runStore,
@@ -53,6 +54,20 @@ public class RegionalIngestionHealthController {
         MetrolinxAlertNormalizer normalizer,
         RegionalAlertStore alertStore
     ) {
+        this(properties, runStore, freshness, availabilityService, normalizer, alertStore, null);
+    }
+
+    @Autowired
+    public RegionalIngestionHealthController(
+        MetrolinxProperties properties,
+        RegionalIngestionRunStore runStore,
+        RegionalIngestionFreshness freshness,
+        RegionalFeedAvailabilityService availabilityService,
+        MetrolinxAlertNormalizer normalizer,
+        RegionalAlertStore alertStore,
+        RegionalAlertExtractionService extractionService
+    ) {
+        this.extractionService = extractionService;
         this.properties = properties;
         this.runStore = runStore;
         this.freshness = freshness;
@@ -93,7 +108,8 @@ public class RegionalIngestionHealthController {
             normalizer.possibleDuplicates(),
             normalizer.lineAttribution(),
             alertStore == null || !freshness.isFresh() ? List.of()
-                : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts())
+                : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts()),
+            extractionService == null ? List.of() : extractionService.overruledReadings()
         );
     }
 
@@ -154,7 +170,9 @@ public class RegionalIngestionHealthController {
         /** Events from the latest poll shown on other lines than Metrolinx tagged them with; for review. */
         List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution,
         /** Current closures read as incidents, and day-of copies linked to announced planned work; for review. */
-        List<RegionalPlannedWorkLinks.ReviewNote> plannedWork
+        List<RegionalPlannedWorkLinks.ReviewNote> plannedWork,
+        /** High-confidence model readings the latest poll set aside by rule; for review. */
+        List<RegionalAlertExtractionService.OverruledReading> overruledReadings
     ) {}
 
     public record CollectionHealth(

@@ -501,6 +501,19 @@ public class MetrolinxAlertNormalizer {
         }
         RegionalAlertTextDateParser.DateRange textDateRange = !titleDates.isEmpty() ? titleDates.getFirst()
             : bodyDates.size() == 1 ? bodyDates.getFirst() : null;
+        // "Nov. 30-Dec. 1: Service adjustments" with "On Monday, Nov. 30 until 12:00 on Dec. 1": trains
+        // return at noon on the last day, not the next morning.
+        OffsetDateTime statedEnd = RegionalAlertTextDateParser.statedEnd(description, textDateRange);
+        if (statedEnd != null) {
+            var ended = new RegionalAlertTextDateParser.DateRange(textDateRange.start(), statedEnd,
+                textDateRange.from(), textDateRange.to());
+            if (!titleDates.isEmpty()) {
+                titleDates = java.util.stream.Stream.concat(java.util.stream.Stream.of(ended), titleDates.stream().skip(1)).toList();
+            } else {
+                bodyDates = List.of(ended);
+            }
+            textDateRange = ended;
+        }
         boolean textOverridesSourcePeriod = textDateRange != null;
         OffsetDateTime startsAt = textOverridesSourcePeriod ? textDateRange.start() : sourceStartsAt;
         OffsetDateTime endsAt = textOverridesSourcePeriod ? textDateRange.endExclusive() : sourceEndsAt;
@@ -521,6 +534,19 @@ public class MetrolinxAlertNormalizer {
         if (!scheduleAnnouncement && !"trip-cancellation".equals(serviceEffect)) {
             String resolution = resolutionEffect(title, description);
             if (resolution != null) serviceEffect = resolution;
+        }
+        // A notice that says only where trains still run closes the rest of its line even when it never
+        // says "no service": "GO trains will run between Guelph Central GO and Union Station" with GO
+        // buses beyond Guelph Central (Dec. 12-13), or Stouffville trains turning back at Scarborough.
+        // Trains that stop short of Union, buses, or "only" make it a closure; "trains will run between
+        // Union and Aurora" alone may describe a timetable.
+        RegionalRunningSections.Reading running = scheduleAnnouncement || "trip-cancellation".equals(serviceEffect)
+            ? RegionalRunningSections.Reading.NONE : RegionalRunningSections.read(description, lineIds);
+        if (running.clean() && !running.closed().isEmpty()
+            && Set.of("service-adjustment", "delay", "unknown").contains(serviceEffect)
+            && (running.only() || replacementService(searchable) != null
+                || RegionalNetworkCatalog.route(lineIds.getFirst()).map(running::closesUnion).orElse(false))) {
+            serviceEffect = "no-service";
         }
         // A delay or closure of one timed trip ends with that trip. Metrolinx leaves such notices in
         // the feed with a rolling end ("Final - Train moving ..." stayed up 25 hours after the train
@@ -545,13 +571,15 @@ public class MetrolinxAlertNormalizer {
         // they are where the trip runs, not where it is late, so they never bound its span.
         boolean oneTripDelay = "delay".equals(serviceEffect) && namesOneTrip(title, tripNumbers, lineIds);
         String lowerDescription = description.toLowerCase(Locale.CANADA);
-        boolean continuingServiceClause = lowerDescription.contains("trains run")
+        boolean continuingServiceClause = running.present()
+            || lowerDescription.contains("trains run")
             || lowerDescription.contains("trains will run")
             || lowerDescription.contains("trains operate")
             || lowerDescription.contains("service continues");
-        // "Trains will run between X and Y" in a closure notice closes the rest of the line.
-        List<String> outsideRunning = "no-service".equals(serviceEffect) && continuingServiceClause
-            && disruptedSpan.isEmpty() ? outsideRunningSection(description, lineIds) : List.of();
+        // "Trains will run between X and Y" in a closure notice closes the rest of the line. When the
+        // running clause's ends are unclear the classifier claims no place, and a model reading decides.
+        List<String> outsideRunning = "no-service".equals(serviceEffect) && running.clean()
+            && disruptedSpan.isEmpty() ? running.closed() : List.of();
         List<String> spanStations = scheduleAnnouncement || "trip-cancellation".equals(serviceEffect)
             ? List.of()
             : !disruptedSpan.isEmpty() ? disruptedSpan
@@ -882,29 +910,6 @@ public class MetrolinxAlertNormalizer {
     /** fieldSources key marking sections derived from where the notice says trains still run. */
     static final String RUNNING_SECTION_FIELD = "runningSection";
 
-    private static final Pattern RUNNING_SECTION = Pattern.compile(
-        "\\b(?:trains?|service) (?:will )?(?:run|runs|operate|operates|continue to run) between\\b");
-
-    /**
-     * A closure notice that only says where trains still run ("GO trains will run between Mount
-     * Pleasant and Mount Dennis") closes the rest of its line: here Stratford to Mount Pleasant and
-     * Mount Dennis to Union. Applies to single-line notices whose running section has two named ends.
-     */
-    private List<String> outsideRunningSection(String description, List<String> lineIds) {
-        if (lineIds.size() != 1) return List.of();
-        RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineIds.getFirst()).orElse(null);
-        if (route == null) return List.of();
-        for (String clause : description.toLowerCase(Locale.CANADA).split("[.;\\n]")) {
-            if (clause.contains("bus")) continue;
-            Matcher matcher = RUNNING_SECTION.matcher(clause);
-            if (!matcher.find()) continue;
-            List<String> named = mentionedStations(clause.substring(matcher.start()), lineIds);
-            if (named.size() < 2) return List.of();
-            return RegionalSpans.outside(route, named.getFirst(), named.get(1));
-        }
-        return List.of();
-    }
-
     static List<String> mentionedStations(String clause, List<String> lineIds) {
         List<String> mentioned = new ArrayList<>();
         for (String lineId : lineIds) {
@@ -973,8 +978,10 @@ public class MetrolinxAlertNormalizer {
         // A separate timetable clause is retained as linked classification evidence. It
         // remains a Service Notice and cannot extend the closure or create an overlay.
         for (var date : bodyDates) {
+            // Whole days: a window that ends at a stated time still covers its last day's date.
             boolean covered = windows.stream().anyMatch(window -> !date.start().isBefore(window.start())
-                && !date.endExclusive().isAfter(window.endExclusive()));
+                && !date.endExclusive().isAfter(RegionalAlertTextDateParser.lastServiceDay(window.endExclusive())
+                    .plusDays(1).atStartOfDay(TORONTO_ZONE).toOffsetDateTime()));
             if (covered) continue;
             String nearby = description.substring(Math.max(0, date.from() - 70),
                 Math.min(description.length(), date.to() + 110)).toLowerCase(Locale.CANADA);
@@ -1176,7 +1183,9 @@ public class MetrolinxAlertNormalizer {
             || searchable.contains("go buses will replace") || searchable.contains("go buses will run")
             || searchable.contains("go buses will serve")
             // "There will be select GO buses running between Stratford or Kitchener GO and ..."
-            || searchable.contains("go buses running between")) return "go-bus";
+            || searchable.contains("go buses running between") || searchable.contains("go buses are running")
+            // "GO buses will depart Unionville GO running direct to Hwy 407 Bus Terminal"
+            || searchable.contains("go buses will depart")) return "go-bus";
         if (searchable.contains("buses replace trains") || searchable.contains("bus service replaces train")) return "bus";
         return null;
     }
