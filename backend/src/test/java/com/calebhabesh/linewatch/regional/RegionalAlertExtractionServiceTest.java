@@ -200,6 +200,45 @@ class RegionalAlertExtractionServiceTest {
     }
 
     @Test
+    void summarisesHowEachPollUsedReadingsAndListsEveryDisagreement() {
+        RegionalAlertClassification deterministic = classification("no-service");
+        String corridor = """
+            {"effect":"no-service","scope":"corridor","listedStations":[],"replacement":"go-bus",
+             "skippedStations":[],"statedWindow":null,"confidence":"%s"}
+            """;
+        when(store.findSucceeded(any(), any(), any())).thenReturn(Map.of(upInput().contentHash(), corridor.formatted("high")));
+
+        service.refine(List.of(deterministic, classification("trip-cancellation")));
+
+        // The trip cancellation is never read; the corridor reading replaces the classifier's Union-Weston span.
+        assertThat(service.readingSummary()).satisfies(summary -> {
+            assertThat(summary.eligible()).isEqualTo(1);
+            assertThat(summary.read()).isEqualTo(1);
+            assertThat(summary.applied()).isEqualTo(1);
+            assertThat(summary.disagreements()).singleElement().satisfies(disagreement -> {
+                assertThat(disagreement.eventId()).isEqualTo("up-1");
+                assertThat(disagreement.outcome()).isEqualTo("applied");
+                assertThat(disagreement.differences()).contains("scope: segment-span vs corridor");
+            });
+        });
+
+        // A disagreement the classifier wins is listed too, not only readings a rule overruled.
+        when(store.findSucceeded(any(), any(), any())).thenReturn(Map.of(upInput().contentHash(), corridor.formatted("medium")));
+        service.refine(List.of(deterministic));
+        assertThat(service.readingSummary()).satisfies(summary -> {
+            assertThat(summary.applied()).isZero();
+            assertThat(summary.notConfident()).isEqualTo(1);
+            assertThat(summary.disagreements()).singleElement()
+                .satisfies(disagreement -> assertThat(disagreement.outcome()).isEqualTo("not-confident"));
+        });
+
+        when(store.findSucceeded(any(), any(), any())).thenReturn(Map.of());
+        service.refine(List.of(deterministic));
+        assertThat(service.readingSummary()).isEqualTo(
+            new RegionalAlertExtractionService.ReadingSummary(1, 0, 0, 0, 0, List.of()));
+    }
+
+    @Test
     void skipsANoticeTheBackgroundJobAlreadyClaimed() {
         when(store.findDueByHashes(any(), any(), any(), any(), anyInt())).thenReturn(List.of(
             new RegionalAlertExtractionStore.Due(22, service.inputJson(upInput()), null, 0)));

@@ -127,6 +127,51 @@ the complete application in a temporary schema, verifies migrations and Hibernat
 validation, API JSON compatibility, account sessions, and management-port
 isolation, then drops that schema. Never point test datasource settings at production.
 
+### Model reading eval
+
+GO/UP model readings are measured against a hand-graded set of real notice texts
+(`backend/src/test/resources/regional/notice-reading-cases.json`, read by
+`NoticeReadingCases`): each distinct text the classifier sent for reading in
+Sept.-Nov. 2026, near-duplicates dropped, with every correct reading listed.
+`NoticeReadingCasesTest` runs in CI: it keeps the set well formed and checks that
+every running section the classifier reads cleanly (which overrules a reading) closes
+what the graded answer closes. Add a case, graded by hand from the notice's own
+words, for every misread notice.
+
+The live run needs a Gemini key, so it is opt-in and never runs in CI:
+
+```bash
+scripts/eval-notice-readings.sh                       # configured model, its default thinking
+scripts/eval-notice-readings.sh -Dnotice.eval.repeats=3
+scripts/eval-notice-readings.sh -Dnotice.eval.model=gemini-3.6-flash -Dnotice.eval.thinking=low
+scripts/eval-notice-readings.sh -Dnotice.eval.only='go-533127|Stouffville'
+scripts/eval-notice-readings.sh -Dnotice.eval.closures=true -Dnotice.eval.repeats=2  # closure cases only
+```
+
+It reads the key from `LINEWATCH_NOTICE_EVAL_KEY` or `.env.local` without printing
+it, builds in a private copy of `backend/`, and writes a summary and per-run JSONL to
+`backend/target/notice-eval/`. Run it before any `PROMPT_VERSION` bump and compare
+against the previous summary: correct readings, wrong readings the policy would
+apply (high confidence), and, with repeats, cases whose readings differ between runs.
+The summary's headline is readings shown to riders after the policy rules the
+notice text decides (one-train notices, clean running sections), and how many of
+those are wrong; with `repeats >= 2` it also simulates applying a reading only
+when two reads agree. The JSONL keeps each raw reply, so a change to how replies
+are validated or checked can be measured without the model:
+`mvn -f backend/pom.xml test -Dtest=NoticeReadingReplayTest -Dnotice.eval.replay=<run.jsonl>`
+(build in a copy of `backend/` while a dev backend runs from it; `-Dnotice.eval.only`
+and `-Dnotice.eval.closures=true` filter replayed cases the same way).
+Each repeat spends 172 requests from the key's quota (60 with
+`-Dnotice.eval.closures=true`); the default 4 s pause keeps under the per-minute
+limit. The free tier allows 500 requests a day per model (resetting at midnight
+Pacific), so plan at most two full runs a day per model (or use closure-only runs
+when comparing thinking levels and repeats); a run stopped by quota stops at once
+and leaves what it read in `partial.jsonl`. The eval key's quota is separate from
+production's. Gemini 3.5 Flash-Lite and later ignore temperature, so only the
+model and thinking level (`linewatch.ingestion.metrolinx.extraction.thinking-level`)
+are compared; changing either in production also needs a `PROMPT_VERSION` bump,
+since stored readings are keyed by model and prompt version.
+
 The native `mobile/` workspace has no app or checks yet. Add platform-specific
 checks when an Android or iOS project is created.
 

@@ -285,6 +285,8 @@ class RegionalDashboardServiceTest {
         assertThat(service.dashboard().plannedClosures()).singleElement().satisfies(closure -> {
             assertThat(closure.windowDates()).isEqualTo("Thu, Jul 30 – Fri, Jul 31");
             assertThat(closure.windowHours()).isEqualTo("Until 12:00 PM");
+            // The plain window, which search and fallbacks read, names the stated end too, not "All Day".
+            assertThat(closure.window()).isEqualTo("Thu, Jul 30 – Fri, Jul 31 · Until 12:00 PM");
             assertThat(closure.nextWindowLabel()).isEqualTo("Thu, Jul 30 – Fri, Jul 31 · Until 12:00 PM · Resumes Fri 12:00 PM");
             assertThat(closure.lastWindowEnd()).isEqualTo(noon);
         });

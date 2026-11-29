@@ -15,7 +15,7 @@ import java.util.Set;
  * because the model does not produce them. The deterministic classification stands when there is
  * no high-confidence reading, when Metrolinx's structure already decides the event (structured
  * trip cancellations, explicit resolution notices, timetable announcements), when the reading cannot say what happened, or
- * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one,
+ * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one or a closure,
  * or when it would close other sections than a running section the classifier read cleanly from the
  * notice's own words. Each high-confidence reading a rule overrules is reported ({@link Overruled}) so
  * the disagreement can be reviewed. A reading never changes which lines the event is on;
@@ -127,11 +127,18 @@ final class RegionalAlertExtractionPolicy {
                 new Overruled(Overruled.CLOSURE_KEPT, "no-service", "service-adjustment"));
         }
         // A notice about one train cannot affect every train on the line: "Train moving - Union Station
-        // 22:34 - Kitchener GO 00:26" was read as a whole-line delay and drawn over the entire line.
-        if ("corridor".equals(extraction.scope()) && !"corridor".equals(classification.scope())
-            && MetrolinxAlertNormalizer.namesOneTrip(classification.title(), classification.tripNumbers(),
-                classification.lineIds())) {
-            return new Refinement(classification, new Overruled(Overruled.ONE_TRAIN, classification.scope(), "corridor"));
+        // 22:34 - Kitchener GO 00:26" was read as a whole-line delay and drawn over the entire line. Nor
+        // can it close the line where that train no longer goes: "Train trip modified - Union Station 22:34 -
+        // Kitchener GO 00:26 ... will end at Guelph GO" was read as no service between Guelph and Kitchener.
+        if (MetrolinxAlertNormalizer.namesOneTrip(classification.title(), classification.tripNumbers(),
+            classification.lineIds())) {
+            if ("corridor".equals(extraction.scope()) && !"corridor".equals(classification.scope())) {
+                return new Refinement(classification, new Overruled(Overruled.ONE_TRAIN, classification.scope(), "corridor"));
+            }
+            if ("no-service".equals(extraction.effect()) && !"no-service".equals(classification.serviceEffect())) {
+                return new Refinement(classification,
+                    new Overruled(Overruled.ONE_TRAIN, classification.serviceEffect(), "no-service"));
+            }
         }
 
         String effect = extraction.effect();

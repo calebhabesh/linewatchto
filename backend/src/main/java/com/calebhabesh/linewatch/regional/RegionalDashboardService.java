@@ -351,7 +351,8 @@ public class RegionalDashboardService {
                 : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE))
                     + (timedEnd ? " " + RegionalServiceDateFormatter.clock(serviceResumes) : ""));
         return new AlertDashboardService.PlannedClosureDto(
-            alert.id(), alert.lineId(), lineNumber(alert), alert.title(), window(alert), location(alert),
+            alert.id(), alert.lineId(), lineNumber(alert), alert.title(), dates == null ? window(alert) : dates + " · " + hours,
+            location(alert),
             span.displayDirection(), alert.description(), start, alert.sourceUpdatedAt(),
             alert.affectedSegmentIds(), false, sourceLabel(alert), alert.cause(), null,
             activeNow, activeNow ? "active-now" : upcoming ? "upcoming" : "unknown", false,
@@ -412,10 +413,9 @@ public class RegionalDashboardService {
         return first + " ↔ " + last;
     }
 
+    /** The window of an alert without stated service days; those name their days and hours instead. */
     private String window(RegionalNormalizedAlert alert) {
         if (alert.activePeriodStart() == null) return "Timing published by Metrolinx";
-        String dates = serviceDays(alert);
-        if (dates != null) return dates + " · All Day";
         String start = WINDOW.format(alert.activePeriodStart().atZoneSameInstant(TORONTO_ZONE));
         if (alert.activePeriodEnd() == null) return start;
         return start + " – " + WINDOW.format(alert.activePeriodEnd().atZoneSameInstant(TORONTO_ZONE));

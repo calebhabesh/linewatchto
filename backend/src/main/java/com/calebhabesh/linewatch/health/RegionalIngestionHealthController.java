@@ -109,7 +109,8 @@ public class RegionalIngestionHealthController {
             normalizer.lineAttribution(),
             alertStore == null || !freshness.isFresh() ? List.of()
                 : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts()),
-            extractionService == null ? List.of() : extractionService.overruledReadings()
+            extractionService == null ? List.of() : extractionService.overruledReadings(),
+            extractionService == null ? null : extractionService.readingSummary()
         );
     }
 
@@ -172,7 +173,9 @@ public class RegionalIngestionHealthController {
         /** Current closures read as incidents, and day-of copies linked to announced planned work; for review. */
         List<RegionalPlannedWorkLinks.ReviewNote> plannedWork,
         /** High-confidence model readings the latest poll set aside by rule; for review. */
-        List<RegionalAlertExtractionService.OverruledReading> overruledReadings
+        List<RegionalAlertExtractionService.OverruledReading> overruledReadings,
+        /** How the latest poll used model readings, and every reading-vs-classifier disagreement; for review. */
+        RegionalAlertExtractionService.ReadingSummary modelReadings
     ) {}
 
     public record CollectionHealth(

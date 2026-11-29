@@ -406,9 +406,12 @@ public final class RegionalNetworkCatalog {
      */
     public record PassingStation(String lineId, String stationId, String routeStationA, String routeStationB) {}
 
-    // Stouffville trains turn back at Scarborough (Lakeshore East) during Stouffville line work
-    // (Nov. 21 and Dec. 12-13, 2026), reached from Kennedy on the Kennedy-Union stretch.
+    // Stouffville trains share Lakeshore East track between Union and Scarborough Junction, passing
+    // Danforth and Scarborough (Lakeshore East stations) on their Kennedy-Union stretch. They turn back at
+    // Scarborough during Stouffville line work (Nov. 21 and Dec. 12-13, 2026), and notices place
+    // incidents by them ("a track switch issue between Danforth GO and Kennedy GO").
     private static final List<PassingStation> PASSING_STATIONS = List.of(
+        new PassingStation("regional-st", "danforth", "union", "kennedy"),
         new PassingStation("regional-st", "scarborough", "union", "kennedy")
     );
 

@@ -88,13 +88,34 @@ class GeminiAlertExtractionClientTest {
     }
 
     @Test
+    void leavesThinkingAndTemperatureToTheModelUnlessAThinkingLevelIsConfigured() {
+        RegionalAlertExtractionProperties properties = new RegionalAlertExtractionProperties();
+        properties.setEnabled(true);
+        properties.setApiKey(KEY);
+        GeminiAlertExtractionClient defaults = new GeminiAlertExtractionClient(RestClient.create(), objectMapper, properties);
+        JsonNode generation = defaults.request(INPUT).path("generationConfig");
+        assertThat(generation.has("thinkingConfig")).isFalse();
+        assertThat(generation.has("temperature")).isFalse();
+
+        properties.setThinkingLevel(" High ");
+        assertThat(defaults.request(INPUT).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
+            .isEqualTo("high");
+
+        properties.setThinkingLevel("high; drop");
+        assertThatThrownBy(() -> defaults.extract(INPUT))
+            .isInstanceOfSatisfying(RegionalAlertExtractionClient.ExtractionException.class, failure ->
+                assertThat(failure.code()).isEqualTo("invalid-thinking-level"));
+    }
+
+    @Test
     void tellsTheModelWhereAStationOfAnotherLineSitsOnTheNoticesLine() {
         // "GO trains will run between Old Elm/Mount Joy GO and Scarborough GO": Scarborough is a Lakeshore
         // East station, so a Stouffville reading must name the Stouffville station that stands for it.
         String text = GeminiAlertExtractionClient.noticeText(new RegionalAlertExtractionInput("go-534591",
             List.of("regional-st"), "Dec. 12 and 13: Service adjustments",
             "GO trains will run between Old Elm/Mount Joy GO and Scarborough GO.", List.of()));
-        assertThat(text).contains("Other stations these trains reach:\n- Scarborough (not a Stouffville Line station) "
+        assertThat(text).contains("Other stations these trains reach:\n- Danforth (not a Stouffville Line station)");
+        assertThat(text).contains("- Scarborough (not a Stouffville Line station) "
             + "lies on the stretch between Union and Kennedy: a section ending at Scarborough ends at kennedy when its "
             + "trains come from the Kennedy side, and at union when they come from the Union side.");
         assertThat(GeminiAlertExtractionClient.noticeText(INPUT)).doesNotContain("Other stations");

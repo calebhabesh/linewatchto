@@ -36,6 +36,9 @@ class RegionalRunningSectionsTest {
             + "Scarborough GO only.", List.of("regional-st"));
         assertThat(only.closed()).containsExactly("union", "kennedy");
         assertThat(only.only()).isTrue();
+        // Sept. 19-20 Barrie: "as scheduled" trains to Allandale Waterfront, not only to Aurora.
+        assertThat(RegionalRunningSections.read("GO trains will run as scheduled between Allandale Waterfront/Aurora "
+            + "and Downsview Park GO.", List.of("regional-br")).closed()).containsExactly("union", "downsview-park");
         // A running section over the whole line closes nothing.
         var whole = RegionalRunningSections.read("GO trains will run between Old Elm GO and Union Station.",
             List.of("regional-st"));

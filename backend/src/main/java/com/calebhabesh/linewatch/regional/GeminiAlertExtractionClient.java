@@ -24,6 +24,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
     private static final Pattern MODEL_NAME = Pattern.compile("[a-z0-9][a-z0-9.\\-]{0,79}");
+    private static final Pattern THINKING_LEVEL = Pattern.compile("[a-z]{1,16}");
     private static final Pattern RETRY_DELAY = Pattern.compile("^(\\d+)(?:\\.\\d+)?s$");
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
 
@@ -86,6 +87,10 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         String model = properties.getModel();
         if (!MODEL_NAME.matcher(model).matches()) throw new ExtractionException("invalid-model", false, null);
         if (properties.getApiKey().isEmpty()) throw new ExtractionException("unauthorized", false, null);
+        String thinking = properties.getThinkingLevel();
+        if (!thinking.isEmpty() && !THINKING_LEVEL.matcher(thinking).matches()) {
+            throw new ExtractionException("invalid-thinking-level", false, null);
+        }
         URI uri = properties.getBaseUrl().resolve("models/" + model + ":generateContent");
         String body = objectMapper.writeValueAsString(request(input));
         Reply reply;
@@ -121,6 +126,10 @@ class GeminiAlertExtractionClient implements RegionalAlertExtractionClient {
         generation.put("responseMimeType", "application/json");
         generation.set("responseSchema", schema(input.candidateStationIds()));
         generation.put("maxOutputTokens", 4096);
+        // Temperature is not set: Gemini 3.5 Flash-Lite and later ignore it (and later models reject it).
+        if (!properties.getThinkingLevel().isEmpty()) {
+            generation.putObject("thinkingConfig").put("thinkingLevel", properties.getThinkingLevel());
+        }
         return root;
     }
 

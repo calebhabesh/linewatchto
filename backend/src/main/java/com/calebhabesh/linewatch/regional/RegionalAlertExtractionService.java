@@ -42,6 +42,7 @@ public class RegionalAlertExtractionService {
     private final Clock clock;
     private volatile LocalDate budgetExhaustedOn;
     private volatile List<OverruledReading> overruledReadings = List.of();
+    private volatile ReadingSummary readingSummary = ReadingSummary.EMPTY;
 
     /**
      * A high-confidence model reading the latest poll set aside by rule ({@code rule}: closure-kept,
@@ -50,6 +51,27 @@ public class RegionalAlertExtractionService {
      */
     public record OverruledReading(
         String eventId, List<String> lineIds, String rule, String kept, String reading
+    ) {}
+
+    /**
+     * How the latest poll used model readings (primary mode): rail notices eligible for reading, those
+     * with a stored reading, readings that classified their notice, readings below high confidence, and
+     * readings a rule set aside. {@code disagreements} lists every notice whose reading and classifier
+     * differ, whichever was used, since that is where a misread notice shows on either side.
+     */
+    public record ReadingSummary(
+        int eligible, int read, int applied, int notConfident, int overruled, List<Disagreement> disagreements
+    ) {
+        static final ReadingSummary EMPTY = new ReadingSummary(0, 0, 0, 0, 0, List.of());
+    }
+
+    /**
+     * A notice whose reading differs from the classifier ({@code differences}: "classifier vs reading").
+     * {@code outcome}: applied (the reading classified it), not-confident, overruled (a rule kept the
+     * classifier), or kept (Metrolinx's structure or the classifier's own answer stood).
+     */
+    public record Disagreement(
+        String eventId, List<String> lineIds, String confidence, String outcome, List<String> differences
     ) {}
 
     public RegionalAlertExtractionService(
@@ -95,6 +117,7 @@ public class RegionalAlertExtractionService {
     public List<RegionalAlertClassification> refine(List<RegionalAlertClassification> classifications) {
         if (!properties.primary() || classifications.isEmpty()) {
             overruledReadings = List.of();
+            readingSummary = ReadingSummary.EMPTY;
             return classifications;
         }
         try {
@@ -108,11 +131,18 @@ public class RegionalAlertExtractionService {
                 RegionalAlertExtractionClient.PROMPT_VERSION);
             if (results.isEmpty()) {
                 overruledReadings = List.of();
+                int eligible = (int) classifications.stream().filter(RegionalAlertExtractionService::eligible).count();
+                readingSummary = new ReadingSummary(eligible, 0, 0, 0, 0, List.of());
                 return classifications;
             }
             String provenance = properties.getModel() + "@" + RegionalAlertExtractionClient.PROMPT_VERSION;
             List<RegionalAlertClassification> refined = new ArrayList<>(classifications.size());
             List<OverruledReading> overruled = new ArrayList<>();
+            List<Disagreement> disagreements = new ArrayList<>();
+            int eligible = 0;
+            int read = 0;
+            int applied = 0;
+            int notConfident = 0;
             for (RegionalAlertClassification classification : classifications) {
                 RegionalAlertExtractionInput input = eligible(classification)
                     ? RegionalAlertExtractionInput.of(classification) : null;
@@ -121,6 +151,21 @@ public class RegionalAlertExtractionService {
                 RegionalAlertExtractionPolicy.Refinement refinement =
                     RegionalAlertExtractionPolicy.decide(classification, extraction, provenance);
                 RegionalAlertClassification next = refinement.classification();
+                if (input != null) eligible++;
+                if (extraction != null) {
+                    read++;
+                    if (next != classification) applied++;
+                    if (!extraction.highConfidence()) notConfident++;
+                    List<String> differences = RegionalAlertExtractionPolicy.differences(
+                        RegionalAlertExtractionPolicy.Reading.of(classification), extraction);
+                    if (!differences.isEmpty()) {
+                        String outcome = next != classification ? "applied"
+                            : !extraction.highConfidence() ? "not-confident"
+                            : refinement.overruled() != null ? "overruled" : "kept";
+                        disagreements.add(new Disagreement(classification.canonicalEventId(), classification.lineIds(),
+                            extraction.confidence(), outcome, differences));
+                    }
+                }
                 if (refinement.overruled() != null) {
                     var rule = refinement.overruled();
                     overruled.add(new OverruledReading(classification.canonicalEventId(), classification.lineIds(),
@@ -136,9 +181,13 @@ public class RegionalAlertExtractionService {
                 refined.add(next);
             }
             overruledReadings = List.copyOf(overruled);
+            readingSummary = new ReadingSummary(eligible, read, applied, notConfident, overruled.size(),
+                List.copyOf(disagreements));
             return List.copyOf(refined);
         } catch (RuntimeException exception) {
             log.warn("Metrolinx model readings were not applied this poll: {}", exception.getClass().getSimpleName());
+            overruledReadings = List.of();
+            readingSummary = ReadingSummary.EMPTY;
             return classifications;
         }
     }
@@ -146,6 +195,11 @@ public class RegionalAlertExtractionService {
     /** The latest poll's overruled readings; see {@link OverruledReading}. */
     public List<OverruledReading> overruledReadings() {
         return overruledReadings;
+    }
+
+    /** How the latest poll used readings; see {@link ReadingSummary}. */
+    public ReadingSummary readingSummary() {
+        return readingSummary;
     }
 
     /**

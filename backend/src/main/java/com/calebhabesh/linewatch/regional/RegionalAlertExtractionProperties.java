@@ -19,6 +19,7 @@ public class RegionalAlertExtractionProperties {
     private URI baseUrl = URI.create("https://generativelanguage.googleapis.com/v1beta/");
     private String apiKey = "";
     private String model = "gemini-3.5-flash-lite";
+    private String thinkingLevel = "";
     private Duration initialDelay = Duration.ofSeconds(30);
     private Duration fixedDelay = Duration.ofMinutes(1);
     private int maxRequestsPerRun = 5;
@@ -43,6 +44,13 @@ public class RegionalAlertExtractionProperties {
     public void setApiKey(String apiKey) { this.apiKey = apiKey; }
     public String getModel() { return model == null ? "" : model.trim().toLowerCase(Locale.ROOT); }
     public void setModel(String model) { this.model = model; }
+    /**
+     * Gemini thinking level ("minimal", "low", "medium", "high"), or empty for the model's default
+     * (minimal on Flash-Lite). Stored readings are keyed by model and prompt version only, so a change
+     * here ships with a {@code PROMPT_VERSION} bump, measured first with {@code NoticeReadingEvalTest}.
+     */
+    public String getThinkingLevel() { return thinkingLevel == null ? "" : thinkingLevel.trim().toLowerCase(Locale.ROOT); }
+    public void setThinkingLevel(String thinkingLevel) { this.thinkingLevel = thinkingLevel; }
     /** Enabled and able to call a model. */
     public boolean isActive() { return enabled && !getApiKey().isEmpty() && !getModel().isEmpty(); }
     public Duration getInitialDelay() { return initialDelay; }

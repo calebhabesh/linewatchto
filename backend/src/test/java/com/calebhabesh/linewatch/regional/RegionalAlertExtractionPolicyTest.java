@@ -317,6 +317,11 @@ class RegionalAlertExtractionPolicyTest {
         assertThat(RegionalAlertExtractionPolicy.refine(oneTrain,
             extraction("delay", "segment-span", "georgetown", "kitchener", "none", "high", List.of()), "m").scope())
             .isEqualTo("segment-span");
+        // "... will end at Guelph GO" stops one train short; the line beyond still has service.
+        RegionalAlertExtractionPolicy.Refinement shortTurn = RegionalAlertExtractionPolicy.decide(oneTrain,
+            extraction("no-service", "segment-span", "guelph-central", "kitchener", "go-bus", "high", List.of()), "m");
+        assertThat(shortTurn.classification()).isSameAs(oneTrain);
+        assertThat(shortTurn.overruled()).isEqualTo(new RegionalAlertExtractionPolicy.Overruled("one-train", "delay", "no-service"));
     }
 
     @Test

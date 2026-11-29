@@ -52,10 +52,14 @@ final class RegionalRunningSections {
         }
     }
 
-    /** "GO trains will run between", "trains are running between", "trains will operate only between". */
+    /**
+     * "GO trains will run between", "trains are running between", "trains will operate only between",
+     * "GO trains will run as scheduled between".
+     */
     private static final Pattern RUNNING_CLAUSE = Pattern.compile(
         "\\b(?:trains?|service)\\s+(?:will\\s+|are\\s+|is\\s+)?(?:only\\s+)?"
-            + "(?:run|runs|running|operate|operates|operating|continue to run)\\s+(?:only\\s+)?between\\b");
+            + "(?:run|runs|running|operate|operates|operating|continue to run)\\s+(?:only\\s+)?"
+            + "(?:as\\s+(?:regularly\\s+)?scheduled\\s+)?between\\b");
     /** "Extra GO trains will run between" adds trains; it does not say where the others stop. */
     private static final Pattern ADDED_TRAINS = Pattern.compile(
         "\\b(?:extra|additional|special|express|more|some|select)\\s+(?:go\\s+|up express\\s+)?$");
