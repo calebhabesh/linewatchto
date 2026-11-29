@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  clearRecentStops,
   createRecentStopsStore,
   readRecentStops,
   RECENT_STOPS_LIMIT,
@@ -12,11 +13,17 @@ import {
 
 const memoryStorage = (initial = {}) => {
   const values = { ...initial };
-  return { values, getItem: (key) => values[key] ?? null, setItem: (key, value) => { values[key] = String(value); } };
+  return {
+    values,
+    getItem: (key) => values[key] ?? null,
+    setItem: (key, value) => { values[key] = String(value); },
+    removeItem: (key) => { delete values[key]; },
+  };
 };
 const throwingStorage = {
   getItem() { throw new DOMException("blocked", "SecurityError"); },
   setItem() { throw new DOMException("full", "QuotaExceededError"); },
+  removeItem() { throw new DOMException("blocked", "SecurityError"); },
 };
 
 describe("recent stops", () => {
@@ -72,5 +79,45 @@ describe("recent stops", () => {
     assert.equal(store.getSnapshot(), first);
     store.record({ network: "ttc", code: "2034" });
     assert.deepEqual(JSON.parse(storage.values[RECENT_STOPS_STORAGE_KEY]), [{ network: "ttc", code: "2034" }, { network: "ttc", code: "100" }]);
+  });
+
+  it("clears memory and storage, skips empty clears, and tolerates blocked storage", () => {
+    const storage = memoryStorage({
+      [RECENT_STOPS_STORAGE_KEY]: JSON.stringify([{ network: "ttc", code: "100" }, { network: "regional", code: "00008" }]),
+    });
+    const store = createRecentStopsStore(() => storage);
+    let changes = 0;
+    store.subscribe(() => changes++);
+
+    store.clear();
+    assert.deepEqual(store.getSnapshot(), []);
+    assert.equal(storage.values[RECENT_STOPS_STORAGE_KEY], undefined);
+    assert.equal(changes, 1);
+
+    // Clearing an already-empty list is a no-op.
+    store.clear();
+    assert.equal(changes, 1);
+
+    // Reopening a stop after clearing works normally.
+    store.record({ network: "ttc", code: "2034" });
+    assert.deepEqual(store.getSnapshot(), [{ network: "ttc", code: "2034" }]);
+    assert.equal(changes, 2);
+
+    // Fallback when storage lacks removeItem.
+    const minimalStorage = {
+      values: { [RECENT_STOPS_STORAGE_KEY]: JSON.stringify([{ network: "ttc", code: "100" }]) },
+      getItem(key) { return this.values[key] ?? null; },
+      setItem(key, value) { this.values[key] = String(value); },
+    };
+    assert.equal(clearRecentStops(minimalStorage), true);
+    assert.deepEqual(JSON.parse(minimalStorage.values[RECENT_STOPS_STORAGE_KEY]), []);
+
+    // Blocked storage still clears in-memory state for this page.
+    assert.equal(clearRecentStops(null), false);
+    assert.equal(clearRecentStops(throwingStorage), false);
+    const blockedStore = createRecentStopsStore(() => throwingStorage);
+    blockedStore.record({ network: "ttc", code: "100" });
+    blockedStore.clear();
+    assert.deepEqual(blockedStore.getSnapshot(), []);
   });
 });

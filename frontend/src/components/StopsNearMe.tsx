@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CalendarCheck2, ChevronRight, LoaderCircle, LocateFixed } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CalendarCheck2, ChevronRight, LoaderCircle, LocateFixed, X } from "lucide-react";
 import type { NetworkId } from "../app/dashboard-contract";
 import {
   formatStopDistance,
@@ -15,7 +15,7 @@ import {
 } from "../app/stops-near-me";
 import type { RecentStop } from "../app/recent-stops";
 import type { PreparedSurfaceIndex, SurfaceSearchRoute, SurfaceSearchStop } from "../app/surface-search";
-import { nearMeStore, useRecentStops, useStopsNearMe } from "../hooks/useStopsNearMe";
+import { nearMeStore, recentStopsStore, useRecentStops, useStopsNearMe } from "../hooks/useStopsNearMe";
 import { LiveSignalIcon } from "./LiveSignalIcon";
 import { RouteBadges, StopCode, surfaceRouteBadgeStyle, type ResultKeyboard } from "./SurfaceSearchResults";
 
@@ -199,13 +199,17 @@ export function StopsNearMe({
     return at === undefined ? null : index!.stops[at];
   };
 
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { ref, onKeyDown } = keyboard();
   const asking = state.status === "asking";
   const nearStops: NearStop[] = state.status === "ready" ? state.result.stops : [];
   return (
     <section className="stops-near-me" aria-label="Stops near me and recent stops" data-stops-near-me={state.status}>
       <button
-        ref={ref}
+        ref={(element) => {
+          triggerRef.current = element;
+          ref(element);
+        }}
         type="button"
         className="global-search-resource-result stops-near-me-trigger"
         aria-describedby="stops-near-me-note"
@@ -245,6 +249,18 @@ export function StopsNearMe({
         <div className="stops-near-me-recent" role="group" aria-labelledby="recent-stops-heading">
           <div className="global-search-group-heading">
             <h3 id="recent-stops-heading">Recent Stops</h3>
+            <button
+              type="button"
+              className="stops-near-me-recent-clear"
+              onClick={(event) => {
+                recentStopsStore.clear();
+                if (event.detail === 0) triggerRef.current?.focus({ preventScroll: true });
+              }}
+              aria-label="Clear recent stops"
+            >
+              <X size={12} aria-hidden="true" />
+              <span>Clear</span>
+            </button>
           </div>
           {recent.map((entry) => {
             const known = recentStop(entry);

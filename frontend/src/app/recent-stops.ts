@@ -12,7 +12,7 @@ export const RECENT_STOPS_LIMIT = 5;
 
 export type RecentStop = { network: NetworkId; code: string };
 
-type StorageLike = Pick<Storage, "getItem" | "setItem">;
+type StorageLike = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
 function isRecentStop(value: unknown): value is RecentStop {
   const entry = value as Partial<RecentStop> | null;
@@ -52,6 +52,18 @@ export function writeRecentStops(storage: StorageLike | null, list: readonly Rec
   }
 }
 
+/** Removes the stored list; false when storage refused it. */
+export function clearRecentStops(storage: StorageLike | null): boolean {
+  if (!storage) return false;
+  try {
+    if (typeof storage.removeItem === "function") storage.removeItem(RECENT_STOPS_STORAGE_KEY);
+    else storage.setItem(RECENT_STOPS_STORAGE_KEY, "[]");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The list in memory, read from storage once and written back on each
  * change. A failed write keeps the list for this page.
@@ -71,6 +83,12 @@ export function createRecentStopsStore(storage: () => StorageLike | null) {
       if (before[0]?.network === stop.network && before[0].code === stop.code) return;
       list = withRecentStop(before, stop);
       writeRecentStops(storage(), list);
+      for (const listener of listeners) listener();
+    },
+    clear() {
+      if (current().length === 0) return;
+      list = [];
+      clearRecentStops(storage());
       for (const listener of listeners) listener();
     },
   };

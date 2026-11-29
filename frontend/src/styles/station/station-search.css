@@ -795,7 +795,11 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 12px 4px 16px;
+  padding: 12px 0 16px;
+}
+
+.global-search-browse-alerts > span {
+  padding: 0 2px;
 }
 
 .global-search-browse-alerts::after {
@@ -1580,6 +1584,56 @@
     padding-right: calc(16px - 4px);
   }
 
+  .desktop-sidebar-container .station-search-content {
+    padding: 0;
+  }
+
+  .desktop-sidebar-container .station-search-amenity-toolbar {
+    margin-left: 0;
+    margin-right: 0;
+    padding-top: 0;
+  }
+
+  .desktop-sidebar-container .station-search-browse-container {
+    margin-left: 0;
+    margin-right: 0;
+    padding-inline: 0;
+  }
+
+  .desktop-sidebar-container .station-search-lines-column,
+  .desktop-sidebar-container .station-search-results,
+  .desktop-sidebar-container .station-search-panel[data-expanded="true"] .station-search-stations-column {
+    box-sizing: border-box;
+    margin-left: 0;
+    margin-right: 0;
+    overflow-x: hidden;
+    padding-bottom: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    width: 100%;
+  }
+
+  .desktop-sidebar-container .stops-near-me::after,
+  .desktop-sidebar-container .global-search-browse-alerts::after {
+    right: -16px;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    .desktop-sidebar-container .station-search-lines-column,
+    .desktop-sidebar-container .station-search-results,
+    .desktop-sidebar-container .station-search-panel[data-expanded="true"] .station-search-stations-column {
+      /* Keep the reserved thin scrollbar flush at the sidebar edge outside the
+         16px content inset so search scrollbars and cards match all other panels. */
+      padding-right: 6px;
+      scrollbar-gutter: stable;
+    }
+
+    .desktop-sidebar-container .stops-near-me::after,
+    .desktop-sidebar-container .global-search-browse-alerts::after {
+      right: -6px;
+    }
+  }
+
   .station-search-stations-list,
   .station-search-results-list { padding-right: 0; }
 
@@ -1908,7 +1962,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .surface-search-expand-icon {
+  .surface-search-expand-icon,
+  .global-search-group-heading .stops-near-me-recent-clear {
     transition: none;
   }
 }
@@ -1927,7 +1982,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 4px 14px;
+  padding: 12px 0 14px;
 }
 
 .stops-near-me::after {
@@ -1977,6 +2032,54 @@
 
 .stops-near-me-recent {
   margin-top: 8px;
+}
+
+.global-search-group-heading .stops-near-me-recent-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  min-height: 24px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: rgb(100, 116, 139);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease-out, color 120ms ease-out;
+}
+
+.dark .global-search-group-heading .stops-near-me-recent-clear {
+  color: rgb(148, 163, 184);
+}
+
+.global-search-group-heading .stops-near-me-recent-clear:hover,
+.global-search-group-heading .stops-near-me-recent-clear:focus-visible {
+  color: rgb(239, 68, 68);
+  background: rgba(239, 68, 68, 0.08);
+  outline: none;
+}
+
+.global-search-group-heading .stops-near-me-recent-clear:focus-visible {
+  outline: 2px solid rgb(239, 68, 68);
+  outline-offset: 1px;
+}
+
+.high-contrast .global-search-group-heading .stops-near-me-recent-clear {
+  color: #ffffff;
+  border: 1px solid currentColor;
+}
+
+.high-contrast .global-search-group-heading .stops-near-me-recent-clear:hover,
+.high-contrast .global-search-group-heading .stops-near-me-recent-clear:focus-visible {
+  background: #ffffff;
+  color: #000000;
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .stops-near-me-meta {

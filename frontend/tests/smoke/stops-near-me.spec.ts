@@ -81,6 +81,14 @@ test.describe("Stops Near Me and Recent Stops", () => {
     await expect(nearMe(page).locator("[data-recent-stop='100']")).toContainText("Bathurst St at Fort York Blvd");
     const stored = await page.evaluate(() => localStorage.getItem("linewatch-recent-stops-v1"));
     expect(JSON.parse(stored ?? "[]")).toEqual([{ network: "ttc", code: "100" }]);
+
+    // Clearing Recent Stops removes the list and persists across reload.
+    await nearMe(page).getByRole("button", { name: "Clear recent stops" }).click();
+    await expect(nearMe(page).locator("[data-recent-stop]")).toHaveCount(0);
+    await expect(nearMe(page).getByRole("button", { name: "Clear recent stops" })).toHaveCount(0);
+    await page.reload();
+    await openSearch(page, isMobile);
+    await expect(nearMe(page).locator("[data-recent-stop]")).toHaveCount(0);
   });
 
   test("lists the other network's stops with this one's, and opening one switches network", async ({ page, context, isMobile }) => {
