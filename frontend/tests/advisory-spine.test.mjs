@@ -23,3 +23,14 @@ test("advisory spine: the curve shrinks to fit a heading close to the badge", ()
   );
   assert.equal(advisorySpinePath({ x: 10, y: 36 }, []), "");
 });
+
+test("advisory spine: a line with only incident cards is a straight trunk to their bottom", () => {
+  assert.equal(advisorySpinePath({ x: 27.5, y: 36 }, [], 180), "M 27.5 36 V 180");
+  // A heading below the cards still takes the trunk, as it always has.
+  assert.equal(
+    advisorySpinePath({ x: 27.5, y: 36 }, [{ x: 57, y: 200 }], 180),
+    "M 27.5 36 V 194 A 6 6 0 0 0 33.5 200 H 57",
+  );
+  // Cards no taller than the badge leave no stray tick under it.
+  assert.equal(advisorySpinePath({ x: 27.5, y: 36 }, [], 44), "");
+});

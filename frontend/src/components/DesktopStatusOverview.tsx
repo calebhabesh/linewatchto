@@ -25,7 +25,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -122,10 +122,10 @@ export function DesktopStatusOverview({
   const [now, setNow] = useState(0);
   // Hovering a card raises its alert on the map, the same alert a press selects.
   const hoverProps = usePanelImpactHover();
-  // Each incident line's elbow ends on its last advisory heading. The section is
-  // always rendered; the incident list inside it mounts once data arrives.
+  // Each line's spine ends on its last advisory heading, or runs the length of its
+  // incident cards. The section is always rendered; the list mounts once data arrives.
   const railSectionRef = useRef<HTMLElement>(null);
-  useAdvisoryTrunkEnds(railSectionRef, '.desktop-status-rail-line-group[data-has-advisories="true"], .desktop-status-remaining-group[data-has-advisories="true"]');
+  useAdvisoryTrunkEnds(railSectionRef, '.desktop-status-rail-line-group[data-has-spine="true"], .desktop-status-remaining-group[data-has-spine="true"]');
   useEffect(() => {
     const update = () => setNow(Date.now());
     update();
@@ -218,25 +218,28 @@ export function DesktopStatusOverview({
         {qualifyingLines.length > 0 && (
           <div className="desktop-status-rail-incident-list">
             {qualifyingLines.map((item) => (
-              <div className="desktop-status-rail-line-group" data-has-advisories={item.upcoming.length > 0 || item.rszCount > 0} key={item.line.id}>
-                {(item.upcoming.length > 0 || item.rszCount > 0) && <AdvisorySpine lineId={item.line.id} />}
+              <div key={item.line.id} className="desktop-status-rail-line-group" data-has-spine="true" {...lineGroupWash(item.line.id)}>
+                <AdvisorySpine lineId={item.line.id} />
+                {/* The line's badge and name head its group; its cards hang below on the spine. */}
                 <button
                   type="button"
-                  className="desktop-status-line-badge-btn"
-                  data-spine-start=""
+                  className="desktop-status-line-header"
                   onClick={() => onOpenCategory("line-impacts", item.line.id)}
                   aria-label={`View ${item.line.name} line impacts`}
                   title={`View ${item.line.name} line impacts`}
                 >
-                  <TransitLineBadge
-                    lineId={item.line.id}
-                    lineNumber={item.line.number}
-                    lineName={item.line.name}
-                    size={28}
-                  />
+                  <span className="desktop-status-line-badge-btn" data-spine-start="">
+                    <TransitLineBadge
+                      lineId={item.line.id}
+                      lineNumber={item.line.number}
+                      lineName={item.line.name}
+                      size={28}
+                    />
+                  </span>
+                  <span className="desktop-status-line-name">{item.line.name}</span>
                 </button>
                 <div className="desktop-status-rail-impacts">
-                  <div className="desktop-status-rail-impacts-main" data-has-impacts="true">
+                  <div className="desktop-status-rail-impacts-main" data-has-impacts="true" data-spine-end="">
                     {item.rows.map((row) => {
                       const incident = currentServiceIncidentPresentation(row, now);
                       const alertKind = row.iconKind || row.kind;
@@ -321,7 +324,12 @@ export function DesktopStatusOverview({
         {remainingLines.length > 0 && (
           <div className="desktop-status-remaining-list">
             {remainingLines.map(({ line, presentation, upcoming }) => (
-              <div className="desktop-status-remaining-group" data-has-advisories={upcoming.length > 0 || presentation.hasRsz} key={line.id}>
+              <div
+                key={line.id}
+                className="desktop-status-remaining-group"
+                data-has-spine={upcoming.length > 0 || presentation.hasRsz}
+                {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
+              >
                 {(upcoming.length > 0 || presentation.hasRsz) && <AdvisorySpine lineId={line.id} />}
                 <button
                   type="button"
@@ -340,6 +348,8 @@ export function DesktopStatusOverview({
                   </div>
                   <div className="desktop-status-remaining-copy">
                     <div className="desktop-status-remaining-main">
+                      <span className="desktop-status-line-name">{line.name}</span>
+                      <span className="desktop-status-remaining-state">
                       {presentation.qualifiers?.length ? (
                         <LineServiceStatus presentation={presentation} />
                       ) : presentation.isNormal ? (
@@ -358,6 +368,7 @@ export function DesktopStatusOverview({
                           <span>{presentation.label}</span>
                         </span>
                       )}
+                      </span>
                     </div>
                   </div>
                 </button>

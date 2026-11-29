@@ -420,16 +420,12 @@
   padding: 0;
 }
 
+/* Rim light in amber (card-elevation.css); a cleared event turns it green. */
 .alert-history-item {
-  border-top: none;
-  border-right: none;
-  border-bottom: none;
-  border-left: 1.5px solid rgba(245, 158, 11, 0.85);
+  --edge: #f59e0b;
   border-radius: 0.5rem;
-  box-shadow: inset 2px 0 6px -1px rgba(245, 158, 11, 0.20);
   display: block;
   padding: 0.75rem;
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.07) 0%, rgba(245, 158, 11, 0.02) 12px, transparent 24px), #f8fafc;
   content-visibility: auto;
   contain-intrinsic-size: auto 12rem;
   transition: background-color 160ms ease, box-shadow 160ms ease;
@@ -463,10 +459,6 @@
 .high-contrast .alert-history-load-more {
   border: 1px solid #ffffff;
   box-shadow: none;
-}
-
-.dark .alert-history-item {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.04) 14px, transparent 30px), #12151c;
 }
 
 .high-contrast .alert-history-item {

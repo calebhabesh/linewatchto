@@ -176,12 +176,10 @@
   transform: rotate(180deg);
 }
 
-/* Notice emphasis follows the alert submenu edge treatment. */
+/* Notice emphasis takes the alert submenus' rim light (card-elevation.css). */
 .surface-notices-body .surface-notice-route-group {
   --notice-edge: #64748b;
-  border-left: 1.5px solid color-mix(in srgb, var(--notice-edge) 85%, transparent);
-  box-shadow: inset 2px 0 6px -1px color-mix(in srgb, var(--notice-edge) 20%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--notice-edge) 7%, transparent), color-mix(in srgb, var(--notice-edge) 2%, transparent) 12px, transparent 24px), #f8fafc;
+  --edge: var(--notice-edge);
 }
 .surface-notice-route-group[data-emphasis="no-service"] { --notice-edge: #ef4444; }
 .surface-notice-route-group[data-emphasis="schedule"],
@@ -189,25 +187,14 @@
 .surface-notice-route-group[data-emphasis="detour"] { --notice-edge: #a855f7; }
 .surface-notice-route-group[data-emphasis="bypass"] { --notice-edge: #f59e0b; }
 
-/* GO train trip changes share the notice cards' thin edge light, toned by change kind. */
+/* GO train trip changes share the notice cards' rim light, toned by change kind. */
 .regional-trip-change-card {
   --notice-edge: #3b82f6;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--notice-edge) 7%, transparent), color-mix(in srgb, var(--notice-edge) 2%, transparent) 12px, transparent 24px), #f8fafc;
-  border-left: 1.5px solid color-mix(in srgb, var(--notice-edge) 85%, transparent);
+  --edge: var(--notice-edge);
   border-radius: 8px;
-  box-shadow: inset 2px 0 6px -1px color-mix(in srgb, var(--notice-edge) 20%, transparent);
 }
 .regional-trip-change-card[data-trip-change-kind="cancellation"] { --notice-edge: #ef4444; }
 .regional-trip-change-card[data-trip-change-kind="skipped-stop"] { --notice-edge: #f59e0b; }
-.dark .regional-trip-change-card {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--notice-edge) 12%, transparent), color-mix(in srgb, var(--notice-edge) 4%, transparent) 14px, transparent 30px), #12151c;
-}
-.high-contrast .regional-trip-change-card {
-  background: #000000;
-  border: 1px solid #ffffff;
-  border-left: 3px solid var(--notice-edge);
-  box-shadow: none;
-}
 .regional-trip-change-card.notification-target-highlight {
   --highlight-color: var(--notice-edge);
 }
@@ -233,9 +220,6 @@
 .surface-notice-filters > .alert-history-line-filter { flex: 1 1 140px; min-width: 0; }
 .surface-notice-filters > .alert-history-line-filter:last-child .alert-history-line-filter-options { left: auto; right: 0; }
 .surface-notice-filters button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
-.dark .surface-notices-body .surface-notice-route-group {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--notice-edge) 12%, transparent), color-mix(in srgb, var(--notice-edge) 4%, transparent) 14px, transparent 30px), #12151c;
-}
 
 .surface-notices-controls {
   display: flex;

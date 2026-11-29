@@ -16,7 +16,23 @@ function LineAdvisoryCount({ count }: { count: number }) {
 /** Lines whose badge colour is under 3:1 on the dark panel; their dark-mode spine is lightened. */
 const DARK_LINE_IDS = new Set(["line-4", "regional-br", "regional-lw", "regional-st"]);
 
-/** A line's spine to its advisory headings, in its badge colour; useAdvisoryTrunkEnds draws the path. */
+/** Lines whose wash stays pale: Line 1's yellow otherwise reads as delay and speed-zone amber. */
+const PALE_WASH_LINE_IDS = new Set(["line-1"]);
+
+/**
+ * Props for a line group that holds cards: a fading wash of the line's colour behind
+ * it (current-service.css), so its cards read as that line's beside the next line's.
+ */
+export function lineGroupWash(lineId: string) {
+  return {
+    "data-line-wash": "",
+    "data-dark-line": DARK_LINE_IDS.has(lineId) ? "true" : undefined,
+    "data-pale-wash": PALE_WASH_LINE_IDS.has(lineId) ? "true" : undefined,
+    style: { "--line-wash": transitLineBadgeColors(lineId).backgroundColor } as CSSProperties,
+  };
+}
+
+/** A line's spine beside its incident cards and into its advisory headings, in its badge colour; useAdvisoryTrunkEnds draws the path. */
 export function AdvisorySpine({ lineId }: { lineId: string }) {
   return (
     <svg

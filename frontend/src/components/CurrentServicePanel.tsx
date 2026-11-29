@@ -18,7 +18,7 @@ import {
 } from "../app/current-service";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
 import { CardDetailsCue } from "./CardDetailsCue";
@@ -50,8 +50,8 @@ const noticeLabels: Record<string, string> = {
 
 function ServiceList({ children, rail = false }: { children: ReactNode; rail?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Each incident line's elbow ends on its last advisory heading.
-  useAdvisoryTrunkEnds(ref, '.current-service-line[data-has-advisories="true"]');
+  // Each line's spine ends on its last advisory heading, or runs the length of its incident cards.
+  useAdvisoryTrunkEnds(ref, '.current-service-line[data-has-spine="true"]');
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -274,13 +274,17 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
         {data.snapshot && <p className="p-2 text-xs">Current status unknown.{data.snapshot?.savedAt != null ? " Saved reports follow; service may have changed." : " Connect for service information."}</p>}
         <ServiceList rail>
           {affectedLines.map((item) => (
-            <div className="current-service-line" data-has-advisories={item.upcoming.length > 0 || item.rszCount > 0} key={item.line.id}>
-              {(item.upcoming.length > 0 || item.rszCount > 0) && <AdvisorySpine lineId={item.line.id} />}
-              <div className="current-service-line-badge-wrap" data-spine-start="">
-                <LineBadge lineId={item.line.id} lineNumber={item.rows[0].lineNumber} size={28} />
+            <div key={item.line.id} className="current-service-line current-service-line--affected" data-has-spine="true" {...lineGroupWash(item.line.id)}>
+              <AdvisorySpine lineId={item.line.id} />
+              {/* The line's badge and name head its group; its cards hang below on the spine. */}
+              <div className="current-service-line-header">
+                <div className="current-service-line-badge-wrap" data-spine-start="">
+                  <LineBadge lineId={item.line.id} lineNumber={item.rows[0].lineNumber} size={28} />
+                </div>
+                <span className="current-service-line-name">{item.line.name}</span>
               </div>
               <div className="current-service-line-copy">
-                <div className="current-service-line-copy-main" data-has-impacts="true">
+                <div className="current-service-line-copy-main" data-has-impacts="true" data-spine-end="">
                   {item.rows.map((row) => {
                     const incident = currentServiceIncidentPresentation(row, now);
                     const alertKind = row.iconKind || row.kind;
@@ -346,7 +350,12 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
           ))}
 
           {remainingLines.map(({ line, presentation, upcoming }) => (
-            <div className={`current-service-line current-service-line--${presentation.state}`} data-has-advisories={upcoming.length > 0 || presentation.hasRsz} key={line.id}>
+            <div
+              key={line.id}
+              className={`current-service-line current-service-line--${presentation.state}`}
+              data-has-spine={upcoming.length > 0 || presentation.hasRsz}
+              {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
+            >
               {(upcoming.length > 0 || presentation.hasRsz) && <AdvisorySpine lineId={line.id} />}
               <div className="current-service-line-badge-wrap" data-spine-start="">
                 <LineBadge lineId={line.id} lineNumber={line.number} size={28} />
@@ -359,6 +368,8 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   aria-label={`${line.name}: ${lineStatusDescription(presentation)}`}
                 >
                   <div className="current-service-line-copy-main">
+                    <span className="current-service-line-name">{line.name}</span>
+                    <span className="current-service-line-state">
                     {presentation.qualifiers?.length ? (
                       <LineServiceStatus presentation={presentation} />
                     ) : presentation.isNormal ? (
@@ -377,6 +388,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                         <span>{presentation.label}</span>
                       </span>
                     )}
+                    </span>
                   </div>
                 </button>
                 {upcoming.length > 0 && (

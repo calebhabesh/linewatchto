@@ -77,8 +77,9 @@ describe("alert history timeline UI", () => {
 
   it("shades the card whose past alert is on the map, as a selected alert card", () => {
     assert.match(timelineSource, /\$\{viewing \? " is-active" : ""\}/);
-    assert.match(cssSource, /\.alert-history-item\.is-active\s*\{[^}]*background:\s*rgb\(239, 246, 255\)/);
-    assert.match(cssSource, /\.dark \.alert-history-item\.is-active\s*\{[^}]*background:\s*#172554/);
+    // The selection shade is the rim light's surface, so the selected card keeps its edge.
+    assert.match(cssSource, /\.alert-history-item\.is-active\s*\{[^}]*--edge-surface:\s*rgb\(239, 246, 255\);[^}]*background:\s*var\(--edge-background\)/);
+    assert.match(cssSource, /\.dark \.alert-history-item\.is-active\s*\{[^}]*--edge-surface:\s*#172554/);
   });
 
   it("uses compact card-like rows with the authored TTC legend badges", () => {
