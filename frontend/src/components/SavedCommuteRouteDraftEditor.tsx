@@ -12,6 +12,8 @@ import {
   MonitoredRoutesDisclaimer,
 } from "./SavedCommuteNotificationSummary";
 
+export type SavedCommuteStationPickerId = "origin" | "destination" | "via";
+
 export interface SavedCommuteRouteDraftEditorProps {
   editingCommuteId: string | null;
   draftNetworkId: NetworkId;
@@ -22,9 +24,12 @@ export interface SavedCommuteRouteDraftEditorProps {
   onOriginStationIdChange: (id: string) => void;
   destinationStationId: string;
   onDestinationStationIdChange: (id: string) => void;
+  /** TTC only; "" uses the default route. */
+  viaStationId: string;
+  onViaStationIdChange: (id: string) => void;
   stationSummaries: StationSummary[];
-  activePicker: "origin" | "destination" | null;
-  onActivePickerChange: (picker: "origin" | "destination" | null) => void;
+  activePicker: SavedCommuteStationPickerId | null;
+  onActivePickerChange: (picker: SavedCommuteStationPickerId | null) => void;
   watchReturnTrip: boolean;
   onWatchReturnTripChange: (watch: boolean) => void;
   showNotificationSettings: boolean;
@@ -59,6 +64,8 @@ export function SavedCommuteRouteDraftEditor({
   onOriginStationIdChange,
   destinationStationId,
   onDestinationStationIdChange,
+  viaStationId,
+  onViaStationIdChange,
   stationSummaries,
   activePicker,
   onActivePickerChange,
@@ -143,6 +150,28 @@ export function SavedCommuteRouteDraftEditor({
           onOpenChange={(open) => onActivePickerChange(open ? "destination" : null)}
         />
       </div>
+      {draftNetworkId === "ttc" ? (
+        <div className="saved-commute-via-picker">
+          <SavedCommuteStationPicker
+            label="Via Station (Optional)"
+            placeholder="Default Route"
+            value={viaStationId}
+            stations={stationSummaries}
+            blockedStations={{
+              ...(originStationId ? { [originStationId]: "Already selected as origin" } : {}),
+              ...(destinationStationId ? { [destinationStationId]: "Already selected as destination" } : {}),
+            }}
+            onChange={onViaStationIdChange}
+            onClear={() => onViaStationIdChange("")}
+            clearLabel="Use Default Route"
+            isOpen={activePicker === "via"}
+            onOpenChange={(open) => onActivePickerChange(open ? "via" : null)}
+          />
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Route both ways through a station you choose. Where more than one line stops, the route changes trains there.
+          </p>
+        </div>
+      ) : null}
       <div className="saved-commute-return-toggle">
         <SquishSwitch
           checked={watchReturnTrip}
@@ -168,7 +197,7 @@ export function SavedCommuteRouteDraftEditor({
 
       {draftNetworkId === "regional" ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Travel times use the median scheduled GO and UP ride between your stations, plus 10 minutes per transfer, and fall back to low-confidence planning estimates where the timetable has no times. Notification matching uses only fresh dashboard-visible Metrolinx corridor, segment, and station impacts.
+          Travel times come from the GO and UP trains that run during each leg&apos;s trip times, including connection times, and start when your first train leaves. If none run then, they use trains on the same days at other hours, then on other days, then median scheduled rides or low-confidence planning estimates. Notification matching uses only fresh dashboard-visible Metrolinx corridor, segment, and station impacts.
         </p>
       ) : null}
 
@@ -260,7 +289,7 @@ export function SavedCommuteRouteDraftEditor({
           expanded={showRoutingDisclaimer}
           onToggle={onToggleRoutingDisclaimer}
           contentId="create-commute-routing-disclaimer"
-          message="My Commutes monitors the TTC or GO/UP rail routes you select. If you use both systems, save one route for each so you can review both in this list. LineWatchTO evaluates only the selected rail networks, so the monitored routes may not be the fastest or most optimal choices across every travel scenario or account for buses, walking transfers, and alternatives."
+          message="My Commutes monitors the TTC or GO/UP rail routes you select. If you use both systems, save one route for each so you can review both in this list. LineWatchTO evaluates only the selected rail networks, so the monitored routes may not be the fastest or most optimal choices across every travel scenario. Times include waits and in-station transfer walks, but not buses, walks outside stations, or alternatives."
         />
       ) : null}
     </div>

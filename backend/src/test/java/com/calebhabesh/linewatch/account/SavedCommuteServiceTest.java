@@ -23,6 +23,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import static com.calebhabesh.linewatch.commute.RouteRequestMatchers.leg;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -62,7 +64,7 @@ class SavedCommuteServiceTest {
             "gtfs-scheduled-median",
             "Default scheduled route: 2 stations on Line 1, about 5 min"
         );
-        when(commutePathService.path(originStationId, destinationStationId)).thenReturn(path);
+        when(commutePathService.path(leg(originStationId, destinationStationId))).thenReturn(path);
         when(commuteImpactService.impactFor(path)).thenReturn(new CommuteResponses.ImpactResponse(
             "clear",
             "clear",
@@ -84,7 +86,7 @@ class SavedCommuteServiceTest {
             "gtfs-scheduled-median",
             "Default scheduled route: 2 stations on Line 1, about 5 min"
         );
-        when(commutePathService.path(originStationId, destinationStationId)).thenReturn(path);
+        when(commutePathService.path(leg(originStationId, destinationStationId))).thenReturn(path);
         when(commuteImpactService.impactFor(path)).thenReturn(new CommuteResponses.ImpactResponse(
             "clear",
             "clear",
@@ -272,8 +274,8 @@ class SavedCommuteServiceTest {
         assertThat(response.returnLeg()).isNotNull();
         assertThat(response.returnLeg().id()).isEqualTo("return");
         assertThat(response.returnLeg().routeLabel()).isEqualTo("Keele -> Lawrence West");
-        verify(commutePathService).path("lawrence-west", "keele");
-        verify(commutePathService).path("keele", "lawrence-west");
+        verify(commutePathService).path(leg("lawrence-west", "keele"));
+        verify(commutePathService).path(leg("keele", "lawrence-west"));
     }
 
     @Test
@@ -294,8 +296,8 @@ class SavedCommuteServiceTest {
         assertThat(response.watchReturnTrip()).isFalse();
         assertThat(response.outboundLeg().routeLabel()).isEqualTo("Lawrence West -> Keele");
         assertThat(response.returnLeg()).isNull();
-        verify(commutePathService).path("lawrence-west", "keele");
-        verify(commutePathService, never()).path("keele", "lawrence-west");
+        verify(commutePathService).path(leg("lawrence-west", "keele"));
+        verify(commutePathService, never()).path(leg("keele", "lawrence-west"));
     }
 
     @Test
@@ -510,7 +512,7 @@ class SavedCommuteServiceTest {
         );
         when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
         when(stationRepository.findAllById(List.of("vaughan-metropolitan-centre", "union"))).thenReturn(List.of(vaughan, union));
-        when(commutePathService.path("vaughan-metropolitan-centre", "union")).thenReturn(path);
+        when(commutePathService.path(leg("vaughan-metropolitan-centre", "union"))).thenReturn(path);
         when(dashboardService.activeAlerts()).thenReturn(List.of());
         when(dashboardService.delays()).thenReturn(List.of());
         when(dashboardService.reducedSpeedZones()).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
@@ -569,7 +571,7 @@ class SavedCommuteServiceTest {
         CommuteResponses.ImpactResponse impact = new CommuteResponses.ImpactResponse(
             "clear", "clear", "Clear", "No fresh regional impacts match this route.", List.of()
         );
-        when(regionalPathService.path("bloor", "pearson-airport")).thenReturn(path);
+        when(regionalPathService.path(leg("bloor", "pearson-airport"))).thenReturn(path);
         when(regionalImpactService.impactFor(path)).thenReturn(impact);
         when(commuteRepository.existsByAccountIdAndNetworkIdAndOriginStationIdAndDestinationStationId(
             "user_1", "regional", "bloor", "pearson-airport"
@@ -594,7 +596,7 @@ class SavedCommuteServiceTest {
         assertThat(response.path().lineIds()).containsExactly("regional-up");
         assertThat(response.notificationRule().enabled()).isTrue();
         verify(stationRepository, never()).findById(any());
-        verify(commutePathService, never()).path(any(), any());
+        verify(commutePathService, never()).path(any(com.calebhabesh.linewatch.commute.CommuteRouteRequest.class));
     }
 
     @Test
@@ -661,7 +663,87 @@ class SavedCommuteServiceTest {
             assertThat(rule.eventTypes().reducedSpeedZones()).isTrue();
             assertThat(rule.eventTypes().plannedClosures()).isFalse();
         });
-        verify(commutePathService).path("queen", "bloor-yonge");
-        verify(commutePathService).path("bloor-yonge", "queen");
+        verify(commutePathService).path(leg("queen", "bloor-yonge"));
+        verify(commutePathService).path(leg("bloor-yonge", "queen"));
+    }
+
+    @Test
+    void routesBothLegsOfATtcCommuteThroughItsViaStationAtEachLegsTripTimes() {
+        stubNameValidationStations();
+        when(stationRepository.findById("spadina")).thenReturn(Optional.of(new StationEntity("spadina", "Spadina", 0, 0, true, 15, null)));
+        when(commutePathService.knowsStation("spadina")).thenReturn(true);
+        when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubPath("finch", "union");
+        stubPath("union", "finch");
+
+        AccountResponses.SavedCommuteResponse response = service.create(
+            account,
+            new SavedCommuteService.CreateSavedCommuteRequest("Work", "finch", "union", true, null, "ttc", " spadina ")
+        );
+
+        assertThat(response.viaStationId()).isEqualTo("spadina");
+        assertThat(response.viaStationName()).isEqualTo("Spadina");
+        ArgumentCaptor<com.calebhabesh.linewatch.commute.CommuteRouteRequest> requests =
+            ArgumentCaptor.forClass(com.calebhabesh.linewatch.commute.CommuteRouteRequest.class);
+        verify(commutePathService, org.mockito.Mockito.atLeast(2)).path(requests.capture());
+        assertThat(requests.getAllValues()).anySatisfy(request -> {
+            assertThat(request.originStationId()).isEqualTo("finch");
+            assertThat(request.viaStationId()).isEqualTo("spadina");
+            assertThat(request.window()).isEqualTo(new com.calebhabesh.linewatch.commute.CommuteTripWindow(62, 390, 570));
+        });
+        assertThat(requests.getAllValues()).anySatisfy(request -> {
+            assertThat(request.originStationId()).isEqualTo("union");
+            assertThat(request.viaStationId()).isEqualTo("spadina");
+            assertThat(request.window()).isEqualTo(new com.calebhabesh.linewatch.commute.CommuteTripWindow(62, 900, 1140));
+        });
+    }
+
+    @Test
+    void rejectsViaStationsThatCannotRouteTheCommute() {
+        stubNameValidationStations();
+        when(stationRepository.findById("kipling")).thenReturn(Optional.of(new StationEntity("kipling", "Kipling", 0, 0, false, 30, null)));
+        when(commutePathService.knowsStation("kipling")).thenReturn(true);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(new CommuteResponses.PathResponse(
+            "unavailable", List.of("finch", "union"), List.of(), List.of(), List.of(), List.of(), 0,
+            "unavailable", "No route passes through the chosen station"));
+
+        assertThatThrownBy(() -> service.create(account,
+            new SavedCommuteService.CreateSavedCommuteRequest("Work", "finch", "union", false, null, "ttc", "kipling")))
+            .isInstanceOfSatisfying(AccountException.class, error -> assertThat(error.getError()).isEqualTo("via_unreachable"));
+        assertThatThrownBy(() -> service.create(account,
+            new SavedCommuteService.CreateSavedCommuteRequest("Work", "finch", "union", false, null, "ttc", "union")))
+            .isInstanceOfSatisfying(AccountException.class, error -> assertThat(error.getError()).isEqualTo("via_is_endpoint"));
+        assertThatThrownBy(() -> service.create(account,
+            new SavedCommuteService.CreateSavedCommuteRequest("Work", "finch", "union", false, null, "ttc", "nowhere")))
+            .isInstanceOfSatisfying(AccountException.class, error -> assertThat(error.getError()).isEqualTo("unknown_via_station"));
+        verify(commuteRepository, never()).save(any(SavedCommuteEntity.class));
+    }
+
+    @Test
+    void routeEditsKeepTheViaStationUnlessTheyClearIt() {
+        stubNameValidationStations();
+        when(stationRepository.findById("spadina")).thenReturn(Optional.of(new StationEntity("spadina", "Spadina", 0, 0, true, 15, null)));
+        when(commutePathService.knowsStation("spadina")).thenReturn(true);
+        SavedCommuteEntity commute = SavedCommuteEntity.create("commute_1", account, "Work", "finch", "union", false, clock.instant());
+        commute.updateViaStation("spadina", clock.instant());
+        when(commuteRepository.findByIdAndAccountId("commute_1", "user_1")).thenReturn(Optional.of(commute));
+        when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubPath("finch", "union");
+
+        AccountResponses.SavedCommuteResponse kept = service.updateRoute(account, "commute_1",
+            new SavedCommuteService.UpdateSavedCommuteRequest("Work", "finch", "union", false));
+        AccountResponses.SavedCommuteResponse cleared = service.updateRoute(account, "commute_1",
+            new SavedCommuteService.UpdateSavedCommuteRequest("Work", "finch", "union", false, ""));
+
+        assertThat(kept.viaStationId()).isEqualTo("spadina");
+        assertThat(cleared.viaStationId()).isNull();
+        assertThat(commute.getViaStationId()).isNull();
+    }
+
+    @Test
+    void gtfsGoAndUpCommutesTakeNoViaStation() {
+        assertThatThrownBy(() -> service.create(account,
+            new SavedCommuteService.CreateSavedCommuteRequest("Go", "union", "oakville", false, null, "regional", "exhibition")))
+            .isInstanceOfSatisfying(AccountException.class, error -> assertThat(error.getError()).isEqualTo("via_not_supported"));
     }
 }

@@ -52,6 +52,10 @@ class GtfsScheduleSourceVersionIntegrationTest {
             assertThat(repository.hasCompleteImportOfSourceVersion(VERSION)).isFalse();
 
             repository.markSurfaceStopCatalogAvailable(importId);
+            // An import from before in-station pathways (V99) is re-imported too.
+            assertThat(repository.hasCompleteImportOfSourceVersion(VERSION)).isFalse();
+
+            repository.markPathwaysAvailable(importId);
             assertThat(repository.hasCompleteImportOfSourceVersion(VERSION)).isTrue();
             assertThat(repository.hasCompleteImportOfSourceVersion(VERSION + "-newer")).isFalse();
         });

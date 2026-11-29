@@ -51,6 +51,7 @@ class GtfsScheduleRefreshJobTest {
     @BeforeEach
     void surfaceCatalogIsReadyByDefault() {
         when(readRepository.hasSurfaceCatalog(anyLong())).thenReturn(true);
+        when(readRepository.hasPathways(anyLong())).thenReturn(true);
     }
 
     @Test
@@ -115,6 +116,25 @@ class GtfsScheduleRefreshJobTest {
         when(readRepository.findActiveImport()).thenReturn(Optional.of(activeImport(LocalDate.parse("2026-07-20"))));
         when(readRepository.findLatestImport()).thenReturn(Optional.empty());
         when(readRepository.hasSurfaceCatalog(7L)).thenReturn(false);
+        when(downloadClient.currentRelease()).thenReturn(RELEASE);
+        when(downloadClient.download(RELEASE)).thenReturn(downloaded("/tmp/ttc-gtfs.zip"));
+        when(importService.importZip(Path.of("/tmp/ttc-gtfs.zip"), "https://example.test/gtfs.zip"))
+            .thenReturn(summary);
+        when(runService.start()).thenReturn(17L);
+
+        job.refresh();
+
+        verify(importService).importZip(Path.of("/tmp/ttc-gtfs.zip"), "https://example.test/gtfs.zip");
+        verify(runService).succeed(17L, summary);
+    }
+
+    @Test
+    void refreshesActiveScheduleImportedBeforeInStationPathways() throws Exception {
+        properties.setGtfsRefreshEnabled(true);
+        properties.setGtfsRefreshMinServiceDaysRemaining(14);
+        when(readRepository.findActiveImport()).thenReturn(Optional.of(activeImport(LocalDate.parse("2026-07-20"))));
+        when(readRepository.findLatestImport()).thenReturn(Optional.empty());
+        when(readRepository.hasPathways(7L)).thenReturn(false);
         when(downloadClient.currentRelease()).thenReturn(RELEASE);
         when(downloadClient.download(RELEASE)).thenReturn(downloaded("/tmp/ttc-gtfs.zip"));
         when(importService.importZip(Path.of("/tmp/ttc-gtfs.zip"), "https://example.test/gtfs.zip"))

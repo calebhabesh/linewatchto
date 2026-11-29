@@ -133,6 +133,17 @@ public class GtfsScheduleReadRepository {
         return Boolean.TRUE.equals(available);
     }
 
+    /** Whether the import has read pathways.txt (imports made before transfer walks re-import once). */
+    public boolean hasPathways(long importId) {
+        Boolean available = jdbc.queryForObject("""
+            select exists (
+                select 1 from gtfs_schedule_imports
+                where id = :importId and pathways_available = true
+            )
+            """, Map.of("importId", importId), Boolean.class);
+        return Boolean.TRUE.equals(available);
+    }
+
     public ScheduleCoverage findStationLineCoverage(long importId) {
         List<String> missing = jdbc.query("""
             select station_line.station_id || ':' || station_line.line_id as station_line

@@ -140,6 +140,13 @@ public class GtfsScheduleRefreshJob {
             );
             return true;
         }
+        if (!readRepository.hasPathways(activeImport.get().id())) {
+            log.info(
+                "Refreshing TTC GTFS schedule because active import {} predates in-station pathways",
+                activeImport.get().id()
+            );
+            return true;
+        }
         LocalDate serviceEnd = activeImport.get().serviceEnd();
         if (serviceEnd == null) {
             return true;

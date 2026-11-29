@@ -6,6 +6,8 @@ export interface SavedCommuteDraft {
   editingCommuteId: string | null;
   originStationId: string;
   destinationStationId: string;
+  /** TTC only; "" uses the default route. Absent from drafts saved before via stations. */
+  viaStationId?: string;
   watchReturnTrip: boolean;
   newNotificationRule: AccountSavedCommuteNotificationRule;
   showNotificationSettings: boolean;

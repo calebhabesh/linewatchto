@@ -121,6 +121,10 @@ public class GtfsScheduleImportWriter {
                     + String.join(", ", missingStationLines)
             );
         }
+        // In-station walking links for transfer walks (small: about 4,000 rows). Read inside the
+        // import's transaction so an import never activates without them.
+        streamPathways(zipPath, importId);
+        repository.markPathwaysAvailable(importId);
         if (coversToday(prepared)) {
             repository.activateImport(importId);
         }
@@ -201,6 +205,64 @@ public class GtfsScheduleImportWriter {
             && prepared.serviceEnd() != null
             && !prepared.serviceStart().isAfter(today)
             && !prepared.serviceEnd().isBefore(today);
+    }
+
+    private void streamPathways(Path zipPath, long importId) throws IOException {
+        try (ZipFile zipFile = new ZipFile(zipPath.toFile())) {
+            ZipEntry entry = zipFile.getEntry("pathways.txt");
+            if (entry == null) {
+                return;
+            }
+            List<GtfsImportModels.PathwayRow> batch = new ArrayList<>();
+            try (InputStream input = zipFile.getInputStream(entry);
+                 InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+                GtfsCsvReader.forEachRow(reader, row -> {
+                    GtfsImportModels.PathwayRow pathway = pathwayRow(row);
+                    if (pathway == null) return;
+                    batch.add(pathway);
+                    if (batch.size() >= STOP_TIME_BATCH_SIZE) {
+                        repository.insertPathways(importId, List.copyOf(batch));
+                        batch.clear();
+                    }
+                });
+            }
+            repository.insertPathways(importId, List.copyOf(batch));
+        }
+    }
+
+    static GtfsImportModels.PathwayRow pathwayRow(GtfsCsvReader.Row row) {
+        String id = row.value("pathway_id");
+        String from = row.value("from_stop_id");
+        String to = row.value("to_stop_id");
+        Integer mode = integerOrNull(row.value("pathway_mode"));
+        if (id.isEmpty() || from.isEmpty() || to.isEmpty() || mode == null) {
+            return null;
+        }
+        Integer traversal = integerOrNull(row.value("traversal_time"));
+        Double length = doubleOrNull(row.value("length"));
+        return new GtfsImportModels.PathwayRow(
+            id, from, to, mode, "1".equals(row.value("is_bidirectional")),
+            traversal == null || traversal < 0 ? null : traversal,
+            length == null || length < 0 ? null : length
+        );
+    }
+
+    private static Integer integerOrNull(String value) {
+        try {
+            return value == null || value.isBlank() ? null : Integer.valueOf(value.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static Double doubleOrNull(String value) {
+        try {
+            if (value == null || value.isBlank()) return null;
+            double parsed = Double.parseDouble(value.trim());
+            return Double.isFinite(parsed) ? parsed : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private void streamStopTimes(Path zipPath, java.util.function.Consumer<GtfsCsvReader.Row> consumer) throws IOException {

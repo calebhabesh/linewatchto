@@ -1240,6 +1240,68 @@
   background: #fee2e2;
 }
 
+/* How a leg's typical time adds up (Ride · Wait · Walk) and what timed it. */
+.saved-commute-timing {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+}
+
+.saved-commute-timing-parts {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.85rem;
+  justify-content: center;
+  margin: 0;
+}
+
+.saved-commute-timing-parts > div {
+  align-items: baseline;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.saved-commute-timing-parts dt {
+  color: rgb(100, 116, 139);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.saved-commute-timing-parts dd {
+  color: rgb(30, 41, 59);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  margin: 0;
+}
+
+/* Scoped under the card: `.commute-card p` would otherwise set card body size. */
+.commute-card .saved-commute-timing-note {
+  color: rgb(100, 116, 139);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  margin: 0;
+  max-width: 34rem;
+}
+
+.dark .saved-commute-timing-parts dt,
+.dark .commute-card .saved-commute-timing-note {
+  color: rgb(148, 163, 184);
+}
+
+.dark .saved-commute-timing-parts dd {
+  color: rgb(241, 245, 249);
+}
+
+.high-contrast .saved-commute-timing-parts dt,
+.high-contrast .saved-commute-timing-parts dd,
+.high-contrast .commute-card .saved-commute-timing-note {
+  color: #ffffff;
+}
+
 .saved-commute-time-estimate-heading {
   align-items: center;
   color: rgb(71, 85, 105);

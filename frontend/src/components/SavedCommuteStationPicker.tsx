@@ -26,7 +26,12 @@ type Props = {
   stations: StationSummary[];
   blockedStationId?: string;
   blockedLabel?: string;
+  /** More stations to refuse, each with its reason (the via picker refuses both route ends). */
+  blockedStations?: Record<string, string>;
   onChange: (stationId: string) => void;
+  /** With `clearLabel`, offers a first choice that clears the value (an optional picker). */
+  onClear?: () => void;
+  clearLabel?: string;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
@@ -86,7 +91,10 @@ export function SavedCommuteStationPicker({
   stations,
   blockedStationId,
   blockedLabel = "Already selected",
+  blockedStations,
   onChange,
+  onClear,
+  clearLabel,
   isOpen,
   onOpenChange,
 }: Props) {
@@ -245,8 +253,13 @@ export function SavedCommuteStationPicker({
     };
   }, [open, inputFocused, mobileInline, query]);
 
+  function blockedReasonFor(stationId: string): string | null {
+    if (blockedStations && Object.hasOwn(blockedStations, stationId)) return blockedStations[stationId];
+    return stationId === blockedStationId ? blockedLabel : null;
+  }
+
   function chooseStation(stationId: string) {
-    if (stationId === blockedStationId) return;
+    if (blockedReasonFor(stationId) !== null) return;
     onChange(stationId);
     setOpen(false);
     setQuery("");
@@ -338,6 +351,26 @@ export function SavedCommuteStationPicker({
                 </button>
               </div>
 
+              {onClear && clearLabel && !query.trim() ? (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!value}
+                  className={`site-dropdown-option commute-station-option commute-station-clear-option ${!value ? "selected" : ""}`}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    onClear();
+                    setOpen(false);
+                    setExpandedLineId(null);
+                    setInputFocused(false);
+                  }}
+                >
+                  <span className="commute-station-option-name">
+                    <span className="commute-station-name-text">{clearLabel}</span>
+                  </span>
+                </button>
+              ) : null}
+
               {query.trim() ? (
                 <div className="commute-station-options">
                   {results.length > 0 ? (
@@ -346,8 +379,8 @@ export function SavedCommuteStationPicker({
                         key={result.station.id}
                         station={result.station}
                         selected={result.station.id === value}
-                        disabled={result.station.id === blockedStationId}
-                        disabledReason={blockedLabel}
+                        disabled={blockedReasonFor(result.station.id) !== null}
+                        disabledReason={blockedReasonFor(result.station.id) ?? ""}
                         onChoose={chooseStation}
                       />
                     ))
@@ -426,8 +459,8 @@ export function SavedCommuteStationPicker({
                                   key={`${expandedLineId}-${station.id}`}
                                   station={station}
                                   selected={station.id === value}
-                                  disabled={station.id === blockedStationId}
-                                  disabledReason={blockedLabel}
+                                  disabled={blockedReasonFor(station.id) !== null}
+                                  disabledReason={blockedReasonFor(station.id) ?? ""}
                                   onChoose={chooseStation}
                                 />
                               ))}

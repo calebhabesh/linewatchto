@@ -40,8 +40,35 @@ public final class AccountResponses {
         CommuteResponses.ImpactResponse impact,
         SavedCommuteNotificationRuleResponse notificationRule,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String viaStationId,
+        String viaStationName
     ) {
+        public SavedCommuteResponse(
+            String id,
+            String label,
+            String networkId,
+            String originStationId,
+            String originStationName,
+            String destinationStationId,
+            String destinationStationName,
+            String routeLabel,
+            boolean watchReturnTrip,
+            CommuteResponses.CommuteLegResponse outboundLeg,
+            CommuteResponses.CommuteLegResponse returnLeg,
+            CommuteResponses.PathResponse path,
+            CommuteResponses.ImpactResponse impact,
+            SavedCommuteNotificationRuleResponse notificationRule,
+            Instant createdAt,
+            Instant updatedAt
+        ) {
+            this(
+                id, label, networkId, originStationId, originStationName, destinationStationId,
+                destinationStationName, routeLabel, watchReturnTrip, outboundLeg, returnLeg,
+                path, impact, notificationRule, createdAt, updatedAt, null, null
+            );
+        }
+
         public SavedCommuteResponse(
             String id,
             String label,

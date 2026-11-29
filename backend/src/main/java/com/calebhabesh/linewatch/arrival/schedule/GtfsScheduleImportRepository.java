@@ -208,6 +208,7 @@ public class GtfsScheduleImportRepository {
                   and surface_schedule_available = true
                   and full_stop_catalog_available = true
                   and surface_stop_catalog_available = true
+                  and pathways_available = true
             )
             """, java.util.Map.of("version", sourceVersion), Boolean.class);
         return Boolean.TRUE.equals(exists);
@@ -281,6 +282,37 @@ public class GtfsScheduleImportRepository {
                 .addValue("stopId", row.stopId()))
             .toArray(SqlParameterSource[]::new);
         jdbc.batchUpdate(sql, batch);
+    }
+
+    public void insertPathways(long importId, List<GtfsImportModels.PathwayRow> rows) {
+        if (rows.isEmpty()) return;
+        String sql = """
+            insert into gtfs_pathways (
+                import_id, pathway_id, from_stop_id, to_stop_id, pathway_mode,
+                is_bidirectional, traversal_seconds, length_meters
+            ) values (
+                :importId, :pathwayId, :fromStopId, :toStopId, :pathwayMode,
+                :bidirectional, :traversalSeconds, :lengthMeters
+            )
+            on conflict (import_id, pathway_id) do nothing
+            """;
+        SqlParameterSource[] batch = rows.stream()
+            .map(row -> new MapSqlParameterSource()
+                .addValue("importId", importId)
+                .addValue("pathwayId", row.pathwayId())
+                .addValue("fromStopId", row.fromStopId())
+                .addValue("toStopId", row.toStopId())
+                .addValue("pathwayMode", row.pathwayMode())
+                .addValue("bidirectional", row.bidirectional())
+                .addValue("traversalSeconds", row.traversalSeconds())
+                .addValue("lengthMeters", row.lengthMeters()))
+            .toArray(SqlParameterSource[]::new);
+        jdbc.batchUpdate(sql, batch);
+    }
+
+    public void markPathwaysAvailable(long importId) {
+        jdbc.update("update gtfs_schedule_imports set pathways_available = true where id = :id",
+            java.util.Map.of("id", importId));
     }
 
     public List<String> findMissingStationLines(long importId) {

@@ -24,6 +24,9 @@ public class SavedCommuteEntity {
     private String originStationId;
     @Column(name = "destination_station_id")
     private String destinationStationId;
+    /** A TTC station the rider routes through (both legs); null for the default route. */
+    @Column(name = "via_station_id")
+    private String viaStationId;
     @Column(name = "watch_return_trip")
     private boolean watchReturnTrip = true;
     @Column(name = "notification_enabled")
@@ -125,6 +128,7 @@ public class SavedCommuteEntity {
     public String getNetworkId() { return networkId == null || networkId.isBlank() ? "ttc" : networkId; }
     public String getOriginStationId() { return originStationId; }
     public String getDestinationStationId() { return destinationStationId; }
+    public String getViaStationId() { return viaStationId == null || viaStationId.isBlank() ? null : viaStationId; }
     public boolean isWatchReturnTrip() { return watchReturnTrip; }
     public boolean isNotificationEnabled() { return notificationEnabled; }
     public int getNotificationDayMask() { return notificationDayMask; }
@@ -158,6 +162,11 @@ public class SavedCommuteEntity {
         this.originStationId = originStationId;
         this.destinationStationId = destinationStationId;
         this.watchReturnTrip = watchReturnTrip;
+        this.updatedAt = now;
+    }
+
+    public void updateViaStation(String viaStationId, Instant now) {
+        this.viaStationId = viaStationId == null || viaStationId.isBlank() ? null : viaStationId;
         this.updatedAt = now;
     }
 

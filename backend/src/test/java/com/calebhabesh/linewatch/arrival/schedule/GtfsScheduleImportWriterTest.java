@@ -256,6 +256,52 @@ class GtfsScheduleImportWriterTest {
         assertThat(transactional.rollbackFor()).contains(Exception.class);
     }
 
+    @Test
+    void storesInStationPathwaysBeforeActivatingTheImport() throws Exception {
+        Path zip = tempDir.resolve("pathways.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+            entry(out, "stop_times.txt", "trip_id,stop_id,arrival_time,departure_time,stop_sequence\n");
+            entry(out, "pathways.txt", """
+                pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,length,traversal_time,stair_count
+                202750,13855,102534,1,1,41.45,30,
+                202744,102533,102534,2,1,,10,
+                202761,13856,102538,1,0,14.9,,
+                broken,13855,,1,1,,10,
+                """);
+        }
+        var prepared = new GtfsSchedulePreparedImport(List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(), Set.of(), LocalDate.parse("2026-06-01"), LocalDate.parse("2026-12-31"));
+
+        writer.write(zip, "test", prepared);
+
+        ArgumentCaptor<List<GtfsImportModels.PathwayRow>> rows = ArgumentCaptor.forClass(List.class);
+        verify(repository, org.mockito.Mockito.atLeastOnce()).insertPathways(anyLong(), rows.capture());
+        // A row without both ends is skipped; a missing traversal time stays unknown (its length times it).
+        assertThat(rows.getAllValues().stream().flatMap(List::stream).toList()).containsExactly(
+            new GtfsImportModels.PathwayRow("202750", "13855", "102534", 1, true, 30, 41.45),
+            new GtfsImportModels.PathwayRow("202744", "102533", "102534", 2, true, 10, null),
+            new GtfsImportModels.PathwayRow("202761", "13856", "102538", 1, false, null, 14.9)
+        );
+        InOrder order = inOrder(repository);
+        order.verify(repository).markPathwaysAvailable(anyLong());
+        order.verify(repository).activateImport(anyLong());
+    }
+
+    @Test
+    void anArchiveWithoutPathwaysStillCountsAsRead() throws Exception {
+        Path zip = tempDir.resolve("no-pathways.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+            entry(out, "stop_times.txt", "trip_id,stop_id,arrival_time,departure_time,stop_sequence\n");
+        }
+        var prepared = new GtfsSchedulePreparedImport(List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(), Set.of(), LocalDate.parse("2026-06-01"), LocalDate.parse("2026-12-31"));
+
+        writer.write(zip, "test", prepared);
+
+        verify(repository, never()).insertPathways(anyLong(), any());
+        verify(repository).markPathwaysAvailable(anyLong());
+    }
+
     private void writeLargeZip(Path zip, int stopTimesCount) throws IOException {
         try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(zip))) {
             StringBuilder stopTimesBuilder = new StringBuilder();

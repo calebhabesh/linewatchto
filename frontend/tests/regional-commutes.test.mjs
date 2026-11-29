@@ -72,9 +72,11 @@ describe("regional My Commutes UI boundary", () => {
   });
 
   it("labels regional travel time as scheduled only when the GO/UP timetable times the whole path", () => {
-    assert.match(cardSource, /weightSource !== "regional-gtfs-scheduled-median" \? "Topology Planning Estimate" : "Default Scheduled Route"/);
-    assert.match(draftEditorSource, /median scheduled GO and UP ride between your stations/);
-    assert.match(draftEditorSource, /low-confidence planning estimates where the timetable has no times/);
+    assert.match(cardSource, /commuteRouteCaption\(commute\.networkId \?\? "ttc", selectedLeg\.path, commute\.viaStationName\)/);
+    assert.match(draftEditorSource, /GO and UP trains that run during each leg&apos;s trip times, including connection times/);
+    assert.match(draftEditorSource, /then median scheduled rides or low-confidence planning estimates/);
+    assert.doesNotMatch(draftEditorSource, /plus 10 minutes per transfer/);
+    assert.match(accountDataSource, /regional-gtfs-timetable/);
     assert.match(accountDataSource, /regional-gtfs-scheduled-median/);
     assert.match(accountDataSource, /regional-mixed-scheduled-fallback/);
     assert.match(accountDataSource, /regional-topology-estimate/);

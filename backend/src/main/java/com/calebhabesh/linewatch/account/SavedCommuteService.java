@@ -85,7 +85,9 @@ public class SavedCommuteService {
         List<SavedCommuteEntity> commutes = commuteRepository.findByAccountIdOrderByCreatedAtAsc(account.getId());
         List<String> stationIds = commutes.stream()
             .filter(commute -> "ttc".equals(commute.getNetworkId()))
-            .flatMap(commute -> List.of(commute.getOriginStationId(), commute.getDestinationStationId()).stream())
+            .flatMap(commute -> java.util.stream.Stream.of(
+                commute.getOriginStationId(), commute.getDestinationStationId(), commute.getViaStationId()))
+            .filter(java.util.Objects::nonNull)
             .distinct()
             .toList();
         Map<String, String> stationNamesByKey = stationRepository.findAllById(stationIds)
@@ -125,6 +127,7 @@ public class SavedCommuteService {
         String label = normalizeLabel(request.label(), originName, destinationName);
         validateUniqueName(account.getId(), label, null);
         boolean watchReturnTrip = request.watchReturnTrip() == null || request.watchReturnTrip();
+        String viaId = normalizeViaStationId(networkId, request.viaStationId(), originId, destinationId);
         SavedCommuteEntity commute = SavedCommuteEntity.create(
             nextId(),
             account,
@@ -135,12 +138,11 @@ public class SavedCommuteService {
             watchReturnTrip,
             now
         );
+        commute.updateViaStation(viaId, now);
         applyNotificationRule(commute, request.notificationRule(), now);
+        requireViaRoute(commute);
         commute = commuteRepository.save(commute);
-        return toResponse(commute, Map.of(
-            stationKey(networkId, originId), originName,
-            stationKey(networkId, destinationId), destinationName
-        ));
+        return toResponse(commute, namesWithVia(networkId, originId, originName, destinationId, destinationName, viaId));
     }
 
     @Transactional
@@ -173,12 +175,17 @@ public class SavedCommuteService {
             validateUniqueName(account.getId(), label, commuteId);
         }
         boolean watchReturnTrip = request.watchReturnTrip() == null ? commute.isWatchReturnTrip() : request.watchReturnTrip();
-        commute.updateRoute(label, originId, destinationId, watchReturnTrip, clock.instant());
+        // Null keeps the via station; an empty value clears it.
+        String viaId = request.viaStationId() == null
+            ? (commute.getViaStationId() == null || commute.getViaStationId().equals(originId)
+                || commute.getViaStationId().equals(destinationId) ? null : commute.getViaStationId())
+            : normalizeViaStationId(networkId, request.viaStationId(), originId, destinationId);
+        Instant now = clock.instant();
+        commute.updateRoute(label, originId, destinationId, watchReturnTrip, now);
+        commute.updateViaStation(viaId, now);
+        requireViaRoute(commute);
         commute = commuteRepository.save(commute);
-        return toResponse(commute, Map.of(
-            stationKey(networkId, originId), originName,
-            stationKey(networkId, destinationId), destinationName
-        ));
+        return toResponse(commute, namesWithVia(networkId, originId, originName, destinationId, destinationName, viaId));
     }
 
     @Transactional
@@ -192,22 +199,7 @@ public class SavedCommuteService {
         applyNotificationRule(commute, request, clock.instant());
         commute = commuteRepository.save(commute);
 
-        Map<String, String> stationsById;
-        if ("regional".equals(commute.getNetworkId())) {
-            stationsById = List.of(commute.getOriginStationId(), commute.getDestinationStationId()).stream()
-                .collect(Collectors.toMap(
-                    stationId -> stationKey("regional", stationId),
-                    stationId -> RegionalNetworkCatalog.station(stationId)
-                        .map(StationResponses.StationSummaryResponse::name)
-                        .orElse(stationId)
-                ));
-        } else {
-            List<String> stationIds = List.of(commute.getOriginStationId(), commute.getDestinationStationId());
-            stationsById = stationRepository.findAllById(stationIds)
-                .stream()
-                .collect(Collectors.toMap(station -> stationKey("ttc", station.getId()), StationEntity::getName));
-        }
-        return toResponse(commute, stationsById);
+        return toResponse(commute, stationNames(commute));
     }
 
     @Transactional
@@ -221,6 +213,8 @@ public class SavedCommuteService {
         String networkId = commute.getNetworkId();
         String originName = stationsById.getOrDefault(stationKey(networkId, commute.getOriginStationId()), commute.getOriginStationId());
         String destinationName = stationsById.getOrDefault(stationKey(networkId, commute.getDestinationStationId()), commute.getDestinationStationId());
+        String viaId = commute.getViaStationId();
+        String viaName = viaId == null ? null : stationsById.getOrDefault(stationKey(networkId, viaId), viaId);
         CommuteResponses.CommuteLegResponse outboundLeg = legResponse(
             commute,
             "outbound",
@@ -255,7 +249,9 @@ public class SavedCommuteService {
             outboundLeg.impact(),
             notificationRuleResponse(commute),
             commute.getCreatedAt(),
-            commute.getUpdatedAt()
+            commute.getUpdatedAt(),
+            viaId,
+            viaName
         );
     }
 
@@ -267,9 +263,9 @@ public class SavedCommuteService {
         String toStationId,
         String toStationName
     ) {
-        CommuteResponses.PathResponse path = "regional".equals(commute.getNetworkId())
-            ? requireRegionalPathService().path(fromStationId, toStationId)
-            : commutePathService.path(fromStationId, toStationId);
+        CommuteResponses.PathResponse path = SavedCommuteRoutes.path(
+            commute, id, commutePathService,
+            "regional".equals(commute.getNetworkId()) ? requireRegionalPathService() : null);
         CommuteResponses.ImpactResponse impact = annotatedImpactFor(commute, id, path, "regional".equals(commute.getNetworkId())
             ? requireRegionalImpactService().impactFor(path)
             : commuteImpactService.impactFor(path));
@@ -305,6 +301,80 @@ public class SavedCommuteService {
                 .withOutsideTripTimes(SavedCommuteTripTimes.outside(commute, legId, match)))
             .toList();
         return commuteImpactService.responseForMatches(path, annotatedMatches);
+    }
+
+    private Map<String, String> namesWithVia(
+        String networkId, String originId, String originName, String destinationId, String destinationName, String viaId
+    ) {
+        Map<String, String> names = new java.util.HashMap<>();
+        names.put(stationKey(networkId, originId), originName);
+        names.put(stationKey(networkId, destinationId), destinationName);
+        if (viaId != null) {
+            names.put(stationKey(networkId, viaId),
+                stationName(networkId, viaId, "unknown_via_station", "Via station is not mapped."));
+        }
+        return names;
+    }
+
+    /** Origin, destination and via station names for a commute's response. */
+    private Map<String, String> stationNames(SavedCommuteEntity commute) {
+        String networkId = commute.getNetworkId();
+        List<String> stationIds = java.util.stream.Stream.of(
+                commute.getOriginStationId(), commute.getDestinationStationId(), commute.getViaStationId())
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+        if ("regional".equals(networkId)) {
+            return stationIds.stream().collect(Collectors.toMap(
+                stationId -> stationKey("regional", stationId),
+                stationId -> RegionalNetworkCatalog.station(stationId)
+                    .map(StationResponses.StationSummaryResponse::name)
+                    .orElse(stationId)
+            ));
+        }
+        return stationRepository.findAllById(stationIds)
+            .stream()
+            .collect(Collectors.toMap(station -> stationKey("ttc", station.getId()), StationEntity::getName));
+    }
+
+    /**
+     * A via station routes TTC commutes only. It must be a rapid-transit station other than the
+     * route's ends; blank clears it.
+     */
+    private String normalizeViaStationId(String networkId, String viaStationId, String originId, String destinationId) {
+        if (viaStationId == null || viaStationId.isBlank()) {
+            return null;
+        }
+        String viaId = viaStationId.trim();
+        if (viaId.length() > MAX_STATION_ID_LENGTH) {
+            throw new AccountException(HttpStatus.BAD_REQUEST, "invalid_via_station", "Via station is not mapped.");
+        }
+        if (!"ttc".equals(networkId)) {
+            throw new AccountException(HttpStatus.BAD_REQUEST, "via_not_supported",
+                "A via station applies to TTC commutes only.");
+        }
+        if (viaId.equals(originId) || viaId.equals(destinationId)) {
+            throw new AccountException(HttpStatus.BAD_REQUEST, "via_is_endpoint",
+                "Choose a via station other than the origin and destination.");
+        }
+        if (stationRepository.findById(viaId).isEmpty() || !commutePathService.knowsStation(viaId)) {
+            throw new AccountException(HttpStatus.BAD_REQUEST, "unknown_via_station", "Via station is not mapped.");
+        }
+        return viaId;
+    }
+
+    /** A saved via station must leave both legs a route. */
+    private void requireViaRoute(SavedCommuteEntity commute) {
+        if (commute.getViaStationId() == null) {
+            return;
+        }
+        boolean routed = SavedCommuteRoutes.path(commute, "outbound", commutePathService, null).available()
+            && (!commute.isWatchReturnTrip()
+                || SavedCommuteRoutes.path(commute, "return", commutePathService, null).available());
+        if (!routed) {
+            throw new AccountException(HttpStatus.BAD_REQUEST, "via_unreachable",
+                "No route passes through that station.");
+        }
     }
 
     private void validateUniqueName(String accountId, String label, String excludedCommuteId) {
@@ -493,8 +563,20 @@ public class SavedCommuteService {
         String destinationStationId,
         Boolean watchReturnTrip,
         SavedCommuteNotificationRuleRequest notificationRule,
-        String networkId
+        String networkId,
+        String viaStationId
     ) {
+        public CreateSavedCommuteRequest(
+            String label,
+            String originStationId,
+            String destinationStationId,
+            Boolean watchReturnTrip,
+            SavedCommuteNotificationRuleRequest notificationRule,
+            String networkId
+        ) {
+            this(label, originStationId, destinationStationId, watchReturnTrip, notificationRule, networkId, null);
+        }
+
         public CreateSavedCommuteRequest(
             String label,
             String originStationId,
@@ -515,12 +597,23 @@ public class SavedCommuteService {
         }
     }
 
+    /** {@code viaStationId}: null keeps the saved via station, an empty value clears it. */
     public record UpdateSavedCommuteRequest(
         String label,
         String originStationId,
         String destinationStationId,
-        Boolean watchReturnTrip
-    ) {}
+        Boolean watchReturnTrip,
+        String viaStationId
+    ) {
+        public UpdateSavedCommuteRequest(
+            String label,
+            String originStationId,
+            String destinationStationId,
+            Boolean watchReturnTrip
+        ) {
+            this(label, originStationId, destinationStationId, watchReturnTrip, null);
+        }
+    }
 
     public record SavedCommuteNotificationEventTypesRequest(
         Boolean suspensions,

@@ -37,7 +37,7 @@ import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
 import { ToolbarSelectMenu, type ToolbarSelectOption } from "./ImpactListToolbar";
 import { PanelHeader } from "./PanelHeader";
 import { SavedCommuteCard } from "./SavedCommuteCard";
-import { SavedCommuteRouteDraftEditor } from "./SavedCommuteRouteDraftEditor";
+import { SavedCommuteRouteDraftEditor, type SavedCommuteStationPickerId } from "./SavedCommuteRouteDraftEditor";
 
 // drawer-layout.test.mjs compatibility: grid-cols-1
 // drawer-layout.test.mjs compatibility: flex-wrap
@@ -198,6 +198,7 @@ export function SavedCommutesPanel({
   const [editingCommuteId, setEditingCommuteId] = useState<string | null>(() => initialDraft?.editingCommuteId ?? null);
   const [originStationId, setOriginStationId] = useState(() => initialDraft?.originStationId ?? "");
   const [destinationStationId, setDestinationStationId] = useState(() => initialDraft?.destinationStationId ?? "");
+  const [viaStationId, setViaStationId] = useState(() => initialDraft?.viaStationId ?? "");
   const [saving, setSaving] = useState(false);
   const [commuteError, setCommuteError] = useState<string | null>(() => initialDraft?.commuteError ?? null);
   const [watchReturnTrip, setWatchReturnTrip] = useState(() => initialDraft?.watchReturnTrip ?? true);
@@ -271,7 +272,7 @@ export function SavedCommutesPanel({
     }, 550);
   };
 
-  const [activePicker, setActivePicker] = useState<"origin" | "destination" | null>(null);
+  const [activePicker, setActivePicker] = useState<SavedCommuteStationPickerId | null>(null);
   const [activeViewInternal, setActiveViewInternal] = useState<"create" | "saved">("create");
   const activeView = propActiveView ?? activeViewInternal;
   const [internalNavDirection, setInternalNavDirection] = useState<"forward" | "back" | null>(null);
@@ -343,6 +344,7 @@ export function SavedCommutesPanel({
         editingCommuteId,
         originStationId,
         destinationStationId,
+        viaStationId,
         watchReturnTrip,
         newNotificationRule,
         showNotificationSettings,
@@ -359,6 +361,7 @@ export function SavedCommutesPanel({
     editingCommuteId,
     originStationId,
     destinationStationId,
+    viaStationId,
     watchReturnTrip,
     newNotificationRule,
     showNotificationSettings,
@@ -489,6 +492,7 @@ export function SavedCommutesPanel({
     setNewLabel("");
     setOriginStationId("");
     setDestinationStationId("");
+    setViaStationId("");
     setWatchReturnTrip(true);
     setEditingCommuteId(null);
     setDraftNetworkId(networkId);
@@ -530,6 +534,8 @@ export function SavedCommutesPanel({
             originStationId,
             destinationStationId,
             watchReturnTrip,
+            // An empty value clears a saved via station; GO/UP commutes have none.
+            ...(draftNetworkId === "ttc" ? { viaStationId } : {}),
           })
         : await createSavedCommute({
             label: newLabel,
@@ -537,6 +543,7 @@ export function SavedCommutesPanel({
             originStationId,
             destinationStationId,
             watchReturnTrip,
+            ...(draftNetworkId === "ttc" && viaStationId ? { viaStationId } : {}),
             notificationRule: scopeNotificationRuleToNetwork(newNotificationRule, draftNetworkId),
           });
       const targetCommuteId = editingCommuteId ?? saved.id;
@@ -567,6 +574,7 @@ export function SavedCommutesPanel({
     setNewLabel(commute.label);
     setOriginStationId(commute.originStationId);
     setDestinationStationId(commute.destinationStationId);
+    setViaStationId(commute.viaStationId ?? "");
     setWatchReturnTrip(commute.watchReturnTrip);
     setDraftNetworkId(commute.networkId ?? "ttc");
     setShowNotificationSettings(false);
@@ -840,14 +848,24 @@ export function SavedCommutesPanel({
                     setDraftNetworkId(netId);
                     setOriginStationId("");
                     setDestinationStationId("");
+                    setViaStationId("");
                     setActivePicker(null);
                   }}
                   newLabel={newLabel}
                   onLabelChange={setNewLabel}
                   originStationId={originStationId}
-                  onOriginStationIdChange={setOriginStationId}
+                  onOriginStationIdChange={(id) => {
+                    setOriginStationId(id);
+                    // A via station cannot be a route end.
+                    if (id === viaStationId) setViaStationId("");
+                  }}
                   destinationStationId={destinationStationId}
-                  onDestinationStationIdChange={setDestinationStationId}
+                  onDestinationStationIdChange={(id) => {
+                    setDestinationStationId(id);
+                    if (id === viaStationId) setViaStationId("");
+                  }}
+                  viaStationId={viaStationId}
+                  onViaStationIdChange={setViaStationId}
                   stationSummaries={stationSummaries}
                   activePicker={activePicker}
                   onActivePickerChange={setActivePicker}

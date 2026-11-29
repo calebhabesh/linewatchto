@@ -412,6 +412,85 @@ public class RegionalGtfsScheduleRepository {
         ));
     }
 
+    /**
+     * The active GO and UP imports as dated trips (stops in order, catalog station ids) with their
+     * service calendars, for timetable routing of commutes. Read once per import pair; about
+     * 250,000 departures.
+     */
+    public RegionalTimetable loadActiveTimetable() {
+        List<RegionalTimetable.ServiceCalendar> calendars = jdbc.query("""
+            select service.import_id, service.service_id, service.monday, service.tuesday, service.wednesday,
+                   service.thursday, service.friday, service.saturday, service.sunday,
+                   service.start_date, service.end_date
+            from regional_gtfs_services service
+            join regional_gtfs_schedule_imports import
+              on import.id = service.import_id and import.active = true
+            """, Map.of(), (rs, row) -> {
+                java.util.EnumSet<java.time.DayOfWeek> days = java.util.EnumSet.noneOf(java.time.DayOfWeek.class);
+                if (rs.getBoolean("monday")) days.add(java.time.DayOfWeek.MONDAY);
+                if (rs.getBoolean("tuesday")) days.add(java.time.DayOfWeek.TUESDAY);
+                if (rs.getBoolean("wednesday")) days.add(java.time.DayOfWeek.WEDNESDAY);
+                if (rs.getBoolean("thursday")) days.add(java.time.DayOfWeek.THURSDAY);
+                if (rs.getBoolean("friday")) days.add(java.time.DayOfWeek.FRIDAY);
+                if (rs.getBoolean("saturday")) days.add(java.time.DayOfWeek.SATURDAY);
+                if (rs.getBoolean("sunday")) days.add(java.time.DayOfWeek.SUNDAY);
+                return new RegionalTimetable.ServiceCalendar(
+                    rs.getLong("import_id") + ":" + rs.getString("service_id"), days,
+                    rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class));
+            });
+        List<RegionalTimetable.ServiceException> exceptions = jdbc.query("""
+            select service_exception.import_id, service_exception.service_id,
+                   service_exception.service_date, service_exception.exception_type
+            from regional_gtfs_service_exceptions service_exception
+            join regional_gtfs_schedule_imports import
+              on import.id = service_exception.import_id and import.active = true
+            """, Map.of(), (rs, row) -> new RegionalTimetable.ServiceException(
+                rs.getLong("import_id") + ":" + rs.getString("service_id"),
+                rs.getObject("service_date", LocalDate.class),
+                rs.getInt("exception_type")));
+
+        List<RegionalTimetable.Trip> trips = new java.util.ArrayList<>();
+        String[] current = {null, null, null};
+        List<String> stations = new java.util.ArrayList<>();
+        List<Integer> times = new java.util.ArrayList<>();
+        Runnable flush = () -> {
+            if (current[0] != null && stations.size() > 1) {
+                trips.add(new RegionalTimetable.Trip(current[0], current[1], current[2], List.copyOf(stations),
+                    times.stream().mapToInt(Integer::intValue).toArray()));
+            }
+            stations.clear();
+            times.clear();
+        };
+        jdbc.query("""
+            select departure.import_id, departure.trip_id, departure.line_id, departure.service_id,
+                   departure.station_id, departure.departure_seconds
+            from regional_gtfs_departures departure
+            join regional_gtfs_schedule_imports import
+              on import.id = departure.import_id and import.active = true
+            where departure.stop_sequence is not null
+            order by departure.import_id, departure.trip_id, departure.stop_sequence
+            """, Map.of(), (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                String tripKey = rs.getLong("import_id") + ":" + rs.getString("trip_id");
+                if (!tripKey.equals(current[0])) {
+                    flush.run();
+                    current[0] = tripKey;
+                    current[1] = rs.getString("line_id");
+                    current[2] = rs.getLong("import_id") + ":" + rs.getString("service_id");
+                }
+                String station = rs.getString("station_id");
+                int time = rs.getInt("departure_seconds");
+                // A stop listed twice in a row (arrival and departure rows) keeps its later time.
+                if (!stations.isEmpty() && stations.getLast().equals(station)) {
+                    times.set(times.size() - 1, time);
+                } else {
+                    stations.add(station);
+                    times.add(time);
+                }
+            });
+        flush.run();
+        return RegionalTimetable.of(trips, calendars, exceptions);
+    }
+
     public Optional<ActiveImport> activeImport(String sourceSystem) {
         return jdbc.query("""
             select id, source_system, source_url, imported_at, service_start, service_end

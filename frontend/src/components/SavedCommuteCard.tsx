@@ -21,6 +21,7 @@ import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRu
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
+import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts } from "../app/commute-timing.ts";
 import { handleAnimatedDisclosureClick } from "./disclosure-motion";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { dashboardDisruptionFacts, matchedImpactFacts } from "../app/disruption-row-facts";
@@ -368,6 +369,28 @@ export function fallbackTravelTimeEstimate(leg: AccountCommuteLeg): AccountCommu
     confidence: "high",
     summary: `Typical commute: about ${formatEstimateDuration(leg.path.estimatedTravelSeconds)}.`,
   };
+}
+
+/** How the leg's time adds up (ride, wait, walk) and what it was timed from. */
+function CommuteTimingBreakdown({ networkId, leg }: { networkId: NetworkId; leg: AccountCommuteLeg }) {
+  const parts = commuteTimingParts(networkId, leg.path);
+  const note = commuteTimingBasisNote(networkId, leg.path);
+  if (!parts && !note) return <div className="mb-3" />;
+  return (
+    <div className="saved-commute-timing mt-1.5 mb-3 text-center">
+      {parts ? (
+        <dl className="saved-commute-timing-parts" aria-label={`Travel time to ${leg.toStationName} by part`}>
+          {parts.map((part) => (
+            <div key={part.label}>
+              <dt>{part.label}</dt>
+              <dd>{part.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {note ? <p className="saved-commute-timing-note">{note}</p> : null}
+    </div>
+  );
 }
 
 export function TravelTimeEstimateBlock({ leg }: { leg: AccountCommuteLeg }) {
@@ -774,9 +797,11 @@ export function SavedCommuteCard({
           {travelTimeHeadline.context}
         </div>
 
-        <div className="mt-1 mb-3 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          {commute.networkId === "regional" && selectedLeg.path.weightSource !== "regional-gtfs-scheduled-median" ? "Topology Planning Estimate" : "Default Scheduled Route"} · To {selectedLeg.toStationName}
+        <div className="mt-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          {commuteRouteCaption(commute.networkId ?? "ttc", selectedLeg.path, commute.viaStationName)} · To {selectedLeg.toStationName}
         </div>
+
+        <CommuteTimingBreakdown networkId={commute.networkId ?? "ttc"} leg={selectedLeg} />
 
         <TravelTimeEstimateBlock leg={selectedLeg} />
 

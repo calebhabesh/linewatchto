@@ -140,6 +140,18 @@
   row-gap: 10px;
 }
 
+/* An optional picker's clearing choice ("Use Default Route") sits above the lists at their 8px
+   inset, in its own grid row so the lists keep the shrinking one (flex column on phones). */
+.commute-station-popover:has(> .commute-station-clear-option) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.commute-station-popover .commute-station-clear-option {
+  flex: 0 0 auto;
+  margin: 0 8px;
+  width: auto;
+}
+
 /* ============================================================
    Section 3: Popover Options, Lines & Station Option Cards
    ============================================================ */
@@ -152,16 +164,39 @@
   overscroll-behavior: contain;
 }
 
-/* Both lists scroll by wheel, touch, and keyboard without a gutter, so their
-   cards share the same 8px edge inset and the clipped last card signals more. */
-.commute-station-popover .commute-station-lines-column,
-.commute-station-popover .commute-station-stations-scroll {
+/* The short line list scrolls without a gutter so its cards keep the 8px edge inset. */
+.commute-station-popover .commute-station-lines-column {
   scrollbar-width: none;
 }
 
-.commute-station-popover .commute-station-lines-column::-webkit-scrollbar,
-.commute-station-popover .commute-station-stations-scroll::-webkit-scrollbar {
+.commute-station-popover .commute-station-lines-column::-webkit-scrollbar {
   display: none;
+}
+
+/* The station list shows a 4px scrollbar flush at the popover edge; it takes 4px of the
+   8px content inset so station cards still end 8px from the edge, matching the line list. */
+@media (min-width: 768px) {
+  @supports selector(::-webkit-scrollbar) {
+    /* Chromium ignores ::-webkit-scrollbar sizing while scrollbar-width is set (reset.css
+       sets thin everywhere), so opt this list back into the 4px WebKit bar. */
+    .commute-station-popover .commute-station-stations-scroll {
+      scrollbar-color: auto;
+      scrollbar-gutter: stable;
+      scrollbar-width: auto;
+    }
+
+    .commute-station-popover .commute-station-stations-scroll-content {
+      padding-right: 4px;
+    }
+
+    .commute-station-popover .commute-station-stations-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .commute-station-popover .commute-station-stations-scroll::-webkit-scrollbar-thumb {
+      border: 0;
+    }
+  }
 }
 
 .commute-station-popover .commute-station-lines-list {

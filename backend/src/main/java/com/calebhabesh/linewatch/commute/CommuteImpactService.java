@@ -445,7 +445,8 @@ public class CommuteImpactService {
         CommuteResponses.PathResponse path,
         CommuteResponses.MatchedImpactResponse match
     ) {
-        int baselineSeconds = Math.max(0, path.estimatedTravelSeconds());
+        // A delay slows trains: its share is of the time spent riding, not waiting or walking.
+        int baselineSeconds = Math.max(0, path.rideSeconds());
         if (baselineSeconds <= 0) {
             return 0;
         }

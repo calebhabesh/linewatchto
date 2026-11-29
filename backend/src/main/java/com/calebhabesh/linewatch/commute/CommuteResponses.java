@@ -6,6 +6,11 @@ import java.util.List;
 public final class CommuteResponses {
     private CommuteResponses() {}
 
+    /**
+     * A commute leg's route and time. {@code estimatedTravelSeconds} runs from the origin platform
+     * to the destination platform: riding, waiting for trains, and walking between platforms at
+     * transfers ({@code timing}). Route-choice penalties are never part of it.
+     */
     public record PathResponse(
         String status,
         List<String> stationIds,
@@ -15,12 +20,70 @@ public final class CommuteResponses {
         List<String> transferStationIds,
         int estimatedTravelSeconds,
         String weightSource,
-        String summary
+        String summary,
+        String viaStationId,
+        PathTimingResponse timing,
+        List<PathTransferResponse> transfers
     ) {
+        public PathResponse(
+            String status,
+            List<String> stationIds,
+            List<String> segmentIds,
+            List<PathSegmentHopResponse> segmentHops,
+            List<String> lineIds,
+            List<String> transferStationIds,
+            int estimatedTravelSeconds,
+            String weightSource,
+            String summary
+        ) {
+            this(status, stationIds, segmentIds, segmentHops, lineIds, transferStationIds,
+                estimatedTravelSeconds, weightSource, summary, null, null, List.of());
+        }
+
+        public PathResponse {
+            transfers = transfers == null ? List.of() : List.copyOf(transfers);
+        }
+
         public boolean available() {
             return "available".equals(status);
         }
+
+        /** In-vehicle seconds (the whole time when no breakdown is known). */
+        public int rideSeconds() {
+            return timing == null ? estimatedTravelSeconds : timing.rideSeconds();
+        }
     }
+
+    /**
+     * What a leg's time is made of. {@code basis}: {@code trip-times} (TTC trains scheduled inside
+     * the leg's days and times), {@code timetable} (GO/UP trains that connect inside them, timed from
+     * the first train's departure), {@code all-day} (too few trains in the window: the leg's days at
+     * any hour, or any day for TTC), {@code any-day} (GO/UP: no trains on the leg's days at all), or
+     * {@code static} (no active schedule; seeded or topology weights). {@code waitsIncluded} is false
+     * when no schedule gives waits. {@code serviceIntervalSeconds} is the usual gap between usable
+     * departures from the origin.
+     */
+    public record PathTimingResponse(
+        int rideSeconds,
+        int waitSeconds,
+        int walkSeconds,
+        String basis,
+        boolean waitsIncluded,
+        Integer serviceIntervalSeconds
+    ) {}
+
+    /**
+     * One change of train. {@code walkSource}: {@code ttc-gtfs-pathways} (TTC in-station pathways),
+     * {@code reviewed-estimate} or {@code metrolinx-gtfs-transfers} (transfer-rules.csv).
+     */
+    public record PathTransferResponse(
+        String stationId,
+        String fromLineId,
+        String toLineId,
+        int walkSeconds,
+        int waitSeconds,
+        String walkSource
+    ) {}
 
     public record PathSegmentHopResponse(
         String segmentId,

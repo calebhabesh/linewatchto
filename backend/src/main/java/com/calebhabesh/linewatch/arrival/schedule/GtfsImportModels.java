@@ -50,6 +50,18 @@ public final class GtfsImportModels {
     public record StationStopRow(String stationId, String lineId, String stopId) {
     }
 
+    /** One pathways.txt link inside a station (walkway, stairs, escalator, fare gate, ...). */
+    public record PathwayRow(
+        String pathwayId,
+        String fromStopId,
+        String toStopId,
+        int pathwayMode,
+        boolean bidirectional,
+        Integer traversalSeconds,
+        Double lengthMeters
+    ) {
+    }
+
     public record SurfaceRouteRow(
         String routeId,
         String shortName,

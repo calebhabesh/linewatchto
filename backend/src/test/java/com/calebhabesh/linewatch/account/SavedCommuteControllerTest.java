@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class SavedCommuteControllerTest {
     private final AccountService accountService = mock(AccountService.class);
@@ -105,5 +106,26 @@ class SavedCommuteControllerTest {
 
         assertThat(response).isEqualTo(expected);
         verify(savedCommuteService).updateNotificationRule(account, "commute_1", request);
+    }
+
+    @Test
+    void requestBodiesBindTheViaStationThroughTheCanonicalConstructor() {
+        JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
+
+        var create = mapper.readValue("""
+            {"originStationId":"dupont","destinationStationId":"bathurst","networkId":"ttc","viaStationId":"spadina"}
+            """, SavedCommuteService.CreateSavedCommuteRequest.class);
+        var update = mapper.readValue("""
+            {"label":"Work","viaStationId":""}
+            """, SavedCommuteService.UpdateSavedCommuteRequest.class);
+        var untouched = mapper.readValue("""
+            {"label":"Work"}
+            """, SavedCommuteService.UpdateSavedCommuteRequest.class);
+
+        assertThat(create.viaStationId()).isEqualTo("spadina");
+        assertThat(create.networkId()).isEqualTo("ttc");
+        // An empty value clears the via station; an absent one keeps it.
+        assertThat(update.viaStationId()).isEmpty();
+        assertThat(untouched.viaStationId()).isNull();
     }
 }

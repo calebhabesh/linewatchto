@@ -20,6 +20,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import static com.calebhabesh.linewatch.commute.RouteRequestMatchers.leg;
+
 import org.junit.jupiter.api.Test;
 
 class SavedCommutePushPlannerTest {
@@ -51,8 +53,8 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         CommuteResponses.PathResponse returnPath = path("union", "finch", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
-        when(commutePathService.path("union", "finch")).thenReturn(returnPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
+        when(commutePathService.path(leg("union", "finch"))).thenReturn(returnPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "delay-line-1",
@@ -115,8 +117,8 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("union", "keele", "line-2-union-keele");
         CommuteResponses.PathResponse returnPath = path("keele", "union", "line-2-union-keele");
-        when(commutePathService.path("union", "keele")).thenReturn(outboundPath);
-        when(commutePathService.path("keele", "union")).thenReturn(returnPath);
+        when(commutePathService.path(leg("union", "keele"))).thenReturn(outboundPath);
+        when(commutePathService.path(leg("keele", "union"))).thenReturn(returnPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(clearImpact());
         when(commuteImpactService.impactFor(returnPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
@@ -179,13 +181,13 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:30:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(clearImpact());
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor(commute);
 
         assertThat(candidates).isEmpty();
-        verify(commutePathService, never()).path("union", "finch");
+        verify(commutePathService, never()).path(leg("union", "finch"));
     }
 
     @Test
@@ -197,7 +199,7 @@ class SavedCommutePushPlannerTest {
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         OffsetDateTime alertOpenedAt = OffsetDateTime.parse("2026-06-04T09:00:00-04:00");
         OffsetDateTime windowStart = OffsetDateTime.parse("2026-06-05T10:30:00-04:00");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "closure-line-1", "planned-closure", "current", "major", "Planned Closure",
@@ -228,7 +230,7 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:30:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "rsz-line-1",
@@ -275,7 +277,7 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:30:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         OffsetDateTime eventStart = OffsetDateTime.parse("2026-06-06T04:00:00Z");
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
@@ -318,7 +320,7 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:30:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         OffsetDateTime eventStart = OffsetDateTime.parse("2026-06-05T23:00:00-04:00");
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
@@ -357,7 +359,7 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         OffsetDateTime eventStart = OffsetDateTime.parse("2026-06-06T04:00:00Z");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(
             impactWith(plannedCommuteImpact(
                 "ttc-route-website-closure",
@@ -390,7 +392,7 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         OffsetDateTime eventStart = OffsetDateTime.parse("2026-06-05T23:00:00-04:00");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "closure-line-1", "planned-closure", "planned", "planned", "Planned Closure",
@@ -435,7 +437,7 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:31:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("queen", "bloor-yonge", "line-1-queen-bloor-yonge");
-        when(commutePathService.path("queen", "bloor-yonge")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("queen", "bloor-yonge"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(currentDelay("delay-line-1", "line-1-queen-bloor-yonge")));
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor(commute);
@@ -462,8 +464,8 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         CommuteResponses.PathResponse returnPath = path("union", "finch", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
-        when(commutePathService.path("union", "finch")).thenReturn(returnPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
+        when(commutePathService.path(leg("union", "finch"))).thenReturn(returnPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             currentDelay("delay-outbound", "line-1-finch-union")
         ));
@@ -492,7 +494,7 @@ class SavedCommutePushPlannerTest {
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
         OffsetDateTime eventStart = OffsetDateTime.parse("2026-06-08T08:00:00-04:00");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "closure-line-1", "planned-closure", "planned", "planned", "Planned Closure",
@@ -516,7 +518,7 @@ class SavedCommutePushPlannerTest {
         commute.updateNotificationRule(
             true, 62, 7 * 60, 12 * 60, true, true, true, true, true, true, true, Instant.parse("2026-06-05T14:31:00Z"));
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         // Monday night ends at 5:00 AM, before the trip; Tuesday night runs to 8:00 AM Wednesday.
         CommuteResponses.ServiceWindow monday = new CommuteResponses.ServiceWindow(
             OffsetDateTime.parse("2026-06-08T23:00:00-04:00"), OffsetDateTime.parse("2026-06-09T05:00:00-04:00"), false);
@@ -556,7 +558,7 @@ class SavedCommutePushPlannerTest {
             true, 62, 7 * 60, 12 * 60, 127, null, null, true, true, true, true, true, true, true,
             Instant.parse("2026-06-05T14:31:00Z"));
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         // Tonight's window misses weekday mornings; next Thursday night's runs to 9:00 AM Friday.
         CommuteResponses.ServiceWindow tonight = new CommuteResponses.ServiceWindow(
             OffsetDateTime.parse("2026-06-05T23:00:00-04:00"), OffsetDateTime.parse("2026-06-06T05:00:00-04:00"), false);
@@ -606,7 +608,7 @@ class SavedCommutePushPlannerTest {
             List.of("queen", "king", "union"),
             List.of("line-1-queen-king", "line-1-king-union")
         );
-        when(commutePathService.path("queen", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("queen", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(currentDelay("delay-line-1", "line-1-king-union")));
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor(commute);
@@ -643,7 +645,7 @@ class SavedCommutePushPlannerTest {
             Instant.parse("2026-06-05T14:31:00Z")
         );
         CommuteResponses.PathResponse outboundPath = path("finch", "union", "line-1-finch-union");
-        when(commutePathService.path("finch", "union")).thenReturn(outboundPath);
+        when(commutePathService.path(leg("finch", "union"))).thenReturn(outboundPath);
         when(commuteImpactService.impactFor(outboundPath)).thenReturn(impactWith(currentDelay("delay-line-1", "line-1-finch-union")));
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor(commute);
@@ -687,8 +689,8 @@ class SavedCommutePushPlannerTest {
             "regional-topology-estimate",
             "Default regional route: 3 stations on UP, planning estimate about 15 min"
         );
-        when(regionalPathService.path("bloor", "pearson-airport")).thenReturn(outboundPath);
-        when(regionalPathService.path("pearson-airport", "bloor")).thenReturn(outboundPath);
+        when(regionalPathService.path(leg("bloor", "pearson-airport"))).thenReturn(outboundPath);
+        when(regionalPathService.path(leg("pearson-airport", "bloor"))).thenReturn(outboundPath);
         when(regionalImpactService.impactFor(outboundPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "regional-up-delay", "delay", "current", "minor", "UP Express delay",
@@ -707,8 +709,8 @@ class SavedCommutePushPlannerTest {
             assertThat(candidate.title()).isEqualTo("⚠️ UP Express Delay");
             assertThat(candidate.url()).isEqualTo("/?network=regional&panel=commutes&commute=commute_regional");
         });
-        verify(commutePathService, never()).path("bloor", "pearson-airport");
-        verify(commutePathService, never()).path("pearson-airport", "bloor");
+        verify(commutePathService, never()).path(leg("bloor", "pearson-airport"));
+        verify(commutePathService, never()).path(leg("pearson-airport", "bloor"));
     }
 
     @Test
@@ -731,7 +733,7 @@ class SavedCommutePushPlannerTest {
             List.of(), List.of("regional-st"), List.of(), 4200,
             "regional-topology-estimate", "Stouffville planning path"
         );
-        when(regionalPathService.path("union", "old-elm")).thenReturn(path);
+        when(regionalPathService.path(leg("union", "old-elm"))).thenReturn(path);
         when(regionalImpactService.impactFor(path)).thenReturn(clearImpact());
         when(tripChangeService.get(null, null, 250)).thenReturn(new RegionalTripChangeResponses.Response(
             OffsetDateTime.now(morning), true, "Metrolinx GO trip-change feeds", OffsetDateTime.now(morning), 1,
@@ -774,7 +776,7 @@ class SavedCommutePushPlannerTest {
         );
         OffsetDateTime start = OffsetDateTime.parse("2026-08-17T00:00:00-04:00");
         OffsetDateTime end = OffsetDateTime.parse("2026-08-19T00:00:00-04:00");
-        when(regionalPathService.path("allandale-waterfront", "union")).thenReturn(regionalPath);
+        when(regionalPathService.path(leg("allandale-waterfront", "union"))).thenReturn(regionalPath);
         when(regionalImpactService.impactFor(regionalPath)).thenReturn(impactWith(
             new CommuteResponses.MatchedImpactResponse(
                 "regional-go-123-br", "planned-closure", "planned", "planned", "Aug. 17–18 closure",

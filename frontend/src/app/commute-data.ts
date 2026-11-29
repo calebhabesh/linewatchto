@@ -16,8 +16,41 @@ export type AccountCommutePath = {
   lineIds: string[];
   transferStationIds: string[];
   estimatedTravelSeconds: number;
-  weightSource: "gtfs-scheduled-median" | "mixed-scheduled-fallback" | "seeded-fallback" | "topology-fallback" | "regional-gtfs-scheduled-median" | "regional-mixed-scheduled-fallback" | "regional-topology-estimate" | "unavailable";
+  weightSource: "gtfs-scheduled-median" | "mixed-scheduled-fallback" | "seeded-fallback" | "topology-fallback" | "regional-gtfs-timetable" | "regional-gtfs-scheduled-median" | "regional-mixed-scheduled-fallback" | "regional-topology-estimate" | "unavailable";
   summary: string;
+  /** The rider's chosen via station for this route (TTC only). */
+  viaStationId?: string | null;
+  /** How `estimatedTravelSeconds` splits into riding, waiting and walking. Absent from older backends. */
+  timing?: AccountCommutePathTiming | null;
+  /** Each change of train on the route, in order. */
+  transfers?: AccountCommutePathTransfer[];
+};
+
+/**
+ * What the time was computed from: `trip-times` (TTC trips in the leg's trip times), `timetable`
+ * (GO/UP trains in the trip times), `all-day` (the same days at any hour), `any-day` (GO/UP: no
+ * trains on the leg's days) or `static` (no schedule).
+ */
+export type AccountCommutePathTimingBasis = "trip-times" | "timetable" | "all-day" | "any-day" | "static";
+
+export type AccountCommutePathTiming = {
+  rideSeconds: number;
+  waitSeconds: number;
+  walkSeconds: number;
+  basis: AccountCommutePathTimingBasis | string;
+  /** Whether the wait for the first train (TTC) and connections are counted. */
+  waitsIncluded: boolean;
+  /** Typical time between trains at the start of the route, when known. */
+  serviceIntervalSeconds?: number | null;
+};
+
+export type AccountCommutePathTransfer = {
+  stationId: string;
+  fromLineId: string;
+  toLineId: string;
+  walkSeconds: number;
+  waitSeconds: number;
+  walkSource: "ttc-gtfs-pathways" | "reviewed-estimate" | "metrolinx-gtfs-transfers" | string;
 };
 
 export type AccountCommutePathSegmentHop = {
@@ -155,6 +188,9 @@ export type AccountSavedCommute = {
   originStationName: string;
   destinationStationId: string;
   destinationStationName: string;
+  /** A TTC station the rider routes through; null uses the default route. */
+  viaStationId?: string | null;
+  viaStationName?: string | null;
   routeLabel: string;
   watchReturnTrip: boolean;
   outboundLeg: AccountCommuteLeg;
@@ -353,6 +389,8 @@ export type CreateSavedCommuteInput = {
   destinationStationId: string;
   watchReturnTrip?: boolean;
   notificationRule?: AccountSavedCommuteNotificationRule;
+  /** TTC only. */
+  viaStationId?: string | null;
 };
 
 export type UpdateSavedCommuteInput = {
@@ -360,6 +398,8 @@ export type UpdateSavedCommuteInput = {
   originStationId: string;
   destinationStationId: string;
   watchReturnTrip: boolean;
+  /** TTC only. Omit to keep the saved via station; an empty string clears it. */
+  viaStationId?: string;
 };
 
 export function normalizeSavedCommuteNotificationRule(

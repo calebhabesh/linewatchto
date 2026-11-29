@@ -173,6 +173,59 @@ class RegionalGtfsScheduleImportIntegrationTest {
     }
 
     @Test
+    void activeTimetableKeepsDatedTripsInStopOrderAcrossBothImports() {
+        LocalDate monday = LocalDate.parse("2026-11-30");
+        LocalDate saturday = LocalDate.parse("2026-12-05");
+        repository.replace(new RegionalGtfsScheduleImport(
+            "go", "https://example.test/go.zip", monday, saturday,
+            List.of(),
+            List.of(
+                new RegionalGtfsScheduleImport.ServiceException("WK", monday, 1),
+                new RegionalGtfsScheduleImport.ServiceException("SA", saturday, 1)
+            ),
+            List.of(
+                // Inserted out of order: the loader orders stops by stop_sequence.
+                new RegionalGtfsScheduleImport.Departure("union", "regional-lw", "WK", "LW1", "", "West", 29_400, "", 3),
+                new RegionalGtfsScheduleImport.Departure("oakville", "regional-lw", "WK", "LW1", "", "East", 27_000, "", 1),
+                new RegionalGtfsScheduleImport.Departure("exhibition", "regional-lw", "WK", "LW1", "", "East", 28_800, "", 2),
+                new RegionalGtfsScheduleImport.Departure("oakville", "regional-lw", "SA", "LW2", "", "East", 36_000, "", 1),
+                new RegionalGtfsScheduleImport.Departure("union", "regional-lw", "SA", "LW2", "", "East", 38_400, "", 2),
+                // A departure without a stop sequence cannot be ordered and stays out.
+                new RegionalGtfsScheduleImport.Departure("oakville", "regional-lw", "WK", "LW3", "", "East", 38_000, "", null),
+                new RegionalGtfsScheduleImport.Departure("union", "regional-lw", "WK", "LW3", "", "East", 40_000, "", null)
+            )
+        ), java.time.OffsetDateTime.parse("2026-11-29T12:00:00Z"));
+        repository.replace(new RegionalGtfsScheduleImport(
+            "up", "https://example.test/up.zip", monday, saturday,
+            List.of(new RegionalGtfsScheduleImport.Service(
+                "UPS", true, true, true, true, true, true, true, monday, saturday)),
+            List.of(new RegionalGtfsScheduleImport.ServiceException("UPS", LocalDate.parse("2026-12-01"), 2)),
+            List.of(
+                new RegionalGtfsScheduleImport.Departure("union", "regional-up", "UPS", "UP1", "", "Pearson", 30_000, "", 1),
+                new RegionalGtfsScheduleImport.Departure("pearson-airport", "regional-up", "UPS", "UP1", "", "Pearson", 31_500, "", 2)
+            )
+        ), java.time.OffsetDateTime.parse("2026-11-29T12:00:00Z"));
+
+        RegionalTimetable timetable = repository.loadActiveTimetable();
+
+        assertThat(timetable.isEmpty()).isFalse();
+        assertThat(timetable.firstDate()).contains(monday);
+        assertThat(timetable.lastDate()).contains(saturday);
+        assertThat(timetable.tripsOn(monday)).extracting(RegionalTimetable.Trip::lineId)
+            .containsExactlyInAnyOrder("regional-lw", "regional-up");
+        RegionalTimetable.Trip weekday = timetable.tripsOn(monday).stream()
+            .filter(trip -> trip.lineId().equals("regional-lw")).findFirst().orElseThrow();
+        assertThat(weekday.stationIds()).containsExactly("oakville", "exhibition", "union");
+        assertThat(weekday.times()).containsExactly(27_000, 28_800, 29_400);
+        // The UP service is removed on Tuesday by exception; GO has only calendar_dates service.
+        assertThat(timetable.tripsOn(LocalDate.parse("2026-12-01"))).isEmpty();
+        assertThat(timetable.tripsOn(saturday)).extracting(RegionalTimetable.Trip::stationIds)
+            .containsExactlyInAnyOrder(List.of("oakville", "union"), List.of("union", "pearson-airport"));
+        assertThat(timetable.stationIds()).doesNotContainNull()
+            .contains("oakville", "exhibition", "union", "pearson-airport");
+    }
+
+    @Test
     void successfulImportStreamsDeparturesInBatchesAndActivatesAtomically() throws Exception {
         // Step 1: establish initial active import for "go" with 2 departures
         Path initialZip = tempDir.resolve("go_initial.zip");

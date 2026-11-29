@@ -135,9 +135,10 @@ public class SavedCommutePushPlanner {
         PlannedClosureFollowUpPolicy followUpPolicy
     ) {
         boolean regional = "regional".equals(commute.getNetworkId());
-        CommuteResponses.PathResponse path = regional
-            ? regionalCommutePathService.path(originStationId, destinationStationId)
-            : commutePathService.path(originStationId, destinationStationId);
+        // The same leg request My Commutes uses (via station, trip times), so a push matches the
+        // path the rider sees.
+        CommuteResponses.PathResponse path = com.calebhabesh.linewatch.account.SavedCommuteRoutes.path(
+            commute, legId, commutePathService, regionalCommutePathService);
         CommuteResponses.ImpactResponse impact = regional
             ? regionalCommuteImpactService.impactFor(path)
             : commuteImpactService.impactFor(path);
