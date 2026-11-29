@@ -157,3 +157,96 @@ export function plannedClosuresForStation<T extends Pick<PlannedClosure, "id" | 
     || closure.previewSegmentIds.some((segmentId) => stationSegmentIds.has(segmentId)),
   );
 }
+
+/**
+ * Canonical impact IDs (active alerts, delays, planned closures, and Reduced Speed Zones)
+ * involving any station in `savedStationIds`, via station node impacts, adjacent segments,
+ * or planned closure station/segment previews.
+ */
+export function savedStationImpactIds(
+  data: {
+    networkSegments?: Pick<NetworkSegment, "id" | "stationAId" | "stationBId" | "impacts" | "alertId" | "reducedSpeedZoneIds">[];
+    stationNodeImpacts?: Pick<StationNodeImpact, "stationId" | "cardId">[];
+    activeAlerts?: Pick<ActiveAlert, "id" | "severity" | "affectedSegmentIds" | "relatedPlannedClosureId">[];
+    delays?: Pick<DelayAlert, "id" | "affectedSegmentIds" | "relatedPlannedClosureId">[];
+    plannedClosures?: Pick<PlannedClosure, "id" | "previewSegmentIds" | "previewStationIds">[];
+    reducedSpeedZones?: Pick<ReducedSpeedZone, "id" | "affectedSegmentIds" | "sourceAlertIds">[];
+  },
+  savedStationIds: ReadonlySet<string>,
+): Set<string> {
+  const ids = new Set<string>();
+  if (savedStationIds.size === 0) return ids;
+
+  const selectionData: StationImpactSelectionData = {
+    activeAlerts: (data.activeAlerts ?? []) as ActiveAlert[],
+    delays: (data.delays ?? []) as DelayAlert[],
+    plannedClosures: (data.plannedClosures ?? []) as PlannedClosure[],
+    reducedSpeedZones: (data.reducedSpeedZones ?? []) as ReducedSpeedZone[],
+  };
+  const addImpact = (impactId: string | null | undefined) => {
+    if (!impactId) return;
+    ids.add(impactId);
+    const resolved = stationImpactSelection(impactId, selectionData);
+    if (resolved) ids.add(resolved.id);
+  };
+
+  const savedSegmentIds = new Set<string>();
+  for (const segment of data.networkSegments ?? []) {
+    if (
+      (segment.stationAId && savedStationIds.has(segment.stationAId))
+      || (segment.stationBId && savedStationIds.has(segment.stationBId))
+    ) {
+      savedSegmentIds.add(segment.id);
+      for (const impact of segment.impacts ?? []) {
+        addImpact(impact.cardId);
+      }
+      addImpact(segment.alertId);
+      for (const rszId of segment.reducedSpeedZoneIds ?? []) {
+        addImpact(rszId);
+      }
+    }
+  }
+
+  for (const impact of data.stationNodeImpacts ?? []) {
+    if (savedStationIds.has(impact.stationId)) {
+      addImpact(impact.cardId);
+    }
+  }
+
+  const savedClosureIds = new Set<string>();
+  for (const closure of data.plannedClosures ?? []) {
+    if (
+      (closure.previewStationIds ?? []).some((stationId) => savedStationIds.has(stationId))
+      || (closure.previewSegmentIds ?? []).some((segmentId) => savedSegmentIds.has(segmentId))
+    ) {
+      savedClosureIds.add(closure.id);
+      addImpact(closure.id);
+    }
+  }
+
+  for (const alert of data.activeAlerts ?? []) {
+    if (
+      (alert.affectedSegmentIds ?? []).some((segmentId) => savedSegmentIds.has(segmentId))
+      || (alert.relatedPlannedClosureId && savedClosureIds.has(alert.relatedPlannedClosureId))
+    ) {
+      ids.add(alert.id);
+    }
+  }
+
+  for (const delay of data.delays ?? []) {
+    if (
+      (delay.affectedSegmentIds ?? []).some((segmentId) => savedSegmentIds.has(segmentId))
+      || (delay.relatedPlannedClosureId && savedClosureIds.has(delay.relatedPlannedClosureId))
+    ) {
+      ids.add(delay.id);
+    }
+  }
+
+  for (const rsz of data.reducedSpeedZones ?? []) {
+    if ((rsz.affectedSegmentIds ?? []).some((segmentId) => savedSegmentIds.has(segmentId))) {
+      ids.add(rsz.id);
+    }
+  }
+
+  return ids;
+}

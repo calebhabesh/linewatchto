@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   distinctStationImpacts,
   plannedClosuresForStation,
+  savedStationImpactIds,
   stationImpactKindsByStation,
   stationImpactSelection,
   stationImpactSelectionsByStation,
@@ -150,6 +151,64 @@ describe("station impact type badges", () => {
     });
     assert.deepEqual(active.get("sheppard-yonge"), [{ kind: "planned-closure", id: "closure-active-child" }]);
     assert.deepEqual(active.get("bayview"), [{ kind: "planned-closure", id: "closure-active-child" }]);
+  });
+
+  it("collects canonical impact IDs touching saved stations across segments, nodes, previews, and RSZs", () => {
+    const matched = savedStationImpactIds(
+      {
+        networkSegments: [
+          {
+            id: "seg-saved",
+            stationAId: "bloor-yonge",
+            stationBId: "wellesley",
+            impacts: [
+              { kind: "delay", cardId: "delay-seg", travelDirection: "bidirectional", sourceAlertIds: [] },
+              { kind: "reduced-speed-zone", cardId: "rsz-source-1", travelDirection: "bidirectional", sourceAlertIds: [] },
+            ],
+          },
+          {
+            id: "seg-other",
+            stationAId: "finch",
+            stationBId: "north-york-centre",
+            impacts: [
+              { kind: "suspension", cardId: "alert-other", travelDirection: "bidirectional", sourceAlertIds: [] },
+            ],
+          },
+        ],
+        stationNodeImpacts: [
+          { stationId: "union", kind: "suspension", cardId: "bypass-union" },
+          { stationId: "finch", kind: "delay", cardId: "delay-other" },
+        ],
+        activeAlerts: [
+          { id: "alert-child", severity: "planned", affectedSegmentIds: [], relatedPlannedClosureId: "closure-active" },
+          { id: "alert-other", severity: "suspension", affectedSegmentIds: ["seg-other"] },
+        ],
+        delays: [
+          { id: "delay-seg", affectedSegmentIds: ["seg-saved"] },
+          { id: "delay-other", affectedSegmentIds: ["seg-other"] },
+        ],
+        plannedClosures: [
+          { id: "closure-active", previewSegmentIds: ["seg-saved"], previewStationIds: [] },
+          { id: "closure-station-only", previewSegmentIds: [], previewStationIds: ["union"] },
+          { id: "closure-other", previewSegmentIds: ["seg-other"], previewStationIds: ["finch"] },
+        ],
+        reducedSpeedZones: [
+          { id: "rsz-group", affectedSegmentIds: ["seg-saved"], sourceAlertIds: ["rsz-source-1"] },
+        ],
+      },
+      new Set(["bloor-yonge", "union"]),
+    );
+
+    assert.equal(matched.has("delay-seg"), true);
+    assert.equal(matched.has("bypass-union"), true);
+    assert.equal(matched.has("closure-active"), true);
+    assert.equal(matched.has("alert-child"), true);
+    assert.equal(matched.has("closure-station-only"), true);
+    assert.equal(matched.has("rsz-group"), true);
+    assert.equal(matched.has("alert-other"), false);
+    assert.equal(matched.has("delay-other"), false);
+    assert.equal(matched.has("closure-other"), false);
+    assert.equal(savedStationImpactIds({}, new Set()).size, 0);
   });
 
   it("uses the shared unframed badges in main search and Add Station", () => {

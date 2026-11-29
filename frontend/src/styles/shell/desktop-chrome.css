@@ -1080,7 +1080,7 @@
   flex-direction: column;
   flex-shrink: 0;
   gap: 12px;
-  padding: 16px 16px 0 16px;
+  padding: 16px 16px 10px 16px;
   transition: opacity 120ms ease, transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
   width: var(--desktop-sidebar-width, 560px);
 }
@@ -1690,32 +1690,58 @@
 
 .desktop-status-line-header {
   align-items: center;
-  align-self: flex-start;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
+  box-sizing: border-box;
   color: var(--text);
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
   gap: 10px;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 0;
+  margin: 0 -8px;
+  min-height: 32px;
+  padding: 6px 8px;
   text-align: left;
+  transition: background-color 120ms ease;
+  width: calc(100% + 16px);
 }
 
-.desktop-status-line-header:hover .desktop-status-line-badge-btn {
+.desktop-status-line-header:hover,
+.desktop-status-remaining-row:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.dark .desktop-status-line-header:hover,
+.dark .desktop-status-remaining-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.desktop-status-line-header:hover .desktop-status-line-badge-btn,
+.desktop-status-remaining-row:hover .desktop-status-line-badge-btn {
   transform: scale(1.08);
 }
 
 .desktop-status-line-header:focus-visible {
   outline: 2px solid var(--logo-blue, #2563eb);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+/* Fit flush into the top nook of a line group's 8px-padded wash container. */
+.desktop-status-rail-line-group[data-line-wash] > .desktop-status-line-header,
+.desktop-status-remaining-group[data-line-wash] > .desktop-status-remaining-row {
+  border-radius: 8px 8px 0 0;
+  margin: -8px -8px 0;
+  padding: 6px 8px 4px;
+  width: calc(100% + 16px);
+}
+
+.desktop-status-remaining-group[data-line-wash] > .desktop-status-remaining-row {
+  margin-bottom: 2px;
 }
 
 .desktop-status-line-name {
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.25;
   min-width: 0;
@@ -1752,9 +1778,9 @@
   flex: none;
   flex-direction: column;
   gap: 4px;
-  margin-left: 38px;
+  margin-left: 42px;
   min-width: 0;
-  width: calc(100% - 38px);
+  width: calc(100% - 42px);
 }
 
 .desktop-status-rail-impacts-main {
@@ -1991,9 +2017,9 @@
 }
 
 .desktop-status-remaining-upcoming {
-  margin-left: 38px;
+  margin-left: 42px;
   position: relative;
-  width: calc(100% - 38px);
+  width: calc(100% - 42px);
 }
 
 .desktop-status-remaining-list {
@@ -2013,11 +2039,12 @@
   align-items: flex-start;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
+  box-sizing: border-box;
   cursor: pointer;
   display: flex;
   gap: 10px;
-  padding: 4px 8px;
+  padding: 6px 8px;
   margin: 0 -8px;
   text-align: left;
   transition: background-color 120ms ease;
@@ -2025,22 +2052,14 @@
 }
 
 .desktop-status-remaining-sub-badges {
-  margin-left: 38px;
+  margin-left: 42px;
   position: relative;
-  width: calc(100% - 38px);
-}
-
-.desktop-status-remaining-row:hover {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.dark .desktop-status-remaining-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  width: calc(100% - 42px);
 }
 
 .desktop-status-remaining-row:focus-visible {
   outline: 2px solid var(--logo-blue, #2563eb);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .desktop-status-remaining-copy {
@@ -2057,7 +2076,7 @@
   column-gap: 8px;
   display: flex;
   flex-wrap: wrap;
-  min-height: 28px;
+  min-height: 32px;
   min-width: 0;
   position: relative;
   row-gap: 2px;

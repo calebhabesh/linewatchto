@@ -1,5 +1,6 @@
 import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "./alert-categories.ts";
 import { suppliedAlertCause } from "./alert-cause.ts";
+import { commutesByTripTimes, type ImpactCommute } from "./commute-data.ts";
 import { impactDirectionLabel } from "./entire-line.ts";
 import { formatCompactDuration } from "./impact-time.ts";
 import type { ActiveAlert, DelayAlert, IncidentRiderDetails, ImpactKind, LineStatus, PlannedClosure, ReducedSpeedZone } from "./linewatch-data.ts";
@@ -517,29 +518,81 @@ function firstUpcomingStart(upcoming: PlannedClosure[]): number {
 }
 
 /**
+ * Impact IDs promoted for a signed-in rider in Current Service: impacts affecting
+ * a saved commute during its trip times, or involving one of their saved stations.
+ * Upcoming work that misses every watched commute leg's trip times stays muted
+ * unless it also involves a saved station.
+ */
+export function relevantCurrentServiceImpactIds(
+  commutesByImpact?: Map<string, ImpactCommute[]>,
+  savedStationImpactIds?: ReadonlySet<string>,
+): Set<string> {
+  const relevant = new Set<string>();
+  if (commutesByImpact) {
+    for (const [impactId, commutes] of commutesByImpact) {
+      if (commutesByTripTimes(commutes).during.length > 0) {
+        relevant.add(impactId);
+      }
+    }
+  }
+  if (savedStationImpactIds) {
+    for (const impactId of savedStationImpactIds) {
+      relevant.add(impactId);
+    }
+  }
+  return relevant;
+}
+
+/**
  * Current Service's lines, most pressing first, for TTC and GO/UP alike. `affected` lines have an
  * incident card, ranked by their worst one: no service or a closure in effect, delays, then work
  * starting within 24 hours. `remaining` lines follow: upcoming work (soonest first), Reduced Speed
- * Zones only, status not known, and normal service last. Ties keep the network's line order, so
- * polling never moves a line whose service has not changed.
+ * Zones only, status not known, and normal service last. When `relevantImpactIds` is supplied for
+ * a signed-in rider, lines and cards affecting their saved commutes (during trip times) or saved
+ * stations lead within their section while preserving severity/date order inside each tier. Ties
+ * keep the network's line order, so polling never moves a line whose service has not changed.
  */
 export function currentServiceLineGroups(
   data: CurrentServiceData,
   summary: ReturnType<typeof currentServiceSummary>,
+  relevantImpactIds?: ReadonlySet<string>,
 ) {
-  const lines = data.lineStatuses.map((line) => ({
-    line,
-    rows: summary.rows.filter((row) => row.lineId === line.id),
-    upcoming: summary.upcoming.filter((closure) => closure.lineId === line.id),
-  }));
-  // Rows are sorted by priority, so a line's first row is its worst. Array sorts are stable.
+  const isRelevant = (id: string) => Boolean(relevantImpactIds?.has(id));
+  const hasRelevance = Boolean(relevantImpactIds && relevantImpactIds.size > 0);
+  const lines = data.lineStatuses.map((line) => {
+    const rawRows = summary.rows.filter((row) => row.lineId === line.id);
+    const rawUpcoming = summary.upcoming.filter((closure) => closure.lineId === line.id);
+    const rows = hasRelevance
+      ? [...rawRows].sort((a, b) => Number(isRelevant(b.id)) - Number(isRelevant(a.id)))
+      : rawRows;
+    const upcoming = hasRelevance
+      ? [...rawUpcoming].sort((a, b) => Number(isRelevant(b.id)) - Number(isRelevant(a.id)))
+      : rawUpcoming;
+    return { line, rows, upcoming };
+  });
+  // Rows are sorted by priority (with relevant cards leading when signed in), so a line's first
+  // row gives its leading priority. Array sorts are stable.
   const affected = lines
     .filter(({ rows }) => rows.length > 0)
     .map((item) => ({
       ...item,
       rszCount: countReducedSpeedZones((data.reducedSpeedZones ?? []).filter((zone) => zone.lineId === item.line.id)),
     }))
-    .sort((a, b) => a.rows[0].priority - b.rows[0].priority);
+    .sort((a, b) => {
+      if (hasRelevance) {
+        const relevantRowDiff = Number(b.rows.some((row) => isRelevant(row.id)))
+          - Number(a.rows.some((row) => isRelevant(row.id)));
+        if (relevantRowDiff !== 0) return relevantRowDiff;
+      }
+      const priorityDiff = a.rows[0].priority - b.rows[0].priority;
+      if (priorityDiff !== 0) return priorityDiff;
+      if (hasRelevance) {
+        const relevantUpcomingDiff = Number(b.upcoming.some((closure) => isRelevant(closure.id)))
+          - Number(a.upcoming.some((closure) => isRelevant(closure.id)));
+        if (relevantUpcomingDiff !== 0) return relevantUpcomingDiff;
+      }
+      return 0;
+    });
   const remaining = lines
     .filter(({ rows }) => rows.length === 0)
     .map(({ line, upcoming }) => ({
@@ -547,7 +600,33 @@ export function currentServiceLineGroups(
       upcoming,
       presentation: withUpcomingListedSeparately(getLineStatusPresentation(line, data, summary)),
     }))
-    .sort((a, b) => remainingLineRank(a.presentation, a.upcoming) - remainingLineRank(b.presentation, b.upcoming)
-      || firstUpcomingStart(a.upcoming) - firstUpcomingStart(b.upcoming));
+    .sort((a, b) => {
+      const rankDiff = remainingLineRank(a.presentation, a.upcoming)
+        - remainingLineRank(b.presentation, b.upcoming);
+      if (rankDiff !== 0) return rankDiff;
+      if (hasRelevance) {
+        const aRelevantUpcoming = a.upcoming.filter((closure) => isRelevant(closure.id));
+        const bRelevantUpcoming = b.upcoming.filter((closure) => isRelevant(closure.id));
+        const relevantUpcomingDiff = Number(bRelevantUpcoming.length > 0)
+          - Number(aRelevantUpcoming.length > 0);
+        if (relevantUpcomingDiff !== 0) return relevantUpcomingDiff;
+        if (aRelevantUpcoming.length > 0 && bRelevantUpcoming.length > 0) {
+          const relevantStartDiff = firstUpcomingStart(aRelevantUpcoming)
+            - firstUpcomingStart(bRelevantUpcoming);
+          if (relevantStartDiff !== 0) return relevantStartDiff;
+        }
+        if (a.presentation.hasRsz && b.presentation.hasRsz) {
+          const aRelevantRsz = (data.reducedSpeedZones ?? []).some(
+            (zone) => zone.lineId === a.line.id && isRelevant(zone.id),
+          );
+          const bRelevantRsz = (data.reducedSpeedZones ?? []).some(
+            (zone) => zone.lineId === b.line.id && isRelevant(zone.id),
+          );
+          const relevantRszDiff = Number(bRelevantRsz) - Number(aRelevantRsz);
+          if (relevantRszDiff !== 0) return relevantRszDiff;
+        }
+      }
+      return firstUpcomingStart(a.upcoming) - firstUpcomingStart(b.upcoming);
+    });
   return { affected, remaining };
 }

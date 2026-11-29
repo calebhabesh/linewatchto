@@ -70,7 +70,7 @@ import {
 } from "../hooks/useDashboardSession";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
-import { stationImpactSelectionsByStation } from "../app/station-impact-types";
+import { savedStationImpactIds, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import type { AccessibilityOutageTarget } from "./AccessibilityOutagesPanel";
 const AccessibilityOutagesPanel = preloadablePanel(() => import("./AccessibilityOutagesPanel").then((mod) => mod.AccessibilityOutagesPanel));
 import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
@@ -1666,9 +1666,17 @@ export function LineWatchShell({
     };
   }, [notificationStatusLabel]);
 
-  // Current Service tags every card on a saved commute (Upcoming cards on one
-  // also lead); alert cards link to each commute they lie on.
-  const commutesByImpact = useMemo(() => impactCommutes(accountCommutes), [accountCommutes]);
+  // Current Service tags every card on a saved commute and promotes incidents
+  // affecting a signed-in rider's saved commutes or saved stations; alert cards
+  // link to each commute they lie on.
+  const commutesByImpact = useMemo(
+    () => impactCommutes(accountState.authenticated ? accountCommutes : []),
+    [accountState.authenticated, accountCommutes],
+  );
+  const currentSavedStationImpactIds = useMemo(
+    () => (accountState.authenticated ? savedStationImpactIds(displayData, savedStationIds) : undefined),
+    [accountState.authenticated, displayData, savedStationIds],
+  );
   const { clear: commuteClearCount, affectedNow: commuteAffectedCount } = useMemo(
     () => summarizeSavedCommuteStatuses(accountCommutes),
     [accountCommutes]
@@ -3692,6 +3700,7 @@ export function LineWatchShell({
             onSelectSurfaceNotice={handleSearchOpenSurfaceNotice}
             onNetworkChange={handleNetworkChange}
             commutesByImpact={commutesByImpact}
+            savedStationImpactIds={currentSavedStationImpactIds}
           />
         );
       }
@@ -4746,6 +4755,7 @@ export function LineWatchShell({
               onCategory={(view, lineId) => openImpactCategory(view, lineId)}
               onNotices={openServiceNotices}
               commutesByImpact={commutesByImpact}
+              savedStationImpactIds={currentSavedStationImpactIds}
             />}
         </MobileStatusPeek>
       ) : null}

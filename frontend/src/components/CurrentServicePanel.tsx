@@ -15,6 +15,7 @@ import {
   currentSurfaceNotices,
   currentServiceIncidentPresentation,
   lineStatusDescription,
+  relevantCurrentServiceImpactIds,
 } from "../app/current-service";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
@@ -37,8 +38,10 @@ type Props = {
   onStatus: () => void;
   onCategory: (view: "closures" | "reduced-speed-zones", lineId?: string) => void;
   onNotices: () => void;
-  /** Saved commutes each impact lies on, by impact id; their cards are tagged and Upcoming ones lead. */
+  /** Saved commutes each impact lies on, by impact id; their cards are tagged and promoted. */
   commutesByImpact?: Map<string, ImpactCommute[]>;
+  /** Impact ids touching a signed-in rider's saved stations; their cards and lines are promoted. */
+  savedStationImpactIds?: ReadonlySet<string>;
 };
 
 const noticeLabels: Record<string, string> = {
@@ -123,7 +126,7 @@ function desktopContentHeight(panel: HTMLElement): number {
   return Math.max(COLLAPSED_LIST_HEIGHT, Math.min(height, window.innerHeight - 200));
 }
 
-export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatus, onCategory, onNotices, commutesByImpact }: Props) {
+export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatus, onCategory, onNotices, commutesByImpact, savedStationImpactIds }: Props) {
   const [now, setNow] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -207,7 +210,8 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
   };
 
   const summary = currentServiceSummary(data, now);
-  const { affected: affectedLines, remaining: remainingLines } = currentServiceLineGroups(data, summary);
+  const relevantImpactIds = relevantCurrentServiceImpactIds(commutesByImpact, savedStationImpactIds);
+  const { affected: affectedLines, remaining: remainingLines } = currentServiceLineGroups(data, summary, relevantImpactIds);
   const selectUpcoming = (closureId: string) => onImpact({ kind: "planned-closure", id: closureId });
   const activeCount = summary.rows.length;
   const surfaceRows = notices?.fresh && now > 0
@@ -279,7 +283,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
               {/* The line's badge and name head its group; its cards hang below on the spine. */}
               <div className="current-service-line-header">
                 <div className="current-service-line-badge-wrap" data-spine-start="">
-                  <LineBadge lineId={item.line.id} lineNumber={item.rows[0].lineNumber} size={28} />
+                  <LineBadge lineId={item.line.id} lineNumber={item.rows[0].lineNumber} size={32} />
                 </div>
                 <span className="current-service-line-name">{item.line.name}</span>
               </div>
@@ -322,6 +326,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   closures={item.upcoming}
                   now={now}
                   commutesByImpact={commutesByImpact}
+                  savedStationImpactIds={savedStationImpactIds}
                   onSelect={selectUpcoming}
                 />
                 {item.rszCount > 0 && (
@@ -358,7 +363,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
             >
               {(upcoming.length > 0 || presentation.hasRsz) && <AdvisorySpine lineId={line.id} />}
               <div className="current-service-line-badge-wrap" data-spine-start="">
-                <LineBadge lineId={line.id} lineNumber={line.number} size={28} />
+                <LineBadge lineId={line.id} lineNumber={line.number} size={32} />
               </div>
               <div className="current-service-line-copy">
                 <button
@@ -398,6 +403,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                       closures={upcoming}
                       now={now}
                       commutesByImpact={commutesByImpact}
+                      savedStationImpactIds={savedStationImpactIds}
                       onSelect={selectUpcoming}
                     />
                   </div>

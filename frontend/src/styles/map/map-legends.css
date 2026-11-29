@@ -24,6 +24,10 @@
    2. Desktop Map Legend Container
    ------------------------------------------------------------ */
 .desktop-map-legend {
+  --legend-zoom: 1;
+  --legend-edge-right: 24px;
+  --legend-edge-bottom: calc(28px / var(--legend-zoom));
+  bottom: var(--legend-edge-bottom);
   contain: layout style;
   isolation: isolate;
   backface-visibility: hidden;
@@ -31,34 +35,41 @@
 }
 
 .desktop-map-legend--regional {
+  --legend-edge-right: 14px;
   right: 14px;
-  bottom: 28px;
   backface-visibility: hidden;
 }
 
-/* A soft shade hugging the legend, in the expanded sidebar's background color, so it reads as
-   an overlay when the zoomed map runs beneath it. Its edges feather out to nothing: no border
-   or hard shadow. It is painted on a pseudo-element so the legend's box and click targets are
-   unchanged, and it has no backdrop blur, which would re-render on every pan frame. */
+/* A soft shade anchoring the legend to the bottom-right corner, in the expanded sidebar's
+   background color, so it reads as an overlay when the zoomed map runs beneath it and
+   encapsulates the derivative-map attribution below the legend. Its top and left edges
+   feather into the map while its bottom and right edges sit flush against the viewport.
+   It is painted on a pseudo-element so the legend's box and click targets are unchanged,
+   and it has no backdrop blur, which would re-render on every pan frame. */
 @media (min-width: 768px) {
   .desktop-map-legend::before {
     --legend-feather: 22px;
     background: rgb(255 255 255 / 0.86); /* sidebar: #ffffff */
-    border-radius: 28px;
+    border-radius: 28px 0 0 0;
+    bottom: calc(-1 * var(--legend-edge-bottom) - 2px);
     content: "";
-    /* The line buttons already end in 4px of padding, so the right side is 4px shorter and
-       the visible space around the legend is even. */
-    inset: -16px -16px -16px -20px;
+    left: auto;
+    pointer-events: none;
+    position: absolute;
+    right: calc(-1 * var(--legend-edge-right) - 2px);
+    top: -16px;
+    width: max(
+      calc(100% + var(--legend-edge-right) + 22px),
+      calc(var(--legend-attribution-cover, 0px) / var(--legend-zoom))
+    );
     -webkit-mask-composite: source-in;
     mask-composite: intersect;
     -webkit-mask-image:
-      linear-gradient(to right, transparent, #000 var(--legend-feather), #000 calc(100% - var(--legend-feather)), transparent),
-      linear-gradient(to bottom, transparent, #000 var(--legend-feather), #000 calc(100% - var(--legend-feather)), transparent);
+      linear-gradient(to right, transparent, #000 var(--legend-feather), #000),
+      linear-gradient(to bottom, transparent, #000 var(--legend-feather), #000);
     mask-image:
-      linear-gradient(to right, transparent, #000 var(--legend-feather), #000 calc(100% - var(--legend-feather)), transparent),
-      linear-gradient(to bottom, transparent, #000 var(--legend-feather), #000 calc(100% - var(--legend-feather)), transparent);
-    pointer-events: none;
-    position: absolute;
+      linear-gradient(to right, transparent, #000 var(--legend-feather), #000),
+      linear-gradient(to bottom, transparent, #000 var(--legend-feather), #000);
     z-index: -1;
   }
 
@@ -71,6 +82,18 @@
   }
 }
 
+/* On System Maps, keep the backdrop wide enough to encapsulate the derivative-map
+   attribution even when no lines show alert icons to the left of the badges. */
+@media (min-width: 1024px) {
+  .network-map-transition-surface:has(.map-attribution-notice) .desktop-map-legend {
+    --legend-attribution-cover: 442px;
+  }
+
+  .network-map-transition-surface:has(.map-attribution-notice) .desktop-map-legend--regional {
+    --legend-attribution-cover: 478px;
+  }
+}
+
 /* The legend is designed at a 2560x1320 window. The map fits the window, so it shrinks
    with the smaller of width / 2560 and height / 1320; the legend steps down with it to keep
    its share of the map (a full-size legend covers Union on a 1620x930 laptop window), until
@@ -79,37 +102,44 @@
    Each step overrides the one before, so keep them in this order. */
 @media (min-width: 768px) and (max-width: 2431px), (min-width: 768px) and (max-height: 1253px) {
   .desktop-map-legend {
-    zoom: 0.9;
+    --legend-zoom: 0.9;
+    zoom: var(--legend-zoom);
   }
 
   .desktop-map-legend--regional {
-    zoom: 0.85;
+    --legend-zoom: 0.85;
+    zoom: var(--legend-zoom);
   }
 }
 
 @media (min-width: 768px) and (max-width: 2175px), (min-width: 768px) and (max-height: 1121px) {
   .desktop-map-legend {
-    zoom: 0.8;
+    --legend-zoom: 0.8;
+    zoom: var(--legend-zoom);
   }
 
   .desktop-map-legend--regional {
-    zoom: 0.75;
+    --legend-zoom: 0.75;
+    zoom: var(--legend-zoom);
   }
 }
 
 @media (min-width: 768px) and (max-width: 1919px), (min-width: 768px) and (max-height: 989px) {
   .desktop-map-legend--regional {
-    zoom: 0.64;
+    --legend-zoom: 0.64;
+    zoom: var(--legend-zoom);
   }
 }
 
 @media (min-width: 768px) and (max-height: 699px) {
   .desktop-map-legend {
-    zoom: 0.7;
+    --legend-zoom: 0.7;
+    zoom: var(--legend-zoom);
   }
 
   .desktop-map-legend--regional {
-    zoom: 0.56;
+    --legend-zoom: 0.56;
+    zoom: var(--legend-zoom);
   }
 }
 

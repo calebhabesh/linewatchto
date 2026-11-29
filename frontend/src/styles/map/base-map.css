@@ -407,6 +407,17 @@
   color: #ffffff;
 }
 
+/* Encapsulated inside the desktop legend's bottom-right backdrop on wide screens. */
+@media (min-width: 1024px) {
+  .map-attribution-notice,
+  .dark .map-attribution-notice,
+  .linewatch-shell.high-contrast .map-attribution-notice {
+    background: transparent;
+    bottom: 3px;
+    right: 10px;
+  }
+}
+
 @media (max-width: 767px) {
   .map-attribution-notice {
     display: none;

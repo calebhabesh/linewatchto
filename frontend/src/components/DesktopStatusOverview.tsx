@@ -47,6 +47,7 @@ import {
   currentSurfaceNotices,
   currentServiceIncidentPresentation,
   lineStatusDescription,
+  relevantCurrentServiceImpactIds,
 } from "../app/current-service";
 
 type StatusCategory =
@@ -82,8 +83,10 @@ type Props = {
   onSelectImpact?: (selection: ImpactSelection) => void;
   onSelectSurfaceNotice?: (notice: SurfaceNoticeDetail) => void;
   onNetworkChange?: (network: NetworkId) => void;
-  /** Saved commutes each impact lies on, by impact id; their cards are tagged and Upcoming ones lead. */
+  /** Saved commutes each impact lies on, by impact id; their cards are tagged and promoted. */
   commutesByImpact?: Map<string, ImpactCommute[]>;
+  /** Impact ids touching a signed-in rider's saved stations; their cards and lines are promoted. */
+  savedStationImpactIds?: ReadonlySet<string>;
 };
 
 const noticeLabels: Record<string, string> = {
@@ -108,6 +111,7 @@ export function DesktopStatusOverview({
   onSelectSurfaceNotice,
   onNetworkChange,
   commutesByImpact,
+  savedStationImpactIds,
 }: Props) {
   const dashboardData = useDashboardData();
   const {
@@ -149,8 +153,13 @@ export function DesktopStatusOverview({
 
   const summary = currentServiceSummary(dashboardData, now);
   const activeCount = summary.rows.length;
+  const relevantImpactIds = relevantCurrentServiceImpactIds(commutesByImpact, savedStationImpactIds);
 
-  const { affected: qualifyingLines, remaining: remainingLines } = currentServiceLineGroups(dashboardData, summary);
+  const { affected: qualifyingLines, remaining: remainingLines } = currentServiceLineGroups(
+    dashboardData,
+    summary,
+    relevantImpactIds,
+  );
 
   const selectUpcoming = (lineId: string) => (closureId: string) => {
     if (onSelectImpact) onSelectImpact({ kind: "planned-closure", id: closureId });
@@ -233,7 +242,7 @@ export function DesktopStatusOverview({
                       lineId={item.line.id}
                       lineNumber={item.line.number}
                       lineName={item.line.name}
-                      size={28}
+                      size={32}
                     />
                   </span>
                   <span className="desktop-status-line-name">{item.line.name}</span>
@@ -291,6 +300,7 @@ export function DesktopStatusOverview({
                     closures={item.upcoming}
                     now={now}
                     commutesByImpact={commutesByImpact}
+                    savedStationImpactIds={savedStationImpactIds}
                     onSelect={selectUpcoming(item.line.id)}
                   />
                   {item.rszCount > 0 && (
@@ -343,7 +353,7 @@ export function DesktopStatusOverview({
                       lineId={line.id}
                       lineNumber={line.number}
                       lineName={line.name}
-                      size={28}
+                      size={32}
                     />
                   </div>
                   <div className="desktop-status-remaining-copy">
@@ -379,6 +389,7 @@ export function DesktopStatusOverview({
                       closures={upcoming}
                       now={now}
                       commutesByImpact={commutesByImpact}
+                      savedStationImpactIds={savedStationImpactIds}
                       onSelect={selectUpcoming(line.id)}
                     />
                   </div>

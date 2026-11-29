@@ -12,6 +12,7 @@ import {
   lineStatusDescription,
   lineAdvisoryCountLabel,
   getPlannedClosureCountBadgeLabel,
+  relevantCurrentServiceImpactIds,
   windowTime,
   windowCountdownStage,
 } from "../src/app/current-service.ts";
@@ -784,4 +785,82 @@ test("Current Service lists lines most pressing first, with normal service last"
 
   // Without live data every line reads the same, so line order stands.
   assert.deepEqual(order(data({ lineStatuses, generatedAt: { live: false } })), [[], ["1", "2", "3", "4", "5", "6", "7"]]);
+});
+
+test("Current Service promotes signed-in commute and saved-station incidents while keeping severity and date order inside each tier", () => {
+  const now = Date.parse("2026-11-24T20:00:00Z");
+  const window = (nextWindowStart, nextWindowEnd) => ({ nextWindowStart, nextWindowEnd });
+  const tonight = window("2026-11-25T04:59:00Z", "2026-11-25T08:30:00Z");
+  const sooner = window("2026-11-28T05:00:00Z", "2026-11-30T11:00:00Z");
+  const later = window("2026-12-06T03:00:00Z", "2026-12-06T05:00:00Z");
+  const lineStatuses = ["1", "2", "4", "5", "6"].map((id) => line(id));
+
+  // Commute impacts outside trip times do not promote unless they also involve a saved station.
+  const commutesByImpact = new Map([
+    ["delay-commute", [{ id: "work", label: "Work", outsideTripTimes: false }]],
+    ["upcoming-outside", [{ id: "work", label: "Work", outsideTripTimes: true }]],
+    ["upcoming-outside-and-saved", [{ id: "work", label: "Work", outsideTripTimes: true }]],
+  ]);
+  const savedStationImpacts = new Set(["tonight-saved", "upcoming-outside-and-saved", "rsz-saved"]);
+  const relevant = relevantCurrentServiceImpactIds(commutesByImpact, savedStationImpacts);
+
+  assert.equal(relevant.has("delay-commute"), true);
+  assert.equal(relevant.has("tonight-saved"), true);
+  assert.equal(relevant.has("upcoming-outside"), false);
+  assert.equal(relevant.has("upcoming-outside-and-saved"), true);
+  assert.equal(relevant.has("rsz-saved"), true);
+
+  // Affected lines: relevant lines lead non-relevant lines even when a non-relevant line has a
+  // suspension; among relevant lines, severity order still puts delay above within-24h closure.
+  const input = data({
+    lineStatuses,
+    activeAlerts: [impact("stop-other", "6"), impact("stop-line1-other", "1")],
+    delays: [impact("delay-commute", "1", { severity: "delay" })],
+    plannedClosures: [
+      impact("tonight-saved", "4", tonight),
+      impact("upcoming-sooner", "2", sooner),
+      impact("upcoming-outside", "2", later),
+      impact("upcoming-outside-and-saved", "5", later),
+    ],
+  });
+  const summary = currentServiceSummary(input, now);
+
+  // Signed out (no relevance): line 1 & 6 suspensions first, then line 4 tonight; line 2 sooner before line 5 later.
+  const signedOut = currentServiceLineGroups(input, summary);
+  assert.deepEqual(signedOut.affected.map((item) => item.line.id), ["1", "6", "4"]);
+  assert.deepEqual(signedOut.affected[0].rows.map((row) => row.id), ["stop-line1-other", "delay-commute"]);
+  assert.deepEqual(signedOut.remaining.map((item) => item.line.id), ["2", "5"]);
+
+  // Signed in: line 1 (relevant delay) and line 4 (relevant tonight closure) jump above line 6's
+  // unrelated suspension; inside line 1 the commute delay leads the unrelated suspension; in
+  // remaining lines, line 5 (saved station upcoming) jumps above line 2 (sooner unrelated/outside-trip-times).
+  const signedIn = currentServiceLineGroups(input, summary, relevant);
+  assert.deepEqual(signedIn.affected.map((item) => item.line.id), ["1", "4", "6"]);
+  assert.deepEqual(signedIn.affected[0].rows.map((row) => row.id), ["delay-commute", "stop-line1-other"]);
+  assert.deepEqual(signedIn.remaining.map((item) => item.line.id), ["5", "2"]);
+
+  // Within one line's upcoming list, a relevant later closure leads a sooner unrelated closure.
+  const multiUpcoming = data({
+    lineStatuses: [line("regional-st"), line("regional-le")],
+    plannedClosures: [
+      impact("st-sooner", "regional-st", sooner),
+      impact("st-later-saved", "regional-st", later),
+      impact("le-sooner", "regional-le", sooner),
+    ],
+  });
+  const regionalGrouped = currentServiceLineGroups(
+    multiUpcoming,
+    currentServiceSummary(multiUpcoming, now),
+    new Set(["st-later-saved"]),
+  );
+  assert.deepEqual(regionalGrouped.remaining.map((item) => item.line.id), ["regional-st", "regional-le"]);
+  assert.deepEqual(regionalGrouped.remaining[0].upcoming.map((closure) => closure.id), ["st-later-saved", "st-sooner"]);
+
+  // RSZ-only remaining lines promote a line with a relevant RSZ ahead of unrelated RSZ lines.
+  const rszOnly = data({
+    lineStatuses: [line("1"), line("2"), line("4")],
+    reducedSpeedZones: [impact("rsz-other", "1"), impact("rsz-saved", "4")],
+  });
+  const rszGrouped = currentServiceLineGroups(rszOnly, currentServiceSummary(rszOnly, now), relevant);
+  assert.deepEqual(rszGrouped.remaining.map((item) => item.line.id), ["4", "1", "2"]);
 });

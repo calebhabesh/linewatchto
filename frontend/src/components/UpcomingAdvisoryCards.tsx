@@ -28,6 +28,7 @@ export function UpcomingAdvisoryCards({
   closures,
   now,
   commutesByImpact,
+  savedStationImpactIds,
   onSelect,
 }: {
   lineName: string;
@@ -36,14 +37,18 @@ export function UpcomingAdvisoryCards({
   now: number;
   /** Saved commutes each closure lies on, by closure id (impactCommutes). */
   commutesByImpact?: Map<string, ImpactCommute[]>;
+  /** Impact ids touching a signed-in rider's saved stations (savedStationImpactIds). */
+  savedStationImpactIds?: ReadonlySet<string>;
   onSelect: (closureId: string) => void;
 }) {
   const hoverProps = usePanelImpactHover();
   if (closures.length === 0) return null;
 
-  // Cards on a commute during its trip times lead; work outside them keeps its date order.
+  // Cards on a commute during its trip times or involving a saved station lead;
+  // remaining work keeps its date order.
   const onCommute = (closure: PlannedClosure) => commutesByTripTimes(commutesByImpact?.get(closure.id)).during.length > 0;
-  const ordered = [...closures].sort((a, b) => Number(onCommute(b)) - Number(onCommute(a)));
+  const isRelevant = (closure: PlannedClosure) => onCommute(closure) || Boolean(savedStationImpactIds?.has(closure.id));
+  const ordered = [...closures].sort((a, b) => Number(isRelevant(b)) - Number(isRelevant(a)));
   return (
     <div className="upcoming-advisories">
       <div className="line-service-advisory-summary upcoming-advisories-label">
