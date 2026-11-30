@@ -155,6 +155,35 @@ class RegionalNoticeHistoryIntegrationTest {
     }
 
     @Test
+    void aGoGtfsRtEndThatMovesWithEveryFetchIsNotAnUpdate() {
+        // Metrolinx ends every GO GTFS-RT alert 19 hours after the fetch (seen on dev, 2026-11-30).
+        inRolledBackTransaction(() -> {
+            apply(complete(), rollingEndDetour());
+            later(Duration.ofMinutes(2));
+            apply(complete(), rollingEndDetour());
+            later(Duration.ofMinutes(2));
+            apply(complete(), rollingEndDetour());
+
+            assertThat(events()).containsExactly("opened regional-notice-GO-BUS-88 metrolinx-go-gtfs-alerts surface true");
+            assertThat(jdbc.queryForMap(
+                "select active_period_start, active_period_end from notice_history_events", Map.of()))
+                .containsEntry("active_period_end", null)
+                .doesNotContainEntry("active_period_start", null);
+        });
+    }
+
+    private MetrolinxFetchedRecord rollingEndDetour() {
+        long fetched = clock.now().toEpochSecond();
+        return new MetrolinxFetchedRecord(MetrolinxSourceSystem.GO_GTFS_ALERTS, "GO-BUS-88", """
+            {"id":"GO-BUS-88","alert":{"cause":"CONSTRUCTION","effect":"DETOUR",
+             "active_period":[{"start":%d,"end":%d}],
+             "header_text":{"translation":[{"text":"Temporary stop relocation - Route 88","language":"en"}]},
+             "description_text":{"translation":[{"text":"Use the temporary stop.","language":"en"}]},
+             "informed_entity":[{"route_id":"06260926-88"}]}}
+            """.formatted(START.getEpochSecond() - 86_400, fetched + 19 * 3_600));
+    }
+
+    @Test
     void aSourceThatStopsAnsweringNeverClearsItsNoticesEvenPastTheDashboardAge() {
         inRolledBackTransaction(() -> {
             apply(complete(), BUS_DETOUR, PLATFORM);

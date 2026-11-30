@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.noticehistory;
 
+import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
 import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService;
 import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService.DisplayNotice;
 import java.time.OffsetDateTime;
@@ -74,12 +75,22 @@ public class RegionalNoticeHistory {
                 .map(stop -> new NoticeHistorySnapshot.Stop(stop.stopId(), stop.stopName()))
                 .toList(),
             detail.startAt(),
-            detail.endAt(),
+            recordedEnd(display),
             // GTFS-RT and clause notices stamp the record's last poll as their update time; that is
             // when LineWatchTO read it, not when Metrolinx changed it.
             detail.updatedAt() == null || detail.updatedAt().isEqual(display.lastSeenAt()) ? null : detail.updatedAt(),
             detail.url()
         );
+    }
+
+    /**
+     * Metrolinx's GO GTFS-RT feed ends every alert a fixed time after the fetch (19 hours after the
+     * record's last poll, or 20 on records last read before the clock change: all 1,835 records on
+     * dev, 2026-11-30), so the end moves on every poll. It is not an end, and recording it made
+     * each poll an update. The JSON feeds' ends are real and kept.
+     */
+    static OffsetDateTime recordedEnd(DisplayNotice display) {
+        return MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(display.sourceSystem()) ? null : display.detail().endAt();
     }
 
     /**

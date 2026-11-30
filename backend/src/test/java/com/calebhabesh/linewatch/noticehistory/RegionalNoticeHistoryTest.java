@@ -52,6 +52,25 @@ class RegionalNoticeHistoryTest {
     }
 
     @Test
+    void onlyTheJsonFeedsEndsAreRecorded() {
+        // GO GTFS-RT ends every alert a fixed time after the fetch, so its end moves on every poll.
+        OffsetDateTime end = OffsetDateTime.parse("2026-12-01T16:05:03Z");
+        var gtfs = new NoticeDetail("regional-notice-500637", "service-change", "GO Bus", List.of("88"), "Title",
+            "Body", "", List.of(), List.of(), null, "Unknown cause", POSTED, end, SEEN, null,
+            "Metrolinx GO service notices", false, null);
+        var json = new NoticeDetail("regional-notice-M0000534406", "service-change", "GO / UP", List.of("LE"),
+            "Title", "Body", "", List.of(), List.of(), null, null, POSTED, end, POSTED, null,
+            "Metrolinx GO service notices", false, null);
+
+        assertThat(history.snapshot(display(MetrolinxSourceSystem.GO_GTFS_ALERTS, "500637", gtfs)).activePeriodEnd())
+            .isNull();
+        assertThat(history.snapshot(display(MetrolinxSourceSystem.GO_GTFS_ALERTS, "500637", gtfs)).activePeriodStart())
+            .isEqualTo(POSTED);
+        assertThat(history.snapshot(display(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000534406", json)).activePeriodEnd())
+            .isEqualTo(end);
+    }
+
+    @Test
     void goBusAndBusOnlyNoticesAreTheSurfaceMode() {
         assertThat(RegionalNoticeHistory.mode("GO Bus", List.of("31"))).isEqualTo("surface");
         assertThat(RegionalNoticeHistory.mode("GO / UP", List.of("56"))).isEqualTo("surface");
