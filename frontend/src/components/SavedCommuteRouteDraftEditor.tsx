@@ -1,10 +1,16 @@
 "use client";
 
 import { ChevronDown, Loader2, Trash2 } from "lucide-react";
-import type { AccountSavedCommuteNotificationRule } from "../app/commute-data.ts";
+import type {
+  AccountCommuteTransferPoint,
+  AccountSavedCommuteNotificationRule,
+  CommuteNetworkId,
+} from "../app/commute-data.ts";
+import { transferPointWalkLabel } from "../app/cross-network-draft.ts";
 import type { NetworkId } from "../app/regional-data.ts";
 import type { StationSummary } from "../app/station-data.ts";
 import { SavedCommuteStationPicker } from "./SavedCommuteStationPicker";
+import { SavedCommuteOptionPicker } from "./SavedCommuteOptionPicker";
 import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 import SquishSwitch from "./SquishSwitch";
 import {
@@ -12,22 +18,40 @@ import {
   MonitoredRoutesDisclaimer,
 } from "./SavedCommuteNotificationSummary";
 
-export type SavedCommuteStationPickerId = "origin" | "destination" | "via";
+/** The editor's dropdowns; one is open at a time. */
+export type SavedCommuteStationPickerId = "origin" | "destination" | "via" | "transfer";
 
 export interface SavedCommuteRouteDraftEditorProps {
   editingCommuteId: string | null;
-  draftNetworkId: NetworkId;
-  onDraftNetworkIdChange: (networkId: NetworkId) => void;
+  /**
+   * The commute the chosen ends make: one network's, `cross` when they are on different
+   * networks, or null until both are chosen. There is no network choice: every picker lists both.
+   */
+  draftNetworkId: CommuteNetworkId | null;
+  /** The map's network, whose stations lead each picker. */
+  currentNetworkId?: NetworkId;
   newLabel: string;
   onLabelChange: (label: string) => void;
   originStationId: string;
   onOriginStationIdChange: (id: string) => void;
   destinationStationId: string;
   onDestinationStationIdChange: (id: string) => void;
-  /** TTC only; "" uses the default route. */
+  /** The TTC part's route; "" uses the default route. */
   viaStationId: string;
   onViaStationIdChange: (id: string) => void;
+  /** The origin and destination choices: both networks, keyed by network (`ttc:union`). */
   stationSummaries: StationSummary[];
+  /** TTC stations for the via picker; the endpoint list when unset. */
+  viaStationSummaries?: StationSummary[];
+  /** Whether the route has a TTC part to route through a via station. */
+  showViaPicker?: boolean;
+  /** Via stations to refuse (the route's TTC ends); the origin and destination when unset. */
+  viaBlockedStations?: Record<string, string>;
+  /** Ends on different networks: where the route can change networks. */
+  transferPoints?: AccountCommuteTransferPoint[];
+  /** "" picks the fastest for the trip times. */
+  transferPointId?: string;
+  onTransferPointIdChange?: (id: string) => void;
   activePicker: SavedCommuteStationPickerId | null;
   onActivePickerChange: (picker: SavedCommuteStationPickerId | null) => void;
   watchReturnTrip: boolean;
@@ -57,7 +81,7 @@ export interface SavedCommuteRouteDraftEditorProps {
 export function SavedCommuteRouteDraftEditor({
   editingCommuteId,
   draftNetworkId,
-  onDraftNetworkIdChange,
+  currentNetworkId,
   newLabel,
   onLabelChange,
   originStationId,
@@ -67,6 +91,12 @@ export function SavedCommuteRouteDraftEditor({
   viaStationId,
   onViaStationIdChange,
   stationSummaries,
+  viaStationSummaries,
+  showViaPicker,
+  viaBlockedStations,
+  transferPoints = [],
+  transferPointId = "",
+  onTransferPointIdChange,
   activePicker,
   onActivePickerChange,
   watchReturnTrip,
@@ -88,38 +118,12 @@ export function SavedCommuteRouteDraftEditor({
   showRoutingDisclaimer,
   onToggleRoutingDisclaimer,
 }: SavedCommuteRouteDraftEditorProps) {
+  const viaPickerShown = showViaPicker ?? draftNetworkId === "ttc";
   return (
     <div className="saved-commute-form">
       <h3 className="text-sm font-bold text-slate-900 dark:text-white">
         {editingCommuteId ? "Edit Route" : "Create a Route"}
       </h3>
-      {!editingCommuteId ? (
-        <div
-          className="account-network-filter w-full"
-          data-network={draftNetworkId}
-          data-options-count={2}
-          role="group"
-          aria-label="Choose commute network"
-        >
-          <div className="account-network-glider" aria-hidden="true" />
-          <button
-            type="button"
-            data-network="ttc"
-            aria-pressed={draftNetworkId === "ttc"}
-            onClick={() => onDraftNetworkIdChange("ttc")}
-          >
-            TTC
-          </button>
-          <button
-            type="button"
-            data-network="regional"
-            aria-pressed={draftNetworkId === "regional"}
-            onClick={() => onDraftNetworkIdChange("regional")}
-          >
-            GO & UP
-          </button>
-        </div>
-      ) : null}
       <input
         value={newLabel}
         onChange={(event) => onLabelChange(event.target.value)}
@@ -132,6 +136,7 @@ export function SavedCommuteRouteDraftEditor({
           placeholder="Origin Station"
           value={originStationId}
           stations={stationSummaries}
+          currentNetworkId={currentNetworkId}
           blockedStationId={destinationStationId || undefined}
           blockedLabel="Already selected as destination"
           onChange={onOriginStationIdChange}
@@ -143,6 +148,7 @@ export function SavedCommuteRouteDraftEditor({
           placeholder="Destination Station"
           value={destinationStationId}
           stations={stationSummaries}
+          currentNetworkId={currentNetworkId}
           blockedStationId={originStationId || undefined}
           blockedLabel="Already selected as origin"
           onChange={onDestinationStationIdChange}
@@ -150,14 +156,30 @@ export function SavedCommuteRouteDraftEditor({
           onOpenChange={(open) => onActivePickerChange(open ? "destination" : null)}
         />
       </div>
-      {draftNetworkId === "ttc" ? (
+      {transferPoints.length > 0 ? (
+        <div className="saved-commute-transfer-picker">
+          <SavedCommuteOptionPicker
+            label="Change At"
+            value={transferPointId}
+            options={[
+              { value: "", label: "Fastest for Your Trip Times" },
+              ...transferPoints.map((point) => ({ value: point.id, label: point.name, detail: transferPointWalkLabel(point) })),
+            ]}
+            onChange={(id) => onTransferPointIdChange?.(id)}
+            footnote="Walk times are LineWatchTO estimates."
+            isOpen={activePicker === "transfer"}
+            onOpenChange={(open) => onActivePickerChange(open ? "transfer" : null)}
+          />
+        </div>
+      ) : null}
+      {viaPickerShown ? (
         <div className="saved-commute-via-picker">
           <SavedCommuteStationPicker
             label="Via Station (Optional)"
             placeholder="Default Route"
             value={viaStationId}
-            stations={stationSummaries}
-            blockedStations={{
+            stations={viaStationSummaries ?? stationSummaries}
+            blockedStations={viaBlockedStations ?? {
               ...(originStationId ? { [originStationId]: "Already selected as origin" } : {}),
               ...(destinationStationId ? { [destinationStationId]: "Already selected as destination" } : {}),
             }}
@@ -167,9 +189,6 @@ export function SavedCommuteRouteDraftEditor({
             isOpen={activePicker === "via"}
             onOpenChange={(open) => onActivePickerChange(open ? "via" : null)}
           />
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Route both ways through a station you choose. Where more than one line stops, the route changes trains there.
-          </p>
         </div>
       ) : null}
       <div className="saved-commute-return-toggle">
@@ -188,17 +207,11 @@ export function SavedCommuteRouteDraftEditor({
           aria-expanded={showNotificationSettings}
           onClick={onToggleNotificationSettings}
         >
-          <span>Customize Commute Notifications</span>
+          <span>Configure Commute Notifications</span>
           <ChevronDown
             className={`w-4 h-4 transition-transform duration-200 ${showNotificationSettings ? "rotate-180" : ""}`}
           />
         </button>
-      ) : null}
-
-      {draftNetworkId === "regional" ? (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Travel times come from the GO and UP trains that run during each leg&apos;s trip times, including connection times, and start when your first train leaves. If none run then, they use trains on the same days at other hours, then on other days, then median scheduled rides or low-confidence planning estimates. Notification matching uses only fresh dashboard-visible Metrolinx corridor, segment, and station impacts.
-        </p>
       ) : null}
 
       {!editingCommuteId && showNotificationSettings ? (
@@ -207,7 +220,8 @@ export function SavedCommuteRouteDraftEditor({
             rule={notificationRule}
             onChange={onNotificationRuleChange}
             allowReturnLeg={watchReturnTrip}
-            networkId={draftNetworkId}
+            /* Until both ends are chosen, the route could include either network's alerts. */
+            networkId={draftNetworkId ?? "cross"}
           />
         </div>
       ) : null}
@@ -289,7 +303,7 @@ export function SavedCommuteRouteDraftEditor({
           expanded={showRoutingDisclaimer}
           onToggle={onToggleRoutingDisclaimer}
           contentId="create-commute-routing-disclaimer"
-          message="My Commutes monitors the TTC or GO/UP rail routes you select. If you use both systems, save one route for each so you can review both in this list. LineWatchTO evaluates only the selected rail networks, so the monitored routes may not be the fastest or most optimal choices across every travel scenario. Times include waits and in-station transfer walks, but not buses, walks outside stations, or alternatives."
+          message="My Commutes monitors the TTC and GO/UP rail routes you select. Each station list includes both networks: choose a GO or UP station at one end and a TTC station at the other to save one route that changes networks at a reviewed transfer point. LineWatchTO evaluates only rail routes, so the monitored routes may not be the fastest or most optimal choices across every travel scenario. Times include waits, in-station transfer walks, and estimated walks between GO/UP and TTC stations, but not buses, other walks, or alternatives. A via station routes the TTC part both ways through it, changing trains there where more than one line stops. GO and UP times come from the trains scheduled in each leg's trip times or, when none run then, from other hours or days, median scheduled rides, or low-confidence planning estimates. Each network's part is checked only against that network's fresh alerts, so a route is never shown as clear while either network's data is unavailable."
         />
       ) : null}
     </div>

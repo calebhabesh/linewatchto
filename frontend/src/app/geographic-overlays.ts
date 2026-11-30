@@ -50,6 +50,13 @@ type FeatureCollection<T = GeographicFeature> = {
   features: T[];
 };
 
+/** The walk between a cross-network commute's two transfer stations, drawn dashed in Map View. */
+export type CommuteWalkFeature = {
+  type: "Feature";
+  geometry: { type: "LineString"; coordinates: GeographicCoordinate[] };
+  properties: { outdoor: boolean; routeLabel: string };
+};
+
 type ProjectedImpactLinkFeature = {
   type: "Feature";
   id: string;
@@ -1604,9 +1611,16 @@ export function projectCommutePreview(
   const catalogLinks = getLinkFeatures(catalog);
   const previewSegmentIds = new Set(commutePreview.segmentIds.map((s) => s.replace(/^segment-/, "")));
 
+  // A route names its segments as the network's map data does, which for some TTC segments lists
+  // the stations the other way round from the geographic catalog ("line-1-king-union" there,
+  // "line-1-union-king" here), so a link also answers to its stations in either order.
   const matchedLinks = catalogLinks.filter((link) => {
-    const norm = link.properties.segmentId.replace(/^segment-/, "");
-    return previewSegmentIds.has(norm);
+    const { segmentId, lineId, stationAId, stationBId } = link.properties;
+    if (previewSegmentIds.has(segmentId.replace(/^segment-/, ""))) return true;
+    return Boolean(lineId && stationAId && stationBId) && (
+      previewSegmentIds.has(`${lineId}-${stationAId}-${stationBId}`)
+      || previewSegmentIds.has(`${lineId}-${stationBId}-${stationAId}`)
+    );
   });
 
   const matchedStations: GeographicStationFeature[] = [];
@@ -1640,6 +1654,79 @@ export function projectCommutePreview(
       })),
     },
   };
+}
+
+/**
+ * Every part of a cross-network commute, for Map View, which can draw both networks' routes in
+ * place: each part from its own network's catalog, ends marked on the whole route (the first
+ * part's start and the last part's end), and the walk between networks as a line between its
+ * two stations. A part whose catalog has not loaded yet is left out until it has.
+ */
+export function projectCommutePreviewParts(
+  catalogFor: (networkId: NetworkId) => GeographicCatalog | null,
+  commutePreview: AccountCommutePathPreview,
+): ReturnType<typeof projectCommutePreview> & { walk: FeatureCollection<CommuteWalkFeature> } {
+  const parts = commutePreview.parts ?? [];
+  const links: ReturnType<typeof projectCommutePreview>["links"]["features"] = [];
+  const stations: ReturnType<typeof projectCommutePreview>["stations"]["features"] = [];
+  for (const part of parts) {
+    const catalog = catalogFor(part.networkId);
+    if (!catalog) continue;
+    const projected = projectCommutePreview(catalog, { ...commutePreview, ...part, parts: undefined });
+    links.push(...projected.links.features);
+    stations.push(...projected.stations.features.map((feature) => ({
+      ...feature,
+      properties: { ...feature.properties, isOrigin: false, isDestination: false, networkId: part.networkId },
+    })));
+  }
+  const first = parts[0];
+  const last = parts.at(-1);
+  if (stations.length > 0 && first && last) {
+    const origin = stations.find((feature) => feature.properties.networkId === first.networkId
+      && feature.properties.stationId === first.stationIds[0]);
+    const destination = [...stations].reverse().find((feature) => feature.properties.networkId === last.networkId
+      && feature.properties.stationId === last.stationIds.at(-1));
+    if (origin) origin.properties = { ...origin.properties, isOrigin: true };
+    if (destination) destination.properties = { ...destination.properties, isDestination: true };
+  }
+
+  const walkFeatures: CommuteWalkFeature[] = [];
+  const transfer = commutePreview.transferWalk;
+  const fromCatalog = transfer ? catalogFor(transfer.fromNetworkId) : null;
+  const toCatalog = transfer ? catalogFor(transfer.toNetworkId) : null;
+  const from = transfer && fromCatalog ? getStationCoordinates(fromCatalog, transfer.fromStationId) : null;
+  const to = transfer && toCatalog ? getStationCoordinates(toCatalog, transfer.toStationId) : null;
+  if (transfer && from && to && (from[0] !== to[0] || from[1] !== to[1])) {
+    walkFeatures.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: [from, to] },
+      properties: { outdoor: transfer.outdoor, routeLabel: commutePreview.legRouteLabel ?? commutePreview.routeLabel },
+    });
+  }
+
+  return {
+    links: { type: "FeatureCollection", features: links },
+    stations: { type: "FeatureCollection", features: stations },
+    walk: { type: "FeatureCollection", features: walkFeatures },
+  };
+}
+
+/** Every station of a commute preview, on its own network's catalog (all parts of a cross-network one). */
+export function commutePreviewCoordinates(
+  catalogFor: (networkId: NetworkId) => GeographicCatalog | null,
+  commutePreview: AccountCommutePathPreview,
+  fallbackCatalog: GeographicCatalog | null,
+): GeographicCoordinate[] {
+  const parts = commutePreview.parts?.length
+    ? commutePreview.parts
+    : [{ networkId: commutePreview.networkId, stationIds: commutePreview.stationIds }];
+  return parts.flatMap((part) => {
+    const catalog = part.networkId ? catalogFor(part.networkId) : fallbackCatalog;
+    return catalog ? part.stationIds.flatMap((stationId) => {
+      const coordinate = getStationCoordinates(catalog, stationId);
+      return coordinate ? [coordinate] : [];
+    }) : [];
+  });
 }
 
 function boundsForCoordinates(

@@ -385,7 +385,10 @@ describe("account UI source", () => {
   });
 
   it("defines a compact saved-commute station picker using station search helpers", () => {
-    assert.match(savedCommutePickerSource, /searchStations/);
+    assert.match(savedCommutePickerSource, /searchCrossNetworkStations/);
+    // One picker lists both networks and says so.
+    assert.match(savedCommutePickerSource, /"Search TTC and GO\/UP stations\.\.\."/);
+    assert.match(savedCommutePickerSource, /commute-station-line-tile/);
     assert.match(savedCommutePickerSource, /buildStationLineGroups/);
     assert.match(savedCommutePickerSource, /commute-station-picker/);
     assert.match(savedCommutePickerSource, /role="searchbox"/);

@@ -208,6 +208,28 @@
   padding: 0 0 4px;
 }
 
+/* A picker of both networks sections its lines and matches under each network's heading
+   (the main station search's heading, without its own margins). */
+.commute-station-popover .commute-station-network-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.commute-station-popover .commute-station-network-group + .commute-station-network-group {
+  margin-top: 6px;
+}
+
+.commute-station-popover .commute-station-network-heading {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+/* Matches share the station cards' 8px inset. */
+.commute-station-popover .commute-station-options > .commute-station-network-group > .commute-station-network-heading {
+  margin-inline: 8px;
+}
+
 .commute-station-popover .commute-station-line-trigger,
 .commute-station-popover .commute-station-option {
   min-height: 40px;
@@ -275,37 +297,38 @@
   color: #000000;
 }
 
-.commute-station-line-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+/* Lines are badge tiles, a grid under each network's heading, so every line of both
+   networks shows at once; the tile's name is its tooltip and the station list's header. */
+.commute-station-popover .commute-station-line-tiles {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
 }
 
-.commute-station-line-title {
-  color: rgb(100, 116, 139);
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 1.2;
-  text-transform: uppercase;
+/* Square tiles that share the row's width, so each network's grid runs edge to edge. */
+.commute-station-popover .commute-station-line-trigger.commute-station-line-tile {
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  height: auto;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0;
+  width: 100%;
 }
 
-.commute-station-line-name {
-  font-size: 0.78rem;
-  font-weight: 900;
-  line-height: 1.15;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The open line keeps a ring in its own colour (whole px: Chromium floors fractional widths). */
+.commute-station-popover .commute-station-line-tile[aria-expanded="true"] {
+  outline: 2px solid var(--line-color);
+  outline-offset: -2px;
 }
 
-.high-contrast .commute-station-line-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) .commute-station-line-title {
-  color: inherit;
-}
-
+/* Station names are the list's content, so they keep full-strength text at rest rather than
+   the generic dropdown's muted grey (which also read close to a disabled, faded row). */
 .commute-station-popover .commute-station-option {
   border: 1px solid rgba(15, 23, 42, 0.055);
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.66);
+  color: rgb(15, 23, 42);
   margin-inline: 8px;
   width: calc(100% - 16px);
 }
@@ -320,6 +343,7 @@
 .dark .commute-station-popover .commute-station-option {
   border-color: rgba(148, 163, 184, 0.12);
   background: rgba(30, 41, 59, 0.58);
+  color: rgb(241, 245, 249);
 }
 
 .commute-station-popover .commute-station-option:hover,
@@ -332,12 +356,114 @@
 .high-contrast .commute-station-popover .commute-station-option {
   border-color: #ffffff;
   background: #000000;
+  color: #ffffff;
 }
 
 .high-contrast .commute-station-popover .commute-station-option:hover,
 .high-contrast .commute-station-popover .commute-station-option:focus-visible,
 .high-contrast .commute-station-popover .commute-station-option.selected {
   background: #ffffff;
+  color: #000000;
+}
+
+/* Where both networks use a name (Union, Kipling, Eglinton), a quiet network caption follows
+   it on the same baseline, in rows and in the trigger, instead of a "(TTC)" suffix. */
+.commute-station-popover .commute-station-name-text {
+  flex: 0 1 auto;
+}
+
+.commute-station-trigger-text {
+  align-items: baseline;
+  display: flex;
+}
+
+.commute-station-network-caption {
+  color: rgb(100, 116, 139);
+  flex: 0 0 auto;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-left: 6px;
+}
+
+.dark .commute-station-network-caption {
+  color: rgb(148, 163, 184);
+}
+
+.high-contrast .commute-station-network-caption {
+  color: inherit;
+}
+
+/* A fixed list (Change At) uses the same popover and option cards, with no search row above
+   them, so its first card keeps the 8px top inset the search row gives the station lists. */
+.commute-option-popover > .commute-station-options {
+  padding-top: 4px;
+}
+
+/* The list scrolls and the footnote stays under it (the station popover's rows are the
+   other way round: its search row, then the list). */
+.commute-station-popover.commute-option-popover {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.commute-option-popover > .commute-option-footnote {
+  flex: 0 0 auto;
+}
+
+.commute-option-trigger-text {
+  align-items: baseline;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.commute-option-trigger-detail {
+  color: rgb(100, 116, 139);
+  font-weight: 700;
+}
+
+.commute-option-trigger-detail::before {
+  content: "·";
+  margin: 0 6px;
+}
+
+.dark .commute-option-trigger-detail {
+  color: rgb(148, 163, 184);
+}
+
+.commute-option-detail {
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.06);
+  color: rgb(71, 85, 105);
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.dark .commute-option-detail {
+  background: rgba(148, 163, 184, 0.12);
+  color: rgb(203, 213, 225);
+}
+
+.high-contrast .commute-option-detail {
+  background: transparent;
+  color: inherit;
+  outline: 1px solid currentColor;
+}
+
+.commute-option-footnote {
+  color: rgb(100, 116, 139);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0 8px 4px;
+}
+
+.dark .commute-option-footnote {
+  color: rgb(148, 163, 184);
 }
 
 /* ============================================================
@@ -360,6 +486,16 @@
   background: transparent !important;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* "Search TTC and GO/UP stations..." names both networks; in a half-width picker it ends in
+   an ellipsis rather than clipping mid-word. */
+.commute-station-popover .commute-station-search-row input[type="search"],
+.commute-station-popover .commute-station-search-row input[type="search"]::placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .commute-station-search-row input[type="search"]::-webkit-search-cancel-button {

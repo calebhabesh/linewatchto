@@ -123,6 +123,12 @@ public final class CommuteResponses {
         String summary
     ) {}
 
+    /**
+     * A leg's route and status. A cross-network leg also lists its {@code parts} (one per network,
+     * in travel order, each with its own path and impacts, matched only by that network's fresh
+     * source) and the {@code crossTransfer} between them; its {@code path} and {@code impact} then
+     * total the parts. Single-network legs leave both null.
+     */
     public record CommuteLegResponse(
         String id,
         String routeLabel,
@@ -131,7 +137,52 @@ public final class CommuteResponses {
         String toStationId,
         String toStationName,
         PathResponse path,
+        ImpactResponse impact,
+        List<CommuteLegPartResponse> parts,
+        CrossNetworkTransferResponse crossTransfer
+    ) {
+        public CommuteLegResponse(
+            String id,
+            String routeLabel,
+            String fromStationId,
+            String fromStationName,
+            String toStationId,
+            String toStationName,
+            PathResponse path,
+            ImpactResponse impact
+        ) {
+            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, null, null);
+        }
+    }
+
+    /** One network's stretch of a cross-network leg. */
+    public record CommuteLegPartResponse(
+        String networkId,
+        String fromStationId,
+        String fromStationName,
+        String toStationId,
+        String toStationName,
+        PathResponse path,
         ImpactResponse impact
+    ) {}
+
+    /**
+     * Where a cross-network leg changes networks: the walk from the arriving network's platform to
+     * the departing one's ({@code walkSource} {@code reviewed-estimate}), outside both stations when
+     * {@code outdoor}. The wait for the next train is part of the departing part's time.
+     */
+    public record CrossNetworkTransferResponse(
+        String id,
+        String name,
+        String fromNetworkId,
+        String fromStationId,
+        String fromStationName,
+        String toNetworkId,
+        String toStationId,
+        String toStationName,
+        int walkSeconds,
+        boolean outdoor,
+        String walkSource
     ) {}
 
     /**

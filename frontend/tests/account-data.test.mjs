@@ -101,7 +101,7 @@ describe("account data adapter", () => {
     assert.match(source, /commutePathPreviewFromCommute/);
     assert.match(source, /export type AccountCommuteLegId = "outbound" \| "return"/);
     assert.match(source, /legId: AccountCommuteLegId/);
-    assert.match(source, /commutePathPreviewFromCommute\(commute: AccountSavedCommute, legId/);
+    assert.match(source, /commutePathPreviewFromCommute\(\s*commute: AccountSavedCommute,\s*legId/);
     assert.match(source, /segmentIds: leg\.path\.segmentIds/);
     assert.match(source, /export type AccountCommuteTravelTimeEstimate/);
     assert.match(source, /status: "standard" \| "estimated" \| "unreliable" \| "unavailable"/);

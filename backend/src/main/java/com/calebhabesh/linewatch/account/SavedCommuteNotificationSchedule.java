@@ -11,24 +11,58 @@ public final class SavedCommuteNotificationSchedule {
 
     private SavedCommuteNotificationSchedule() {}
 
+    /**
+     * When a leg is ridden, for deciding what to push and what is outside its trip times: its days
+     * and start-to-end minutes in Toronto time (null minutes: the whole day; an end at or before the
+     * start runs past midnight). A later part of a cross-network commute uses the leg's window
+     * extended by the time it takes to reach that part ({@link #extendedBy}). Unlike
+     * {@code CommuteTripWindow}, a day mask of 0 stays "no days".
+     */
+    public record Window(int dayMask, Integer startMinute, Integer endMinute) {
+        public Window {
+            if (startMinute == null || endMinute == null) {
+                startMinute = null;
+                endMinute = null;
+            }
+        }
+
+        public static Window forLeg(SavedCommuteEntity commute, String legId) {
+            return "return".equals(legId)
+                ? new Window(
+                    commute.getNotificationReturnDayMask(),
+                    commute.getNotificationReturnStartMinute(),
+                    commute.getNotificationReturnEndMinute())
+                : new Window(
+                    commute.getNotificationOutboundDayMask(),
+                    commute.getNotificationOutboundStartMinute(),
+                    commute.getNotificationOutboundEndMinute());
+        }
+
+        /**
+         * The same start, ending {@code seconds} later (rounded up to the minute): a rider who sets
+         * off inside the window reaches the later part up to that much after it closes. A window
+         * stretched to a whole day covers its days all day.
+         */
+        public Window extendedBy(int seconds) {
+            int minutes = (Math.max(0, seconds) + 59) / 60;
+            if (startMinute == null || minutes == 0) return this;
+            int duration = Math.floorMod(endMinute - startMinute, 1440);
+            if (duration == 0) duration = 1440;
+            int extended = duration + minutes;
+            if (extended >= 1440) return new Window(dayMask, null, null);
+            return new Window(dayMask, startMinute, (startMinute + extended) % 1440);
+        }
+    }
+
     public static boolean matches(SavedCommuteEntity commute, String legId, Instant instant) {
         if (commute == null) {
             return false;
         }
-        if ("return".equals(legId)) {
-            return matches(
-                commute.getNotificationReturnDayMask(),
-                commute.getNotificationReturnStartMinute(),
-                commute.getNotificationReturnEndMinute(),
-                instant
-            );
-        }
-        return matches(
-            commute.getNotificationOutboundDayMask(),
-            commute.getNotificationOutboundStartMinute(),
-            commute.getNotificationOutboundEndMinute(),
-            instant
-        );
+        return matches(Window.forLeg(commute, legId), instant);
+    }
+
+    public static boolean matches(Window window, Instant instant) {
+        return window != null && matches(window.dayMask(), window.startMinute(), window.endMinute(), instant);
     }
 
     public static boolean matches(int dayMask, Integer startMinute, Integer endMinute, Instant instant) {
@@ -65,12 +99,21 @@ public final class SavedCommuteNotificationSchedule {
         OffsetDateTime startInclusive,
         OffsetDateTime endExclusive
     ) {
-        if (commute == null || startInclusive == null || endExclusive == null) {
+        if (commute == null) {
             return false;
         }
-        int dayMask = "return".equals(legId)
-            ? commute.getNotificationReturnDayMask()
-            : commute.getNotificationOutboundDayMask();
+        return overlapsServiceDates(Window.forLeg(commute, legId), startInclusive, endExclusive);
+    }
+
+    public static boolean overlapsServiceDates(
+        Window window,
+        OffsetDateTime startInclusive,
+        OffsetDateTime endExclusive
+    ) {
+        if (window == null || startInclusive == null || endExclusive == null) {
+            return false;
+        }
+        int dayMask = window.dayMask();
         LocalDate date = startInclusive.atZoneSameInstant(TORONTO_ZONE).toLocalDate();
         // A window can end at a stated time ("until 12:00 on Dec. 1"); its last day still counts.
         LocalDate end = endExclusive.minusNanos(1).atZoneSameInstant(TORONTO_ZONE).toLocalDate().plusDays(1);
@@ -94,14 +137,20 @@ public final class SavedCommuteNotificationSchedule {
         OffsetDateTime startInclusive,
         OffsetDateTime endExclusive
     ) {
-        if (commute == null || startInclusive == null || endExclusive == null) {
+        if (commute == null) {
             return false;
         }
-        boolean returnLeg = "return".equals(legId);
+        return overlaps(Window.forLeg(commute, legId), startInclusive, endExclusive);
+    }
+
+    public static boolean overlaps(Window window, OffsetDateTime startInclusive, OffsetDateTime endExclusive) {
+        if (window == null || startInclusive == null || endExclusive == null) {
+            return false;
+        }
         return overlaps(
-            returnLeg ? commute.getNotificationReturnDayMask() : commute.getNotificationOutboundDayMask(),
-            returnLeg ? commute.getNotificationReturnStartMinute() : commute.getNotificationOutboundStartMinute(),
-            returnLeg ? commute.getNotificationReturnEndMinute() : commute.getNotificationOutboundEndMinute(),
+            window.dayMask(),
+            window.startMinute(),
+            window.endMinute(),
             startInclusive.toInstant(),
             endExclusive.toInstant()
         );

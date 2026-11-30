@@ -24,7 +24,7 @@ import type {
   AccountSavedCommuteNotificationSchedule,
 } from "../app/commute-data.ts";
 import { normalizeSavedCommuteNotificationRule } from "../app/commute-data.ts";
-import type { NetworkId } from "../app/regional-data.ts";
+import type { CommuteNetworkId } from "../app/commute-data.ts";
 import {
   NOTIFICATION_DAY_OPTIONS,
   notificationEventOptionsForNetwork,
@@ -63,7 +63,7 @@ export interface SavedCommuteNotificationRuleEditorProps {
   rule: AccountSavedCommuteNotificationRule;
   onChange: (rule: AccountSavedCommuteNotificationRule) => void;
   allowReturnLeg: boolean;
-  networkId: NetworkId;
+  networkId: CommuteNetworkId;
 }
 
 export function SavedCommuteNotificationRuleEditor({

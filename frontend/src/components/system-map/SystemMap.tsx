@@ -13,7 +13,7 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from "react";
 import { Locate, ZoomIn, ZoomOut } from "lucide-react";
-import { CommutePreviewChipText } from "../CommuteRouteLabel";
+import { CommutePreviewChipText, CommutePreviewPartSwitch } from "../CommuteRouteLabel";
 import { CardinalNorthIcon } from "../CardinalNorthIcon";
 import { NetworkSelector } from "../NetworkSelector";
 import { SharedMapControlRail } from "../SharedMapControlRail";
@@ -120,6 +120,8 @@ export type SystemMapProps = {
   preserveCameraOnSelectionClear?: boolean;
   commutePathPreview?: AccountCommutePathPreview | null;
   onClearCommutePathPreview?: () => void;
+  /** A cross-network commute's other part: switches to that network's map, which draws it. */
+  onShowCommutePart?: (network: NetworkId) => void;
   viewportOrientation?: MapViewportOrientation;
   estimatedTrainsEnabled?: boolean;
   estimatedTrainMarkers?: EstimatedTrainMarker[];
@@ -205,6 +207,7 @@ function SystemMapComponent({
   mapChromeVisible = false,
   preserveCameraOnSelectionClear = false,
   commutePathPreview = null,
+  onShowCommutePart,
   onClearCommutePathPreview,
   viewportOrientation = "standard",
   estimatedTrainsEnabled = false,
@@ -1050,6 +1053,7 @@ function SystemMapComponent({
         <div className="commute-path-preview-chip" role="status" aria-live="polite" data-map-chooser-keepout>
           <span>
             <CommutePreviewChipText preview={commutePathPreview} />
+            {onShowCommutePart ? <CommutePreviewPartSwitch preview={commutePathPreview} onShowPart={onShowCommutePart} /> : null}
           </span>
           <button
             type="button"

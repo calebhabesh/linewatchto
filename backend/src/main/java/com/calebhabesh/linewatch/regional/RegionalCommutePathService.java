@@ -90,7 +90,9 @@ public class RegionalCommutePathService {
 
     /**
      * The leg's route over the trains that run in its trip window; the static model when the
-     * timetable has none. GO/UP commutes take no via station.
+     * timetable has none. GO/UP commutes take no via station. With {@code waitForFirstTrain} (the
+     * GO/UP part of a cross-network commute after its TTC part) the time also counts the expected
+     * wait for the first train of a rider arriving at a random moment in the window.
      */
     public CommuteResponses.PathResponse path(CommuteRouteRequest request) {
         String origin = normalize(request.originStationId());
@@ -102,12 +104,13 @@ public class RegionalCommutePathService {
         Snapshot current = currentSnapshot();
         if (current.planner() != null) {
             LocalDate today = LocalDate.now(clock.withZone(TORONTO));
-            String cacheKey = current.signature() + "|" + today + "|" + origin + ">" + destination + "|" + request.window().key();
+            String cacheKey = current.signature() + "|" + today + "|" + origin + ">" + destination + "|" + request.window().key()
+                + (request.waitForFirstTrain() ? "|wait" : "");
             CommuteResponses.PathResponse cached = cachedPaths.get(cacheKey);
             if (cached != null) return cached;
             Optional<CommuteResponses.PathResponse> timed;
             try {
-                timed = timetablePath(current, origin, destination, request.window(), today);
+                timed = timetablePath(current, origin, destination, request.window(), today, request.waitForFirstTrain());
             } catch (RuntimeException failure) {
                 log.warn("Regional timetable routing failed; using scheduled medians: {}", failure.getClass().getSimpleName());
                 timed = Optional.empty();
@@ -281,7 +284,8 @@ public class RegionalCommutePathService {
     }
 
     private Optional<CommuteResponses.PathResponse> timetablePath(
-        Snapshot current, String origin, String destination, CommuteTripWindow window, LocalDate today
+        Snapshot current, String origin, String destination, CommuteTripWindow window, LocalDate today,
+        boolean waitForFirstTrain
     ) {
         List<CommuteTripWindow> candidates = new ArrayList<>();
         candidates.add(window);
@@ -291,11 +295,15 @@ public class RegionalCommutePathService {
 
         for (CommuteTripWindow candidate : candidates) {
             Map<LocalDate, List<RegionalJourneyPlanner.Journey>> byDate = new LinkedHashMap<>();
+            Map<LocalDate, CommuteTripWindow.Instance> instances = new HashMap<>();
             for (CommuteTripWindow.Instance instance : candidate.instances()) {
                 LocalDate date = representativeDate(current.timetable(), today, instance.dayBit());
                 if (date == null) continue;
                 List<RegionalJourneyPlanner.Journey> journeys = current.planner().journeys(date, instance, origin, destination);
-                if (!journeys.isEmpty()) byDate.put(date, journeys);
+                if (!journeys.isEmpty()) {
+                    byDate.put(date, journeys);
+                    instances.put(date, instance);
+                }
             }
             if (byDate.isEmpty()) continue;
             // timetable: trains inside the leg's trip times (a whole-day leg included, as on the
@@ -303,7 +311,8 @@ public class RegionalCommutePathService {
             // (Richmond Hill on a weekend).
             String basis = candidate == window ? "timetable"
                 : candidate.dayMask() == window.dayMask() ? "all-day" : "any-day";
-            Optional<CommuteResponses.PathResponse> response = timetableResponse(byDate, basis);
+            Optional<CommuteResponses.PathResponse> response = timetableResponse(
+                byDate, basis, waitForFirstTrain ? instances : null);
             if (response.isPresent()) return response;
         }
         return Optional.empty();
@@ -345,8 +354,13 @@ public class RegionalCommutePathService {
         };
     }
 
+    /**
+     * {@code arrivalWindows}: when set, the rider reaches the origin at a random moment in each
+     * date's window, so the first train's expected wait is part of the time.
+     */
     private Optional<CommuteResponses.PathResponse> timetableResponse(
-        Map<LocalDate, List<RegionalJourneyPlanner.Journey>> byDate, String basis
+        Map<LocalDate, List<RegionalJourneyPlanner.Journey>> byDate, String basis,
+        Map<LocalDate, CommuteTripWindow.Instance> arrivalWindows
     ) {
         Map<String, List<RegionalJourneyPlanner.Journey>> bySignature = new LinkedHashMap<>();
         byDate.values().forEach(journeys -> journeys.forEach(journey ->
@@ -410,11 +424,18 @@ public class RegionalCommutePathService {
         }
         Integer interval = TimetableMath.median(gaps).isPresent() ? TimetableMath.median(gaps).getAsInt() : null;
 
+        int firstTrainWait = arrivalWindows == null ? 0 : firstTrainWait(byDate, arrivalWindows, interval);
+        total += firstTrainWait;
+        wait += firstTrainWait;
+
         String corridors = lineIds.stream()
             .map(lineId -> RegionalNetworkCatalog.route(lineId).map(RegionalNetworkCatalog.Route::number).orElse(lineId))
             .reduce((left, right) -> left + " + " + right).orElse("regional rail");
         String transferPart = transferIds.isEmpty() ? "" : ", " + transferIds.size() + " transfer" + (transferIds.size() == 1 ? "" : "s");
         String intervalPart = interval == null ? "" : ", trains about every " + Math.max(1, Math.round(interval / 60.0f)) + " min";
+        if (firstTrainWait > 0) {
+            intervalPart += ", including about " + Math.max(1, Math.round(firstTrainWait / 60.0f)) + " min for the first train";
+        }
         int minutes = Math.max(1, Math.round(total / 60.0f));
         String summary = ("timetable".equals(basis) ? "Scheduled regional route for your trip times: " : "Scheduled regional route: ")
             + stationIds.stream().distinct().count() + " stations on " + corridors + transferPart
@@ -424,6 +445,29 @@ public class RegionalCommutePathService {
             List.copyOf(transferIds), total, TIMETABLE_SOURCE, summary, null,
             new CommuteResponses.PathTimingResponse(ride, wait, walk, basis, true, interval),
             transfers));
+    }
+
+    /**
+     * The expected wait for the first train of a rider who reaches the origin at a random moment
+     * in the window and takes the next train that gets them there soonest: the median over the
+     * representative dates of {@link TimetableMath#expectedWait}. A date with fewer than two such
+     * trains gives no estimate; with none at all, half the usual interval between trains.
+     */
+    private static int firstTrainWait(
+        Map<LocalDate, List<RegionalJourneyPlanner.Journey>> byDate,
+        Map<LocalDate, CommuteTripWindow.Instance> arrivalWindows,
+        Integer interval
+    ) {
+        List<Integer> waits = new ArrayList<>();
+        for (Map.Entry<LocalDate, List<RegionalJourneyPlanner.Journey>> entry : byDate.entrySet()) {
+            CommuteTripWindow.Instance window = arrivalWindows.get(entry.getKey());
+            if (window == null) continue;
+            int[] departures = entry.getValue().stream().mapToInt(RegionalJourneyPlanner.Journey::departure).distinct().toArray();
+            TimetableMath.expectedWait(departures, departures.length, window.startSecond(), window.endSecond())
+                .ifPresent(expected -> waits.add((int) Math.round(expected)));
+        }
+        if (!waits.isEmpty()) return TimetableMath.median(waits).orElse(0);
+        return interval == null ? 0 : interval / 2;
     }
 
     /** The catalog segments a train of one line rides between two of its stations. */

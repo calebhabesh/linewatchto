@@ -29,6 +29,10 @@ type PopoverGeometryOptions = {
   mobile: boolean;
   expanded: boolean;
   mobileSearchActive: boolean;
+  /** Desktop: the width the search field needs to show its whole placeholder. */
+  minWidth?: number;
+  /** Desktop: the form the trigger sits in; a popover wider than its trigger grows inward within it. */
+  alignBounds?: Pick<PopoverRect, "left" | "right"> | null;
 };
 
 const MAX_POPOVER_HEIGHT = 320;
@@ -57,13 +61,22 @@ export function calculateCommuteStationPopoverCoords({
   mobile,
   expanded,
   mobileSearchActive,
+  minWidth = 0,
+  alignBounds,
 }: PopoverGeometryOptions): CommuteStationPopoverCoords {
   const edgeInset = mobile ? 8 : 16;
   const gap = 6;
   const viewportRight = viewport.left + viewport.width;
   const viewportBottom = viewport.top + viewport.height;
+  // A desktop popover opens at least wide enough for its search field. Past the form's far
+  // edge (the destination picker) it lines up with the trigger's right edge instead, and an
+  // opened line widens it to the right from there by the station column's 340px.
+  const collapsedWidth = mobile ? trigger.width : Math.max(trigger.width, minWidth);
   let left = trigger.left;
-  let width = trigger.width + (!mobile && expanded ? 340 : 0);
+  if (!mobile && alignBounds && left + collapsedWidth > alignBounds.right) {
+    left = Math.max(alignBounds.left, trigger.right - collapsedWidth);
+  }
+  let width = collapsedWidth + (!mobile && expanded ? 340 : 0);
 
   if (mobile) {
     const leftLimit = Math.max(viewport.left + edgeInset, (container?.left ?? viewport.left) + edgeInset);

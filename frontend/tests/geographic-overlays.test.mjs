@@ -14,6 +14,8 @@ import {
   projectImpactedStations,
   projectImpactBadges,
   projectCommutePreview,
+  projectCommutePreviewParts,
+  commutePreviewCoordinates,
 } from "../src/app/geographic-overlays.ts";
 
 const ttcCatalogUrl = new URL("../public/assets/linewatch/geographic/ttc-catalog.json", import.meta.url);
@@ -238,5 +240,79 @@ describe("geographic overlays: commute preview & selection bounds", () => {
     const result = projectCommutePreview(regionalCatalog, null);
     assert.equal(result.links.features.length, 0);
     assert.equal(result.stations.features.length, 0);
+  });
+
+  it("draws a TTC segment whose route id lists its stations the other way round from the catalog", () => {
+    // The network map data calls it "line-1-king-union"; the catalog link is "line-1-union-king".
+    const result = projectCommutePreview(ttcCatalog, {
+      id: "c", commuteId: "c", legId: "outbound", label: "Work", routeLabel: "Union → Queen",
+      stationIds: ["union", "king", "queen"],
+      segmentIds: ["line-1-king-union", "line-1-queen-king"],
+    });
+    assert.deepEqual(result.links.features.map((link) => link.properties.segmentId).sort(), ["line-1-king-queen", "line-1-union-king"]);
+  });
+});
+
+describe("geographic overlays: cross-network commute in Map View", () => {
+  const preview = {
+    id: "commute_work-outbound", commuteId: "commute_work", legId: "outbound", label: "Work",
+    routeLabel: "Union → Queen", stationIds: ["union", "king", "queen"], segmentIds: ["line-1-king-union", "line-1-queen-king"],
+    networkId: "ttc", legRouteLabel: "Kipling → Queen",
+    parts: [
+      { networkId: "regional", routeLabel: "Kipling → Union", stationIds: ["kipling", "union"], segmentIds: ["segment-mi-union-kipling"], walkOnly: false },
+      { networkId: "ttc", routeLabel: "Union → Queen", stationIds: ["union", "king", "queen"], segmentIds: ["line-1-king-union", "line-1-queen-king"], walkOnly: false },
+    ],
+    transferWalk: { fromNetworkId: "regional", fromStationId: "union", toNetworkId: "ttc", toStationId: "union", outdoor: false },
+  };
+  const both = (networkId) => (networkId === "ttc" ? ttcCatalog : regionalCatalog);
+
+  it("draws every part from its own network's catalog, with the whole route's ends and the walk", () => {
+    const result = projectCommutePreviewParts(both, preview);
+    assert.deepEqual([...new Set(result.links.features.map((link) => link.properties.lineId))], ["regional-mi", "line-1"]);
+    assert.equal(result.links.features.length, 3);
+    const ends = result.stations.features
+      .filter((station) => station.properties.isOrigin || station.properties.isDestination)
+      .map((station) => [station.properties.networkId, station.properties.stationId, station.properties.isOrigin ? "origin" : "destination"]);
+    assert.deepEqual(ends, [["regional", "kipling", "origin"], ["ttc", "queen", "destination"]]);
+    // Union GO to Union subway: a short line between the two stations.
+    assert.equal(result.walk.features.length, 1);
+    assert.deepEqual(result.walk.features[0].geometry.coordinates, [
+      getStationCoordinates(regionalCatalog, "union"),
+      getStationCoordinates(ttcCatalog, "union"),
+    ]);
+  });
+
+  it("leaves out a part whose catalog has not loaded, and frames every part it can place", () => {
+    const ttcOnly = projectCommutePreviewParts((networkId) => (networkId === "ttc" ? ttcCatalog : null), preview);
+    assert.deepEqual([...new Set(ttcOnly.links.features.map((link) => link.properties.lineId))], ["line-1"]);
+    assert.equal(ttcOnly.walk.features.length, 0);
+    assert.equal(commutePreviewCoordinates(both, preview, ttcCatalog).length, 5);
+    assert.equal(commutePreviewCoordinates((networkId) => (networkId === "ttc" ? ttcCatalog : null), preview, ttcCatalog).length, 3);
+  });
+
+  it("draws a walk-only starting part with its station, the transfer walk, and the ride part", () => {
+    const walkStartPreview = {
+      id: "commute_walk-outbound", commuteId: "commute_walk", legId: "outbound", label: "Kipling to Union",
+      routeLabel: "Kipling → Union", stationIds: ["kipling", "union"], segmentIds: ["segment-mi-union-kipling"],
+      networkId: "regional", legRouteLabel: "Kipling → Union",
+      parts: [
+        { networkId: "ttc", routeLabel: "Kipling · 4 min Walk to GO & UP", stationIds: ["kipling"], segmentIds: [], walkOnly: true },
+        { networkId: "regional", routeLabel: "Kipling → Union", stationIds: ["kipling", "union"], segmentIds: ["segment-mi-union-kipling"], walkOnly: false },
+      ],
+      transferWalk: { fromNetworkId: "ttc", fromStationId: "kipling", toNetworkId: "regional", toStationId: "kipling", outdoor: false },
+    };
+    const result = projectCommutePreviewParts(both, walkStartPreview);
+    assert.equal(result.links.features.length, 1);
+    assert.equal(result.links.features[0].properties.lineId, "regional-mi");
+    assert.equal(result.stations.features.length, 3);
+    const ends = result.stations.features
+      .filter((station) => station.properties.isOrigin || station.properties.isDestination)
+      .map((station) => [station.properties.networkId, station.properties.stationId, station.properties.isOrigin ? "origin" : "destination"]);
+    assert.deepEqual(ends, [["ttc", "kipling", "origin"], ["regional", "union", "destination"]]);
+    assert.equal(result.walk.features.length, 1);
+    assert.deepEqual(result.walk.features[0].geometry.coordinates, [
+      getStationCoordinates(ttcCatalog, "kipling"),
+      getStationCoordinates(regionalCatalog, "kipling"),
+    ]);
   });
 });

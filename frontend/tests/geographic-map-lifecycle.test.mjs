@@ -142,6 +142,7 @@ test("Geographic map component invariants: lifecycle separation and stability", 
       "transit-train-markers": createMockSource("transit-train-markers"),
       "transit-commute-links": createMockSource("transit-commute-links"),
       "transit-commute-stations": createMockSource("transit-commute-stations"),
+      "transit-commute-walk": createMockSource("transit-commute-walk"),
     };
     const mockMap = {
       getSource: (id) => sources[id],
@@ -155,17 +156,19 @@ test("Geographic map component invariants: lifecycle separation and stability", 
       trainMarkers: { type: "FeatureCollection", features: [] },
       commuteLinks: { type: "FeatureCollection", features: [{ id: "c1" }] },
       commuteStations: { type: "FeatureCollection", features: [{ id: "cs1" }] },
+      commuteWalk: { type: "FeatureCollection", features: [{ id: "cw1" }] },
     };
 
     updateGeographicDynamicSources(mockMap, sampleData);
 
     assert.equal(stats.sourceUpdates, 1, "Should record sourceUpdate in lifecycle stats");
-    assert.equal(updated.length, 7, "All 7 dynamic sources should receive setData");
+    assert.equal(updated.length, 8, "All 8 dynamic sources should receive setData");
     assert.equal(updated.find((s) => s.name === "transit-impacts")?.data, sampleData.impactedLinks);
     assert.equal(updated.find((s) => s.name === "transit-impact-stations")?.data, sampleData.impactedStations);
     assert.equal(updated.find((s) => s.name === "transit-impact-badges")?.data, sampleData.impactBadges);
     assert.equal(updated.find((s) => s.name === "transit-commute-links")?.data, sampleData.commuteLinks);
     assert.equal(updated.find((s) => s.name === "transit-commute-stations")?.data, sampleData.commuteStations);
+    assert.equal(updated.find((s) => s.name === "transit-commute-walk")?.data, sampleData.commuteWalk);
     assert.equal(updated.find((s) => s.name === "transit-impact-arrows")?.data, sampleData.impactArrows);
     assert.equal(updated.find((s) => s.name === "transit-train-markers")?.data, sampleData.trainMarkers);
   });

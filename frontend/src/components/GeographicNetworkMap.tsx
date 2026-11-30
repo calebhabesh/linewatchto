@@ -41,6 +41,8 @@ import {
   projectImpactArrows,
   projectEstimatedTrainMarkers,
   projectCommutePreview,
+  projectCommutePreviewParts,
+  commutePreviewCoordinates,
   getProjectedSelectionBounds,
   getProjectedImpactGroup,
   getPointAlongPolyline,
@@ -958,10 +960,9 @@ function commutePreviewFrame(
   preview: AccountCommutePathPreview,
   catalog: GeographicCatalog | null,
 ): GeographicFrame | null {
-  const bounds = coordinateBounds(preview.stationIds.flatMap((stationId) => {
-    const coordinate = catalog && getStationCoordinates(catalog, stationId);
-    return coordinate ? [coordinate] : [];
-  }));
+  // A cross-network commute frames every part, each on its own network's catalog.
+  const catalogFor = (networkId: NetworkId) => (catalog?.network === networkId ? catalog : cachedGeographicCatalog(networkId));
+  const bounds = coordinateBounds(commutePreviewCoordinates(catalogFor, preview, catalog));
   if (!bounds) return null;
   const base = !container
     ? { top: 110, bottom: 110, left: 80, right: 80 }
@@ -1536,10 +1537,38 @@ export function GeographicNetworkMap({
     )
     : EMPTY_OVERLAY_COLLECTION), [catalog, estimatedTrainMarkers, estimatedTrainsEnabled, isOnline, selection?.id]);
 
-  const commute = useMemo(
-    () => (catalog ? projectCommutePreview(catalog, commutePathPreview) : null),
-    [catalog, commutePathPreview],
+  // A cross-network commute draws whole: the other network's part comes from its own catalog.
+  const otherPartNetworks = useMemo(
+    () => [...new Set((commutePathPreview?.parts ?? []).map((part) => part.networkId))]
+      .filter((partNetwork) => partNetwork !== network),
+    [commutePathPreview, network],
   );
+  const [partCatalogs, setPartCatalogs] = useState<Partial<Record<NetworkId, GeographicCatalog | null>>>({});
+  const partCatalogsReady = otherPartNetworks.every((partNetwork) => (
+    partNetwork in partCatalogs || Boolean(cachedGeographicCatalog(partNetwork))
+  ));
+  useEffect(() => {
+    let cancelled = false;
+    for (const partNetwork of otherPartNetworks) {
+      if (partNetwork in partCatalogs || cachedGeographicCatalog(partNetwork)) continue;
+      void loadGeographicCatalog(partNetwork).then((loaded) => {
+        if (!cancelled) setPartCatalogs((current) => ({ ...current, [partNetwork]: loaded }));
+      }, () => {
+        // Without it the commute's other part is left off; its own network's part still draws and frames.
+        if (!cancelled) setPartCatalogs((current) => ({ ...current, [partNetwork]: null }));
+      });
+    }
+    return () => { cancelled = true; };
+  }, [otherPartNetworks, partCatalogs]);
+
+  const commute = useMemo(() => {
+    if (!catalog) return null;
+    if (!commutePathPreview?.parts?.length) return { ...projectCommutePreview(catalog, commutePathPreview), walk: EMPTY_OVERLAY_COLLECTION };
+    return projectCommutePreviewParts(
+      (partNetwork) => (partNetwork === catalog.network ? catalog : partCatalogs[partNetwork] ?? cachedGeographicCatalog(partNetwork)),
+      commutePathPreview,
+    );
+  }, [catalog, commutePathPreview, partCatalogs]);
 
   const overlayData = useMemo(() => ({
     impactedLinks: impactProjection?.impactedLinks ?? EMPTY_OVERLAY_COLLECTION,
@@ -1549,12 +1578,14 @@ export function GeographicNetworkMap({
     trainMarkers,
     commuteLinks: commute?.links ?? EMPTY_OVERLAY_COLLECTION,
     commuteStations: commute?.stations ?? EMPTY_OVERLAY_COLLECTION,
+    commuteWalk: commute?.walk ?? EMPTY_OVERLAY_COLLECTION,
   }), [impactProjection, impactBadges, impactArrows, trainMarkers, commute]);
 
   // Stable references to dynamic data & props for map listeners & style reload
   const overlayDataRef = useRef(overlayData);
   const selectedStationIdRef = useRef(selectedStationId);
   const selectionRef = useRef(selection);
+  const commutePathPreviewRef = useRef(commutePathPreview);
   const resolvedPlannedClosuresRef = useRef(resolvedPlannedClosures);
   const activeFilteredLineRef = useRef(activeFilteredLine);
   const highContrastRef = useRef(highContrast);
@@ -1578,6 +1609,7 @@ export function GeographicNetworkMap({
     overlayDataRef.current = overlayData;
     selectedStationIdRef.current = selectedStationId;
     selectionRef.current = selection;
+    commutePathPreviewRef.current = commutePathPreview;
     resolvedPlannedClosuresRef.current = resolvedPlannedClosures;
     activeFilteredLineRef.current = activeFilteredLine;
     highContrastRef.current = highContrast;
@@ -1595,7 +1627,7 @@ export function GeographicNetworkMap({
       startAttentionLoop,
       stopAttentionLoop,
     };
-  }, [loadStatus, overlayData, selectedStationId, selection, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera, applyAttentionFrame, startAttentionLoop, stopAttentionLoop]);
+  }, [loadStatus, overlayData, selectedStationId, selection, commutePathPreview, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera, applyAttentionFrame, startAttentionLoop, stopAttentionLoop]);
 
   useLayoutEffect(() => {
     selectionFlightEndRef.current = () => {
@@ -3505,8 +3537,8 @@ export function GeographicNetworkMap({
     if (frame && frame !== "loading") applyGeographicFrame(map, container, frame, true);
   }, [
     busCatalog, busStops, catalog, commutePathPreview, createdMaps, goBusCatalog, goBusStops, inheritsSelection, loadStatus,
-    network, nightCatalog, nightStops, overlayData, resolvedPlannedClosures, selectedStationId, selection, streetcarCatalog,
-    surfaceSelectionKeyValue,
+    network, nightCatalog, nightStops, overlayData, partCatalogsReady, resolvedPlannedClosures, selectedStationId, selection,
+    streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
   // Invisibility fallback handler
@@ -3814,6 +3846,8 @@ export function GeographicNetworkMap({
       return;
     }
     if (!map || loadStatus !== "ready") return;
+    // Frame a cross-network commute once every part can be placed.
+    if (!partCatalogsReady) return;
 
     if (commutePathPreview.id !== lastCommutePreviewIdRef.current && catalogRef.current) {
       // A selection the rider also has open keeps an inherited frame, as on the System Map.
@@ -3823,7 +3857,8 @@ export function GeographicNetworkMap({
       if (frame) applyGeographicFrame(map, containerRef.current, frame, inPlace || Boolean(reducedMotion));
     }
     lastCommutePreviewIdRef.current = commutePathPreview.id;
-  }, [commutePathPreview, loadStatus, reducedMotion]);
+    if (inheritsSelectionRef.current && !settledRef.current) map.triggerRepaint();
+  }, [commutePathPreview, loadStatus, partCatalogsReady, reducedMotion]);
 
   // Center, as on the System Maps (usePanZoom's recenterWithFeedback): the camera
   // snaps to the fitted network and a wash in the map's colour fades off it, rather
@@ -3984,8 +4019,10 @@ export function GeographicNetworkMap({
       settledRef.current = true;
       onSettledRef.current?.();
     };
-    const awaitsFraming = () => inheritsSelectionRef.current
-      && surfaceSelectionKey(surfaceSelectionRef.current) !== lastFramedSurfaceSelectionRef.current;
+    const awaitsFraming = () => inheritsSelectionRef.current && (
+      surfaceSelectionKey(surfaceSelectionRef.current) !== lastFramedSurfaceSelectionRef.current
+      || Boolean(commutePathPreviewRef.current && lastCommutePreviewIdRef.current !== commutePathPreviewRef.current.id)
+    );
     const settleIfDrawn = () => {
       if (map.loaded() && !awaitsFraming()) settle();
     };
@@ -4371,7 +4408,8 @@ export function GeographicNetworkMap({
         >
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-cyan-400" />
-            <span><CommutePreviewChipText preview={commutePathPreview} /></span>
+            {/* Map View draws a cross-network commute whole, so it names the whole leg. */}
+            <span><CommutePreviewChipText preview={commutePathPreview} wholeRoute /></span>
           </span>
           {onClearCommutePathPreview && (
             <button

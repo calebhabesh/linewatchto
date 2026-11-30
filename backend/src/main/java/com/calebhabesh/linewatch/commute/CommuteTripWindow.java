@@ -33,6 +33,30 @@ public record CommuteTripWindow(int dayMask, Integer startMinute, Integer endMin
         return dayMask + ":" + (allDay() ? "all" : startMinute + "-" + endMinute);
     }
 
+    /**
+     * The same trip window, later by {@code seconds} (rounded to the minute): when a later part of a
+     * cross-network commute is ridden. A start pushed past midnight moves each day to the next.
+     */
+    public CommuteTripWindow shiftedBy(int seconds) {
+        int minutes = Math.round(Math.max(0, seconds) / 60.0f);
+        if (allDay() || minutes == 0) return this;
+        int duration = Math.floorMod(endMinute - startMinute, 1440);
+        int start = startMinute + minutes;
+        int dayShift = start / 1440;
+        start %= 1440;
+        int mask = dayMask;
+        for (int shift = 0; shift < dayShift % 7; shift++) mask = nextDays(mask);
+        return new CommuteTripWindow(mask, start, (start + duration) % 1440);
+    }
+
+    private static int nextDays(int mask) {
+        int next = 0;
+        for (int bit = 1; bit <= 64; bit <<= 1) {
+            if ((mask & bit) != 0) next |= nextDay(bit);
+        }
+        return next;
+    }
+
     /** One day's window, in seconds from that day's midnight; the end passes 86,400 when it wraps. */
     public record Instance(int dayBit, int startSecond, int endSecond) {}
 

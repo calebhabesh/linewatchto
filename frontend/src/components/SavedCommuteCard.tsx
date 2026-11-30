@@ -21,14 +21,18 @@ import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRu
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
-import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts } from "../app/commute-timing.ts";
+import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts, crossNetworkTimingNote } from "../app/commute-timing.ts";
 import { handleAnimatedDisclosureClick } from "./disclosure-motion";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { dashboardDisruptionFacts, matchedImpactFacts } from "../app/disruption-row-facts";
 import { useOptionalDashboardData } from "../app/DataContext";
 import {
+  commuteLegParts,
   commuteLegsForCommute,
+  commuteNetworkIds,
+  commutePartIsWalkOnly,
   commutePathPreviewFromCommute,
+  isCrossNetworkCommute,
   type AccountCommuteImpact,
   type AccountCommuteLeg,
   type AccountCommuteLegId,
@@ -216,7 +220,11 @@ export function commuteStatusLabel(commute: AccountSavedCommute) {
   if (outboundStatus === "planned" && returnStatus === "planned") return "Both planned";
   if (outboundStatus === "planned") return "Outbound planned";
   if (returnStatus === "planned") return "Return planned";
-  if (outboundStatus === "unavailable" && returnStatus === "unavailable") return "Route unavailable";
+  // Unknown is never clear: a route whose source data is stale (GO/UP on a cross-network
+  // commute) reads as unavailable data, not an unroutable route.
+  if (outboundStatus === "unavailable" || returnStatus === "unavailable") {
+    return legs.every((leg) => leg.path.status === "available") ? "Impact data unavailable" : "Route unavailable";
+  }
   if (ignoredCurrentImpactCount(legs) > 0) return "Clear by filters";
   return "Clear both ways";
 }
@@ -372,9 +380,12 @@ export function fallbackTravelTimeEstimate(leg: AccountCommuteLeg): AccountCommu
 }
 
 /** How the leg's time adds up (ride, wait, walk) and what it was timed from. */
-function CommuteTimingBreakdown({ networkId, leg }: { networkId: NetworkId; leg: AccountCommuteLeg }) {
+function CommuteTimingBreakdown({ commute, leg }: { commute: AccountSavedCommute; leg: AccountCommuteLeg }) {
+  const networkId = commute.networkId ?? "ttc";
   const parts = commuteTimingParts(networkId, leg.path);
-  const note = commuteTimingBasisNote(networkId, leg.path);
+  const note = isCrossNetworkCommute(commute)
+    ? crossNetworkTimingNote(commuteLegParts(commute, leg), leg.crossTransfer ?? null)
+    : commuteTimingBasisNote(networkId as NetworkId, leg.path);
   if (!parts && !note) return <div className="mb-3" />;
   return (
     <div className="saved-commute-timing mt-1.5 mb-3 text-center">
@@ -469,6 +480,99 @@ export function TravelTimeEstimateBlock({ leg }: { leg: AccountCommuteLeg }) {
   );
 }
 
+/**
+ * A cross-network leg's stops, one network's part at a time, with the walk between them. Each
+ * drawable part also has its own View on Map for the System Map.
+ */
+function CrossNetworkStopList({
+  commute,
+  leg,
+  stationNameFor,
+  viewingNetworkId,
+  onViewPart,
+}: {
+  commute: AccountSavedCommute;
+  leg: AccountCommuteLeg;
+  stationNameFor: (stationId: string, networkId: NetworkId) => string;
+  viewingNetworkId: NetworkId | null;
+  onViewPart: (networkId: NetworkId) => void;
+}) {
+  const parts = commuteLegParts(commute, leg);
+  const transfer = leg.crossTransfer ?? null;
+  // Stops number on across parts (a walk-only part lists none).
+  const firstStopNumbers = parts.map((_, partIndex) => parts.slice(0, partIndex)
+    .filter((part) => !commutePartIsWalkOnly(part))
+    .reduce((count, part) => count + part.path.stationIds.length, 0));
+  return (
+    <div id={`commute-stops-${commute.id}`} className="commute-route-part-list" aria-label={`Stops for ${commute.label}`}>
+      {parts.map((part, partIndex) => {
+        const walkOnly = commutePartIsWalkOnly(part);
+        const drawable = part.path.status === "available" && part.path.segmentIds.length > 0;
+        return (
+          <section key={`${part.networkId}-${partIndex}`} className="commute-route-part" data-network={part.networkId}>
+            {partIndex > 0 && transfer ? (
+              <p className="commute-route-part-transfer">
+                <strong>{transfer.outdoor ? "Street Walk" : "Walk"}</strong>
+                {` to ${transfer.toNetworkId === "regional" ? "GO & UP" : "TTC"} ${transfer.toStationName}`}
+                {` · About ${formatEstimateDuration(transfer.walkSeconds)}`}
+                <span className="commute-route-part-transfer-note">
+                  {transfer.outdoor ? "Outside both stations; an estimate." : "An estimate."}
+                </span>
+              </p>
+            ) : null}
+            <div className="commute-route-part-header">
+              <AccountNetworkBadge networkId={part.networkId} />
+              <span className="commute-route-part-title">
+                {walkOnly ? `${partIndex === 0 ? "Starts" : "Ends"} at ${part.fromStationName}` : `${part.fromStationName} → ${part.toStationName}`}
+              </span>
+              {drawable ? (
+                <button
+                  type="button"
+                  className="saved-commute-map-action commute-route-part-map-button"
+                  onClick={() => onViewPart(part.networkId)}
+                  aria-pressed={viewingNetworkId === part.networkId}
+                  aria-label={`View the ${part.networkId === "regional" ? "GO and UP" : "TTC"} part of ${commute.label} on the map`}
+                >
+                  <MapPinned size={12} aria-hidden="true" />
+                  View on Map
+                </button>
+              ) : null}
+            </div>
+            {walkOnly ? null : (
+              <ol className="commute-route-stop-list">
+                {commuteStopSpine(part.path).map(({ stationId, incomingLineId, outgoingLineId }, index) => {
+                  const stopNumber = firstStopNumbers[partIndex] + index + 1;
+                  return (
+                    <li
+                      key={`${commute.id}-${part.networkId}-${stationId}-${index}`}
+                      className="commute-route-stop"
+                      data-incoming-line={incomingLineId ?? undefined}
+                      data-outgoing-line={outgoingLineId ?? undefined}
+                      style={{
+                        "--stop-incoming": incomingLineId ? transitLineBadgeColors(incomingLineId).backgroundColor : "transparent",
+                        "--stop-outgoing": outgoingLineId ? transitLineBadgeColors(outgoingLineId).backgroundColor : "transparent",
+                      } as CSSProperties}
+                    >
+                      <span className="commute-route-stop-index">{stopNumber}</span>
+                      <span>
+                        <span>{stationNameFor(stationId, part.networkId)}</span>
+                        <span className="sr-only">
+                          {outgoingLineId ? `, continue on ${transitLineName(outgoingLineId) ?? outgoingLineId}` : ""}
+                        </span>
+                      </span>
+                      {part.path.transferStationIds.includes(stationId) ? <strong>Transfer</strong> : null}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export interface SavedCommuteCardProps {
   commute: AccountSavedCommute;
   selectedLegId: AccountCommuteLegId;
@@ -479,7 +583,10 @@ export interface SavedCommuteCardProps {
   stationNameFor: (stationId: string, commuteNetworkId: NetworkId) => string;
   /** The route preview on the map now (`${commuteId}-${legId}`); its leg's View on Map turns to Back. */
   viewedPathPreviewId?: string | null;
-  onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId) => void;
+  /** The network of the part on the map, for a cross-network commute's per-part View on Map. */
+  viewedPathPreviewNetworkId?: NetworkId | null;
+  /** `networkId`: the part of a cross-network leg to draw (its map's own part when unset). */
+  onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId, networkId?: NetworkId) => void;
   /** Takes this commute's route off the map, as the map chip's Back does. */
   onClearPath: (commuteId: string) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
@@ -507,6 +614,7 @@ export function SavedCommuteCard({
   onClearSwapAnimation,
   stationNameFor,
   viewedPathPreviewId,
+  viewedPathPreviewNetworkId,
   onViewPath,
   onClearPath,
   onViewImpactOnPath,
@@ -526,10 +634,18 @@ export function SavedCommuteCard({
 }: SavedCommuteCardProps) {
   const legs = commuteLegs(commute);
   const selectedLeg = legs.find((leg) => leg.id === selectedLegId) ?? legs[0];
-  // Rows take the full alert record when the dashboard on screen is this
-  // commute's network; otherwise what the commute API sends.
+  // Rows take the full alert record when the dashboard on screen is the alert's
+  // network (a cross-network commute has alerts on both); otherwise what the commute API sends.
   const dashboard = useOptionalDashboardData();
-  const commuteDashboard = dashboard && dashboard.networkId === (commute.networkId ?? "ttc") ? dashboard : null;
+  const dashboardForImpact = (impact: AccountMatchedImpact) => {
+    const impactNetwork: NetworkId = impact.lineId?.startsWith("regional-") ? "regional" : "ttc";
+    return dashboard && dashboard.networkId === (isCrossNetworkCommute(commute) ? impactNetwork : commute.networkId ?? "ttc")
+      ? dashboard
+      : null;
+  };
+  const crossNetwork = isCrossNetworkCommute(commute);
+  const networkIds = commuteNetworkIds(commute);
+  const legParts = commuteLegParts(commute, selectedLeg);
   const routeStops = selectedLeg.path.stationIds;
   const canViewPath = selectedLeg.path.status === "available" && selectedLeg.path.segmentIds.length > 0;
   const selectedPreview = commutePathPreviewFromCommute(commute, selectedLeg.id);
@@ -562,9 +678,10 @@ export function SavedCommuteCard({
       : "No Impacts";
 
   const originStationName =
-    selectedLeg.fromStationName || commute.originStationName || stationNameFor(commute.originStationId, commute.networkId ?? "ttc");
+    selectedLeg.fromStationName || commute.originStationName || stationNameFor(commute.originStationId, commute.originNetworkId ?? networkIds[0]);
   const destinationStationName =
-    selectedLeg.toStationName || commute.destinationStationName || stationNameFor(commute.destinationStationId, commute.networkId ?? "ttc");
+    selectedLeg.toStationName || commute.destinationStationName
+    || stationNameFor(commute.destinationStationId, commute.destinationNetworkId ?? networkIds[networkIds.length - 1]);
 
   // Rows the route's filter ignores sink to the bottom, dimmed; the rest keep the backend's order.
   const orderedMatchedImpacts = [
@@ -598,7 +715,10 @@ export function SavedCommuteCard({
               {impact.displayDirection ? ` (${toTitleCase(impact.displayDirection)})` : ""}
             </span>
             <DisruptionRowFacts
-              facts={(commuteDashboard ? dashboardDisruptionFacts(impact.id, commuteDashboard) : null) ?? matchedImpactFacts(impact)}
+              facts={(() => {
+                const impactDashboard = dashboardForImpact(impact);
+                return (impactDashboard ? dashboardDisruptionFacts(impact.id, impactDashboard) : null) ?? matchedImpactFacts(impact);
+              })()}
             />
           </div>
           <div className="saved-commute-impact-action">
@@ -636,7 +756,9 @@ export function SavedCommuteCard({
                 <span>{commute.label}</span>
               </h3>
               <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                <AccountNetworkBadge networkId={commute.networkId ?? "ttc"} />
+                {networkIds.map((networkId) => (
+                  <AccountNetworkBadge key={networkId} networkId={networkId} />
+                ))}
                 <span className={`status-pill ${commuteTone(commute)}`}>{toTitleCase(commuteStatusLabel(commute))}</span>
               </div>
             </div>
@@ -798,10 +920,16 @@ export function SavedCommuteCard({
         </div>
 
         <div className="mt-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          {commuteRouteCaption(commute.networkId ?? "ttc", selectedLeg.path, commute.viaStationName)} · To {selectedLeg.toStationName}
+          {commuteRouteCaption(
+            commute.networkId ?? "ttc",
+            selectedLeg.path,
+            commute.viaStationName,
+            selectedLeg.crossTransfer?.name ?? commute.transferPoint?.name,
+            legParts.map((part) => part.path),
+          )} · To {selectedLeg.toStationName}
         </div>
 
-        <CommuteTimingBreakdown networkId={commute.networkId ?? "ttc"} leg={selectedLeg} />
+        <CommuteTimingBreakdown commute={commute} leg={selectedLeg} />
 
         <TravelTimeEstimateBlock leg={selectedLeg} />
 
@@ -867,6 +995,9 @@ export function SavedCommuteCard({
                     <li>{formatLegSchedule("Return", notificationRule.returnEnabled, notificationRule.returnSchedule)}</li>
                   ) : null}
                   <li>{formatEventTypes(notificationRule, commute.networkId ?? "ttc")}</li>
+                  {crossNetwork ? (
+                    <li>Alerts for the second network continue past these times by the time it takes to reach it.</li>
+                  ) : null}
                 </>
               ) : (
                 <li>Notifications are disabled for this commute.</li>
@@ -947,7 +1078,16 @@ export function SavedCommuteCard({
           </button>
         </div>
 
-        {stopsExpanded ? (
+        {stopsExpanded && crossNetwork ? (
+          <CrossNetworkStopList
+            commute={commute}
+            leg={selectedLeg}
+            stationNameFor={stationNameFor}
+            viewingNetworkId={viewingPath ? viewedPathPreviewNetworkId ?? null : null}
+            onViewPart={(networkId) => onViewPath(commute, selectedLeg.id, networkId)}
+          />
+        ) : null}
+        {stopsExpanded && !crossNetwork ? (
           <ol id={`commute-stops-${commute.id}`} className="commute-route-stop-list" aria-label={`Stops for ${commute.label}`}>
             {commuteStopSpine(selectedLeg.path).map(({ stationId, incomingLineId, outgoingLineId }, index) => (
               <li
@@ -962,7 +1102,7 @@ export function SavedCommuteCard({
               >
                 <span className="commute-route-stop-index">{index + 1}</span>
                 <span>
-                  <span>{stationNameFor(stationId, commute.networkId ?? "ttc")}</span>
+                  <span>{stationNameFor(stationId, networkIds[0])}</span>
                   <span className="sr-only">
                     {outgoingLineId ? `, continue on ${transitLineName(outgoingLineId) ?? outgoingLineId}` : ""}
                   </span>

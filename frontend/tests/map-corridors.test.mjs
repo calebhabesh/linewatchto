@@ -118,6 +118,10 @@ describe("shared commute preview", () => {
     const commute = mapCommutePreview(preview({ segmentIds: [] }), [s1, s2], dots);
     assert.equal(commute.pathD, "");
     assert.equal(commute.endpoints.length, 2);
+    // A single-station preview (walk-only cross-network part or single-station cleared alert) emits one blip.
+    const singleStation = mapCommutePreview(preview({ segmentIds: [], stationIds: ["kipling"] }), [s1, s2], dots);
+    assert.equal(singleStation.pathD, "");
+    assert.deepEqual(singleStation.endpoints.map((end) => [end.role, end.stationId]), [["origin", "kipling"]]);
     assert.equal(mapCommutePreview(null, [s1], dots), null);
   });
 });

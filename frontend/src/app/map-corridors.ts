@@ -266,10 +266,12 @@ export function mapCommutePreview<S extends NetworkSegment>(
   });
   const pathD = route.length > 0 ? composeNetworkSegmentPath(route, "bidirectional").pathD : "";
 
-  const ends = [
-    { stationId: preview.stationIds[0], role: "origin" as const, segment: route[0] },
-    { stationId: preview.stationIds.at(-1), role: "destination" as const, segment: route.at(-1) },
-  ];
+  const ends = preview.stationIds.length === 1
+    ? [{ stationId: preview.stationIds[0], role: "origin" as const, segment: route[0] }]
+    : [
+      { stationId: preview.stationIds[0], role: "origin" as const, segment: route[0] },
+      { stationId: preview.stationIds.at(-1), role: "destination" as const, segment: route.at(-1) },
+    ];
   const endpoints = ends.flatMap(({ stationId, role, segment }): MapCommuteEndpoint[] => {
     if (!stationId) return [];
     const routeAnchorId = segment?.stationAId === stationId

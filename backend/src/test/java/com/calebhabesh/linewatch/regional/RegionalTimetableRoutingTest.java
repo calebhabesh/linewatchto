@@ -114,6 +114,27 @@ class RegionalTimetableRoutingTest {
         assertThat(path.timing()).isNull();
     }
 
+    @Test
+    void countsTheFirstTrainsWaitForARiderArrivingFromTheTtc() {
+        List<RegionalTimetable.Trip> trips = new ArrayList<>();
+        // Half-hourly trains: a rider dropped at Oakville at a random moment waits 15 minutes on average.
+        for (int departure = 7 * 3600; departure <= 9 * 3600; departure += 1800) {
+            trips.add(allStops("lw-" + departure, departure, 2640));
+        }
+        RegionalCommutePathService service = service(trips);
+        CommuteTripWindow window = new CommuteTripWindow(62, 7 * 60, 9 * 60);
+
+        var planned = service.path(new CommuteRouteRequest("oakville", "union", null, window));
+        var arriving = service.path(new CommuteRouteRequest("oakville", "union", null, window, true));
+
+        assertThat(planned.estimatedTravelSeconds()).isEqualTo(2640);
+        assertThat(planned.timing().waitSeconds()).isZero();
+        assertThat(arriving.estimatedTravelSeconds()).isEqualTo(2640 + 900);
+        assertThat(arriving.timing().waitSeconds()).isEqualTo(900);
+        assertThat(arriving.timing().rideSeconds()).isEqualTo(2640);
+        assertThat(arriving.summary()).endsWith("trains about every 30 min, including about 15 min for the first train");
+    }
+
     private static RegionalCommutePathService service(List<RegionalTimetable.Trip> trips) {
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn("go:1:100");

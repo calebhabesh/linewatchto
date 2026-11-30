@@ -19,6 +19,8 @@ const floatingPanelSource = readFileSync(new URL("../src/components/FloatingPane
 const mapSource = readTtcMapSource();
 const searchSource = readFileSync(new URL("../src/components/StationSearchPanel.tsx", import.meta.url), "utf8");
 const savedCommutePickerSource = readFileSync(new URL("../src/components/SavedCommuteStationPicker.tsx", import.meta.url), "utf8");
+// Placement shared by every My Commutes dropdown (the station pickers and Change At).
+const commutePickerPopoverSource = readFileSync(new URL("../src/hooks/useCommutePickerPopover.ts", import.meta.url), "utf8");
 const savedCommutePopoverSource = readFileSync(new URL("../src/components/commute-station-popover.ts", import.meta.url), "utf8");
 const globalCss = readAppStylesheet();
 
@@ -274,11 +276,12 @@ describe("mobile bottom sheet UX", () => {
   });
 
   it("keeps saved commute station search results visible while the iOS keyboard is open", () => {
-    assert.match(savedCommutePickerSource, /window\.visualViewport/);
-    assert.match(savedCommutePickerSource, /visualViewport\?\.addEventListener\("resize",\s*updateCoords\)/);
-    assert.match(savedCommutePickerSource, /isVisualKeyboardOpen\(viewport, window\.innerHeight\)/);
-    assert.match(savedCommutePickerSource, /calculateCommuteStationPopoverCoords/);
-    assert.match(savedCommutePickerSource, /mobileInline\) return popover/);
+    assert.match(savedCommutePickerSource, /useCommutePickerPopover\(/);
+    assert.match(commutePickerPopoverSource, /window\.visualViewport/);
+    assert.match(commutePickerPopoverSource, /visualViewport\?\.addEventListener\("resize",\s*updateCoords\)/);
+    assert.match(commutePickerPopoverSource, /isVisualKeyboardOpen\(viewport, window\.innerHeight\)/);
+    assert.match(commutePickerPopoverSource, /calculateCommuteStationPopoverCoords/);
+    assert.match(commutePickerPopoverSource, /mobileInline\) return popover/);
     assert.match(savedCommutePickerSource, /data-mobile-inline=\{mobileInline \? "true" : "false"\}/);
     assert.match(savedCommutePickerSource, /calculateMobilePickerAlignmentScroll/);
     assert.match(savedCommutePickerSource, /picker\?\.closest<HTMLElement>\("\.commute-grid"\)/);
@@ -287,8 +290,9 @@ describe("mobile bottom sheet UX", () => {
     assert.match(savedCommutePickerSource, /setTimeout\(alignPickerToScrollTop, 240\)/);
     assert.doesNotMatch(savedCommutePickerSource, /visualViewport\?\.addEventListener\("scroll", scheduleAlignment\)/);
     assert.doesNotMatch(savedCommutePickerSource, /calculateMobileTriggerRevealScroll/);
-    assert.match(savedCommutePickerSource, /inputFocused \|\| isVisualKeyboardOpen/);
-    assert.match(savedCommutePickerSource, /mobileViewport\s*\? null\s*:\s*window\.setTimeout/);
+    assert.match(commutePickerPopoverSource, /inputFocused \|\| isVisualKeyboardOpen/);
+    // Phones wait for a tap before focusing search, so the keyboard doesn't jump up.
+    assert.match(savedCommutePickerSource, /window\.matchMedia\(MOBILE_VIEWPORT_QUERY\)\.matches\) return;\s*const focusTimer = window\.setTimeout/);
     assert.match(savedCommutePopoverSource, /if \(mobile\)/);
     assert.match(savedCommutePopoverSource, /const top = trigger\.bottom \+ gap/);
     assert.match(savedCommutePopoverSource, /MOBILE_ACTIVE_BOTTOM_INSET = 16/);
@@ -296,8 +300,8 @@ describe("mobile bottom sheet UX", () => {
     assert.match(savedCommutePopoverSource, /mobileSearchActive[\s\S]*\? viewportLimit[\s\S]*Math\.min\(viewportLimit, containerLimit\)/);
     assert.doesNotMatch(savedCommutePopoverSource, /const containerBottom =/);
     assert.match(savedCommutePopoverSource, /placement:\s*"below"/);
-    assert.match(savedCommutePickerSource, /position:\s*"fixed"/);
-    assert.match(savedCommutePickerSource, /maxHeight:\s*`\$\{coords\.maxHeight\}px`/);
+    assert.match(commutePickerPopoverSource, /position:\s*"fixed"/);
+    assert.match(commutePickerPopoverSource, /maxHeight:\s*`\$\{coords\.maxHeight\}px`/);
     assert.match(globalCss, /\.commute-station-search-row\s*\{[\s\S]*position:\s*sticky/);
     assert.match(globalCss, /\.commute-station-search-row\s*\{[\s\S]*top:\s*0/);
     assert.match(globalCss, /\.commute-station-popover > \.commute-station-options\s*\{[\s\S]*overflow-y:\s*auto/);

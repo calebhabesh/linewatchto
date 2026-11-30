@@ -469,7 +469,7 @@ export function SiteGuideDropdown({
                 <GuideActionRow
                   icon={<Navigation size={14} />}
                   label="Monitor My Commutes"
-                  text="Choose the TTC or GO/UP rail route you intend to take. LineWatchTO checks that route for disruptions; it does not find the fastest journey or account for buses, walking, and transfer time. For a mixed-network commute, save one route for each system."
+                  text="Choose the rail route you intend to take. Each station list includes the TTC and GO/UP, so a route can stay on one network or change between GO/UP and the TTC at a transfer station. LineWatchTO checks that route for disruptions; it does not plan journeys or account for buses or alternative routes."
                 />
                 <GuideActionRow icon={<MapPin size={14} />} label="My Stations" text="Save your frequented stations to keep arrivals and service impacts close at hand. Tap the bookmark icon on any station card, or use the My Stations panel." />
                 <GuideActionRow icon={<Search size={14} />} label="Station & Alert Search" text="Use the search icon to quickly jump to any station or find service impacts." />

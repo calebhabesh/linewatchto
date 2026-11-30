@@ -55,14 +55,30 @@
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
 }
 
+/* Match the sidebar search field: weight 600, 14px on desktop; 16px on phones
+   keeps iOS from zooming on focus. */
+.saved-commute-form input,
+.saved-commute-form select {
+  font-weight: 600;
+}
+
 .saved-commute-form input::placeholder {
   color: rgb(100, 116, 139);
+  font-weight: 600;
+  opacity: 1;
 }
 
 .saved-commute-form input {
   font-size: 16px;
 }
 
+@media (min-width: 768px) {
+  .saved-commute-form input {
+    font-size: 14px;
+  }
+}
+
+/* Change At: where a Both route changes between GO/UP and the TTC. */
 .saved-commute-sort-trigger {
   align-items: center;
   background: rgba(255, 255, 255, 0.9);
@@ -228,6 +244,7 @@
   display: inline-flex;
   font-size: 0.75rem;
   font-weight: 900;
+  gap: 0.4rem;
   justify-content: center;
   min-height: 38px;
   padding: 0.5rem 0.75rem;
@@ -577,7 +594,8 @@
   align-items: center;
   display: flex;
   gap: 0.35rem;
-  min-width: 0;
+  /* The name keeps room before a station with many lines (Union GO) wraps its badges. */
+  min-width: min(9rem, 50%);
   flex: 1 1 auto;
 }
 
@@ -604,8 +622,11 @@
 
 .commute-station-line-badges {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   gap: 0.2rem;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .commute-station-line-badge {

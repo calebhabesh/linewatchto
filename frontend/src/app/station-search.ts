@@ -63,7 +63,7 @@ export type StationLineGroup = {
   stations: StationSummary[];
 };
 
-type StationSearchResult = {
+export type StationSearchResult = {
   station: StationSummary;
   score: number;
   matchKind: MatchKind;
@@ -341,6 +341,16 @@ export function countStationAmenities(
   };
 }
 
+/** The current map's network first, so its stations lead a list of both. */
+export function networkOrder(currentNetwork: NetworkId): NetworkId[] {
+  return currentNetwork === "regional" ? ["regional", "ttc"] : ["ttc", "regional"];
+}
+
+/** The network a line runs on; GO and UP line ids start with `regional-`. */
+export function lineNetworkId(lineId: string): NetworkId {
+  return lineId.startsWith("regional-") ? "regional" : "ttc";
+}
+
 export function buildStationLineGroups(stations: StationSummary[]): StationLineGroup[] {
   const stationById = new Map(stations.map((station) => [station.id, station]));
   const visibleLineIds = new Set(stations.flatMap((station) => station.lineIds));
@@ -348,8 +358,11 @@ export function buildStationLineGroups(stations: StationSummary[]): StationLineG
 
   return lines.map((line) => {
     const orderedIds = STATION_LINE_STATION_IDS[line.id] ?? [];
+    // A list of both networks keys each station by its network (`regional:union`, as in the
+    // My Commutes Both editor); line ids already say which network a line is on.
+    const networkKey = lineNetworkId(line.id);
     const orderedStations = orderedIds
-      .map((stationId) => stationById.get(stationId))
+      .map((stationId) => stationById.get(stationId) ?? stationById.get(`${networkKey}:${stationId}`))
       .filter((station): station is StationSummary => Boolean(station));
     const orderedStationIds = new Set(orderedStations.map((station) => station.id));
     const appendedStations = stations
@@ -368,11 +381,7 @@ export function buildNetworkStationLineGroups(
   currentNetwork: NetworkId,
   amenityFilter?: StationAmenityFilter | null,
 ): NetworkStationLineGroup[] {
-  const networkOrder: NetworkId[] = currentNetwork === "ttc"
-    ? ["ttc", "regional"]
-    : ["regional", "ttc"];
-
-  return networkOrder.flatMap((networkId) => {
+  return networkOrder(currentNetwork).flatMap((networkId) => {
     const networkStations = catalogs[networkId] ?? [];
     const filteredStations = filterStationSummariesByAmenities(networkStations, networkId, amenityFilter);
     return buildStationLineGroups(filteredStations).map((group) => ({

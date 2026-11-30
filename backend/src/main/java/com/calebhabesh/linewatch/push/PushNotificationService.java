@@ -608,9 +608,11 @@ public class PushNotificationService {
                     .toList();
                 
                 List<String> subscribedLineIds = preferenceService.subscribedLineIds(account.getId());
-                boolean hasExplicitRegionalScope = commutes.stream().anyMatch(commute -> "regional".equals(commute.getNetworkId()))
+                // A cross-network commute is in both scopes: neither network's notifications may be
+                // cleaned up while that network's data is stale.
+                boolean hasExplicitRegionalScope = commutes.stream().anyMatch(SavedCommuteEntity::involvesRegional)
                     || subscribedLineIds.stream().anyMatch(PushCandidateResolver::isRegionalLine);
-                boolean hasExplicitTtcScope = commutes.stream().anyMatch(commute -> !"regional".equals(commute.getNetworkId()))
+                boolean hasExplicitTtcScope = commutes.stream().anyMatch(SavedCommuteEntity::involvesTtc)
                     || subscribedLineIds.stream().anyMatch(lineId -> !PushCandidateResolver.isRegionalLine(lineId));
 
                 boolean regionalScope = hasExplicitRegionalScope;

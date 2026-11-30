@@ -2,12 +2,12 @@ import type {
   AccountSavedCommute,
   AccountSavedCommuteNotificationRule,
   AccountSavedCommuteNotificationSchedule,
+  CommuteNetworkId,
 } from "./commute-data.ts";
 import {
   defaultSavedCommuteNotificationRule,
   normalizeSavedCommuteNotificationRule,
 } from "./commute-data.ts";
-import type { NetworkId } from "./regional-data.ts";
 
 export const NOTIFICATION_DAY_OPTIONS = [
   { bit: 2, label: "Mon" },
@@ -31,7 +31,9 @@ export const NOTIFICATION_EVENT_OPTIONS: Array<{
   { key: "reducedSpeedZones", label: "Reduced Speed Zones" },
 ];
 
-export function notificationEventOptionsForNetwork(networkId: NetworkId) {
+/** GO/UP has train cancellations and no Reduced Speed Zones; the TTC the reverse; a cross-network commute both. */
+export function notificationEventOptionsForNetwork(networkId: CommuteNetworkId) {
+  if (networkId === "cross") return NOTIFICATION_EVENT_OPTIONS;
   return networkId === "regional"
     ? NOTIFICATION_EVENT_OPTIONS.filter((eventType) => eventType.key !== "reducedSpeedZones")
     : NOTIFICATION_EVENT_OPTIONS.filter((eventType) => eventType.key !== "tripCancellations");
@@ -39,7 +41,7 @@ export function notificationEventOptionsForNetwork(networkId: NetworkId) {
 
 export function scopeNotificationRuleToNetwork(
   rule: AccountSavedCommuteNotificationRule,
-  networkId: NetworkId,
+  networkId: CommuteNetworkId,
 ): AccountSavedCommuteNotificationRule {
   const normalized = normalizeSavedCommuteNotificationRule(rule);
   return networkId === "regional"
@@ -172,7 +174,7 @@ export function hasInvalidNotificationSchedule(rule: AccountSavedCommuteNotifica
   });
 }
 
-export function formatEventTypes(rule: AccountSavedCommuteNotificationRule, networkId: NetworkId): string {
+export function formatEventTypes(rule: AccountSavedCommuteNotificationRule, networkId: CommuteNetworkId): string {
   const availableEventTypes = notificationEventOptionsForNetwork(networkId);
   const labels = availableEventTypes
     .filter((eventType) => rule.eventTypes[eventType.key])

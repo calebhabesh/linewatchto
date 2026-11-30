@@ -200,6 +200,105 @@
   transform: scale(0.97);
 }
 
+/* A cross-network commute's parts in travel order ("GO & UP → TTC"). A System Map shows one
+   network, so the part on view is filled in its network's colour and pressing the other
+   switches to that map. Declared after the chip's Back button rules, which style every button. */
+.commute-preview-parts {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.commute-preview-parts__arrow {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.commute-path-preview-chip button.commute-preview-part,
+.dark .commute-path-preview-chip button.commute-preview-part,
+.high-contrast .commute-path-preview-chip button.commute-preview-part {
+  --part-color: #da291c;
+  align-items: center;
+  background: transparent;
+  border: 2px solid var(--part-color);
+  border-radius: 6px;
+  box-shadow: none;
+  color: var(--part-color);
+  display: inline-flex;
+  font-size: 0.66rem;
+  font-weight: 900;
+  gap: 5px;
+  letter-spacing: 0.04em;
+  min-height: 30px;
+  padding: 0 10px;
+  text-transform: uppercase;
+}
+
+.commute-path-preview-chip button.commute-preview-part.regional {
+  --part-color: #00853f;
+}
+
+.dark .commute-path-preview-chip button.commute-preview-part {
+  --part-color: #f87171;
+}
+
+.dark .commute-path-preview-chip button.commute-preview-part.regional {
+  --part-color: #34d399;
+}
+
+.high-contrast .commute-path-preview-chip button.commute-preview-part,
+.high-contrast .commute-path-preview-chip button.commute-preview-part.regional {
+  --part-color: #ffffff;
+}
+
+.commute-path-preview-chip button.commute-preview-part:focus-visible,
+.dark .commute-path-preview-chip button.commute-preview-part:focus-visible,
+.high-contrast .commute-path-preview-chip button.commute-preview-part:focus-visible {
+  outline: 2px solid var(--part-color);
+  outline-offset: 2px;
+}
+
+.commute-path-preview-chip button.commute-preview-part:not([aria-pressed="true"]):hover,
+.dark .commute-path-preview-chip button.commute-preview-part:not([aria-pressed="true"]):hover,
+.high-contrast .commute-path-preview-chip button.commute-preview-part:not([aria-pressed="true"]):hover {
+  background: color-mix(in srgb, var(--part-color) 14%, transparent);
+  box-shadow: none;
+  color: var(--part-color);
+}
+
+/* The part on view: filled, and pressing it again does nothing. */
+.commute-path-preview-chip button.commute-preview-part[aria-pressed="true"],
+.dark .commute-path-preview-chip button.commute-preview-part[aria-pressed="true"] {
+  background: var(--part-color);
+  color: #ffffff;
+  cursor: default;
+}
+
+.commute-path-preview-chip button.commute-preview-part[aria-pressed="true"]:active,
+.dark .commute-path-preview-chip button.commute-preview-part[aria-pressed="true"]:active,
+.high-contrast .commute-path-preview-chip button.commute-preview-part[aria-pressed="true"]:active {
+  transform: none;
+}
+
+.dark .commute-path-preview-chip button.commute-preview-part[aria-pressed="true"] {
+  color: #0f172a;
+}
+
+.high-contrast .commute-path-preview-chip button.commute-preview-part[aria-pressed="true"] {
+  background: #ffffff;
+  color: #000000;
+  cursor: default;
+}
+
+/* A part with no ride: only its station shows, so it says it is a walk. */
+.commute-preview-part__walk {
+  font-weight: 800;
+  opacity: 0.8;
+  text-transform: none;
+}
+
 @media (max-width: 767px) {
   .commute-path-preview-chip {
     animation: commute-preview-mobile-enter 280ms cubic-bezier(0.18, 0.9, 0.26, 1) both;

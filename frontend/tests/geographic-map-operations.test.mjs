@@ -193,6 +193,7 @@ describe("Geographic map operations", () => {
         "transit-train-markers": createMockSource("transit-train-markers"),
         "transit-commute-links": createMockSource("transit-commute-links"),
         "transit-commute-stations": createMockSource("transit-commute-stations"),
+        "transit-commute-walk": createMockSource("transit-commute-walk"),
       };
 
       const mockMap = {
@@ -208,13 +209,14 @@ describe("Geographic map operations", () => {
         trainMarkers: { type: "FeatureCollection", features: [{ id: "t1" }] },
         commuteLinks: { type: "FeatureCollection", features: [{ id: "c1" }] },
         commuteStations: { type: "FeatureCollection", features: [{ id: "cs1" }] },
+        commuteWalk: { type: "FeatureCollection", features: [{ id: "w1" }] },
       };
 
       updateGeographicDynamicSources(mockMap, overlayData);
 
       assert.equal(stats.sourceUpdates, 1);
       assert.equal(stats.events.at(-1)?.type, "sourceUpdate");
-      assert.equal(setDataCalls.length, 7);
+      assert.equal(setDataCalls.length, 8);
       assert.equal(setDataCalls.find((c) => c.name === "transit-impacts")?.data, overlayData.impactedLinks);
       assert.equal(setDataCalls.find((c) => c.name === "transit-impact-stations")?.data, overlayData.impactedStations);
       assert.equal(setDataCalls.find((c) => c.name === "transit-impact-badges")?.data, overlayData.impactBadges);
@@ -222,6 +224,8 @@ describe("Geographic map operations", () => {
       assert.equal(setDataCalls.find((c) => c.name === "transit-train-markers")?.data, overlayData.trainMarkers);
       assert.equal(setDataCalls.find((c) => c.name === "transit-commute-links")?.data, overlayData.commuteLinks);
       assert.equal(setDataCalls.find((c) => c.name === "transit-commute-stations")?.data, overlayData.commuteStations);
+      // A cross-network commute's walk between its two transfer stations.
+      assert.equal(setDataCalls.find((c) => c.name === "transit-commute-walk")?.data, overlayData.commuteWalk);
 
       // A hover changes only the arrows: only they are sent again, not every alert's geometry.
       setDataCalls.length = 0;
@@ -572,7 +576,7 @@ describe("Geographic map operations", () => {
         selection: { kind: "suspension", id: "susp-789" },
       });
 
-      assert.equal(sourcesUpdated.length, 7);
+      assert.equal(sourcesUpdated.length, 8);
       assert.ok(paintCalls.some((c) => c.id === "transit-routes" && c.prop === "line-opacity"));
       assert.ok(filterCalls.some((c) => c.id === "transit-station-selection"));
       assert.ok(filterCalls.some((c) => c.id === "transit-impacts-selection"));
@@ -604,7 +608,7 @@ describe("Geographic map operations", () => {
 
       applyDynamicDataAndFilters(mockMap, overlay, "line-1", "finch", "card-1");
 
-      assert.equal(sourcesUpdated.length, 7);
+      assert.equal(sourcesUpdated.length, 8);
       assert.deepEqual(
         filterCalls.find((c) => c.id === "transit-station-selection")?.filter,
         ["==", ["get", "stationId"], "finch"],
@@ -617,7 +621,7 @@ describe("Geographic map operations", () => {
   });
 
   describe("installTransitLayers", () => {
-    it("registers static and dynamic sources, installs 33 layers, and is idempotent", () => {
+    it("registers static and dynamic sources, installs 34 layers, and is idempotent", () => {
       const addedSources = {};
       const addedLayers = [];
 
@@ -665,6 +669,7 @@ describe("Geographic map operations", () => {
       assert.ok(addedSources["transit-impact-badges"]);
       assert.ok(addedSources["transit-commute-links"]);
       assert.ok(addedSources["transit-commute-stations"]);
+      assert.ok(addedSources["transit-commute-walk"]);
       assert.ok(addedSources["transit-impact-arrows"]);
       assert.ok(addedSources["transit-train-markers"]);
 
@@ -677,7 +682,11 @@ describe("Geographic map operations", () => {
       assert.ok(addedLayers.find((l) => l.id === "transit-train-markers-halo"));
 
       const layerCount = addedLayers.length;
-      assert.equal(layerCount, 33, "Should install exactly 33 transit layers");
+      assert.equal(layerCount, 34, "Should install exactly 34 transit layers");
+      // The walk between networks is dashed and sits under the commute route's stroke.
+      const walkLayer = addedLayers.find((l) => l.id === "transit-commute-walk");
+      assert.ok(walkLayer?.paint["line-dasharray"]);
+      assert.ok(addedLayers.indexOf(walkLayer) < addedLayers.findIndex((l) => l.id === "transit-commute-line"));
 
       // The selected alert's glow sits under its band, and both are wider than
       // the alert line so the selection shows beside its glyphs.

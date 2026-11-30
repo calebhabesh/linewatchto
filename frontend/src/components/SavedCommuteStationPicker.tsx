@@ -1,29 +1,35 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
 import {
   buildStationLineGroups,
-  searchStations,
+  lineNetworkId,
+  networkOrder,
   stationSearchLineById,
   type StationSearchLine,
 } from "../app/station-search";
-import type { StationSummary } from "../app/station-data";
 import {
-  calculateMobilePickerAlignmentScroll,
-  calculateCommuteStationPopoverCoords,
-  isVisualKeyboardOpen,
-  type CommuteStationPopoverCoords,
-} from "./commute-station-popover";
+  CROSS_NETWORK_HEADINGS,
+  crossNetworkStationNetwork,
+  searchCrossNetworkStations,
+  sharedNameNetworkCaptions,
+} from "../app/cross-network-draft";
+import { regionalLineLabel, type NetworkId } from "../app/regional-data";
+import type { StationSummary } from "../app/station-data";
+import { calculateMobilePickerAlignmentScroll } from "./commute-station-popover";
 import { MOBILE_VIEWPORT_QUERY } from "../hooks/useMobilePerformanceMode";
+import { useCommutePickerPopover } from "../hooks/useCommutePickerPopover";
 import { TransitLineBadge } from "./TransitLineBadge";
 
 type Props = {
   label: string;
   placeholder: string;
   value: string;
+  /** One network's stations, or both keyed by network (`ttc:union`), which the picker sections by network. */
   stations: StationSummary[];
+  /** The map's network: its section comes first, and its matches lead equally good ones. */
+  currentNetworkId?: NetworkId;
   blockedStationId?: string;
   blockedLabel?: string;
   /** More stations to refuse, each with its reason (the via picker refuses both route ends). */
@@ -36,22 +42,66 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
 };
 
+/** A line's stations, and its network when the picker lists both. */
+type NetworkLineGroup = ReturnType<typeof buildStationLineGroups>[number] & { networkId: NetworkId | null };
+
+/**
+ * The popover width at which the search field shows its whole placeholder ("Search TTC and
+ * GO/UP stations..."): the text's width plus the row's icon, gaps, clear button and insets,
+ * which stay the same at any popover width.
+ */
+function measureSearchFieldWidth(popover: HTMLElement | null) {
+  const input = popover?.querySelector<HTMLInputElement>(".commute-station-search-row input");
+  const context = input?.placeholder ? document.createElement("canvas").getContext("2d") : null;
+  if (!popover || !input || !context) return 0;
+  const style = window.getComputedStyle(input, "::placeholder");
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const chrome = popover.getBoundingClientRect().width - input.getBoundingClientRect().width;
+  return Math.ceil(context.measureText(input.placeholder).width + chrome) + 4;
+}
+
+/** "Line 1 Yonge-University", "Barrie Line", "UP Express": a tile shows only the badge. */
+function lineTileLabel(line: StationSearchLine) {
+  return lineNetworkId(line.id) === "regional" ? regionalLineLabel(line.id) : `Line ${line.number} ${line.name}`;
+}
+
 function lineById(lineId: string) {
   return stationSearchLineById(lineId);
+}
+
+function NetworkSectionHeading({ networkId, current }: { networkId: NetworkId; current: boolean }) {
+  return (
+    <div className={`station-search-network-heading commute-station-network-heading ${networkId}`} aria-hidden="true">
+      {CROSS_NETWORK_HEADINGS[networkId]}
+      {current ? <span>Current Map</span> : null}
+    </div>
+  );
 }
 
 function StationLineBadge({ line }: { line: StationSearchLine }) {
   return <TransitLineBadge lineId={line.id} lineNumber={line.number} lineName={line.name} size={20} decorative />;
 }
 
+/** A station's name, with a quiet network caption where both networks use it ("Union  TTC"). */
+function StationName({ name, caption }: { name: string; caption?: string }) {
+  return (
+    <>
+      <span className="commute-station-name-text">{name}</span>
+      {caption ? <span className="commute-station-network-caption">{caption}</span> : null}
+    </>
+  );
+}
+
 function StationOption({
   station,
+  caption,
   selected,
   disabled,
   disabledReason,
   onChoose,
 }: {
   station: StationSummary;
+  caption?: string;
   selected: boolean;
   disabled: boolean;
   disabledReason: string;
@@ -73,7 +123,7 @@ function StationOption({
       title={disabled ? disabledReason : station.name}
     >
       <span className="commute-station-option-name">
-        <span className="commute-station-name-text">{station.name}</span>
+        <StationName name={station.name} caption={caption} />
       </span>
       <span className="commute-station-line-badges">
         {lines.map((line) => (
@@ -89,6 +139,7 @@ export function SavedCommuteStationPicker({
   placeholder,
   value,
   stations,
+  currentNetworkId = "ttc",
   blockedStationId,
   blockedLabel = "Already selected",
   blockedStations,
@@ -103,108 +154,71 @@ export function SavedCommuteStationPicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [localOpen, setLocalOpen] = useState(false);
-  const [mobileInline, setMobileInline] = useState(false);
   const open = isOpen !== undefined ? isOpen : localOpen;
   const setOpen = onOpenChange !== undefined ? onOpenChange : setLocalOpen;
   const [query, setQuery] = useState("");
   const [expandedLineId, setExpandedLineId] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
-  const [coords, setCoords] = useState<CommuteStationPopoverCoords | null>(null);
+  const { mobileInline, placement, popoverStyle, mountPopover } = useCommutePickerPopover({
+    open,
+    setOpen,
+    rootRef,
+    popoverRef,
+    expanded: Boolean(expandedLineId),
+    inputFocused,
+    // Wide enough to show the whole search placeholder.
+    measureMinWidth: measureSearchFieldWidth,
+  });
 
   const selectedStation = useMemo(
     () => stations.find((station) => station.id === value) ?? null,
     [stations, value],
   );
-  const results = useMemo(() => searchStations(stations, query, 8), [stations, query]);
-  const lineGroups = useMemo(() => buildStationLineGroups(stations), [stations]);
-  const isExpanded = Boolean(expandedLineId) && !query.trim();
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(MOBILE_VIEWPORT_QUERY);
-    const sync = () => setMobileInline(mediaQuery.matches);
-    sync();
-    mediaQuery.addEventListener("change", sync);
-    return () => mediaQuery.removeEventListener("change", sync);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const mobileViewport = window.matchMedia(MOBILE_VIEWPORT_QUERY).matches;
-    const focusTimer = mobileViewport
-      ? null
-      : window.setTimeout(() => inputRef.current?.focus(), 40);
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (target instanceof Element && target.closest(".panel-heading")) {
-        return;
-      }
-      if (
-        rootRef.current && !rootRef.current.contains(target) &&
-        popoverRef.current && !popoverRef.current.contains(target)
-      ) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      if (focusTimer !== null) window.clearTimeout(focusTimer);
-      document.removeEventListener("pointerdown", handlePointerDown);
-    };
-  }, [open, setOpen]);
-
-  // Size before paint: expanding must never show the station column inside the
-  // collapsed popover width, which squeezes the line list for a frame.
-  useLayoutEffect(() => {
-    if (!open || !rootRef.current) {
-      setCoords(null);
-      return;
+  const spansNetworks = useMemo(
+    () => stations.some((station) => crossNetworkStationNetwork(station) !== null),
+    [stations],
+  );
+  const networkCaptions = useMemo(() => sharedNameNetworkCaptions(stations), [stations]);
+  // A list of both networks shows a few more matches, sectioned by network.
+  const searchGroups = useMemo(
+    () => query.trim() ? searchCrossNetworkStations(stations, query, currentNetworkId, spansNetworks ? 10 : 8) : [],
+    [currentNetworkId, query, spansNetworks, stations],
+  );
+  const lineGroups = useMemo((): NetworkLineGroup[] => {
+    const groups = buildStationLineGroups(stations);
+    if (!spansNetworks) return groups.map((group) => ({ ...group, networkId: null }));
+    return networkOrder(currentNetworkId).flatMap((networkId) => groups
+      .filter((group) => lineNetworkId(group.line.id) === networkId)
+      .map((group) => ({ ...group, networkId })));
+  }, [currentNetworkId, spansNetworks, stations]);
+  // Section a list only when it holds both networks, or another network than the map's.
+  const showNetworkHeadings = (networkIds: Array<NetworkId | null>) =>
+    networkIds.length > 1 || (networkIds[0] !== null && networkIds[0] !== currentNetworkId);
+  const searchShowsHeadings = showNetworkHeadings(searchGroups.map((group) => group.networkId));
+  const lineSections = useMemo(() => {
+    const sections: Array<{ networkId: NetworkId | null; groups: NetworkLineGroup[] }> = [];
+    for (const group of lineGroups) {
+      const last = sections.at(-1);
+      if (last && last.networkId === group.networkId) last.groups.push(group);
+      else sections.push({ networkId: group.networkId, groups: [group] });
     }
+    return sections;
+  }, [lineGroups]);
+  const linesShowHeadings = showNetworkHeadings(lineSections.map((section) => section.networkId));
+  const isExpanded = Boolean(expandedLineId) && !query.trim();
+  // Say which networks the list holds: one editor lists both, the via picker only the TTC.
+  const searchPlaceholder = useMemo(() => {
+    const networks = new Set(stations.flatMap((station) => station.lineIds.map(lineNetworkId)));
+    if (networks.size > 1) return "Search TTC and GO/UP stations...";
+    return networks.has("regional") ? "Search GO/UP stations..." : "Search TTC stations...";
+  }, [stations]);
 
-    const updateCoords = () => {
-      const trigger = rootRef.current?.querySelector(".commute-station-trigger");
-      if (trigger) {
-        const rect = trigger.getBoundingClientRect();
-        const visualViewport = window.visualViewport;
-        const viewport = {
-          left: visualViewport?.offsetLeft ?? 0,
-          top: visualViewport?.offsetTop ?? 0,
-          width: visualViewport?.width ?? window.innerWidth,
-          height: visualViewport?.height ?? window.innerHeight,
-        };
-        const mobileViewport = window.matchMedia(MOBILE_VIEWPORT_QUERY).matches;
-        const scrollContainer = rootRef.current?.closest(".floating-panel-scroll");
-        const containerRect = scrollContainer ? scrollContainer.getBoundingClientRect() : null;
-        const mobileSearchActive = mobileViewport && (
-          inputFocused || isVisualKeyboardOpen(viewport, window.innerHeight)
-        );
-
-        setCoords(calculateCommuteStationPopoverCoords({
-          trigger: rect,
-          viewport,
-          container: containerRect,
-          mobile: mobileViewport,
-          expanded: Boolean(expandedLineId),
-          mobileSearchActive,
-        }));
-      }
-    };
-
-    updateCoords();
-    const visualViewport = window.visualViewport;
-    window.addEventListener("scroll", updateCoords, true);
-    window.addEventListener("resize", updateCoords);
-    visualViewport?.addEventListener("resize", updateCoords);
-    visualViewport?.addEventListener("scroll", updateCoords);
-
-    return () => {
-      window.removeEventListener("scroll", updateCoords, true);
-      window.removeEventListener("resize", updateCoords);
-      visualViewport?.removeEventListener("resize", updateCoords);
-      visualViewport?.removeEventListener("scroll", updateCoords);
-    };
-  }, [open, expandedLineId, inputFocused]);
+  // Desktop: type straight away. Phones wait for a tap so the keyboard doesn't jump up.
+  useEffect(() => {
+    if (!open || window.matchMedia(MOBILE_VIEWPORT_QUERY).matches) return;
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 40);
+    return () => window.clearTimeout(focusTimer);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !inputFocused || !mobileInline) return;
@@ -275,11 +289,6 @@ export function SavedCommuteStationPicker({
     setOpen(false);
   }
 
-  function mountPopover(popover: ReactNode) {
-    if (mobileInline) return popover;
-    return createPortal(popover, document.querySelector(".linewatch-shell") || document.body);
-  }
-
   return (
     <div ref={rootRef} className="commute-station-picker" data-open={open ? "true" : "false"}>
       <span className="commute-station-label">{label}</span>
@@ -291,7 +300,11 @@ export function SavedCommuteStationPicker({
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
       >
-        <span>{selectedStation?.name ?? placeholder}</span>
+        <span className="commute-station-trigger-text">
+          {selectedStation
+            ? <StationName name={selectedStation.name} caption={networkCaptions.get(selectedStation.id)} />
+            : placeholder}
+        </span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>
 
@@ -307,24 +320,8 @@ export function SavedCommuteStationPicker({
               data-searching={query.trim() ? "true" : "false"}
               data-input-focused={inputFocused ? "true" : "false"}
               data-mobile-inline={mobileInline ? "true" : "false"}
-              data-placement={coords?.placement ?? "below"}
-              style={coords
-                ? mobileInline
-                  ? {
-                      maxHeight: `${coords.maxHeight}px`,
-                      zIndex: 9999,
-                    }
-                  : {
-                      position: "fixed",
-                      top: coords.top !== undefined ? `${coords.top}px` : "auto",
-                      bottom: coords.bottom !== undefined ? `${coords.bottom}px` : "auto",
-                      left: `${coords.left}px`,
-                      width: `${coords.width}px`,
-                      maxHeight: `${coords.maxHeight}px`,
-                      right: "auto",
-                      zIndex: 9999,
-                    }
-                : undefined}
+              data-placement={placement}
+              style={popoverStyle}
             >
               <div className="commute-station-search-row">
                 <Search size={15} aria-hidden="true" />
@@ -342,7 +339,7 @@ export function SavedCommuteStationPicker({
                       clearSearchOrClose();
                     }
                   }}
-                  placeholder="Search stations..."
+                  placeholder={searchPlaceholder}
                   className="submenu-search-input"
                   aria-label={`Search ${label.toLowerCase()} stations`}
                 />
@@ -373,17 +370,32 @@ export function SavedCommuteStationPicker({
 
               {query.trim() ? (
                 <div className="commute-station-options">
-                  {results.length > 0 ? (
-                    results.map((result) => (
-                      <StationOption
-                        key={result.station.id}
-                        station={result.station}
-                        selected={result.station.id === value}
-                        disabled={blockedReasonFor(result.station.id) !== null}
-                        disabledReason={blockedReasonFor(result.station.id) ?? ""}
-                        onChoose={chooseStation}
-                      />
-                    ))
+                  {searchGroups.length > 0 ? (
+                    searchGroups.map((group) => {
+                      const options = group.results.map((result) => (
+                        <StationOption
+                          key={result.station.id}
+                          station={result.station}
+                          caption={networkCaptions.get(result.station.id)}
+                          selected={result.station.id === value}
+                          disabled={blockedReasonFor(result.station.id) !== null}
+                          disabledReason={blockedReasonFor(result.station.id) ?? ""}
+                          onChoose={chooseStation}
+                        />
+                      ));
+                      if (!group.networkId || !searchShowsHeadings) return options;
+                      return (
+                        <div
+                          key={group.networkId}
+                          className="commute-station-network-group"
+                          role="group"
+                          aria-label={CROSS_NETWORK_HEADINGS[group.networkId]}
+                        >
+                          <NetworkSectionHeading networkId={group.networkId} current={group.networkId === currentNetworkId} />
+                          {options}
+                        </div>
+                      );
+                    })
                   ) : (
                     <p className="commute-station-empty">No mapped station matches.</p>
                   )}
@@ -392,33 +404,49 @@ export function SavedCommuteStationPicker({
                 <div className="commute-station-browse-container">
                   <div className="commute-station-lines-column">
                     <div className="commute-station-lines-list">
-                      {lineGroups.map((group) => {
-                        const expanded = expandedLineId === group.line.id;
+                      {lineSections.map((section) => {
+                        // Badge tiles keep every line of both networks in view at once.
+                        const tiles = (
+                          <div className="commute-station-line-tiles">
+                            {section.groups.map((group) => {
+                              const expanded = expandedLineId === group.line.id;
+                              const name = lineTileLabel(group.line);
+                              return (
+                                <button
+                                  key={group.line.id}
+                                  type="button"
+                                  className={`site-dropdown-option commute-station-line-trigger commute-station-line-tile ${expanded ? "selected active" : ""}`}
+                                  style={{ "--line-color": group.line.color } as CSSProperties}
+                                  onClick={() => setExpandedLineId((current) => current === group.line.id ? null : group.line.id)}
+                                  aria-expanded={expanded}
+                                  aria-label={name}
+                                  title={name}
+                                >
+                                  <TransitLineBadge
+                                    lineId={group.line.id}
+                                    lineNumber={group.line.number}
+                                    lineName={group.line.name}
+                                    size={28}
+                                    decorative
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                        if (!section.networkId || !linesShowHeadings) {
+                          return <div key={section.networkId ?? "lines"}>{tiles}</div>;
+                        }
                         return (
-                          <button
-                            key={group.line.id}
-                            type="button"
-                            className={`site-dropdown-option commute-station-line-trigger ${expanded ? "selected active" : ""}`}
-                            onClick={() => setExpandedLineId((current) => current === group.line.id ? null : group.line.id)}
-                            aria-expanded={expanded}
+                          <div
+                            key={section.networkId}
+                            className="commute-station-network-group"
+                            role="group"
+                            aria-label={CROSS_NETWORK_HEADINGS[section.networkId]}
                           >
-                            <span>
-                              <TransitLineBadge
-                                lineId={group.line.id}
-                                lineNumber={group.line.number}
-                                lineName={group.line.name}
-                                size={24}
-                                decorative
-                              />
-                              <span className="commute-station-line-copy">
-                                <span className="commute-station-line-title">
-                                  {group.line.id.startsWith("regional-") ? group.line.number : `Line ${group.line.number}`}
-                                </span>
-                                <span className="commute-station-line-name">{group.line.name}</span>
-                              </span>
-                            </span>
-                            <ChevronRight size={15} aria-hidden="true" className="commute-station-line-chevron" />
-                          </button>
+                            <NetworkSectionHeading networkId={section.networkId} current={section.networkId === currentNetworkId} />
+                            {tiles}
+                          </div>
                         );
                       })}
                     </div>
@@ -458,6 +486,7 @@ export function SavedCommuteStationPicker({
                                 <StationOption
                                   key={`${expandedLineId}-${station.id}`}
                                   station={station}
+                                  caption={networkCaptions.get(station.id)}
                                   selected={station.id === value}
                                   disabled={blockedReasonFor(station.id) !== null}
                                   disabledReason={blockedReasonFor(station.id) ?? ""}

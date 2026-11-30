@@ -95,13 +95,13 @@ describe("My Stations UI", () => {
     assert.match(styles, /\.my-stations-picker-section-heading\s*\{[^}]*font-size:\s*14px;[^}]*min-height:\s*48px;/s);
     assert.match(styles, /\.dark \.my-stations-row,[\s\S]*?background-color:\s*rgb\(21, 24, 33\) !important;/s);
     assert.match(panel, /has-line-accent/);
-    assert.match(panel, /borderLeftColor: group\.line\.color/);
+    assert.match(panel, /"--edge": group\.line\.color/);
     assert.match(panel, /<Bookmark size=\{28\} fill=\{saved \? "currentColor" : "none"\}/);
     assert.doesNotMatch(panel, /pending \? \(saved \? "Removing\.\.\."/);
     assert.match(styles, /\.my-stations-picker-action\s*\{[^}]*flex:\s*0 0 44px;[^}]*height:\s*44px;[^}]*min-height:\s*44px;[^}]*width:\s*44px;/s);
     assert.doesNotMatch(styles, /\.my-stations-picker-action\s*\{[^}]*(?:border|border-radius|background):/s);
     assert.match(styles, /\.my-stations-picker-row\s*\{[^}]*min-height:\s*0;/s);
-    assert.match(styles, /\.my-stations-picker-section-heading\.has-line-accent\s*\{[^}]*border-left-width:\s*2px;/s);
+    assert.match(styles, /\.my-stations-picker-section-heading\.has-line-accent\s*\{[^}]*--edge-card-dark:/s);
   });
 
   it("enriches saved rows with condensed disruptions and source-labeled arrivals", () => {

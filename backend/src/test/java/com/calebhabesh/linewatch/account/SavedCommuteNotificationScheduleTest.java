@@ -93,4 +93,20 @@ class SavedCommuteNotificationScheduleTest {
         assertThat(SavedCommuteNotificationSchedule.overlaps(0, 390, 570,
             Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2028-01-01T00:00:00Z"))).isFalse();
     }
+
+    @Test
+    void aLaterPartsTripTimesRunOnPastTheLegsWindow() {
+        SavedCommuteNotificationSchedule.Window morning = new SavedCommuteNotificationSchedule.Window(62, 6 * 60 + 30, 9 * 60 + 30);
+
+        assertThat(morning.extendedBy(3601)).isEqualTo(new SavedCommuteNotificationSchedule.Window(62, 6 * 60 + 30, 10 * 60 + 31));
+        assertThat(morning.extendedBy(0)).isSameAs(morning);
+        // Past midnight, and to a whole day.
+        assertThat(new SavedCommuteNotificationSchedule.Window(32, 23 * 60, 23 * 60 + 30).extendedBy(3600))
+            .isEqualTo(new SavedCommuteNotificationSchedule.Window(32, 23 * 60, 30));
+        assertThat(new SavedCommuteNotificationSchedule.Window(62, 0, 23 * 60).extendedBy(7200))
+            .isEqualTo(new SavedCommuteNotificationSchedule.Window(62, null, null));
+        // No days stays no days (unlike a routing window).
+        SavedCommuteNotificationSchedule.Window none = new SavedCommuteNotificationSchedule.Window(0, 6 * 60, 7 * 60);
+        assertThat(SavedCommuteNotificationSchedule.matches(none.extendedBy(600), java.time.Instant.parse("2026-06-05T10:30:00Z"))).isFalse();
+    }
 }

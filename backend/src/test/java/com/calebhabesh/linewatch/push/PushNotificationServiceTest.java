@@ -1181,6 +1181,38 @@ class PushNotificationServiceTest {
     }
 
     @Test
+    void aCrossNetworkCommuteKeepsEachNetworksNotificationsWhileItsDataIsStale() {
+        String endpoint = "https://fcm.googleapis.com/fcm/send/cross-network-test";
+        String endpointHash = PushNotificationService.hashEndpoint(endpoint);
+        PushSubscriptionEntity subscription = PushSubscriptionEntity.create(
+            "sub_cross", account, endpoint, endpointHash, "p256dh", "auth", "Android", clock.instant()
+        );
+        SavedCommuteEntity commute = SavedCommuteEntity.create(
+            "commute_cross", account, "Work", "cross", "milton", "dundas", true, clock.instant());
+        commute.updateNetworks("regional", "ttc", clock.instant());
+        commute.updateTransferPoint("union", false, clock.instant());
+        when(subscriptionRepository.findByAccountIdAndEndpointHash("user_1", endpointHash))
+            .thenReturn(Optional.of(subscription));
+        when(savedCommuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
+        when(preferenceService.preferenceEntityForAccountId("user_1")).thenReturn(
+            PushNotificationPreferenceEntity.create(account, clock.instant())
+        );
+        when(preferenceService.subscribedLineIds("user_1")).thenReturn(List.of());
+        PushRequests.SubscriptionEndpointRequest request = new PushRequests.SubscriptionEndpointRequest(endpoint);
+
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        when(regionalIngestionFreshness.isFresh()).thenReturn(false);
+        assertThat(service.activeNotifications(account, request).cleanupAllowed()).isFalse();
+
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(false);
+        when(regionalIngestionFreshness.isFresh()).thenReturn(true);
+        assertThat(service.activeNotifications(account, request).cleanupAllowed()).isFalse();
+
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        assertThat(service.activeNotifications(account, request).cleanupAllowed()).isTrue();
+    }
+
+    @Test
     void activeNotificationsHonorsIndependentTtcAndRegionalFreshness() {
         String endpoint = "https://fcm.googleapis.com/fcm/send/freshness-test";
         String endpointHash = PushNotificationService.hashEndpoint(endpoint);

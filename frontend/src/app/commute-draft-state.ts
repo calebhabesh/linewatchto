@@ -6,13 +6,16 @@ export interface SavedCommuteDraft {
   editingCommuteId: string | null;
   originStationId: string;
   destinationStationId: string;
-  /** TTC only; "" uses the default route. Absent from drafts saved before via stations. */
+  /** The TTC part's route; "" uses the default route. Absent from drafts saved before via stations. */
   viaStationId?: string;
+  /** Each end's network (one editor lists both networks), and the transfer point ("" for the fastest). */
+  originNetworkId?: NetworkId;
+  destinationNetworkId?: NetworkId;
+  transferPointId?: string;
   watchReturnTrip: boolean;
   newNotificationRule: AccountSavedCommuteNotificationRule;
   showNotificationSettings: boolean;
   showRoutingDisclaimer: boolean;
-  draftNetworkId: NetworkId;
   commuteError: string | null;
 }
 

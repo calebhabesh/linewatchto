@@ -42,8 +42,39 @@ public final class AccountResponses {
         Instant createdAt,
         Instant updatedAt,
         String viaStationId,
-        String viaStationName
+        String viaStationName,
+        String originNetworkId,
+        String destinationNetworkId,
+        TransferPointResponse transferPoint
     ) {
+        public SavedCommuteResponse(
+            String id,
+            String label,
+            String networkId,
+            String originStationId,
+            String originStationName,
+            String destinationStationId,
+            String destinationStationName,
+            String routeLabel,
+            boolean watchReturnTrip,
+            CommuteResponses.CommuteLegResponse outboundLeg,
+            CommuteResponses.CommuteLegResponse returnLeg,
+            CommuteResponses.PathResponse path,
+            CommuteResponses.ImpactResponse impact,
+            SavedCommuteNotificationRuleResponse notificationRule,
+            Instant createdAt,
+            Instant updatedAt,
+            String viaStationId,
+            String viaStationName
+        ) {
+            this(
+                id, label, networkId, originStationId, originStationName, destinationStationId,
+                destinationStationName, routeLabel, watchReturnTrip, outboundLeg, returnLeg,
+                path, impact, notificationRule, createdAt, updatedAt, viaStationId, viaStationName,
+                networkId, networkId, null
+            );
+        }
+
         public SavedCommuteResponse(
             String id,
             String label,
@@ -189,7 +220,33 @@ public final class AccountResponses {
         }
     }
 
-    public record SavedCommuteListResponse(List<SavedCommuteResponse> commutes) {}
+    /**
+     * {@code transferPoints}: where a cross-network commute can change between GO/UP and the TTC,
+     * for the route editor's Change At choice.
+     */
+    public record SavedCommuteListResponse(List<SavedCommuteResponse> commutes, List<TransferPointResponse> transferPoints) {
+        public SavedCommuteListResponse(List<SavedCommuteResponse> commutes) {
+            this(commutes, List.of());
+        }
+    }
+
+    /**
+     * A place a cross-network commute changes networks (CrossNetworkTransfers): its two stations,
+     * the reviewed walk between their platforms, and whether that walk is outside both stations.
+     * On a commute, {@code chosen} says the rider picked it; otherwise it is the fastest one for the
+     * commute's trip times when the route was last saved.
+     */
+    public record TransferPointResponse(
+        String id,
+        String name,
+        String regionalStationId,
+        String regionalStationName,
+        String ttcStationId,
+        String ttcStationName,
+        int walkSeconds,
+        boolean outdoor,
+        boolean chosen
+    ) {}
 
     public static SavedCommuteNotificationRuleResponse defaultNotificationRule() {
         return new SavedCommuteNotificationRuleResponse(

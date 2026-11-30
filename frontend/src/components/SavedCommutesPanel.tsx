@@ -5,6 +5,7 @@ import { Check, Info, Navigation, Plus, Search } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import type { AccountState } from "../app/auth-data.ts";
 import {
+  commuteMatchesNetworkFilter,
   createSavedCommute,
   defaultSavedCommuteNotificationRule,
   deleteSavedCommute,
@@ -13,11 +14,21 @@ import {
   updateSavedCommute,
   updateSavedCommuteNotificationRule,
   type AccountCommuteLegId,
+  type AccountCommuteTransferPoint,
   type AccountMatchedImpact,
   type AccountSavedCommute,
   type AccountSavedCommuteNotificationRule,
+  type CommuteNetworkId,
   type SavedCommuteSort,
 } from "../app/commute-data.ts";
+import {
+  crossNetworkStationKey,
+  crossNetworkStations,
+  draftCommuteNetworkId,
+  isTransferPointPair,
+  parseCrossNetworkStationKey,
+  stationOn,
+} from "../app/cross-network-draft.ts";
 import {
   type SavedCommuteDraft,
   persistedCommuteDraftStore,
@@ -68,12 +79,16 @@ interface Props {
   setAccountCommutes: (commutes: AccountSavedCommute[]) => void;
   stationCatalogs: Record<NetworkId, StationSummary[]>;
   networkId: NetworkId;
+  /** Where a cross-network commute can change between GO/UP and the TTC. */
+  transferPoints?: AccountCommuteTransferPoint[];
   viewedCommuteId?: string | null;
   /** The route preview on the map now, whose card's View on Map reads Back. */
   viewedPathPreviewId?: string | null;
+  /** The network of the part on the map (a cross-network commute shows one part at a time). */
+  viewedPathPreviewNetworkId?: NetworkId | null;
   focusedCommuteId?: string | null;
   onFocusedCommuteIdChange?: (id: string | null) => void;
-  onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId) => void;
+  onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId, networkId?: NetworkId) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
   onClearViewedPath: (commuteId: string) => void;
   onRequestSignIn: () => void;
@@ -112,8 +127,10 @@ export function SavedCommutesPanel({
   setAccountCommutes,
   stationCatalogs,
   networkId,
+  transferPoints = [],
   viewedCommuteId,
   viewedPathPreviewId,
+  viewedPathPreviewNetworkId,
   focusedCommuteId: propFocusedCommuteId,
   onFocusedCommuteIdChange,
   onViewPath,
@@ -199,6 +216,10 @@ export function SavedCommutesPanel({
   const [originStationId, setOriginStationId] = useState(() => initialDraft?.originStationId ?? "");
   const [destinationStationId, setDestinationStationId] = useState(() => initialDraft?.destinationStationId ?? "");
   const [viaStationId, setViaStationId] = useState(() => initialDraft?.viaStationId ?? "");
+  // Each end's network (meaningful once its station is chosen) and the transfer point ("" picks the fastest).
+  const [originNetworkId, setOriginNetworkId] = useState<NetworkId>(() => initialDraft?.originNetworkId ?? networkId);
+  const [destinationNetworkId, setDestinationNetworkId] = useState<NetworkId>(() => initialDraft?.destinationNetworkId ?? networkId);
+  const [transferPointId, setTransferPointId] = useState(() => initialDraft?.transferPointId ?? "");
   const [saving, setSaving] = useState(false);
   const [commuteError, setCommuteError] = useState<string | null>(() => initialDraft?.commuteError ?? null);
   const [watchReturnTrip, setWatchReturnTrip] = useState(() => initialDraft?.watchReturnTrip ?? true);
@@ -335,7 +356,6 @@ export function SavedCommutesPanel({
       setInternalNetworkFilter(nextFilter);
     }
   };
-  const [draftNetworkId, setDraftNetworkId] = useState<NetworkId>(() => initialDraft?.draftNetworkId ?? networkId);
 
   useEffect(() => {
     if (activeView === "create") {
@@ -345,11 +365,13 @@ export function SavedCommutesPanel({
         originStationId,
         destinationStationId,
         viaStationId,
+        originNetworkId,
+        destinationNetworkId,
+        transferPointId,
         watchReturnTrip,
         newNotificationRule,
         showNotificationSettings,
         showRoutingDisclaimer,
-        draftNetworkId,
         commuteError,
       };
       setPersistedCommuteDraft(nextDraft);
@@ -362,11 +384,13 @@ export function SavedCommutesPanel({
     originStationId,
     destinationStationId,
     viaStationId,
+    originNetworkId,
+    destinationNetworkId,
+    transferPointId,
     watchReturnTrip,
     newNotificationRule,
     showNotificationSettings,
     showRoutingDisclaimer,
-    draftNetworkId,
     commuteError,
     onDraftChange,
   ]);
@@ -379,7 +403,23 @@ export function SavedCommutesPanel({
     return () => clearTimeout(timer);
   }, [successMessage]);
 
-  const stationSummaries = stationCatalogs[draftNetworkId];
+  // One editor for every commute: both networks' stations, each keyed by its network.
+  const bothNetworkStations = useMemo(() => crossNetworkStations(stationCatalogs), [stationCatalogs]);
+  const draftOrigin = originStationId ? { networkId: originNetworkId, stationId: originStationId } : null;
+  const draftDestination = destinationStationId ? { networkId: destinationNetworkId, stationId: destinationStationId } : null;
+  // TTC, GO/UP, or cross-network, once both ends are chosen.
+  const draftNetwork = draftCommuteNetworkId(draftOrigin, draftDestination);
+  // The draft's TTC ends: a via station routes the TTC part and cannot be one of them.
+  const draftTtcEndReasons: Record<string, string> = {
+    ...(draftDestination?.networkId === "ttc" ? { [draftDestination.stationId]: "Already selected as destination" } : {}),
+    ...(draftOrigin?.networkId === "ttc" ? { [draftOrigin.stationId]: "Already selected as origin" } : {}),
+  };
+  const draftHasTtcPart = draftOrigin?.networkId === "ttc" || draftDestination?.networkId === "ttc";
+  const draftEndsOnTwoNetworks = draftNetwork === "cross";
+  const draftTransferPoints = useMemo(() => draftEndsOnTwoNetworks
+    ? transferPoints.filter((point) => !(stationOn(point, originNetworkId) === originStationId
+      && stationOn(point, destinationNetworkId) === destinationStationId))
+    : [], [destinationNetworkId, destinationStationId, draftEndsOnTwoNetworks, originNetworkId, originStationId, transferPoints]);
   const stationNameFor = useCallback(
     (stationId: string, commuteNetworkId: NetworkId) => {
       return stationCatalogs[commuteNetworkId]?.find((station) => station.id === stationId)?.name ?? stationId;
@@ -390,11 +430,13 @@ export function SavedCommutesPanel({
   const visibleCommutes = useMemo(() => {
     const trimmedQuery = query.trim().toLowerCase();
     return accountCommutes.filter((commute) => {
-      const matchesNetwork = networkFilter === "all" || (commute.networkId ?? "ttc") === networkFilter;
-      if (!matchesNetwork) return false;
+      // A cross-network commute shows under both networks.
+      if (!commuteMatchesNetworkFilter(commute, networkFilter)) return false;
       if (!trimmedQuery) return true;
-      const originName = stationNameFor(commute.originStationId, commute.networkId ?? "ttc").toLowerCase();
-      const destName = stationNameFor(commute.destinationStationId, commute.networkId ?? "ttc").toLowerCase();
+      const originName = (commute.originStationName
+        || stationNameFor(commute.originStationId, commute.originNetworkId ?? "ttc")).toLowerCase();
+      const destName = (commute.destinationStationName
+        || stationNameFor(commute.destinationStationId, commute.destinationNetworkId ?? "ttc")).toLowerCase();
       return (
         commute.label.toLowerCase().includes(trimmedQuery) ||
         originName.includes(trimmedQuery) ||
@@ -493,9 +535,11 @@ export function SavedCommutesPanel({
     setOriginStationId("");
     setDestinationStationId("");
     setViaStationId("");
+    setOriginNetworkId(networkId);
+    setDestinationNetworkId(networkId);
+    setTransferPointId("");
     setWatchReturnTrip(true);
     setEditingCommuteId(null);
-    setDraftNetworkId(networkId);
     setShowRoutingDisclaimer(false);
     setShowNotificationSettings(false);
     setNewNotificationRule(cloneNotificationRule(defaultSavedCommuteNotificationRule));
@@ -505,7 +549,6 @@ export function SavedCommutesPanel({
 
   const startCreatingCommute = () => {
     resetRouteDraft();
-    setDraftNetworkId(networkId);
     setCommuteError(null);
     clearCommuteSwapAnimation();
     setQuery("");
@@ -513,12 +556,16 @@ export function SavedCommutesPanel({
   };
 
   const handleSaveCommute = async () => {
-    if (!originStationId || !destinationStationId) {
+    if (!draftOrigin || !draftDestination || !draftNetwork) {
       setCommuteError("Choose an origin and destination station.");
       return;
     }
-    if (originStationId === destinationStationId) {
+    if (draftNetwork !== "cross" && originStationId === destinationStationId) {
       setCommuteError("Choose two different stations.");
+      return;
+    }
+    if (isTransferPointPair(transferPoints, draftOrigin, draftDestination)) {
+      setCommuteError("Choose two different stations. These two are one transfer, a short walk apart.");
       return;
     }
     if (hasInvalidNotificationSchedule(newNotificationRule)) {
@@ -528,23 +575,31 @@ export function SavedCommutesPanel({
     setSaving(true);
     setCommuteError(null);
     try {
+      // Each end names its network: ends on one network save that network's commute, and
+      // ends on two save a cross-network one. An edit may move a commute between them.
+      const commuteNetwork: CommuteNetworkId = draftNetwork;
+      const endNetworks = { originNetworkId, destinationNetworkId };
       const saved = editingCommuteId
         ? await updateSavedCommute(editingCommuteId, {
             label: newLabel,
             originStationId,
             destinationStationId,
+            ...endNetworks,
+            // An empty transfer picks the fastest; an id keeps the rider's pick.
+            ...(commuteNetwork === "cross" ? { transferPointId } : {}),
             watchReturnTrip,
-            // An empty value clears a saved via station; GO/UP commutes have none.
-            ...(draftNetworkId === "ttc" ? { viaStationId } : {}),
+            // An empty value clears a saved via station; a route with no TTC part has none.
+            ...(draftHasTtcPart ? { viaStationId } : { viaStationId: "" }),
           })
         : await createSavedCommute({
             label: newLabel,
-            networkId: draftNetworkId,
+            ...endNetworks,
             originStationId,
             destinationStationId,
+            ...(commuteNetwork === "cross" && transferPointId ? { transferPointId } : {}),
             watchReturnTrip,
-            ...(draftNetworkId === "ttc" && viaStationId ? { viaStationId } : {}),
-            notificationRule: scopeNotificationRuleToNetwork(newNotificationRule, draftNetworkId),
+            ...(draftHasTtcPart && viaStationId ? { viaStationId } : {}),
+            notificationRule: scopeNotificationRuleToNetwork(newNotificationRule, commuteNetwork),
           });
       const targetCommuteId = editingCommuteId ?? saved.id;
       setAccountCommutes(
@@ -576,7 +631,10 @@ export function SavedCommutesPanel({
     setDestinationStationId(commute.destinationStationId);
     setViaStationId(commute.viaStationId ?? "");
     setWatchReturnTrip(commute.watchReturnTrip);
-    setDraftNetworkId(commute.networkId ?? "ttc");
+    const commuteNetwork = commute.networkId ?? "ttc";
+    setOriginNetworkId(commute.originNetworkId ?? (commuteNetwork === "cross" ? "regional" : commuteNetwork));
+    setDestinationNetworkId(commute.destinationNetworkId ?? (commuteNetwork === "cross" ? "ttc" : commuteNetwork));
+    setTransferPointId(commute.transferPoint?.chosen ? commute.transferPoint.id : "");
     setShowNotificationSettings(false);
     setShowRoutingDisclaimer(false);
     setCommuteError(null);
@@ -843,30 +901,38 @@ export function SavedCommutesPanel({
               <div className="commute-grid min-w-0 pb-3 flex flex-col gap-3">
                 <SavedCommuteRouteDraftEditor
                   editingCommuteId={editingCommuteId}
-                  draftNetworkId={draftNetworkId}
-                  onDraftNetworkIdChange={(netId) => {
-                    setDraftNetworkId(netId);
-                    setOriginStationId("");
-                    setDestinationStationId("");
-                    setViaStationId("");
-                    setActivePicker(null);
-                  }}
+                  draftNetworkId={draftNetwork}
+                  currentNetworkId={networkId}
                   newLabel={newLabel}
                   onLabelChange={setNewLabel}
-                  originStationId={originStationId}
+                  originStationId={draftOrigin ? crossNetworkStationKey(draftOrigin.networkId, draftOrigin.stationId) : ""}
                   onOriginStationIdChange={(id) => {
-                    setOriginStationId(id);
-                    // A via station cannot be a route end.
-                    if (id === viaStationId) setViaStationId("");
+                    const choice = parseCrossNetworkStationKey(id);
+                    if (!choice) return;
+                    setOriginNetworkId(choice.networkId);
+                    setOriginStationId(choice.stationId);
+                    // A via station cannot be a TTC end of the route.
+                    if (choice.networkId === "ttc" && choice.stationId === viaStationId) setViaStationId("");
                   }}
-                  destinationStationId={destinationStationId}
+                  destinationStationId={draftDestination
+                    ? crossNetworkStationKey(draftDestination.networkId, draftDestination.stationId)
+                    : ""}
                   onDestinationStationIdChange={(id) => {
-                    setDestinationStationId(id);
-                    if (id === viaStationId) setViaStationId("");
+                    const choice = parseCrossNetworkStationKey(id);
+                    if (!choice) return;
+                    setDestinationNetworkId(choice.networkId);
+                    setDestinationStationId(choice.stationId);
+                    if (choice.networkId === "ttc" && choice.stationId === viaStationId) setViaStationId("");
                   }}
                   viaStationId={viaStationId}
                   onViaStationIdChange={setViaStationId}
-                  stationSummaries={stationSummaries}
+                  stationSummaries={bothNetworkStations}
+                  viaStationSummaries={stationCatalogs.ttc}
+                  showViaPicker={draftHasTtcPart}
+                  viaBlockedStations={draftTtcEndReasons}
+                  transferPoints={draftTransferPoints}
+                  transferPointId={transferPointId}
+                  onTransferPointIdChange={setTransferPointId}
                   activePicker={activePicker}
                   onActivePickerChange={setActivePicker}
                   watchReturnTrip={watchReturnTrip}
@@ -1021,11 +1087,12 @@ export function SavedCommutesPanel({
                         onClearSwapAnimation={clearCommuteSwapAnimation}
                         stationNameFor={stationNameFor}
                         viewedPathPreviewId={viewedPathPreviewId}
+                        viewedPathPreviewNetworkId={viewedPathPreviewNetworkId}
                         onClearPath={onClearViewedPath}
-                        onViewPath={(com, legId) => {
+                        onViewPath={(com, legId, partNetworkId) => {
                           lastInteractedCommuteIdRef.current = com.id;
                           setFocusedCommuteId(com.id);
-                          onViewPath(com, legId);
+                          onViewPath(com, legId, partNetworkId);
                         }}
                         onViewImpactOnPath={handleViewImpactOnPath}
                         stopsExpanded={expandedCommuteId === commute.id}

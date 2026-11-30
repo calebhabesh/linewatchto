@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.push;
 import com.calebhabesh.linewatch.account.SavedCommuteAlertRules;
 import com.calebhabesh.linewatch.account.SavedCommuteEntity;
 import com.calebhabesh.linewatch.account.SavedCommuteNotificationSchedule;
+import com.calebhabesh.linewatch.account.SavedCommuteRoutes;
 import com.calebhabesh.linewatch.account.SavedCommuteTripTimes;
 import com.calebhabesh.linewatch.commute.CommuteImpactService;
 import com.calebhabesh.linewatch.commute.CommutePathService;
@@ -98,7 +99,7 @@ public class SavedCommutePushPlanner {
         if (commute == null || commute.getAccount() == null) {
             return List.of();
         }
-        if ("regional".equals(commute.getNetworkId())
+        if (commute.involvesRegional()
             && (regionalCommutePathService == null || regionalCommuteImpactService == null)) {
             return List.of();
         }
@@ -127,6 +128,25 @@ public class SavedCommutePushPlanner {
         return candidates;
     }
 
+    /**
+     * Whether {@code instant} is inside the trip times of the part of this leg that rides
+     * {@code lineId}: the leg's own window, or for a cross-network leg's later part, that window
+     * extended by the time to reach it.
+     */
+    public boolean inTripTimes(SavedCommuteEntity commute, String legId, String lineId, Instant instant) {
+        if (commute == null) return false;
+        if (!commute.isCrossNetwork() || regionalCommutePathService == null) {
+            return SavedCommuteNotificationSchedule.matches(commute, legId, instant);
+        }
+        boolean regionalLine = PushCandidateResolver.isRegionalLine(lineId);
+        SavedCommuteRoutes.Leg leg = SavedCommuteRoutes.leg(commute, legId, commutePathService, regionalCommutePathService);
+        return leg.parts().stream()
+            .filter(part -> part.regional() == regionalLine)
+            .findFirst()
+            .map(part -> SavedCommuteNotificationSchedule.matches(part.tripTimes(), instant))
+            .orElseGet(() -> SavedCommuteNotificationSchedule.matches(commute, legId, instant));
+    }
+
     private List<PushNotificationCandidate> candidatesForLeg(
         SavedCommuteEntity commute,
         String legId,
@@ -134,11 +154,28 @@ public class SavedCommutePushPlanner {
         String destinationStationId,
         PlannedClosureFollowUpPolicy followUpPolicy
     ) {
-        boolean regional = "regional".equals(commute.getNetworkId());
-        // The same leg request My Commutes uses (via station, trip times), so a push matches the
-        // path the rider sees.
-        CommuteResponses.PathResponse path = com.calebhabesh.linewatch.account.SavedCommuteRoutes.path(
+        // The same leg My Commutes routes (via station, trip times, transfer point), so a push
+        // matches the path the rider sees. Each part of a cross-network leg is matched by its own
+        // network's source and judged on its own trip times.
+        SavedCommuteRoutes.Leg leg = SavedCommuteRoutes.leg(
             commute, legId, commutePathService, regionalCommutePathService);
+        List<PushNotificationCandidate> candidates = new ArrayList<>();
+        for (SavedCommuteRoutes.Part part : leg.parts()) {
+            if (SavedCommuteRoutes.walkOnly(part)) continue;
+            candidates.addAll(candidatesForPart(commute, legId, part, followUpPolicy));
+        }
+        return candidates;
+    }
+
+    private List<PushNotificationCandidate> candidatesForPart(
+        SavedCommuteEntity commute,
+        String legId,
+        SavedCommuteRoutes.Part part,
+        PlannedClosureFollowUpPolicy followUpPolicy
+    ) {
+        boolean regional = part.regional();
+        CommuteResponses.PathResponse path = part.path();
+        SavedCommuteNotificationSchedule.Window tripTimes = part.tripTimes();
         CommuteResponses.ImpactResponse impact = regional
             ? regionalCommuteImpactService.impactFor(path)
             : commuteImpactService.impactFor(path);
@@ -150,12 +187,12 @@ public class SavedCommutePushPlanner {
             : impact.matchedImpacts()) {
             if ("current".equals(match.status())) {
                 String eventType = match.relatedPlannedClosureId() != null ? "planned-closure" : match.kind();
-                candidates.add(candidateFor(commute, legId, path, match, "saved-commute-current", eventType, "on-change", null));
+                candidates.add(candidateFor(commute, legId, part, match, "saved-commute-current", eventType, "on-change", null));
             } else if ("planned".equals(match.status())) {
                 String eventType = "planned-closure";
                 // The push is about the first listed window that meets this leg's trip times: its
                 // identity, reminders, and start/end line follow that occurrence, not the next one.
-                CommuteResponses.ServiceWindow meeting = SavedCommuteTripTimes.firstMeetingWindow(commute, legId, match)
+                CommuteResponses.ServiceWindow meeting = SavedCommuteTripTimes.firstMeetingWindow(tripTimes, match)
                     .orElse(null);
                 CommuteResponses.MatchedImpactResponse occurrence = meeting == null
                     ? match
@@ -172,7 +209,7 @@ public class SavedCommutePushPlanner {
                 candidates.add(candidateFor(
                     commute,
                     legId,
-                    path,
+                    part,
                     occurrence,
                     "saved-commute-planned",
                     eventType,
@@ -182,15 +219,16 @@ public class SavedCommutePushPlanner {
             }
         }
         if (regional && regionalTripChangeService != null) {
-            candidates.addAll(cancellationCandidatesForLeg(commute, legId, path));
+            candidates.addAll(cancellationCandidatesForPart(commute, legId, path, tripTimes));
         }
         return candidates;
     }
 
-    private List<PushNotificationCandidate> cancellationCandidatesForLeg(
+    private List<PushNotificationCandidate> cancellationCandidatesForPart(
         SavedCommuteEntity commute,
         String legId,
-        CommuteResponses.PathResponse path
+        CommuteResponses.PathResponse path,
+        SavedCommuteNotificationSchedule.Window tripTimes
     ) {
         if (path == null || !path.available() || path.stationIds() == null || path.stationIds().size() < 2) {
             return List.of();
@@ -199,7 +237,7 @@ public class SavedCommutePushPlanner {
             .filter(change -> "cancellation".equals(change.kind()) && change.scheduleMatched())
             .map(change -> cancellationOverlap(path.stationIds(), change))
             .filter(java.util.Objects::nonNull)
-            .map(overlap -> cancellationCandidate(commute, legId, overlap))
+            .map(overlap -> cancellationCandidate(commute, legId, overlap, tripTimes))
             .toList();
     }
 
@@ -230,7 +268,8 @@ public class SavedCommutePushPlanner {
     private PushNotificationCandidate cancellationCandidate(
         SavedCommuteEntity commute,
         String legId,
-        CancellationOverlap overlap
+        CancellationOverlap overlap,
+        SavedCommuteNotificationSchedule.Window tripTimes
     ) {
         RegionalTripChangeResponses.TripChange change = overlap.change();
         String eventType = "trip-cancellation";
@@ -252,8 +291,8 @@ public class SavedCommutePushPlanner {
         boolean deliveryAllowed = commute.isNotificationEnabled()
             && SavedCommuteAlertRules.legAllowed(commute, legId)
             && SavedCommuteAlertRules.eventTypeAllowed(commute, eventType)
-            && SavedCommuteNotificationSchedule.matches(commute, legId, overlap.relevantTime().toInstant())
-            && SavedCommuteNotificationSchedule.matches(commute, legId, clock.instant());
+            && SavedCommuteNotificationSchedule.matches(tripTimes, overlap.relevantTime().toInstant())
+            && SavedCommuteNotificationSchedule.matches(tripTimes, clock.instant());
         return new PushNotificationCandidate(
             commute.getAccount().getId(), commute.getId(), legId, change.lineId(), change.lineNumber(),
             category, eventType, "on-change", sourceIncidentKey, notificationKey, dedupeKey,
@@ -265,14 +304,14 @@ public class SavedCommutePushPlanner {
     private PushNotificationCandidate candidateFor(
         SavedCommuteEntity commute,
         String legId,
-        CommuteResponses.PathResponse path,
+        SavedCommuteRoutes.Part part,
         CommuteResponses.MatchedImpactResponse match,
         String category,
         String eventType,
         String reminderBucket,
         OffsetDateTime windowEndAt
     ) {
-        boolean regional = "regional".equals(commute.getNetworkId());
+        boolean regional = part.regional();
         boolean plannedClosure = "planned-closure".equals(eventType);
         boolean dateOnlyServiceWindow = regional && match.notificationServiceEndAt() != null;
         OffsetDateTime eventTime = plannedClosure ? match.eventStartAt() : match.startedAt();
@@ -321,7 +360,8 @@ public class SavedCommutePushPlanner {
             stableImpactPart
         );
 
-        String url = ("regional".equals(commute.getNetworkId()) ? "/?network=regional&" : "/?")
+        // A cross-network commute opens on the map of the network the alert is on.
+        String url = (regional ? "/?network=regional&" : "/?")
             + "panel=commutes&commute=" + commute.getId();
         String updateFingerprint = plannedClosure && !regional
             ? PlannedClosurePushIdentity.updateFingerprint(
@@ -350,7 +390,7 @@ public class SavedCommutePushPlanner {
             "update:" + updateFingerprint
         );
 
-        boolean deliveryAllowed = deliveryAllowedFor(commute, legId, path, match, eventType);
+        boolean deliveryAllowed = deliveryAllowedFor(commute, legId, part.tripTimes(), match, eventType);
 
         return new PushNotificationCandidate(
             commute.getAccount().getId(),
@@ -375,7 +415,7 @@ public class SavedCommutePushPlanner {
     private boolean deliveryAllowedFor(
         SavedCommuteEntity commute,
         String legId,
-        CommuteResponses.PathResponse path,
+        SavedCommuteNotificationSchedule.Window tripTimes,
         CommuteResponses.MatchedImpactResponse match,
         String eventType
     ) {
@@ -388,10 +428,10 @@ public class SavedCommutePushPlanner {
         if (!SavedCommuteAlertRules.eventTypeAllowed(commute, eventType)) {
             return false;
         }
-        if ("planned".equals(match.status()) && !SavedCommuteTripTimes.pushRelevant(commute, legId, match)) {
+        if ("planned".equals(match.status()) && !SavedCommuteTripTimes.pushRelevant(tripTimes, match)) {
             return false;
         }
-        return SavedCommuteNotificationSchedule.matches(commute, legId, clock.instant());
+        return SavedCommuteNotificationSchedule.matches(tripTimes, clock.instant());
     }
 
     private String stableImpactPart(

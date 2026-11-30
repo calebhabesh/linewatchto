@@ -31,8 +31,19 @@ public final class SavedCommuteTripTimes {
         String legId,
         CommuteResponses.MatchedImpactResponse match
     ) {
+        return firstMeetingWindow(SavedCommuteNotificationSchedule.Window.forLeg(commute, legId), match);
+    }
+
+    /**
+     * The earliest listed window that meets these trip times (a leg's, or the extended window of
+     * a cross-network commute's later part).
+     */
+    public static Optional<CommuteResponses.ServiceWindow> firstMeetingWindow(
+        SavedCommuteNotificationSchedule.Window tripTimes,
+        CommuteResponses.MatchedImpactResponse match
+    ) {
         return listedWindows(match).stream()
-            .filter(window -> meets(commute, legId, window))
+            .filter(window -> meets(tripTimes, window))
             .min(Comparator.comparing(CommuteResponses.ServiceWindow::startsAt));
     }
 
@@ -42,12 +53,19 @@ public final class SavedCommuteTripTimes {
         String legId,
         CommuteResponses.MatchedImpactResponse match
     ) {
+        return outside(SavedCommuteNotificationSchedule.Window.forLeg(commute, legId), match);
+    }
+
+    public static boolean outside(
+        SavedCommuteNotificationSchedule.Window tripTimes,
+        CommuteResponses.MatchedImpactResponse match
+    ) {
         CommuteResponses.ServiceWindows windows = upcomingWindows(match);
         return windows != null
             && windows.complete()
             && !windows.windows().isEmpty()
             && windows.windows().stream().allMatch(window -> window.startsAt() != null)
-            && firstMeetingWindow(commute, legId, match).isEmpty();
+            && firstMeetingWindow(tripTimes, match).isEmpty();
     }
 
     /** Whether a push about this upcoming work may go out for this leg. */
@@ -56,8 +74,15 @@ public final class SavedCommuteTripTimes {
         String legId,
         CommuteResponses.MatchedImpactResponse match
     ) {
+        return pushRelevant(SavedCommuteNotificationSchedule.Window.forLeg(commute, legId), match);
+    }
+
+    public static boolean pushRelevant(
+        SavedCommuteNotificationSchedule.Window tripTimes,
+        CommuteResponses.MatchedImpactResponse match
+    ) {
         if (!listedWindows(match).isEmpty()) {
-            return firstMeetingWindow(commute, legId, match).isPresent();
+            return firstMeetingWindow(tripTimes, match).isPresent();
         }
         if (match.eventStartAt() == null) {
             return true;
@@ -65,21 +90,25 @@ public final class SavedCommuteTripTimes {
         // A GO/UP date-only window compares service days rather than its midnight start.
         if (match.notificationServiceEndAt() != null) {
             return SavedCommuteNotificationSchedule.overlapsServiceDates(
-                commute, legId, match.eventStartAt(), match.notificationServiceEndAt());
+                tripTimes, match.eventStartAt(), match.notificationServiceEndAt());
         }
-        return SavedCommuteNotificationSchedule.matches(commute, legId, match.eventStartAt().toInstant());
+        return SavedCommuteNotificationSchedule.matches(tripTimes, match.eventStartAt().toInstant());
     }
 
     static boolean meets(SavedCommuteEntity commute, String legId, CommuteResponses.ServiceWindow window) {
+        return meets(SavedCommuteNotificationSchedule.Window.forLeg(commute, legId), window);
+    }
+
+    static boolean meets(SavedCommuteNotificationSchedule.Window tripTimes, CommuteResponses.ServiceWindow window) {
         if (window.datesOnly()) {
             // A date-only window with no end has no stated last day; treat it as running on.
             return SavedCommuteNotificationSchedule.overlapsServiceDates(
-                commute, legId, window.startsAt(),
+                tripTimes, window.startsAt(),
                 window.endsAt() == null ? window.startsAt().plusYears(2) : window.endsAt()
             );
         }
         return SavedCommuteNotificationSchedule.overlaps(
-            commute, legId, window.startsAt(),
+            tripTimes, window.startsAt(),
             window.endsAt() == null ? window.startsAt().plusYears(2) : window.endsAt()
         );
     }

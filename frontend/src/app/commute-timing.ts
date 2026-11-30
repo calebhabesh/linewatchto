@@ -1,4 +1,9 @@
-import type { AccountCommutePath } from "./commute-data.ts";
+import type {
+  AccountCommuteLegPart,
+  AccountCommutePath,
+  AccountCrossNetworkTransfer,
+  CommuteNetworkId,
+} from "./commute-data.ts";
 import { formatEstimateDuration } from "./commute-duration.ts";
 import type { NetworkId } from "./regional-data.ts";
 
@@ -10,12 +15,25 @@ const REGIONAL_SCHEDULED_SOURCES = new Set<AccountCommutePath["weightSource"]>([
 
 export type CommuteTimingPart = { label: "Ride" | "Wait" | "Walk"; value: string };
 
-/** The caption under a leg's travel time: which route it is and what times it. */
+/**
+ * The caption under a leg's travel time: which route it is and what times it. A cross-network
+ * leg names where it changes networks, and is a planning estimate when its GO/UP part is.
+ */
 export function commuteRouteCaption(
-  networkId: NetworkId,
+  networkId: CommuteNetworkId,
   path: AccountCommutePath,
   viaStationName?: string | null,
+  transferName?: string | null,
+  partPaths: AccountCommutePath[] = [],
 ): string {
+  if (networkId === "cross") {
+    const estimate = partPaths.some((part) => part.weightSource.startsWith("regional-")
+      && part.segmentIds.length > 0 && !REGIONAL_SCHEDULED_SOURCES.has(part.weightSource));
+    const route = estimate ? "Planning Estimate" : path.viaStationId && viaStationName
+      ? `Scheduled Route via ${viaStationName}`
+      : "Scheduled Route";
+    return transferName ? `${route} · Change at ${transferName}` : route;
+  }
   if (networkId === "regional" && !REGIONAL_SCHEDULED_SOURCES.has(path.weightSource)) {
     return "Topology Planning Estimate";
   }
@@ -32,11 +50,11 @@ function formatPartDuration(seconds: number) {
  * Riding, waiting and walking time, when the route has more than riding to show. A GO/UP time
  * starts at the first train's departure, so its wait is only the wait for connections.
  */
-export function commuteTimingParts(networkId: NetworkId, path: AccountCommutePath): CommuteTimingPart[] | null {
+export function commuteTimingParts(networkId: CommuteNetworkId, path: AccountCommutePath): CommuteTimingPart[] | null {
   const timing = path.timing;
   if (path.status !== "available" || !timing) return null;
   const parts: CommuteTimingPart[] = [{ label: "Ride", value: formatPartDuration(timing.rideSeconds) }];
-  const showWait = timing.waitSeconds > 0 || (networkId === "ttc" && timing.waitsIncluded);
+  const showWait = timing.waitSeconds > 0 || (networkId !== "regional" && timing.waitsIncluded);
   if (showWait) parts.push({ label: "Wait", value: formatPartDuration(timing.waitSeconds) });
   if (timing.walkSeconds > 0) parts.push({ label: "Walk", value: formatPartDuration(timing.walkSeconds) });
   return parts.length > 1 ? parts : null;
@@ -68,4 +86,37 @@ export function commuteTimingBasisNote(networkId: NetworkId, path: AccountCommut
     default:
       return null;
   }
+}
+
+const IN_TRIP_TIMES = new Set(["trip-times", "timetable"]);
+
+/**
+ * What a cross-network leg's time comes from: each network's trains for when that part is ridden
+ * (the later part after the earlier one and the walk), and the estimated walk between stations.
+ */
+export function crossNetworkTimingNote(
+  parts: AccountCommuteLegPart[],
+  transfer: AccountCrossNetworkTransfer | null,
+): string | null {
+  const ridden = parts.filter((part) => part.path.status === "available" && part.path.segmentIds.length > 0);
+  if (ridden.length === 0 || ridden.some((part) => !part.path.timing)) return null;
+  const describe = (part: AccountCommuteLegPart, index: number) => {
+    const goUp = part.networkId === "regional";
+    if (index === 0) {
+      return goUp
+        ? "GO and UP trains during this leg's trip times, starting when your first train leaves"
+        : "TTC trains during this leg's trip times, with the average wait";
+    }
+    return goUp
+      ? "then GO and UP trains for when you reach them, including the average wait for one"
+      : "then TTC trains for when you reach them, with the average wait";
+  };
+  const sentence = `From ${ridden.map(describe).join(", ")}.`;
+  const walk = transfer
+    ? ` Includes about ${formatEstimateDuration(transfer.walkSeconds)} to walk${transfer.outdoor ? " outside" : ""} between stations at ${transfer.name}, an estimate.`
+    : "";
+  const widened = ridden.some((part) => !IN_TRIP_TIMES.has(String(part.path.timing?.basis)))
+    ? " Where no trains run then, it uses trains at other times."
+    : "";
+  return sentence + walk + widened;
 }

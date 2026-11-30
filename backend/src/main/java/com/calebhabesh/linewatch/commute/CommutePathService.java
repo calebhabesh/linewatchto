@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 public class CommutePathService {
     static final int FALLBACK_SEGMENT_SECONDS = 120;
     /** Cost-only allowance per change of train, so routes of equal time prefer fewer transfers. */
-    static final int TRANSFER_RELUCTANCE_SECONDS = 60;
+    public static final int TRANSFER_RELUCTANCE_SECONDS = 60;
     static final String NETWORK_ID = "ttc";
     static final String PATHWAYS_SOURCE = "ttc-gtfs-pathways";
     private static final int MAX_CACHED_PATHS = 2_048;

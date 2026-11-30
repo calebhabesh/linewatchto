@@ -33,6 +33,11 @@ public class PushCandidateResolver {
         return lineId != null && lineId.startsWith("regional-");
     }
 
+    /** Whether {@code instant} is inside the trip times of the leg part that rides {@code lineId}. */
+    public boolean savedCommuteInTripTimes(SavedCommuteEntity commute, String legId, String lineId, java.time.Instant instant) {
+        return savedCommutePushPlanner.inTripTimes(commute, legId, lineId, instant);
+    }
+
     public List<PushNotificationCandidate> resolveCommuteCandidates(
         SavedCommuteEntity commute,
         PlannedClosureFollowUpPolicy policy

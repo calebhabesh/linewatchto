@@ -204,7 +204,8 @@
   .upcoming-advisory,
   .surface-notices-body .surface-notice-route-group,
   .regional-trip-change-card,
-  .notification-tap-notice
+  .notification-tap-notice,
+  .my-stations-picker-section-heading.has-line-accent
 ) {
   --edge-surface: var(--edge-card-light, #f8fafc);
   --edge-rim: rgba(15, 23, 42, 0.1);
@@ -247,7 +248,8 @@
   .upcoming-advisory,
   .surface-notices-body .surface-notice-route-group,
   .regional-trip-change-card,
-  .notification-tap-notice
+  .notification-tap-notice,
+  .my-stations-picker-section-heading.has-line-accent
 ) {
   --edge-surface: var(--edge-card-dark, #12151c);
   --edge-rim: rgba(255, 255, 255, 0.08);
@@ -411,7 +413,7 @@
 .dark .commute-station-line-trigger,
 .dark .commute-station-mobile-back,
 .dark .my-stations-picker-row,
-.dark .my-stations-picker-section-heading,
+.dark .my-stations-picker-section-heading:not(.has-line-accent),
 .dark .my-stations-search,
 .dark .saved-commute-schedule,
 .dark .saved-commute-notification-checks label,
@@ -534,7 +536,8 @@
   .upcoming-advisory,
   .surface-notices-body .surface-notice-route-group,
   .regional-trip-change-card,
-  .notification-tap-notice
+  .notification-tap-notice,
+  .my-stations-picker-section-heading.has-line-accent
 ) {
   background: #000000;
   border: 1px solid #ffffff;

@@ -5177,10 +5177,20 @@ test("regional commute notifications omit TTC-only event types", async ({ page, 
 
   const commutePanel = page.locator(".commute-panel");
   await commutePanel.getByRole("button", { name: "+ Add Commute" }).click();
-  await commutePanel.getByRole("button", { name: "Customize Commute Notifications" }).click();
+  await commutePanel.getByRole("button", { name: "Configure Commute Notifications" }).click();
   await expect(commutePanel.getByText("Reduced Speed Zones", { exact: true })).toBeVisible();
-  await commutePanel.getByRole("button", { name: "GO & UP", exact: true }).click();
+  await expect(commutePanel.getByRole("group", { name: "Choose commute network" })).toHaveCount(0);
+  // There is no network choice: every picker lists both networks, and two GO/UP stations make a GO/UP commute.
+  for (const [picker, query, station] of [["Origin", "milton", "Milton"], ["Destination", "lisgar", "Lisgar"]]) {
+    await commutePanel.locator(".commute-station-picker").filter({ hasText: picker }).locator(".commute-station-trigger").click();
+    const choices = page.getByRole("listbox", { name: `${picker} station choices` });
+    await expect(choices.getByRole("group", { name: "TTC Subway & LRT" })).toBeVisible();
+    await expect(choices.getByRole("group", { name: "GO & UP Rail" })).toBeVisible();
+    await choices.getByRole("searchbox", { name: `Search ${picker.toLowerCase()} stations` }).fill(query);
+    await choices.getByRole("option", { name: station, exact: true }).click();
+  }
   await expect(commutePanel.getByText("Reduced Speed Zones", { exact: true })).toHaveCount(0);
+  await expect(commutePanel.getByText("Train Cancellations", { exact: true })).toBeVisible();
   await expect(commutePanel.getByText("Suspensions", { exact: true })).toBeVisible();
   await expect(commutePanel.getByText("Delays", { exact: true })).toBeVisible();
   await expect(commutePanel.getByText("Planned Advisories", { exact: true })).toBeVisible();

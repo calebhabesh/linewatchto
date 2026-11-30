@@ -22,10 +22,10 @@ describe("TTC My Commutes route review and editing", () => {
   it("submits edited endpoints, label, return-leg choice, and TTC via station through the shared update boundary", () => {
     assert.match(
       panelSource,
-      /updateSavedCommute\(editingCommuteId, \{\s*label: newLabel,\s*originStationId,\s*destinationStationId,\s*watchReturnTrip,[\s\S]*?\.\.\.\(draftNetworkId === "ttc" \? \{ viaStationId \} : \{\}\),\s*\}\)/,
+      /updateSavedCommute\(editingCommuteId, \{\s*label: newLabel,\s*originStationId,\s*destinationStationId,[\s\S]*?watchReturnTrip,[\s\S]*?\.\.\.\(draftHasTtcPart \? \{ viaStationId \} : \{ viaStationId: "" \}\),\s*\}\)/,
     );
-    // A via station cannot stay on as a route end, and switching networks drops it.
-    assert.match(panelSource, /if \(id === viaStationId\) setViaStationId\(""\)/);
+    // A via station cannot stay on as a TTC route end.
+    assert.match(panelSource, /if \(choice\.networkId === "ttc" && choice\.stationId === viaStationId\) setViaStationId\(""\)/);
     assert.match(panelSource, /setViaStationId\(commute\.viaStationId \?\? ""\)/);
     assert.match(commuteDataSource, /export async function updateSavedCommute/);
     assert.match(commuteDataSource, /method: "PATCH"/);

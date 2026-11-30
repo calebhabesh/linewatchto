@@ -54,6 +54,8 @@ interface GeographicDynamicSourcesData {
   trainMarkers: GeoJSON.FeatureCollection;
   commuteLinks: GeoJSON.FeatureCollection;
   commuteStations: GeoJSON.FeatureCollection;
+  /** A cross-network commute's walk between its two transfer stations. */
+  commuteWalk?: GeoJSON.FeatureCollection;
 }
 
 interface GeographicSelectionStylingState {
@@ -408,6 +410,7 @@ export function updateGeographicDynamicSources(
   send("transit-train-markers", overlayData.trainMarkers);
   send("transit-commute-links", overlayData.commuteLinks);
   send("transit-commute-stations", overlayData.commuteStations);
+  send("transit-commute-walk", overlayData.commuteWalk ?? EMPTY_GEOJSON_FEATURE_COLLECTION);
 
   recordGeographicMapLifecycle("sourceUpdate");
 }
@@ -886,6 +889,7 @@ export function installTransitLayers(
     { id: "transit-impact-badges", data: initialOverlay?.impactBadges ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
     { id: "transit-commute-links", data: initialOverlay?.commuteLinks ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
     { id: "transit-commute-stations", data: initialOverlay?.commuteStations ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
+    { id: "transit-commute-walk", data: initialOverlay?.commuteWalk ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
     { id: "transit-impact-arrows", data: initialOverlay?.impactArrows ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
     { id: "transit-train-markers", data: initialOverlay?.trainMarkers ?? EMPTY_GEOJSON_FEATURE_COLLECTION },
   ];
@@ -997,6 +1001,35 @@ export function installTransitLayers(
         "line-opacity": initialData?.activeFilteredLine
           ? ["case", ["==", ["get", "lineId"], initialData.activeFilteredLine], 1.0, 0.2]
           : 1.0,
+      },
+    });
+  }
+
+  // --- LAYER 3a: A cross-network commute's walk between networks, dashed, in the route's colour ---
+  if (!map.getLayer("transit-commute-walk")) {
+    map.addLayer({
+      id: "transit-commute-walk",
+      type: "line",
+      source: "transit-commute-walk",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#38bdf8",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          2.5,
+          14,
+          4.0,
+          17,
+          6.0,
+        ],
+        "line-dasharray": [0.6, 1.6],
+        "line-opacity": 0.95,
       },
     });
   }

@@ -317,6 +317,7 @@ function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagram
   }, []);
   const selectStation = useCallback<SystemMapShellProps["onSelectStationId"]>(station => callbacks.current.onSelectStationId(station), []);
   const changeNetwork = useCallback((next: NetworkId) => callbacks.current.onNetworkChange?.(next), []);
+  const showCommutePart = useCallback((next: NetworkId) => callbacks.current.onShowCommutePart?.(next), []);
   const changeView = useCallback<NonNullable<SystemMapShellProps["onMapViewChange"]>>(view => callbacks.current.onMapViewChange?.(view), []);
   const clearCommute = useCallback(() => callbacks.current.onClearCommutePathPreview?.(), []);
   const markReady = useCallback((ready: NetworkId) =>
@@ -336,6 +337,7 @@ function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagram
       onSelectImpact={selectImpact}
       onSelectStationId={selectStation}
       onClearCommutePathPreview={clearCommute}
+      onShowCommutePart={props.onShowCommutePart ? showCommutePart : undefined}
       onNetworkChange={props.onNetworkChange ? changeNetwork : undefined}
       onMapViewChange={props.onMapViewChange ? changeView : undefined}
       estimatedTrainMarkers={props.estimatedTrainsEnabled ? props.estimatedTrainMarkers : EMPTY_MARKERS}

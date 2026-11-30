@@ -365,6 +365,7 @@ public class PushNotificationDispatchService {
                 preferences,
                 commutesById.get(event.getCommuteId()),
                 event.getLegId(),
+                event.getLineId(),
                 now
             );
         }
@@ -428,6 +429,7 @@ public class PushNotificationDispatchService {
                     preferences,
                     commutesById.get(activeEvent.getCommuteId()),
                     activeEvent.getLegId(),
+                    activeEvent.getLineId(),
                     now
                 );
             } else if (activeEvent.getLineId() != null) {
@@ -452,6 +454,7 @@ public class PushNotificationDispatchService {
         PushNotificationPreferenceEntity preferences,
         SavedCommuteEntity commute,
         String legId,
+        String lineId,
         Instant now
     ) {
         if (!preferences.isSavedCommuteRestoredEnabled() || commute == null) {
@@ -467,7 +470,11 @@ public class PushNotificationDispatchService {
         } else if (!commute.isNotificationOutboundEnabled()) {
             return false;
         }
-        return SavedCommuteNotificationSchedule.matches(commute, legId, now);
+        // A cross-network commute's later part is ridden after the leg's window; its line's trip
+        // times run on by the time it takes to get there.
+        return commute.isCrossNetwork()
+            ? candidateResolver.savedCommuteInTripTimes(commute, legId, lineId, now)
+            : SavedCommuteNotificationSchedule.matches(commute, legId, now);
     }
 
     private void clearStaleSavedCommuteObservations(

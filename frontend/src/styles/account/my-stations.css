@@ -316,9 +316,11 @@
   z-index: 1;
 }
 
+/* A line heading takes the site's rim light (card-elevation.css) in its line colour;
+   the surface stays translucent for the sticky blur. */
 .my-stations-picker-section-heading.has-line-accent {
-  border-left-style: solid;
-  border-left-width: 2px;
+  --edge-card-light: rgb(241 245 249 / 0.92);
+  --edge-card-dark: rgba(18, 21, 28, 0.92);
 }
 
 .dark .my-stations-picker-section-heading {
@@ -1537,6 +1539,19 @@
   transform: translateX(calc(200% + 6px));
 }
 
+/* 3-option grid positions, networks first (TTC | GO & UP | Both): the My Commutes route editor */
+.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="ttc"] .account-network-glider {
+  transform: translateX(0);
+}
+
+.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="regional"] .account-network-glider {
+  transform: translateX(calc(100% + 3px));
+}
+
+.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="cross"] .account-network-glider {
+  transform: translateX(calc(200% + 6px));
+}
+
 /* 2-option grid positions (TTC | GO & UP) */
 .account-network-filter[data-options-count="2"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1573,6 +1588,17 @@
 .dark .account-network-filter[data-network="regional"] .account-network-glider {
   background: rgba(16, 185, 129, 0.2);
   border-color: rgba(16, 185, 129, 0.45);
+}
+
+/* Both networks: the route's own blue, between the TTC red and GO green. */
+.account-network-filter[data-network="cross"] .account-network-glider {
+  background: rgba(2, 132, 199, 0.12);
+  border: 1px solid rgba(2, 132, 199, 0.35);
+}
+
+.dark .account-network-filter[data-network="cross"] .account-network-glider {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
 }
 
 .account-network-filter button {
@@ -1622,6 +1648,14 @@
 
 .dark .account-network-filter button[aria-pressed="true"][data-network="regional"] {
   color: #34d399;
+}
+
+.account-network-filter button[aria-pressed="true"][data-network="cross"] {
+  color: #0369a1;
+}
+
+.dark .account-network-filter button[aria-pressed="true"][data-network="cross"] {
+  color: #7dd3fc;
 }
 
 .account-network-badge {

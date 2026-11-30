@@ -14,20 +14,25 @@ const accountDataSource = readFileSync(new URL("../src/app/commute-data.ts", imp
 const globalCss = readAppStylesheet();
 
 describe("regional My Commutes UI boundary", () => {
-  it("shows an account-wide route list while keeping route creation network-specific", () => {
+  it("shows an account-wide route list and creates routes on one network or across both", () => {
     assert.match(shellSource, /networkId=\{selectedNetwork\}/);
     assert.match(panelSource, /type AccountNetworkFilter = "all" \| NetworkId/);
-    assert.match(panelSource, /accountCommutes\.filter\([\s\S]*networkFilter === "all"/);
+    // A cross-network commute shows under either network's filter.
+    assert.match(panelSource, /accountCommutes\.filter\([\s\S]*commuteMatchesNetworkFilter\(commute, networkFilter\)/);
+    assert.match(accountDataSource, /filter === "all" \|\| commuteNetworkIds\(commute\)\.includes\(filter\)/);
     assert.doesNotMatch(panelSource, /const networkCommutes/);
-    assert.match(panelSource, /networkId: draftNetworkId,\s*originStationId/);
-    assert.match(panelSource, /stationCatalogs\[draftNetworkId\]/);
+    // One editor: every picker lists both networks, and the chosen ends name their networks.
+    assert.match(panelSource, /label: newLabel,\s*\.\.\.endNetworks,\s*originStationId/);
+    assert.match(panelSource, /stationSummaries=\{bothNetworkStations\}/);
+    assert.doesNotMatch(draftEditorSource, /Choose commute network/);
     assert.match(panelSource, /aria-label="Filter My Commutes by network"/);
     assert.match(panelSource, /GO & UP/);
-    assert.match(accountDataSource, /networkId\?: NetworkId/);
+    assert.match(accountDataSource, /networkId\?: CommuteNetworkId/);
   });
 
-  it("switches to a commute's network before opening its map path or impact", () => {
-    assert.match(shellSource, /const commuteNetwork = commute\.networkId \?\? "ttc"/);
+  it("switches to the network of the commute part before opening its map path or impact", () => {
+    assert.match(shellSource, /const commuteNetwork = preview\.networkId \?\? selectedNetwork/);
+    assert.match(shellSource, /const commuteNetwork = preview\.networkId \?\? impactNetwork/);
     assert.match(shellSource, /setSelectedNetwork\(commuteNetwork\)/);
     assert.match(shellSource, /networkTransitionTargetRef\.current = null;/);
     assert.match(cardSource, /account-network-badge/);
@@ -72,9 +77,10 @@ describe("regional My Commutes UI boundary", () => {
   });
 
   it("labels regional travel time as scheduled only when the GO/UP timetable times the whole path", () => {
-    assert.match(cardSource, /commuteRouteCaption\(commute\.networkId \?\? "ttc", selectedLeg\.path, commute\.viaStationName\)/);
-    assert.match(draftEditorSource, /GO and UP trains that run during each leg&apos;s trip times, including connection times/);
-    assert.match(draftEditorSource, /then median scheduled rides or low-confidence planning estimates/);
+    assert.match(cardSource, /commuteRouteCaption\(\s*commute\.networkId \?\? "ttc",\s*selectedLeg\.path,\s*commute\.viaStationName,/);
+    // The editor's disclaimer says how GO/UP times are worked out, fallbacks included.
+    assert.match(draftEditorSource, /GO and UP times come from the trains scheduled in each leg's trip times/);
+    assert.match(draftEditorSource, /median scheduled rides, or low-confidence planning estimates/);
     assert.doesNotMatch(draftEditorSource, /plus 10 minutes per transfer/);
     assert.match(accountDataSource, /regional-gtfs-timetable/);
     assert.match(accountDataSource, /regional-gtfs-scheduled-median/);

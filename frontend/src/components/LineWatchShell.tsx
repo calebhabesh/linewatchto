@@ -136,11 +136,13 @@ import {
 } from "./AccountDialog";
 import {
   commutePathPreviewFromCommute,
+  commutePreviewOnNetwork,
   getSavedCommutes,
   impactCommutes,
   summarizeSavedCommuteStatuses,
   type AccountSavedCommute,
   type AccountCommuteLegId,
+  type AccountCommuteTransferPoint,
   type AccountMatchedImpact,
   type SavedCommuteSort,
 } from "../app/commute-data";
@@ -539,6 +541,8 @@ export function LineWatchShell({
   });
   const accountDialogOpenRef = useRef(Boolean(accountDialogRequest));
   const [accountCommutes, setAccountCommutes] = useState<AccountSavedCommute[]>([]);
+  // Where a cross-network commute can change between GO/UP and the TTC (from the commute list).
+  const [commuteTransferPoints, setCommuteTransferPoints] = useState<AccountCommuteTransferPoint[]>([]);
   const [myStationsListModeEpoch, setMyStationsListModeEpoch] = useState(0);
   const [commutesActiveTab, setCommutesActiveTab] = useState<"create" | "saved">("saved");
   const [commutesDraft, setCommutesDraft] = useState<SavedCommuteDraft | null>(() => persistedCommuteDraftStore.current);
@@ -1950,6 +1954,7 @@ export function LineWatchShell({
     getSavedCommutes().then((result) => {
       if (!cancelled && userGenerationRef.current === currentGeneration) {
         setAccountCommutes(result.commutes);
+        setCommuteTransferPoints(result.transferPoints ?? []);
       }
     });
 
@@ -2048,12 +2053,17 @@ export function LineWatchShell({
     }
   }, [setTemporaryShareStatus]);
 
-  const handleViewCommutePath = (commute: AccountSavedCommute, legId: AccountCommuteLegId = "outbound") => {
-    const preview = commutePathPreviewFromCommute(commute, legId);
+  const handleViewCommutePath = (
+    commute: AccountSavedCommute,
+    legId: AccountCommuteLegId = "outbound",
+    partNetworkId?: NetworkId,
+  ) => {
+    // A cross-network commute carries every part: System Map draws the active one (asked for, else this map's own) and Map View draws them all.
+    const preview = commutePathPreviewFromCommute(commute, legId, partNetworkId ?? selectedNetwork);
     if (!preview) return;
 
     setCommutesFocusedCommuteId(commute.id);
-    const commuteNetwork = commute.networkId ?? "ttc";
+    const commuteNetwork = preview.networkId ?? selectedNetwork;
     if (commuteNetwork !== selectedNetwork) {
       cancelNetworkTransition();
       setClosedScreenAcknowledged(true);
@@ -2117,11 +2127,13 @@ export function LineWatchShell({
     legId: AccountCommuteLegId,
     impact: AccountMatchedImpact,
   ) => {
-    const preview = commutePathPreviewFromCommute(commute, legId);
+    // The alert's own network: a cross-network commute shows the part it lies on.
+    const impactNetwork: NetworkId = impact.lineId?.startsWith("regional-") ? "regional" : "ttc";
+    const preview = commutePathPreviewFromCommute(commute, legId, impactNetwork);
     if (!preview) return;
 
     setCommutesFocusedCommuteId(commute.id);
-    const commuteNetwork = commute.networkId ?? "ttc";
+    const commuteNetwork = preview.networkId ?? impactNetwork;
     const commuteDashboard = commuteNetwork === "regional" ? regionalData : ttcData;
     if (commuteNetwork !== selectedNetwork) {
       cancelNetworkTransition();
@@ -2196,7 +2208,10 @@ export function LineWatchShell({
       setSelectedNetwork(network);
       setPreparingNetwork(null);
       setSelection(null);
-      setCommutePathPreview(null);
+      // A cross-network commute stays on view: this network's map shows its own part.
+      const carriedCommutePreview = commutePreviewOnNetwork(commutePathPreviewRef.current, network);
+      commutePathPreviewRef.current = carriedCommutePreview;
+      setCommutePathPreview(carriedCommutePreview);
       setSelectedStationId(pendingStationSelection?.stationId ?? null);
       setSelectedSurfaceStop(pendingSurfaceOpen?.stopCode ? { code: pendingSurfaceOpen.stopCode, view: "map", network } : null);
       setSelectedSurfaceRoute(pendingSurfaceOpen?.route ? { route: pendingSurfaceOpen.route, view: "map" } : null);
@@ -3171,12 +3186,14 @@ export function LineWatchShell({
             accountState={accountState}
             accountCommutes={accountCommutes}
             setAccountCommutes={setAccountCommutes}
+            transferPoints={commuteTransferPoints}
             stationCatalogs={stationCatalogs}
             networkId={selectedNetwork}
             focusedCommuteId={commutesFocusedCommuteId}
             onFocusedCommuteIdChange={setCommutesFocusedCommuteId}
             viewedCommuteId={commutesFocusedCommuteId ?? commutePathPreview?.commuteId ?? commutePathPreview?.id ?? null}
             viewedPathPreviewId={commutePathPreview?.id ?? null}
+            viewedPathPreviewNetworkId={commutePathPreview?.networkId ?? null}
             onViewPath={handleViewCommutePath}
             onViewImpactOnPath={handleViewCommuteImpactOnPath}
             onClearViewedPath={handleClearCommutePathPreview}
@@ -4421,6 +4438,7 @@ export function LineWatchShell({
                 preserveCameraOnSelectionClear
                 commutePathPreview={commutePathPreview}
                 onClearCommutePathPreview={handleClearCommutePathPreview}
+                onShowCommutePart={handleNetworkChange}
                 viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
                 estimatedTrainsEnabled={estimatedTrainMarkersVisible}
                 estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}
@@ -4493,6 +4511,7 @@ export function LineWatchShell({
             preserveCameraOnSelectionClear
             commutePathPreview={commutePathPreview}
             onClearCommutePathPreview={handleClearCommutePathPreview}
+            onShowCommutePart={handleNetworkChange}
             viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
             estimatedTrainsEnabled={estimatedTrainMarkersVisible}
             estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}

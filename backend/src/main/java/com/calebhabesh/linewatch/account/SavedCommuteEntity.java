@@ -12,6 +12,9 @@ import java.time.Instant;
 @Entity
 @Table(name = "saved_commutes")
 public class SavedCommuteEntity {
+    /** network_id of a commute that starts on one network and ends on the other. */
+    public static final String CROSS_NETWORK_ID = "cross";
+
     @Id
     private String id;
     @ManyToOne(fetch = FetchType.LAZY)
@@ -27,6 +30,17 @@ public class SavedCommuteEntity {
     /** A TTC station the rider routes through (both legs); null for the default route. */
     @Column(name = "via_station_id")
     private String viaStationId;
+    /** Cross-network commutes only: the network of each end (null otherwise: network_id). */
+    @Column(name = "origin_network_id")
+    private String originNetworkId;
+    @Column(name = "destination_network_id")
+    private String destinationNetworkId;
+    /** Cross-network commutes only: where the commute changes networks (CrossNetworkTransfers). */
+    @Column(name = "transfer_point_id")
+    private String transferPointId;
+    /** Whether the rider picked the transfer point; otherwise the fastest one, chosen on each route edit. */
+    @Column(name = "transfer_point_chosen")
+    private boolean transferPointChosen;
     @Column(name = "watch_return_trip")
     private boolean watchReturnTrip = true;
     @Column(name = "notification_enabled")
@@ -129,6 +143,24 @@ public class SavedCommuteEntity {
     public String getOriginStationId() { return originStationId; }
     public String getDestinationStationId() { return destinationStationId; }
     public String getViaStationId() { return viaStationId == null || viaStationId.isBlank() ? null : viaStationId; }
+    public boolean isCrossNetwork() { return CROSS_NETWORK_ID.equals(getNetworkId()); }
+    /** The network of the origin station: its own column for a cross-network commute, else network_id. */
+    public String getOriginNetworkId() {
+        return isCrossNetwork() && originNetworkId != null ? originNetworkId : getNetworkId();
+    }
+    public String getDestinationNetworkId() {
+        return isCrossNetwork() && destinationNetworkId != null ? destinationNetworkId : getNetworkId();
+    }
+    public String getTransferPointId() { return isCrossNetwork() ? transferPointId : null; }
+    public boolean isTransferPointChosen() { return isCrossNetwork() && transferPointChosen; }
+    /** Whether either end, or the route between them, is on GO/UP. */
+    public boolean involvesRegional() {
+        return "regional".equals(getOriginNetworkId()) || "regional".equals(getDestinationNetworkId());
+    }
+    /** Whether either end, or the route between them, is on the TTC. */
+    public boolean involvesTtc() {
+        return "ttc".equals(getOriginNetworkId()) || "ttc".equals(getDestinationNetworkId());
+    }
     public boolean isWatchReturnTrip() { return watchReturnTrip; }
     public boolean isNotificationEnabled() { return notificationEnabled; }
     public int getNotificationDayMask() { return notificationDayMask; }
@@ -162,6 +194,31 @@ public class SavedCommuteEntity {
         this.originStationId = originStationId;
         this.destinationStationId = destinationStationId;
         this.watchReturnTrip = watchReturnTrip;
+        this.updatedAt = now;
+    }
+
+    /**
+     * The networks of the two ends. Different networks make a cross-network commute; one network
+     * clears the transfer point.
+     */
+    public void updateNetworks(String originNetworkId, String destinationNetworkId, Instant now) {
+        if (originNetworkId.equals(destinationNetworkId)) {
+            this.networkId = originNetworkId;
+            this.originNetworkId = null;
+            this.destinationNetworkId = null;
+            this.transferPointId = null;
+            this.transferPointChosen = false;
+        } else {
+            this.networkId = CROSS_NETWORK_ID;
+            this.originNetworkId = originNetworkId;
+            this.destinationNetworkId = destinationNetworkId;
+        }
+        this.updatedAt = now;
+    }
+
+    public void updateTransferPoint(String transferPointId, boolean chosen, Instant now) {
+        this.transferPointId = transferPointId;
+        this.transferPointChosen = transferPointId != null && chosen;
         this.updatedAt = now;
     }
 

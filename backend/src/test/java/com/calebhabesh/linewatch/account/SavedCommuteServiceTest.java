@@ -349,7 +349,8 @@ class SavedCommuteServiceTest {
             Instant.parse("2026-06-05T14:30:00Z")
         );
         when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
-        when(stationRepository.findAllById(List.of("finch", "union"))).thenReturn(List.of(finch, union));
+        // One query names the commutes' stations and the transfer points' TTC stations.
+        when(stationRepository.findAllById(any())).thenReturn(List.of(finch, union));
         stubPath("finch", "union");
         stubPath("union", "finch");
 

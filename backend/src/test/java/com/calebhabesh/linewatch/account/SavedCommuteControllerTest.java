@@ -128,4 +128,30 @@ class SavedCommuteControllerTest {
         assertThat(update.viaStationId()).isEmpty();
         assertThat(untouched.viaStationId()).isNull();
     }
+
+    @Test
+    void requestBodiesBindEachEndsNetworkAndTheTransferPoint() {
+        JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
+
+        var create = mapper.readValue("""
+            {"originStationId":"milton","originNetworkId":"regional","destinationStationId":"dundas",
+             "destinationNetworkId":"ttc","transferPointId":"kipling"}
+            """, SavedCommuteService.CreateSavedCommuteRequest.class);
+        var update = mapper.readValue("""
+            {"label":"Work","originNetworkId":"ttc","destinationNetworkId":"ttc","transferPointId":""}
+            """, SavedCommuteService.UpdateSavedCommuteRequest.class);
+        var untouched = mapper.readValue("""
+            {"label":"Work"}
+            """, SavedCommuteService.UpdateSavedCommuteRequest.class);
+
+        assertThat(create.originNetworkId()).isEqualTo("regional");
+        assertThat(create.destinationNetworkId()).isEqualTo("ttc");
+        assertThat(create.transferPointId()).isEqualTo("kipling");
+        assertThat(create.networkId()).isNull();
+        assertThat(update.originNetworkId()).isEqualTo("ttc");
+        // An empty transfer picks the fastest; an absent one keeps a transfer the rider picked.
+        assertThat(update.transferPointId()).isEmpty();
+        assertThat(untouched.transferPointId()).isNull();
+        assertThat(untouched.originNetworkId()).isNull();
+    }
 }

@@ -77,4 +77,39 @@ describe("saved commute station popover geometry", () => {
     assert.equal(coords.top, 466);
     assert.equal(coords.maxHeight, 116);
   });
+
+  it("opens a desktop popover wide enough for its search field, inward from the form's far edge", () => {
+    const desktop = (trigger, expanded = false) => calculateCommuteStationPopoverCoords({
+      trigger: { top: 290, bottom: 330, width: 259, ...trigger },
+      viewport: { top: 0, left: 0, width: 1440, height: 900 },
+      mobile: false,
+      expanded,
+      mobileSearchActive: false,
+      minWidth: 319,
+      alignBounds: { left: 96, right: 624 },
+    });
+    const origin = { left: 96, right: 355 };
+    const destination = { left: 365, right: 624 };
+
+    // Origin grows to the right; destination lines up with its trigger's right edge.
+    assert.deepEqual([desktop(origin).left, desktop(origin).width], [96, 319]);
+    assert.deepEqual([desktop(destination).left, desktop(destination).width], [305, 319]);
+    // An opened line adds the 340px station column to the right of the same left edge.
+    assert.deepEqual([desktop(destination, true).left, desktop(destination, true).width], [305, 659]);
+    // A trigger already wider than the field keeps its own width.
+    assert.equal(desktop({ left: 96, right: 624, width: 528 }).width, 528);
+  });
+
+  it("keeps a phone popover at its trigger's width", () => {
+    const coords = calculateCommuteStationPopoverCoords({
+      trigger: { top: 140, right: 348, bottom: 180, left: 12, width: 336 },
+      viewport: { top: 0, left: 0, width: 360, height: 780 },
+      mobile: true,
+      expanded: false,
+      mobileSearchActive: false,
+      minWidth: 400,
+      alignBounds: { left: 12, right: 348 },
+    });
+    assert.deepEqual([coords.left, coords.width], [12, 336]);
+  });
 });

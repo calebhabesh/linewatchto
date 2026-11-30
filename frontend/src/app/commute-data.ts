@@ -6,7 +6,14 @@ import {
   readJson,
   type AdapterOptions,
 } from "./account-transport.ts";
+import { formatEstimateDuration } from "./commute-duration.ts";
 import type { NetworkId } from "./regional-data.ts";
+
+/**
+ * A saved commute's network: one network, or `cross` for a commute that starts on one network and
+ * ends on the other (Milton GO to Dundas), changing at a reviewed transfer point.
+ */
+export type CommuteNetworkId = NetworkId | "cross";
 
 export type AccountCommutePath = {
   status: "available" | "unavailable";
@@ -115,6 +122,33 @@ export type AccountCommuteImpact = {
 
 export type AccountCommuteLegId = "outbound" | "return";
 
+/** One network's stretch of a cross-network leg, matched only by that network's source. */
+export type AccountCommuteLegPart = {
+  networkId: NetworkId;
+  fromStationId: string;
+  fromStationName: string;
+  toStationId: string;
+  toStationName: string;
+  path: AccountCommutePath;
+  impact: AccountCommuteImpact;
+};
+
+/** Where a cross-network leg changes networks: the walk between the two stations' platforms (an estimate). */
+export type AccountCrossNetworkTransfer = {
+  id: string;
+  name: string;
+  fromNetworkId: NetworkId;
+  fromStationId: string;
+  fromStationName: string;
+  toNetworkId: NetworkId;
+  toStationId: string;
+  toStationName: string;
+  walkSeconds: number;
+  /** The walk is outside both stations (Bloor GO to Dundas West). */
+  outdoor: boolean;
+  walkSource: string;
+};
+
 export type AccountCommuteLeg = {
   id: AccountCommuteLegId;
   routeLabel: string;
@@ -122,8 +156,27 @@ export type AccountCommuteLeg = {
   fromStationName: string;
   toStationId: string;
   toStationName: string;
+  /** A cross-network leg's whole route; its station ids come from both networks, so read `parts` to place them. */
   path: AccountCommutePath;
+  /** A cross-network leg's status from its parts: unknown on either network is never clear. */
   impact: AccountCommuteImpact;
+  /** Cross-network legs only: each network's part in travel order. */
+  parts?: AccountCommuteLegPart[] | null;
+  crossTransfer?: AccountCrossNetworkTransfer | null;
+};
+
+/** A reviewed place where a commute can change between GO/UP and the TTC. */
+export type AccountCommuteTransferPoint = {
+  id: string;
+  name: string;
+  regionalStationId: string;
+  regionalStationName: string;
+  ttcStationId: string;
+  ttcStationName: string;
+  walkSeconds: number;
+  outdoor: boolean;
+  /** On a commute: the rider picked it (otherwise it is the fastest for the trip times when saved). */
+  chosen: boolean;
 };
 
 export type AccountSavedCommuteNotificationEventTypes = {
@@ -183,12 +236,17 @@ export const defaultSavedCommuteNotificationRule: AccountSavedCommuteNotificatio
 export type AccountSavedCommute = {
   id: string;
   label: string;
-  networkId: NetworkId;
+  networkId: CommuteNetworkId;
+  /** Each end's network (both `networkId` unless it is `cross`). */
+  originNetworkId?: NetworkId;
+  destinationNetworkId?: NetworkId;
+  /** Cross-network commutes only: where the commute changes networks. */
+  transferPoint?: AccountCommuteTransferPoint | null;
   originStationId: string;
   originStationName: string;
   destinationStationId: string;
   destinationStationName: string;
-  /** A TTC station the rider routes through; null uses the default route. */
+  /** A TTC station the rider routes the TTC part through; null uses the default route. */
   viaStationId?: string | null;
   viaStationName?: string | null;
   routeLabel: string;
@@ -218,7 +276,40 @@ export type AccountCommutePathPreview = {
   returnView?: "alert-history";
   /** Names what is shown before the route ("Cleared Alert"); commutes show the route alone. */
   chipLabel?: string;
+  /** The map the route is drawn on; a cross-network commute shows one network's part at a time. */
+  networkId?: NetworkId;
+  /**
+   * A cross-network commute's parts in travel order. The System Map draws the active one (the
+   * fields above) and switching network shows the other; Map View draws them all.
+   */
+  parts?: AccountCommutePathPreviewPart[];
+  /** A cross-network commute's whole leg ("Milton → Dundas"), for a map that draws every part. */
+  legRouteLabel?: string;
+  /** The walk between networks, which Map View draws between its two stations. */
+  transferWalk?: AccountCommutePreviewTransferWalk;
 };
+
+/** One network's part of a cross-network preview. */
+export type AccountCommutePathPreviewPart = {
+  networkId: NetworkId;
+  /** "Union → Dundas", or for a part with no ride its station and walk ("Kipling · 4 min Walk to GO & UP"). */
+  routeLabel: string;
+  stationIds: string[];
+  segmentIds: string[];
+  /** No ride on this network: the commute's end is the transfer station, so only its station is shown. */
+  walkOnly: boolean;
+};
+
+export type AccountCommutePreviewTransferWalk = {
+  fromNetworkId: NetworkId;
+  fromStationId: string;
+  toNetworkId: NetworkId;
+  toStationId: string;
+  /** Outside both stations (Bloor GO to Dundas West). */
+  outdoor: boolean;
+};
+
+const PREVIEW_NETWORK_NAMES: Record<NetworkId, string> = { ttc: "TTC", regional: "GO & UP" };
 
 export function commuteLegsForCommute(commute: AccountSavedCommute): AccountCommuteLeg[] {
   const outbound = commute.outboundLeg ?? {
@@ -359,37 +450,176 @@ export function commuteLegForCommute(commute: AccountSavedCommute, legId: Accoun
   return commuteLegsForCommute(commute).find((leg) => leg.id === legId) ?? commuteLegsForCommute(commute)[0];
 }
 
-export function commutePathPreviewFromCommute(commute: AccountSavedCommute, legId: AccountCommuteLegId = "outbound"): AccountCommutePathPreview | null {
-  const leg = commuteLegForCommute(commute, legId);
-  if (leg.path.status !== "available" || leg.path.segmentIds.length === 0) {
-    return null;
-  }
+export function isCrossNetworkCommute(commute: Pick<AccountSavedCommute, "networkId">) {
+  return commute.networkId === "cross";
+}
 
+/** The commute's networks in outbound travel order (one, or both for a cross-network commute). */
+export function commuteNetworkIds(commute: AccountSavedCommute): NetworkId[] {
+  if (!isCrossNetworkCommute(commute)) return [(commute.networkId ?? "ttc") as NetworkId];
+  const origin = commute.originNetworkId ?? "regional";
+  const destination = commute.destinationNetworkId ?? (origin === "regional" ? "ttc" : "regional");
+  return origin === destination ? [origin] : [origin, destination];
+}
+
+/**
+ * A leg's parts in travel order: a cross-network leg's own, or the whole leg as one part of the
+ * commute's network.
+ */
+export function commuteLegParts(commute: AccountSavedCommute, leg: AccountCommuteLeg): AccountCommuteLegPart[] {
+  if (leg.parts && leg.parts.length > 0) return leg.parts;
+  return [{
+    networkId: commuteNetworkIds(commute)[0],
+    fromStationId: leg.fromStationId,
+    fromStationName: leg.fromStationName,
+    toStationId: leg.toStationId,
+    toStationName: leg.toStationName,
+    path: leg.path,
+    impact: leg.impact,
+  }];
+}
+
+/** A part with no ride: the commute's end is the transfer station, so it starts or ends with the walk. */
+export function commutePartIsWalkOnly(part: AccountCommuteLegPart) {
+  return part.path.status === "available" && part.path.segmentIds.length === 0;
+}
+
+/** Whether the commute shows under a My Commutes network filter: a cross-network commute shows under both. */
+export function commuteMatchesNetworkFilter(commute: AccountSavedCommute, filter: "all" | NetworkId) {
+  return filter === "all" || commuteNetworkIds(commute).includes(filter);
+}
+
+/**
+ * The route to draw for a leg. A System Map shows one network, so a cross-network leg draws one
+ * part at a time: the one with a ride on `networkId`, else its first part with a ride. The
+ * preview carries every part, so the other network's map can show its own part
+ * (`commutePreviewOnNetwork`) and Map View can draw the whole route.
+ */
+export function commutePathPreviewFromCommute(
+  commute: AccountSavedCommute,
+  legId: AccountCommuteLegId = "outbound",
+  networkId?: NetworkId,
+): AccountCommutePathPreview | null {
+  const leg = commuteLegForCommute(commute, legId);
+  if (!isCrossNetworkCommute(commute)) {
+    if (leg.path.status !== "available" || leg.path.segmentIds.length === 0) {
+      return null;
+    }
+    return {
+      id: `${commute.id}-${leg.id}`,
+      commuteId: commute.id,
+      legId: leg.id,
+      label: commute.label,
+      routeLabel: leg.routeLabel.replace(/\s*-\s*>\s*/g, " → "),
+      stationIds: leg.path.stationIds,
+      segmentIds: leg.path.segmentIds,
+      networkId: (commute.networkId ?? "ttc") as NetworkId,
+    };
+  }
+  if (leg.path.status !== "available") return null;
+  const parts = crossNetworkPreviewParts(commuteLegParts(commute, leg), leg.crossTransfer ?? null);
+  const active = parts.find((part) => !part.walkOnly && part.networkId === networkId)
+    ?? parts.find((part) => !part.walkOnly);
+  if (!active) return null;
+  const transfer = leg.crossTransfer;
   return {
     id: `${commute.id}-${leg.id}`,
     commuteId: commute.id,
     legId: leg.id,
     label: commute.label,
-    routeLabel: leg.routeLabel.replace(/\s*-\s*>\s*/g, " → "),
-    stationIds: leg.path.stationIds,
-    segmentIds: leg.path.segmentIds,
+    routeLabel: active.routeLabel,
+    stationIds: active.stationIds,
+    segmentIds: active.segmentIds,
+    networkId: active.networkId,
+    parts,
+    legRouteLabel: `${leg.fromStationName} → ${leg.toStationName}`,
+    ...(transfer ? {
+      transferWalk: {
+        fromNetworkId: transfer.fromNetworkId,
+        fromStationId: transfer.fromStationId,
+        toNetworkId: transfer.toNetworkId,
+        toStationId: transfer.toStationId,
+        outdoor: transfer.outdoor,
+      },
+    } : {}),
   };
+}
+
+/**
+ * The same preview on another network's map: that network's part becomes the one drawn. Null when
+ * the route has no part there (a single-network commute, or a part that could not be routed).
+ */
+export function commutePreviewOnNetwork(
+  preview: AccountCommutePathPreview | null | undefined,
+  networkId: NetworkId,
+): AccountCommutePathPreview | null {
+  if (!preview) return null;
+  if (!preview.parts) return preview.networkId === networkId ? preview : null;
+  const part = preview.parts.find((candidate) => candidate.networkId === networkId);
+  if (!part) return null;
+  return {
+    ...preview,
+    networkId: part.networkId,
+    routeLabel: part.routeLabel,
+    stationIds: part.stationIds,
+    segmentIds: part.segmentIds,
+  };
+}
+
+/**
+ * Each routed part of a cross-network leg, in travel order. A part with no ride (the commute
+ * starts or ends at the transfer station) keeps its one station and says where the walk goes.
+ */
+function crossNetworkPreviewParts(
+  legParts: AccountCommuteLegPart[],
+  transfer: AccountCrossNetworkTransfer | null,
+): AccountCommutePathPreviewPart[] {
+  return legParts.flatMap((part, index): AccountCommutePathPreviewPart[] => {
+    if (part.path.status !== "available") return [];
+    if (!commutePartIsWalkOnly(part)) {
+      return [{
+        networkId: part.networkId,
+        routeLabel: `${part.fromStationName} → ${part.toStationName}`,
+        stationIds: part.path.stationIds,
+        segmentIds: part.path.segmentIds,
+        walkOnly: false,
+      }];
+    }
+    const stationId = part.path.stationIds[0] ?? part.fromStationId;
+    const other = legParts[index === 0 ? 1 : index - 1]?.networkId;
+    const walk = transfer ? `${formatEstimateDuration(transfer.walkSeconds)} ${transfer.outdoor ? "Street Walk" : "Walk"}` : "Walk";
+    const direction = index === 0 ? "to" : "from";
+    return [{
+      networkId: part.networkId,
+      routeLabel: other ? `${part.fromStationName} · ${walk} ${direction} ${PREVIEW_NETWORK_NAMES[other]}` : part.fromStationName,
+      stationIds: [stationId],
+      segmentIds: [],
+      walkOnly: true,
+    }];
+  });
 }
 
 export type AccountSavedCommuteResult = {
   source: "backend" | "unavailable";
   commutes: AccountSavedCommute[];
+  /** Where a cross-network commute can change networks (empty from older backends). */
+  transferPoints?: AccountCommuteTransferPoint[];
   message?: string;
 };
 
 export type CreateSavedCommuteInput = {
   label: string;
-  networkId?: NetworkId;
+  networkId?: CommuteNetworkId;
   originStationId: string;
   destinationStationId: string;
+  /** Cross-network commutes: each end's network. */
+  originNetworkId?: NetworkId;
+  destinationNetworkId?: NetworkId;
+  /** Cross-network commutes: a transfer point id, or omitted for the fastest. */
+  transferPointId?: string;
   watchReturnTrip?: boolean;
   notificationRule?: AccountSavedCommuteNotificationRule;
-  /** TTC only. */
+  /** The TTC part's route. */
   viaStationId?: string | null;
 };
 
@@ -397,8 +627,13 @@ export type UpdateSavedCommuteInput = {
   label: string;
   originStationId: string;
   destinationStationId: string;
+  /** Omit to keep each end's network; different networks make the commute cross-network. */
+  originNetworkId?: NetworkId;
+  destinationNetworkId?: NetworkId;
+  /** Omit to keep a transfer the rider picked; an empty string picks the fastest. */
+  transferPointId?: string;
   watchReturnTrip: boolean;
-  /** TTC only. Omit to keep the saved via station; an empty string clears it. */
+  /** The TTC part's route. Omit to keep the saved via station; an empty string clears it. */
   viaStationId?: string;
 };
 
@@ -440,9 +675,14 @@ export function normalizeSavedCommuteNotificationRule(
 }
 
 export function normalizeSavedCommute(commute: AccountSavedCommute): AccountSavedCommute {
+  const networkId = commute.networkId ?? "ttc";
+  const single = networkId === "cross" ? null : networkId;
   return {
     ...commute,
-    networkId: commute.networkId ?? "ttc",
+    networkId,
+    originNetworkId: commute.originNetworkId ?? single ?? "regional",
+    destinationNetworkId: commute.destinationNetworkId ?? single ?? "ttc",
+    transferPoint: commute.transferPoint ?? null,
     notificationRule: normalizeSavedCommuteNotificationRule(commute.notificationRule),
   };
 }
@@ -457,8 +697,12 @@ export async function getSavedCommutes(options: AdapterOptions = {}): Promise<Ac
     if (!response.ok) {
       throw await accountRequestError(response, "My Commutes request failed");
     }
-    const body = await readJson<{ commutes: AccountSavedCommute[] }>(response);
-    return { source: "backend", commutes: body.commutes.map(normalizeSavedCommute) };
+    const body = await readJson<{ commutes: AccountSavedCommute[]; transferPoints?: AccountCommuteTransferPoint[] }>(response);
+    return {
+      source: "backend",
+      commutes: body.commutes.map(normalizeSavedCommute),
+      transferPoints: body.transferPoints ?? [],
+    };
   } catch {
     return {
       source: "unavailable",

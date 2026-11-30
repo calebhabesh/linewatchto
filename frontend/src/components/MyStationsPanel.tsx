@@ -3,7 +3,7 @@ import { IncidentStationSpan } from "./IncidentStationSpan";
 
 import { FilterSearchRow } from "./FilterSearchRow";
 
-import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Fragment, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { AlertCircle, Bookmark, ChevronDown, ChevronRight, LoaderCircle, MapPin, MapPinned, Plus, Search, Train, X } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
@@ -26,6 +26,7 @@ import { isLrtOnlyStation, isSubwayAndLrtStation, type StationDataResult, type S
 import { stationImpactKindsByStation, stationImpactSelection, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import { DataProvider, useDashboardData, type DashboardData } from "../app/DataContext";
 import { REGIONAL_ROUTE_DEFINITIONS, type NetworkId, type RegionalRouteCode } from "../app/regional-data";
+import { lineNetworkId, networkOrder } from "../app/station-search";
 import {
   formatRegionalArrivalCoachCount,
   formatRegionalArrivalClockTime,
@@ -1137,17 +1138,22 @@ export function MyStationsPanel({
     }),
     [dashboards.ttc, dashboards.regional],
   );
+  // Adding lists both networks, the map's first; the network filter narrows only saved stations.
   const pickerNetworks = useMemo<NetworkId[]>(
-    () => networkFilter === "all" ? ["ttc", "regional"] : [networkFilter],
-    [networkFilter],
+    () => mode === "add"
+      ? networkOrder(activeNetwork)
+      : networkFilter === "all" ? ["ttc", "regional"] : [networkFilter],
+    [activeNetwork, mode, networkFilter],
   );
   const pickerCatalog = useMemo(
     () => pickerNetworks.flatMap((networkId) => stationCatalogs[networkId].map((station) => ({ networkId, station }))),
     [pickerNetworks, stationCatalogs],
   );
   const availableLines = useMemo(
-    () => LINES.filter((line) => pickerCatalog.some(({ station }) => station.lineIds.includes(line.id))),
-    [pickerCatalog],
+    () => LINES
+      .filter((line) => pickerCatalog.some(({ station }) => station.lineIds.includes(line.id)))
+      .sort((left, right) => pickerNetworks.indexOf(lineNetworkId(left.id)) - pickerNetworks.indexOf(lineNetworkId(right.id))),
+    [pickerCatalog, pickerNetworks],
   );
   const lineOptions = useMemo<ToolbarSelectOption<string>[]>(() => {
     const networkStations = savedStations.filter((saved) => networkFilter === "all" || saved.networkId === networkFilter);
@@ -1197,7 +1203,7 @@ export function MyStationsPanel({
     if (query.trim()) {
       return pickerNetworks.map((networkId) => ({
         id: `${networkId}-search-results`,
-        label: `${networkId === "regional" ? "GO & UP" : "TTC"} Search Results`,
+        label: "Search Results",
         line: null,
         networkId,
         stations: pickerStations.filter((entry) => entry.networkId === networkId).map((entry) => entry.station),
@@ -1209,7 +1215,7 @@ export function MyStationsPanel({
         && stationCatalogs[networkId].some((station) => station.lineIds.includes(line.id)))
       .map((line) => ({
         id: `${networkId}-${line.id}`,
-        label: `${networkId === "regional" ? "GO & UP" : "TTC"} · ${line.name}`,
+        label: line.name,
         line,
         networkId,
         stations: pickerStations
@@ -1452,7 +1458,7 @@ export function MyStationsPanel({
           <>
             <div className="my-stations-controls">
               <div className="my-stations-controls-top">
-                <FilterSearchRow active={Boolean(query || lineId !== "all" || networkFilter !== "all")} onReset={() => {
+                <FilterSearchRow active={Boolean(query || lineId !== "all" || (mode === "list" && networkFilter !== "all"))} onReset={() => {
                   setQuery(""); setLineId("all"); setNetworkFilter("all");
                 }}>
                 <label className={`impact-list-search my-stations-search${mode === "add" ? " picker-nudge" : ""}`}>
@@ -1479,7 +1485,6 @@ export function MyStationsPanel({
                       setMode("add");
                       setQuery("");
                       setLineId("all");
-                      setNetworkFilter(activeNetwork);
                     }
                   }}
                   aria-label={mode === "list" ? "Add Station" : "Done adding stations"}
@@ -1495,23 +1500,25 @@ export function MyStationsPanel({
                   </span>
                 </button>
               </div>
-              <div className="account-network-filter w-full" data-network={networkFilter} data-options-count={ACCOUNT_NETWORK_OPTIONS.length} role="group" aria-label="Filter My Stations by network">
-                <div className="account-network-glider" aria-hidden="true" />
-                {ACCOUNT_NETWORK_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    data-network={option.value}
-                    aria-pressed={networkFilter === option.value}
-                    onClick={() => {
-                      setNetworkFilter(option.value);
-                      setLineId("all");
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              {mode === "list" ? (
+                <div className="account-network-filter w-full" data-network={networkFilter} data-options-count={ACCOUNT_NETWORK_OPTIONS.length} role="group" aria-label="Filter My Stations by network">
+                  <div className="account-network-glider" aria-hidden="true" />
+                  {ACCOUNT_NETWORK_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-network={option.value}
+                      aria-pressed={networkFilter === option.value}
+                      onClick={() => {
+                        setNetworkFilter(option.value);
+                        setLineId("all");
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
               <div className="my-stations-selects">
                 <ToolbarSelectMenu
@@ -1556,7 +1563,7 @@ export function MyStationsPanel({
                     <h3
                       id={`station-group-${group.id}`}
                       className={`my-stations-picker-section-heading${group.line ? " has-line-accent" : ""}`}
-                      style={group.line ? { borderLeftColor: group.line.color } : undefined}
+                      style={group.line ? ({ "--edge": group.line.color } as CSSProperties) : undefined}
                     >
                       {group.line ? (
                         <TransitLineBadge lineId={group.line.id} lineNumber={group.line.number} lineName={group.line.name} size={28} className="my-stations-picker-line-number" />

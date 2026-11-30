@@ -1513,6 +1513,79 @@
   color: #eff6ff;
 }
 
+/* A cross-network leg's stops: one network's part at a time, with the walk between them. */
+.commute-route-part-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.35rem 0 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 0 0.25rem 0 0;
+}
+
+.commute-route-part {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.commute-route-part .commute-route-stop-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.commute-route-part-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.commute-route-part-title {
+  color: rgb(30, 41, 59);
+  flex: 1 1 8rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.commute-route-part-map-button {
+  min-height: 28px;
+  padding: 0.25rem 0.5rem;
+}
+
+.commute-card .commute-route-part-transfer {
+  border-inline-start: 2px dashed rgba(100, 116, 139, 0.55);
+  color: rgb(51, 65, 85);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  margin: 0 0 0.15rem 0.55rem;
+  padding: 0.15rem 0 0.15rem 0.6rem;
+}
+
+.commute-route-part-transfer-note {
+  color: rgb(100, 116, 139);
+  display: block;
+  font-size: 0.64rem;
+}
+
+.dark .commute-route-part-title,
+.dark .commute-card .commute-route-part-transfer {
+  color: rgb(226, 232, 240);
+}
+
+.dark .commute-route-part-transfer-note {
+  color: rgb(148, 163, 184);
+}
+
+.high-contrast .commute-route-part-title,
+.high-contrast .commute-card .commute-route-part-transfer,
+.high-contrast .commute-route-part-transfer-note {
+  color: #ffffff;
+}
+
 .commute-route-stop-list {
   display: grid;
   gap: 0;
@@ -1770,8 +1843,14 @@
   width: 128px;
 }
 
+/* The toolbar button also carries .saved-commute-add-btn; cancel its hover lift,
+   which the overflow-clipped panel body cuts off at the top edge. */
 .my-commutes-add:hover {
   background: rgb(4, 120, 87);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  transform: none;
 }
 
 .my-commutes-add:active {
