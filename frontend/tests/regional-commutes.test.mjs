@@ -70,14 +70,14 @@ describe("regional My Commutes UI boundary", () => {
     assert.match(regionalMapSource, /<MapCommuteEndpointBlips preview=\{commutePreview\} plane=\{overlayPlane\} \/>/);
     assert.doesNotMatch(globalCss, /regional-commute/);
     assert.match(globalCss, /\.commute-path-preview-glow,\s*\.commute-path-preview-path\s*\{[^}]*stroke-linecap:\s*round;/s);
-    assert.match(cardSource, /Route Notifications:/);
+    assert.match(cardSource, /Edit Alerts/);
     assert.doesNotMatch(panelSource, /Regional Notifications: Not available yet/);
     assert.doesNotMatch(cardSource, /Regional Notifications: Not available yet/);
     assert.doesNotMatch(panelSource, /excluded from TTC push matching/);
   });
 
   it("labels regional travel time as scheduled only when the GO/UP timetable times the whole path", () => {
-    assert.match(cardSource, /commuteRouteCaption\(\s*commute\.networkId \?\? "ttc",\s*selectedLeg\.path,\s*commute\.viaStationName,/);
+    assert.match(cardSource, /commuteRouteCaption\(\s*networkId,\s*leg\.path,\s*commute\.viaStationName,/);
     // The editor's disclaimer says how GO/UP times are worked out, fallbacks included.
     assert.match(draftEditorSource, /GO and UP times come from the trains scheduled in each leg's trip times/);
     assert.match(draftEditorSource, /median scheduled rides, or low-confidence planning estimates/);

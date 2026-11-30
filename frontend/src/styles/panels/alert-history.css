@@ -475,7 +475,7 @@
 
 .alert-history-card-heading {
   display: grid;
-  gap: 0.38rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
@@ -499,13 +499,29 @@
   min-width: 0;
 }
 
-/* View sits at the badges' end, as on the alert cards. */
-.alert-history-heading-badges:has(.alert-history-map-btn) {
-  justify-self: stretch;
+/* View takes a right-hand column beside the stations and badges, top-aligned with the stations label. */
+.alert-history-card-heading:has(> .alert-history-map-btn) {
+  column-gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.alert-history-heading-badges .alert-history-map-btn {
-  margin-left: auto;
+.alert-history-card-heading > :not(.alert-history-map-btn) {
+  grid-column: 1;
+}
+
+.alert-history-card-heading > .alert-history-heading-top {
+  grid-column: 1 / -1;
+}
+
+.alert-history-card-heading > .alert-history-map-btn {
+  align-self: center;
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.alert-history-card-heading:has(> .alert-history-fact-location) > .alert-history-map-btn {
+  align-self: start;
+  grid-row: 2 / span 2;
 }
 
 .alert-history-line-identity {
@@ -713,10 +729,6 @@
   min-width: 0;
 }
 
-.alert-history-fact-location {
-  grid-column: 1 / -1;
-}
-
 .alert-history-fact > span {
   color: rgb(100, 116, 139);
   font-size: 0.58rem;
@@ -735,10 +747,25 @@
   white-space: nowrap;
 }
 
+/* Affected stations lead the card under the line name: air under the label, larger chips. */
+.alert-history-fact-location {
+  gap: 0.28rem;
+}
+
 .alert-history-fact-location > strong {
+  font-size: 0.8rem;
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
+}
+
+.alert-history-fact-location .compact-impact-location__station {
+  padding: 3px 9px;
+}
+
+.alert-history-fact-location .compact-impact-location__arrow {
+  height: 1.05rem;
+  width: 1.05rem;
 }
 
 .compact-impact-location {

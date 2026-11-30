@@ -13,9 +13,8 @@
  * saved station rich card rows (.saved-station-list-slot, .saved-station-rich-row,
  * .saved-station-rich-heading, .saved-station-open-action, .saved-station-detail-loading,
  * .saved-station-rich-content), station disruption disclosures and chips (.saved-station-disruption-disclosure,
- * .saved-station-disruption-summary, .saved-station-disruption-heading, .saved-station-clear-dot,
- * .saved-station-disruption-chips,
- * .saved-station-disruption-clear-copy, .saved-station-disruption-list), saved station arrival
+ * .saved-station-disruption-summary, .saved-station-disruption-heading, .saved-station-disruption-clear,
+ * .saved-station-disruption-chips, .saved-station-disruption-list), saved station arrival
  * groups and direction cards (.saved-station-arrivals, .saved-station-section-divider,
  * .saved-station-surface-divider, .saved-station-line-divider, .saved-station-arrivals-heading,
  * .saved-station-arrival-groups, .saved-station-arrival-line-section, .saved-station-arrival-line-header,
@@ -737,10 +736,6 @@
   min-width: 0;
 }
 
-.is-clear .saved-station-disruption-heading {
-  color: rgb(5, 150, 105);
-}
-
 .saved-station-disruption-heading strong,
 .saved-commute-impact-summary-heading.saved-station-disruption-heading strong,
 .saved-station-section-title strong {
@@ -756,11 +751,15 @@
   color: #ffffff;
 }
 
-.saved-station-clear-dot {
-  background: rgb(16, 185, 129);
-  border-radius: 999px;
-  height: 10px;
-  width: 10px;
+.saved-station-disruption-clear {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saved-station-disruption-clear .good-service-check-badge {
+  flex: 0 0 auto;
 }
 
 .saved-station-disruption-chips {
@@ -821,15 +820,6 @@
 .dark .saved-station-disruption-chips > span.kind-elevator,
 .dark .saved-station-disruption-chips > span.kind-escalator {
   color: rgb(125, 211, 252);
-}
-
-.saved-station-disruption-clear-copy {
-  border-top: 1px solid rgba(100, 116, 139, 0.16);
-  color: rgb(100, 116, 139);
-  font-size: 9px;
-  font-weight: 650;
-  line-height: 1.35;
-  padding: 8px;
 }
 
 /* Room above and below the rows as My Commutes' list has (16px under the
@@ -943,10 +933,13 @@
   color: rgb(100, 116, 139);
   font-size: 8.5px;
   font-weight: 800;
+  /* The column aligns items to the start, so cap the source line at its width for the ellipsis. */
+  max-width: 100%;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .saved-station-arrival-groups {

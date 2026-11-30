@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Info, Navigation, Plus, Search } from "lucide-react";
+import { Check, Info, Navigation, Plus, Rows3, Search } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import type { AccountState } from "../app/auth-data.ts";
 import {
+  commuteLegsForCommute,
   commuteMatchesNetworkFilter,
   createSavedCommute,
   defaultSavedCommuteNotificationRule,
@@ -42,6 +43,7 @@ import {
   scopeNotificationRuleToNetwork,
 } from "../app/commute-notification-edit-model.ts";
 import type { NetworkId } from "../app/regional-data.ts";
+import { defaultCommuteLegId } from "../app/commute-leg-status.ts";
 import type { StationSummary } from "../app/station-data.ts";
 import { MOBILE_VIEWPORT_QUERY } from "../hooks/useMobilePerformanceMode";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
@@ -55,6 +57,8 @@ import { SavedCommuteRouteDraftEditor, type SavedCommuteStationPickerId } from "
 
 import { toTitleCase } from "../app/text-format";
 export { toTitleCase };
+
+const COMMUTE_LIST_DENSITY_STORAGE_KEY = "linewatch-commute-list-density-v1";
 
 const COMMUTE_SORT_OPTIONS: Array<ToolbarSelectOption<SavedCommuteSort>> = [
   { value: "impact", label: "Most Affected" },
@@ -233,30 +237,14 @@ export function SavedCommutesPanel({
     }
   };
   const [deletingCommuteId, setDeletingCommuteId] = useState<string | null>(null);
-  const [userToggledCommuteIds, setUserToggledCommuteIds] = useState<Record<string, number>>({});
-  const swapAnimationTimeoutsRef = useRef<Record<string, number>>({});
-
-  const clearCommuteSwapAnimation = (commuteId?: string) => {
-    if (commuteId) {
-      if (swapAnimationTimeoutsRef.current[commuteId] !== undefined) {
-        window.clearTimeout(swapAnimationTimeoutsRef.current[commuteId]);
-        delete swapAnimationTimeoutsRef.current[commuteId];
-      }
-      setUserToggledCommuteIds((prev) => {
-        if (!prev[commuteId]) return prev;
-        const next = { ...prev };
-        delete next[commuteId];
-        return next;
-      });
-    } else {
-      Object.values(swapAnimationTimeoutsRef.current).forEach((timerId) => window.clearTimeout(timerId));
-      swapAnimationTimeoutsRef.current = {};
-      setUserToggledCommuteIds({});
-    }
-  };
-
   const [internalSelectedLegIds, setInternalSelectedLegIds] = useState<Record<string, AccountCommuteLegId>>({});
   const selectedLegIds = propSelectedLegIds ?? internalSelectedLegIds;
+  // Until the rider picks a direction, each card shows the one for the time of day: its trip under
+  // way, else the next (the return during the PM rush). The time is read once when My Commutes
+  // opens, so a card never switches direction while it is being read.
+  const [openedAt] = useState(() => Date.now());
+  const legIdFor = (commute: AccountSavedCommute) =>
+    selectedLegIds[commute.id] ?? defaultCommuteLegId(commuteLegsForCommute(commute), openedAt);
   const setSelectedLegIds = (
     updater:
       | Record<string, AccountCommuteLegId>
@@ -275,22 +263,7 @@ export function SavedCommutesPanel({
     currentLegId: AccountCommuteLegId,
   ) => {
     if (nextLegId === currentLegId) return;
-
     setSelectedLegIds((current) => ({ ...current, [commuteId]: nextLegId }));
-
-    if (swapAnimationTimeoutsRef.current[commuteId] !== undefined) {
-      window.clearTimeout(swapAnimationTimeoutsRef.current[commuteId]);
-      delete swapAnimationTimeoutsRef.current[commuteId];
-    }
-
-    setUserToggledCommuteIds((prev) => ({
-      ...prev,
-      [commuteId]: (prev[commuteId] || 0) + 1,
-    }));
-
-    swapAnimationTimeoutsRef.current[commuteId] = window.setTimeout(() => {
-      clearCommuteSwapAnimation(commuteId);
-    }, 550);
   };
 
   const [activePicker, setActivePicker] = useState<SavedCommuteStationPickerId | null>(null);
@@ -307,19 +280,9 @@ export function SavedCommutesPanel({
 
   const setActiveView = (view: "create" | "saved") => {
     setInternalNavDirection(view === "create" ? "forward" : "back");
-    if (view !== "saved") {
-      clearCommuteSwapAnimation();
-    }
     setActiveViewInternal(view);
     onActiveViewChange?.(view);
   };
-
-  useEffect(() => {
-    return () => {
-      Object.values(swapAnimationTimeoutsRef.current).forEach((timerId) => window.clearTimeout(timerId));
-      swapAnimationTimeoutsRef.current = {};
-    };
-  }, []);
 
   const [newNotificationRule, setNewNotificationRule] = useState<AccountSavedCommuteNotificationRule>(() =>
     initialDraft?.newNotificationRule
@@ -338,6 +301,34 @@ export function SavedCommutesPanel({
   const [notificationRuleError, setNotificationRuleError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [toastKey, setToastKey] = useState(0);
+  // Compact list: one row per commute, opened on tap. A per-viewer preference kept in this browser.
+  const [compactList, setCompactList] = useState(() => {
+    try {
+      return window.localStorage.getItem(COMMUTE_LIST_DENSITY_STORAGE_KEY) === "compact";
+    } catch {
+      return false;
+    }
+  });
+  const [openCompactCommuteIds, setOpenCompactCommuteIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleCompactList = () => {
+    const next = !compactList;
+    setCompactList(next);
+    setOpenCompactCommuteIds(new Set());
+    try {
+      window.localStorage.setItem(COMMUTE_LIST_DENSITY_STORAGE_KEY, next ? "compact" : "cards");
+    } catch {
+      // The preference just isn't remembered.
+    }
+  };
+  const toggleCompactCommute = (commuteId: string) => {
+    setOpenCompactCommuteIds((current) => {
+      const next = new Set(current);
+      if (next.has(commuteId)) next.delete(commuteId);
+      else next.add(commuteId);
+      return next;
+    });
+  };
+
   const [internalSortBy, setInternalSortBy] = useState<SavedCommuteSort>("impact");
   const sortBy = propSortBy ?? internalSortBy;
   const setSortBy = (nextSort: SavedCommuteSort) => {
@@ -456,6 +447,16 @@ export function SavedCommutesPanel({
   );
 
   const sortedCommutes = useMemo(() => sortSavedCommutes(visibleCommutes, sortBy), [visibleCommutes, sortBy]);
+  // A commute newly focused from elsewhere (an alert's commute link) opens in the compact list once;
+  // after that it closes like any other row.
+  const focusedCompactCommuteId = (focusedCommuteId ?? "").replace(/-(outbound|return)$/, "") || null;
+  const [seenFocusedCommuteId, setSeenFocusedCommuteId] = useState(focusedCompactCommuteId);
+  if (focusedCompactCommuteId !== seenFocusedCommuteId) {
+    setSeenFocusedCommuteId(focusedCompactCommuteId);
+    if (focusedCompactCommuteId && compactList) {
+      setOpenCompactCommuteIds((current) => new Set(current).add(focusedCompactCommuteId));
+    }
+  }
 
   useEffect(() => {
     if (activeView !== "saved") return;
@@ -544,13 +545,11 @@ export function SavedCommutesPanel({
     setShowNotificationSettings(false);
     setNewNotificationRule(cloneNotificationRule(defaultSavedCommuteNotificationRule));
     setCommuteError(null);
-    clearCommuteSwapAnimation();
   };
 
   const startCreatingCommute = () => {
     resetRouteDraft();
     setCommuteError(null);
-    clearCommuteSwapAnimation();
     setQuery("");
     setActiveView("create");
   };
@@ -613,7 +612,6 @@ export function SavedCommutesPanel({
       setToastKey((prev) => prev + 1);
       lastInteractedCommuteIdRef.current = targetCommuteId;
       setFocusedCommuteId(targetCommuteId);
-      clearCommuteSwapAnimation();
       setActiveView("saved");
     } catch (error) {
       setCommuteError(error instanceof Error ? error.message : "Could not save that commute.");
@@ -638,7 +636,6 @@ export function SavedCommutesPanel({
     setShowNotificationSettings(false);
     setShowRoutingDisclaimer(false);
     setCommuteError(null);
-    clearCommuteSwapAnimation(commute.id);
     setActiveView("create");
   };
 
@@ -655,7 +652,6 @@ export function SavedCommutesPanel({
       if (lastInteractedCommuteIdRef.current === id) {
         lastInteractedCommuteIdRef.current = null;
       }
-      clearCommuteSwapAnimation(id);
       setExpandedCommuteId((current) => (current === id ? null : current));
     } catch {
       setCommuteError("Could not delete that commute.");
@@ -771,7 +767,6 @@ export function SavedCommutesPanel({
                   if (editingCommuteId) {
                     lastInteractedCommuteIdRef.current = editingCommuteId;
                   }
-                  clearCommuteSwapAnimation();
                   resetRouteDraft();
                   setActiveView("saved");
                   setCommuteError(null);
@@ -1038,6 +1033,16 @@ export function SavedCommutesPanel({
                       onChange={setSortBy}
                       align="left"
                     />
+                    <button
+                      type="button"
+                      className="saved-commute-sort-trigger saved-commute-density-toggle"
+                      aria-pressed={compactList}
+                      title={compactList ? "Show full cards" : "Show one row per commute"}
+                      onClick={toggleCompactList}
+                    >
+                      <Rows3 size={14} aria-hidden="true" />
+                      <span className="saved-commute-density-label">Compact</span>
+                    </button>
                     {visibleCommutes.length > 0 ? (
                       <div className="flex items-center gap-1.5 ml-auto shrink-0" data-testid="commute-status-badges">
                         <span className="toolbar-status-badge toolbar-status-badge--total">
@@ -1094,11 +1099,10 @@ export function SavedCommutesPanel({
                       <SavedCommuteCard
                         key={commute.id}
                         commute={commute}
-                        selectedLegId={selectedLegIds[commute.id] ?? "outbound"}
+                        selectedLegId={legIdFor(commute)}
                         onToggleLeg={handleToggleLeg}
-                        isUserToggled={(userToggledCommuteIds[commute.id] ?? 0) > 0}
-                        toggleCount={userToggledCommuteIds[commute.id] ?? 0}
-                        onClearSwapAnimation={clearCommuteSwapAnimation}
+                        collapsed={compactList && !openCompactCommuteIds.has(commute.id)}
+                        onToggleCollapsed={compactList ? toggleCompactCommute : undefined}
                         stationNameFor={stationNameFor}
                         viewedPathPreviewId={viewedPathPreviewId}
                         viewedPathPreviewNetworkId={viewedPathPreviewNetworkId}
@@ -1112,10 +1116,8 @@ export function SavedCommutesPanel({
                         stopsExpanded={expandedCommuteId === commute.id}
                         onToggleStops={(id) => setExpandedCommuteId((current) => (current === id ? null : id))}
                         isDisclosureOpen={
-                          expandedImpactDisclosures[`${commute.id}-${selectedLegIds[commute.id] ?? "outbound"}`] ??
-                          persistedExpandedImpactDisclosures.has(
-                            `${commute.id}-${selectedLegIds[commute.id] ?? "outbound"}`,
-                          )
+                          expandedImpactDisclosures[`${commute.id}-${legIdFor(commute)}`] ??
+                          persistedExpandedImpactDisclosures.has(`${commute.id}-${legIdFor(commute)}`)
                         }
                         onToggleDisclosure={handleToggleImpactDisclosure}
                         notificationDraft={notificationDrafts[commute.id]}
@@ -1161,10 +1163,7 @@ export {
   persistedExpandedImpactDisclosures,
 } from "../app/commute-draft-state.ts";
 
-export {
-  TravelTimeEstimateBlock,
-  travelTimeSeverity,
-} from "./SavedCommuteCard";
+export { travelTimeSeverity } from "./SavedCommuteCard";
 
 export { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 export { SavedCommuteRouteDraftEditor } from "./SavedCommuteRouteDraftEditor";

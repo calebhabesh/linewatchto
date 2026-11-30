@@ -1,6 +1,8 @@
 package com.calebhabesh.linewatch.account;
 
 import com.calebhabesh.linewatch.commute.CommuteResponses;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -111,6 +113,48 @@ public final class SavedCommuteTripTimes {
             tripTimes, window.startsAt(),
             window.endsAt() == null ? window.startsAt().plusYears(2) : window.endsAt()
         );
+    }
+
+    /**
+     * Whether a match reaches one trip occurrence (My Commutes' next trip). What is in effect now
+     * does, as it counts for the trip times. Upcoming work does when a window it lists meets the
+     * occurrence, or, listing none, when it starts before the trip ends (a GO/UP date-only notice:
+     * when its service days include the trip's day). Ignored types and work outside the trip
+     * times never do.
+     */
+    public static boolean meetsOccurrence(
+        SavedCommuteNotificationSchedule.Occurrence trip,
+        CommuteResponses.MatchedImpactResponse match
+    ) {
+        if (trip == null || match == null || match.ignoredByRule() || match.outsideTripTimes()) {
+            return false;
+        }
+        if (!"planned".equals(match.status())) {
+            return true;
+        }
+        List<CommuteResponses.ServiceWindow> windows = listedWindows(match);
+        if (!windows.isEmpty()) {
+            return windows.stream().anyMatch(window -> meetsOccurrence(trip, window));
+        }
+        if (match.eventStartAt() == null) {
+            return true;
+        }
+        if (match.notificationServiceEndAt() != null) {
+            return meetsOccurrence(trip,
+                new CommuteResponses.ServiceWindow(match.eventStartAt(), match.notificationServiceEndAt(), true));
+        }
+        return match.eventStartAt().toInstant().isBefore(trip.endsAt());
+    }
+
+    static boolean meetsOccurrence(SavedCommuteNotificationSchedule.Occurrence trip, CommuteResponses.ServiceWindow window) {
+        if (window.datesOnly()) {
+            // Service days, as overlapsServiceDates counts them: a stated end time keeps its last day.
+            LocalDate first = window.startsAt().atZoneSameInstant(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
+            return !trip.date().isBefore(first) && (window.endsAt() == null || !trip.date().isAfter(
+                window.endsAt().minusNanos(1).atZoneSameInstant(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate()));
+        }
+        Instant end = window.endsAt() == null ? Instant.MAX : window.endsAt().toInstant();
+        return window.startsAt().toInstant().isBefore(trip.endsAt()) && trip.startsAt().isBefore(end);
     }
 
     private static List<CommuteResponses.ServiceWindow> listedWindows(CommuteResponses.MatchedImpactResponse match) {

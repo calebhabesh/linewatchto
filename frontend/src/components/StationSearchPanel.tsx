@@ -52,7 +52,7 @@ import { stationImpactKindsByStation } from "../app/station-impact-types";
 import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, surfaceNoticeNoMapCopy, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { ImpactCardMapButton } from "./ImpactCardFields";
-import type { AccountSavedCommute } from "../app/commute-data";
+import { commuteStatusText, type AccountSavedCommute } from "../app/commute-data";
 import type { NetworkId } from "../app/regional-data";
 import {
   matchGlobalDestinations,
@@ -542,7 +542,7 @@ export function StationSearchPanel({
   );
   const destinationResults = useMemo(() => matchGlobalDestinations(query), [query]);
   const savedCommuteResults = useMemo(
-    () => searchSavedCommutes(savedCommutes, query),
+    () => searchSavedCommutes(savedCommutes, query, undefined, commuteStatusText),
     [query, savedCommutes],
   );
   const [surfaceNotices, setSurfaceNotices] = useState<SurfaceNoticeDetail[]>([]);
@@ -1072,7 +1072,7 @@ export function StationSearchPanel({
                           <span className="global-search-resource-icon"><Navigation size={18} /></span>
                           <span>
                             <strong>{commute.label}</strong>
-                            <small>{commute.originStationName} to {commute.destinationStationName} · {commute.impact.statusLabel}</small>
+                            <small>{commute.originStationName} to {commute.destinationStationName} · {commuteStatusText(commute)}</small>
                           </span>
                           <ChevronRight size={17} aria-hidden="true" />
                         </button>

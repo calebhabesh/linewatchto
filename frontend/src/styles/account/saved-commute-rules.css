@@ -20,7 +20,8 @@
  * .saved-commute-customize-toggle,
  * .saved-commute-loading-icon, @keyframes saved-commute-spin), notification summary card
  * and rule editor (.saved-commute-notification-summary, .saved-commute-notification-rule,
- * .saved-commute-rule-editor, .saved-commute-rule-summary, .saved-commute-rule-actions),
+ * .saved-commute-rule-editor, .saved-commute-rule-summary, .saved-commute-rule-summary-copy,
+ * .saved-commute-rule-summary-icon, .saved-commute-rule-actions),
  * notification master toggle and schedule picker (.saved-commute-notification-master,
  * .saved-commute-notification-master-row, .saved-commute-notification-master-copy,
  * .saved-commute-schedule-list, .saved-commute-schedule, .saved-commute-schedule-header,
@@ -1265,13 +1266,39 @@
   margin-top: 0.65rem;
   min-width: 0;
   outline: none;
-  padding: 0.55rem 1.1rem 0.55rem 0.6rem;
+  padding: 0.4rem 0.45rem 0.4rem 0.65rem;
 }
 
-.saved-commute-rule-summary div {
-  display: grid;
-  gap: 0.12rem;
+/* One line at a glance: on or off for this direction, its trip times, and any alert types left
+   out. Edit Alerts has the rest. */
+.commute-card .saved-commute-rule-summary-copy {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+  margin: 0;
   min-width: 0;
+}
+
+.commute-card .saved-commute-rule-summary-copy span {
+  font-size: 0.7rem;
+}
+
+.saved-commute-rule-summary-icon {
+  color: rgb(5, 150, 105);
+  flex: 0 0 auto;
+}
+
+.saved-commute-rule-summary[data-alerts="off"] .saved-commute-rule-summary-icon {
+  color: var(--quiet);
+}
+
+.dark .saved-commute-rule-summary-icon {
+  color: rgb(110, 231, 183);
+}
+
+.high-contrast .saved-commute-rule-summary-icon {
+  color: #ffffff;
 }
 
 .saved-commute-rule-summary strong {

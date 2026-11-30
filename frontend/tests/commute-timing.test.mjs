@@ -33,19 +33,26 @@ function path(overrides = {}) {
 }
 
 describe("My Commutes timing", () => {
-  it("splits a TTC time into ride, wait and walk", () => {
+  it("splits a TTC time into ride, wait and walk that add up to its typical time", () => {
+    // 330 + 96 + 40 s is 7.8 min, shown as 8: rounding each part alone would make 6 + 2 + 1 = 9.
     assert.deepEqual(commuteTimingParts("ttc", path()), [
-      { label: "Ride", value: "6 min" },
+      { label: "Ride", value: "5 min" },
       { label: "Wait", value: "2 min" },
       { label: "Walk", value: "1 min" },
     ]);
+    // GO to TTC at Union: 1 hr 30 min typical is 1 hr 21 min + 2 min + 7 min.
+    assert.deepEqual(commuteTimingParts("cross", path({
+      timing: { rideSeconds: 4865, waitSeconds: 86, walkSeconds: 420, basis: "trip-times", waitsIncluded: true },
+    }))?.map((part) => part.value), ["1 hr 21 min", "2 min", "7 min"]);
   });
 
-  it("shows a short walk as under a minute and leaves out parts a route lacks", () => {
-    const parts = commuteTimingParts("ttc", path({
+  it("shows a part with no whole minute as under a minute and leaves out parts a route lacks", () => {
+    assert.deepEqual(commuteTimingParts("ttc", path({
       timing: { rideSeconds: 600, waitSeconds: 75, walkSeconds: 26, basis: "trip-times", waitsIncluded: true },
-    }));
-    assert.deepEqual(parts?.map((part) => part.value), ["10 min", "1 min", "<1 min"]);
+    }))?.map((part) => part.value), ["10 min", "1 min", "1 min"]);
+    assert.deepEqual(commuteTimingParts("ttc", path({
+      timing: { rideSeconds: 600, waitSeconds: 10, walkSeconds: 10, basis: "trip-times", waitsIncluded: true },
+    }))?.map((part) => part.value), ["10 min", "<1 min", "<1 min"]);
     // A direct GO train starts at its departure: nothing but the ride to break down.
     assert.equal(commuteTimingParts("regional", path({
       timing: { rideSeconds: 2040, waitSeconds: 0, walkSeconds: 0, basis: "timetable", waitsIncluded: true },

@@ -809,6 +809,13 @@ const HistoryIncident = memo(function HistoryIncident({
             <HistoryLineIdentity incident={incident} />
             {time ? <HistoryTimestamp timestamp={time} primary /> : null}
           </div>
+          {/* Where it happened reads with the line it happened on, ahead of the long source text. */}
+          {incident.location ? (
+            <div className="alert-history-fact alert-history-fact-location">
+              <span>{affectedStationLabel(incident.location)}</span>
+              <strong><CompactImpactLocation location={incident.location} direction={incident.displayDirection} /></strong>
+            </div>
+          ) : null}
           <div className="alert-history-heading-badges">
             <HistoryAlertType eventType={incident.eventType} />
             <span className={`alert-history-status-label alert-history-status-${latestState}`}>
@@ -821,27 +828,22 @@ const HistoryIncident = memo(function HistoryIncident({
               )}
               {statusLabel}
             </span>
-            {mapAction ? (
-              <ImpactCardMapButton
-                className="alert-history-map-btn"
-                title={`${lineLabel(incident)} ${formatAlertTypeName(incident.eventType.trim().toLowerCase())}${incident.location ? `, ${incident.location}` : ""}`}
-                disabled={mapAction === "unavailable"}
-                onClick={() => (viewing ? onClearView?.() : onView?.(incident))}
-                actionLabel={viewing ? "Back" : undefined}
-                backLabel="Hide from Map"
-              />
-            ) : null}
           </div>
+          {/* View sits beside the stations and badges, top-aligned with the stations label. */}
+          {mapAction ? (
+            <ImpactCardMapButton
+              className="alert-history-map-btn"
+              title={`${lineLabel(incident)} ${formatAlertTypeName(incident.eventType.trim().toLowerCase())}${incident.location ? `, ${incident.location}` : ""}`}
+              disabled={mapAction === "unavailable"}
+              onClick={() => (viewing ? onClearView?.() : onView?.(incident))}
+              actionLabel={viewing ? "Back" : undefined}
+              backLabel="Hide from Map"
+            />
+          ) : null}
         </div>
         <strong className="alert-history-title">{title}</strong>
         {description ? <p className="alert-history-description">{description}</p> : null}
-        <div className="alert-history-fact-grid" aria-label="Alert summary">
-          {incident.location ? (
-            <span className="alert-history-fact alert-history-fact-location">
-              <span>{affectedStationLabel(incident.location)}</span>
-              <strong><CompactImpactLocation location={incident.location} direction={incident.displayDirection} /></strong>
-            </span>
-          ) : null}
+        {facts.length > 0 || (cleared && incident.durationMinutes !== null) ? <div className="alert-history-fact-grid" aria-label="Alert summary">
           {facts.map((fact) => (
             <span className="alert-history-fact" key={fact.label}>
               <span>{fact.label}</span>
@@ -857,7 +859,7 @@ const HistoryIncident = memo(function HistoryIncident({
               </strong>
             </span>
           ) : null}
-        </div>
+        </div> : null}
         <details
           className="alert-history-details"
           open={lifecycleExpanded}

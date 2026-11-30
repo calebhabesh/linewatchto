@@ -186,6 +186,25 @@ test("commute links follow the route's alert-type filters and mark work outside 
   assert.deepEqual(linked.get("evening"), [{ id: "work", label: "Work", outsideTripTimes: false }]);
 });
 
+test("a commute card leads with what reaches the leg's trips and keeps the rest listed", async () => {
+  const { groupLegImpacts } = await import("../src/app/commute-data.ts");
+  const match = (id, extra = {}) => ({ id, kind: "planned-closure", status: "planned", ...extra });
+  const groups = groupLegImpacts([
+    match("weekend-work", { outsideTripTimes: true }),
+    match("suspension", { kind: "suspension", status: "current" }),
+    match("filtered-rsz", { kind: "reduced-speed-zone", status: "current", ignoredByRule: true }),
+    match("morning-work"),
+    // A filtered type is ignored whatever its timing.
+    match("filtered-work", { ignoredByRule: true, outsideTripTimes: true }),
+  ]);
+  // Current impacts always count; upcoming work counts when it meets the trip times.
+  assert.deepEqual(groups.affecting.map((impact) => impact.id), ["suspension", "morning-work"]);
+  assert.deepEqual(groups.outside.map((impact) => impact.id), ["weekend-work"]);
+  assert.deepEqual(groups.ignored.map((impact) => impact.id), ["filtered-rsz", "filtered-work"]);
+  // Nothing is dropped.
+  assert.equal(groups.affecting.length + groups.outside.length + groups.ignored.length, 5);
+});
+
 test("the panel hover store notifies listeners and only its owner ends it", async () => {
   const { setPanelImpactHover, endPanelImpactHover, subscribePanelImpactHover } = await import("../src/components/map-overlays/panel-impact-hover.ts");
   const seen = [];

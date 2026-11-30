@@ -126,46 +126,37 @@ export function reportedRouteCondition(impacts: readonly RouteConditionImpact[])
 }
 
 /**
- * The Travel Time box's "With Impacts" value when no estimate is given: a
- * suspension or closure blocks the route; limited service slows it by an
- * unknown amount.
+ * A card's trip time: the headline (`value`), the line under it (`context`), and the typical
+ * time when the headline is not it (an impacted range, or what blocks the route).
  */
-export function routeConditionVerdict(condition: ReportedRouteCondition | null): string {
-  switch (condition?.label) {
-    case "Suspension":
-    case "Closure":
-      return "Route Blocked";
-    case "Limited Service":
-      return "Extra Time Unknown";
-    default:
-      return "No Estimate";
-  }
-}
-
 export function formatTravelTimeHeadline(
-  estimate: TravelTimeHeadlineEstimate,
+  estimate: TravelTimeHeadlineEstimate & { extraLowSeconds?: number | null; extraHighSeconds?: number | null },
   condition: ReportedRouteCondition | null = null,
-) {
+): { value: string; context: string; typical: string | null } {
+  const typical = estimate.baselineSeconds > 0 ? formatEstimateDuration(estimate.baselineSeconds) : null;
   switch (estimate.status) {
     case "estimated":
       return {
         value: formatEstimateRange(estimate.estimatedLowSeconds, estimate.estimatedHighSeconds),
-        context: `Estimated Now · ${formatConfidenceLabel(estimate.confidence)} Confidence`,
+        context: `${formatExtraTimeRange(estimate.extraLowSeconds, estimate.extraHighSeconds)} Extra · ${formatConfidenceLabel(estimate.confidence)} Confidence`,
+        typical,
       };
     case "standard":
       return {
         value: `About ${formatEstimateDuration(estimate.baselineSeconds)}`,
         context: "Typical Scheduled Time",
+        typical: null,
       };
     case "unreliable":
       // Say what the feed reports on the route, and where; no duration is given.
       return condition
-        ? { value: `${condition.label} on Route`, context: condition.context }
-        : { value: "Service Disrupted on Route", context: "No Travel Time Estimate" };
+        ? { value: `${condition.label} on Route`, context: condition.context, typical }
+        : { value: "Service Disrupted on Route", context: "No Travel Time Estimate", typical };
     case "unavailable":
       return {
         value: "Estimate Unavailable",
         context: "No Route Time Available",
+        typical: null,
       };
   }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import { CompactImpactLocation, JumpToLocationIcon, LineBadge } from "./ImpactCardFields";
+import { CompactImpactLocation, LineBadge, MapPinned } from "./ImpactCardFields";
 import { ImpactTimestamp } from "./ImpactTimestamp";
 
 export type CompactImpactFact = {
@@ -99,7 +99,7 @@ export function CompactImpactListItem({
         {mapUnavailable ? null : mapActionIsBack ? (
           <ArrowLeft className="compact-impact-list-item__map-action-icon" size={16} />
         ) : (
-          <JumpToLocationIcon className="compact-impact-list-item__map-action-icon" />
+          <MapPinned size={16} className="compact-impact-list-item__map-action-icon map-pinned-icon" />
         )}
         <span className="compact-impact-list-item__map-action-label">
           {effectiveMapActionLabel}

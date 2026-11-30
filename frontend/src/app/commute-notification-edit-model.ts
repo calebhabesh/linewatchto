@@ -161,6 +161,29 @@ export function formatLegSchedule(
   return enabled ? `${label}: ${formatDayMask(schedule.dayMask)} · ${formatWindow(schedule)}` : `${label}: Off`;
 }
 
+function compactClock(minute: number) {
+  const hours12 = Math.floor(minute / 60) % 12 || 12;
+  const minutes = minute % 60;
+  return minutes === 0 ? `${hours12}` : `${hours12}:${minutes.toString().padStart(2, "0")}`;
+}
+
+/**
+ * A leg's trip times short enough for a card row: "Weekdays · 6:30–9:30 AM", "Weekends · 11 PM–1 AM",
+ * "Every Day · All Day". The minutes are Toronto wall-clock times, as the editor sets them.
+ */
+export function formatCompactTripTimes(schedule: AccountSavedCommuteNotificationSchedule): string {
+  const days = formatDayMask(schedule.dayMask);
+  const { startMinute: start, endMinute: end } = schedule;
+  if (start === null || end === null) return `${days} · All Day`;
+  if (start < 0 || end < 0) return `${days} · Custom`;
+  const startPeriod = Math.floor(start / 60) % 24 >= 12 ? "PM" : "AM";
+  const endPeriod = Math.floor(end / 60) % 24 >= 12 ? "PM" : "AM";
+  const window = startPeriod === endPeriod
+    ? `${compactClock(start)}–${compactClock(end)} ${endPeriod}`
+    : `${compactClock(start)} ${startPeriod}–${compactClock(end)} ${endPeriod}`;
+  return `${days} · ${window}`;
+}
+
 export function hasInvalidNotificationSchedule(rule: AccountSavedCommuteNotificationRule): boolean {
   return [rule.outboundSchedule, rule.returnSchedule].some((schedule) => {
     const hasStart = schedule.startMinute !== null;
@@ -182,6 +205,14 @@ export function formatEventTypes(rule: AccountSavedCommuteNotificationRule, netw
   if (labels.length === availableEventTypes.length) return "All Events";
   if (labels.length === 0) return "No Events";
   return labels.join(", ");
+}
+
+/** "3 of 5 Alert Types" when the route leaves some out; null when every type alerts. */
+export function formatEventTypeCount(rule: AccountSavedCommuteNotificationRule, networkId: CommuteNetworkId): string | null {
+  const available = notificationEventOptionsForNetwork(networkId);
+  const on = available.filter((eventType) => rule.eventTypes[eventType.key]).length;
+  if (on === available.length) return null;
+  return on === 0 ? "No Alert Types" : `${on} of ${available.length} Alert Types`;
 }
 
 export function ruleForCommute(commute: AccountSavedCommute): AccountSavedCommuteNotificationRule {

@@ -167,7 +167,8 @@
 .alert-card.planned-closure-card-border,
 .station-impact-card.planned-closure-card-border,
 .station-impact-card[data-station-impact-tone="planned"],
-.compact-impact-list-item.planned-closure-card-border {
+.compact-impact-list-item.planned-closure-card-border,
+.commute-card.planned {
   --edge: #3b82f6;
 }
 
@@ -198,6 +199,7 @@
   .station-impact-card.planned-closure-card-border,
   .station-impact-card[data-station-impact-tone="planned"],
   .compact-impact-list-item.planned-closure-card-border,
+  .commute-card.planned,
   .commute-card.ok,
   .saved-station-rich-row.is-clear,
   .alert-history-item,
@@ -242,6 +244,7 @@
   .station-impact-card.planned-closure-card-border,
   .station-impact-card[data-station-impact-tone="planned"],
   .compact-impact-list-item.planned-closure-card-border,
+  .commute-card.planned,
   .commute-card.ok,
   .saved-station-rich-row.is-clear,
   .alert-history-item,
@@ -279,6 +282,15 @@
 
 .dark .alert-history-item.is-active {
   --edge-surface: #172554;
+}
+
+/* Hover shades the surface inside the rim light, so the toned edge and glow stay. */
+.compact-impact-list-item:hover:not(.is-active) {
+  --edge-surface: rgb(241, 245, 249);
+}
+
+.dark .compact-impact-list-item:hover:not(.is-active) {
+  --edge-surface: rgb(28, 33, 43);
 }
 
 .compact-impact-list-item:hover {
@@ -530,6 +542,7 @@
   .station-impact-card.planned-closure-card-border,
   .station-impact-card[data-station-impact-tone="planned"],
   .compact-impact-list-item.planned-closure-card-border,
+  .commute-card.planned,
   .commute-card.ok,
   .saved-station-rich-row.is-clear,
   .alert-history-item,

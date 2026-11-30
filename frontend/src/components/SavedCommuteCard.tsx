@@ -2,15 +2,23 @@
 import { IncidentStationSpan } from "./IncidentStationSpan";
 import { regionalLineLabel } from "../app/regional-data";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Bell,
+  BellOff,
   Check,
   ChevronDown,
+  ChevronUp,
+  CircleCheck,
+  CircleHelp,
   Clock,
   Construction,
+  Info,
   MapPinned,
   Route,
   SquarePen,
@@ -22,6 +30,7 @@ import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRu
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
+import { formatNextTrip } from "../app/commute-next-trip.ts";
 import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts, crossNetworkTimingNote } from "../app/commute-timing.ts";
 import { handleAnimatedDisclosureClick } from "./disclosure-motion";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
@@ -33,8 +42,8 @@ import {
   commuteNetworkIds,
   commutePartIsWalkOnly,
   commutePathPreviewFromCommute,
+  groupLegImpacts,
   isCrossNetworkCommute,
-  type AccountCommuteImpact,
   type AccountCommuteLeg,
   type AccountCommuteLegId,
   type AccountCommuteTravelTimeEstimate,
@@ -43,20 +52,23 @@ import {
   type AccountSavedCommuteNotificationRule,
 } from "../app/commute-data.ts";
 import {
-  formatConfidenceLabel,
   formatEstimateDuration,
-  formatEstimateRange,
-  formatExtraTimeRange,
   formatTravelTimeHeadline,
   reportedRouteCondition,
-  routeConditionVerdict,
 } from "../app/commute-duration.ts";
 import {
-  formatEventTypes,
-  formatLegSchedule,
+  formatCompactTripTimes,
+  formatEventTypeCount,
   ruleForCommute,
 } from "../app/commute-notification-edit-model.ts";
 import type { NetworkId } from "../app/regional-data.ts";
+import {
+  commuteLegStatus,
+  commuteOverallTone,
+  commuteStatusPills,
+  impactDirectionScope,
+  type CommuteLegTone,
+} from "../app/commute-leg-status.ts";
 
 export function toTitleCase(str: string): string {
   if (!str) return "";
@@ -91,17 +103,6 @@ export function toTitleCase(str: string): string {
     .join(" ");
 }
 
-export function NumStationsIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 512 512" className={className} fill="currentColor">
-      <g>
-        <path d="M349.917,432.716v-0.635H162.472v0.635h-10.544L89.982,512h45.644l13.705-20.233h213.334L376.367,512h45.659l-61.95-79.284H349.917z M162.558,472.248l13.988-20.648h158.912l13.988,20.648H162.558z" />
-        <path d="M256.002,0C112.749,0,71.397,51.982,71.397,91.663v258.601c0,34.895,28.29,63.216,63.224,63.216h242.765c34.942,0,63.217-28.321,63.217-63.216V91.663C440.603,51.982,399.259,0,256.002,0z M189.091,56.987h133.815c8.888,0,16.106,7.21,16.106,16.098c0,8.912-7.218,16.114-16.106,16.114H189.091c-8.889,0-16.098-7.202-16.098-16.114C172.992,64.197,180.201,56.987,189.091,56.987z M160.275,358.439c-11.093,0-20.084-8.991-20.084-20.084c0-11.094,8.991-20.084,20.084-20.084c11.093,0,20.084,8.99,20.084,20.084C180.358,349.448,171.368,358.439,160.275,358.439z M241.943,239.278H134.731v-98.064h107.212V239.278z M351.737,358.439c-11.094,0-20.084-8.991-20.084-20.084c0-11.094,8.99-20.084,20.084-20.084c11.092,0,20.084,8.99,20.084,20.084C371.821,349.448,362.829,358.439,351.737,358.439z M382.047,239.278H270.061v-98.064h111.986V239.278z" />
-      </g>
-    </svg>
-  );
-}
-
 export function ExclaimAlertIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="-0.5 0 25 25" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
@@ -120,122 +121,52 @@ export function ExclaimAlertIcon({ className }: { className?: string }) {
   );
 }
 
-export function CommuteOriginIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" className={className} aria-hidden="true">
-      <circle cx="8" cy="8" r="4.5" />
-    </svg>
-  );
-}
-
-export function CommuteDestinationPinIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12 2C8.13401 2 5 5.13401 5 9C5 14.25 12 22 12 22C12 22 19 14.25 19 9C19 5.13401 15.866 2 12 2ZM12 11.5C10.6193 11.5 9.5 10.3807 9.5 9C9.5 7.61929 10.6193 6.5 12 6.5C13.3807 6.5 14.5 7.61929 14.5 9C14.5 10.3807 13.3807 11.5 12 11.5Z"
-      />
-    </svg>
-  );
-}
-
-export function CommuteConnectingDots({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 4 15" className={className} fill="currentColor" aria-hidden="true">
-      <circle cx="2" cy="2" r="1.15" />
-      <circle cx="2" cy="7.5" r="1.15" />
-      <circle cx="2" cy="13" r="1.15" />
-    </svg>
-  );
-}
-
-export function severityPriority(severity: AccountCommuteImpact["severity"]) {
-  switch (severity) {
-    case "suspended":
-      return 5;
-    case "major":
-      return 4;
-    case "minor":
-      return 3;
-    case "planned":
-      return 2;
-    case "unavailable":
-      return 1;
-    case "clear":
-    default:
-      return 0;
-  }
-}
-
 export function commuteLegs(commute: AccountSavedCommute) {
   return commuteLegsForCommute(commute);
 }
 
-export function commuteWorstSeverity(commute: AccountSavedCommute) {
-  return commuteLegs(commute)
-    .map((leg) => leg.impact.severity)
-    .sort((a, b) => severityPriority(b) - severityPriority(a))[0] ?? "clear";
+/** The card's edge and status tone: the worst direction's. */
+export function commuteTone(commute: AccountSavedCommute) {
+  return cardToneForLegTone(commuteOverallTone(commuteLegs(commute).map(commuteLegStatus)));
 }
 
-export function commuteTone(commute: AccountSavedCommute) {
-  const severity = commuteWorstSeverity(commute);
-  if (severity === "clear" && ignoredCurrentImpactCount(commuteLegs(commute)) > 0) {
-    return "filtered";
-  }
-  switch (severity) {
-    case "suspended":
-    case "major":
-      return "danger";
-    case "minor":
-    case "planned":
-      return "warning";
+function cardToneForLegTone(tone: CommuteLegTone) {
+  switch (tone) {
+    case "clear":
+      return "ok";
     case "unavailable":
       return "neutral";
+    default:
+      return tone;
+  }
+}
+
+/**
+ * A direction tab's count after its name: how many alerts reach that direction's trips, as a small
+ * number tinted in the tab's tone. None when nothing does; the tab's colour carries the rest.
+ */
+function LegStatusBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <span className="commute-leg-badge" aria-hidden="true">{count}</span>;
+}
+
+/** A direction's state as an icon, in the header pills. */
+function LegStatusIcon({ tone, className }: { tone: CommuteLegTone; className?: string }) {
+  const iconClass = `commute-leg-status-icon shrink-0 ${className ?? ""}`;
+  switch (tone) {
+    case "danger":
+      return <AlertTriangle className={iconClass} size={14} strokeWidth={2.5} aria-hidden="true" />;
+    case "warning":
+      return <ExclaimAlertIcon className={`${iconClass} is-exclaim`} />;
+    case "planned":
+      return <PlannedClosureIcon className={iconClass} size={14} strokeWidth={2.25} aria-hidden="true" />;
+    case "unavailable":
+      return <CircleHelp className={iconClass} size={14} strokeWidth={2.5} aria-hidden="true" />;
+    case "filtered":
     case "clear":
     default:
-      return "ok";
+      return <Check className={iconClass} size={14} strokeWidth={3} aria-hidden="true" />;
   }
-}
-
-export function commuteStatusLabel(commute: AccountSavedCommute) {
-  const legs = commuteLegs(commute);
-  if (legs.length === 1) {
-    return legs[0].impact.status === "clear" && ignoredCurrentImpactCount(legs) > 0
-      ? "Clear by filters"
-      : legs[0].impact.statusLabel;
-  }
-  const outboundStatus = legs.find((leg) => leg.id === "outbound")?.impact.status ?? "clear";
-  const returnStatus = legs.find((leg) => leg.id === "return")?.impact.status ?? "clear";
-  if (outboundStatus === "affected" && returnStatus === "affected") return "Both affected";
-  if (outboundStatus === "affected") return "Outbound affected";
-  if (returnStatus === "affected") return "Return affected";
-  if (outboundStatus === "planned" && returnStatus === "planned") return "Both planned";
-  if (outboundStatus === "planned") return "Outbound planned";
-  if (returnStatus === "planned") return "Return planned";
-  // Unknown is never clear: a route whose source data is stale (GO/UP on a cross-network
-  // commute) reads as unavailable data, not an unroutable route.
-  if (outboundStatus === "unavailable" || returnStatus === "unavailable") {
-    return legs.every((leg) => leg.path.status === "available") ? "Impact data unavailable" : "Route unavailable";
-  }
-  if (ignoredCurrentImpactCount(legs) > 0) return "Clear by filters";
-  return "Clear both ways";
-}
-
-export function currentImpactCount(legs: AccountCommuteLeg[]) {
-  return legs
-    .flatMap((leg) => leg.impact.matchedImpacts)
-    .filter((impact) => impact.status === "current" && !impact.ignoredByRule).length;
-}
-
-export function ignoredCurrentImpactCount(legs: AccountCommuteLeg[]) {
-  return legs
-    .flatMap((leg) => leg.impact.matchedImpacts)
-    .filter((impact) => impact.status === "current" && impact.ignoredByRule).length;
-}
-
-export function legIsClearByFilters(leg: AccountCommuteLeg) {
-  return leg.impact.status === "clear" && ignoredCurrentImpactCount([leg]) > 0;
 }
 
 export function ImpactIcon({
@@ -372,103 +303,131 @@ export function fallbackTravelTimeEstimate(leg: AccountCommuteLeg): AccountCommu
   };
 }
 
-/** How the leg's time adds up (ride, wait, walk) and what it was timed from. */
-function CommuteTimingBreakdown({ commute, leg }: { commute: AccountSavedCommute; leg: AccountCommuteLeg }) {
-  const networkId = commute.networkId ?? "ttc";
-  const parts = commuteTimingParts(networkId, leg.path);
-  const note = isCrossNetworkCommute(commute)
-    ? crossNetworkTimingNote(commuteLegParts(commute, leg), leg.crossTransfer ?? null)
-    : commuteTimingBasisNote(networkId as NetworkId, leg.path);
-  if (!parts && !note) return <div className="mb-3" />;
+/**
+ * The Compact row's status, where the direction tabs are not shown: names the direction each
+ * problem is on as the tabs do ("Suspended to Union", "Affected Both Ways"), one pill per
+ * direction when they differ. The open card leaves status to its tabs, so it has none.
+ */
+function CommuteStatusPills({ commute }: { commute: AccountSavedCommute }) {
+  const pills = commuteStatusPills(commuteLegs(commute).map(commuteLegStatus));
   return (
-    <div className="saved-commute-timing mt-1.5 mb-3 text-center">
-      {parts ? (
-        <dl className="saved-commute-timing-parts" aria-label={`Travel time to ${leg.toStationName} by part`}>
-          {parts.map((part) => (
-            <div key={part.label}>
-              <dt>{part.label}</dt>
-              <dd>{part.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {note ? <p className="saved-commute-timing-note">{note}</p> : null}
-    </div>
+    <>
+      {pills.map((pill) => (
+        <span
+          key={pill.legIds.join("-")}
+          className={`status-pill saved-commute-status-pill tone-${pill.tone}`}
+          data-legs={pill.legIds.join(" ")}
+          title={pill.text}
+        >
+          <LegStatusIcon tone={pill.tone} />
+          <span className="saved-commute-status-pill-text">{pill.text}</span>
+        </span>
+      ))}
+    </>
   );
 }
 
-export function TravelTimeEstimateBlock({ leg }: { leg: AccountCommuteLeg }) {
+/** A leg's trip time headline and how it reads (TravelTimeSeverity), shared by the card and its compact row. */
+function legTripHeadline(leg: AccountCommuteLeg) {
   const estimate = leg.impact.travelTimeEstimate ?? fallbackTravelTimeEstimate(leg);
-  const severity = travelTimeSeverity(estimate);
+  return {
+    estimate,
+    severity: travelTimeSeverity(estimate),
+    headline: formatTravelTimeHeadline(estimate, reportedRouteCondition(leg.impact.matchedImpacts)),
+  };
+}
 
-  if (estimate.status === "estimated") {
-    return (
-      <div
-        className={`saved-commute-time-estimate estimated severity-${severity}`}
-        data-travel-time-severity={severity}
-        aria-label={`Travel time estimate to ${leg.toStationName}`}
-      >
-        <div className="saved-commute-time-estimate-heading">
-          <Clock size={13} aria-hidden="true" />
-          <strong>Travel Time</strong>
-        </div>
-        <div className="saved-commute-time-estimate-grid">
-          <span>
-            <strong>Typical</strong>
-            <em>{formatEstimateDuration(estimate.baselineSeconds)}</em>
-          </span>
-          <span>
-            <strong>With Impacts</strong>
-            <em className="saved-commute-time-verdict">
-              {formatEstimateRange(estimate.estimatedLowSeconds, estimate.estimatedHighSeconds)}
-            </em>
-          </span>
-          <span>
-            <strong>Extra Time</strong>
-            <em className="saved-commute-time-verdict">
-              {formatExtraTimeRange(estimate.extraLowSeconds, estimate.extraHighSeconds)}
-            </em>
-          </span>
-          <span>
-            <strong>Confidence</strong>
-            <em>{formatConfidenceLabel(estimate.confidence)}</em>
-          </span>
-        </div>
-      </div>
-    );
-  }
+/** What reaches the leg's next trip, as one label and tone ("Clear", "Suspension", "2 Disruptions"). */
+function nextTripVerdict(leg: AccountCommuteLeg, impactIds: readonly string[]) {
+  const ids = new Set(impactIds);
+  const seen = new Set<string>();
+  const matches = leg.impact.matchedImpacts.filter((impact) => ids.has(impact.id) && !seen.has(impact.id) && seen.add(impact.id));
+  if (matches.length === 0) return { label: "Clear", tone: "ok" };
+  const blocking = matches.some((impact) => impact.kind === "suspension" || impact.serviceEffect === "limited-service"
+    || (impact.kind === "planned-closure" && impact.status === "current"));
+  const tone = blocking ? "danger" : matches.some((impact) => impact.status === "current") ? "warning" : "planned";
+  return { label: matches.length === 1 ? matchedImpactTitle(matches[0]) : `${matches.length} Disruptions`, tone };
+}
 
-  if (estimate.status === "standard") {
-    return null;
-  }
-
-  const verdict = estimate.status === "unreliable"
-    ? routeConditionVerdict(reportedRouteCondition(leg.impact.matchedImpacts))
-    : "Unavailable";
-
+/**
+ * The selected leg's trip time: the time now (or what blocks the route) and what it means, the
+ * typical time and how it adds up, and which route it times. What the time is worked out from
+ * stays behind the info button.
+ */
+function CommuteTripSummary({ commute, leg }: { commute: AccountSavedCommute; leg: AccountCommuteLeg }) {
+  const [basisOpen, setBasisOpen] = useState(false);
+  const networkId = commute.networkId ?? "ttc";
+  const legParts = commuteLegParts(commute, leg);
+  const { estimate, severity, headline } = legTripHeadline(leg);
+  // Unknown impacts (a stale source) are never called on schedule, nor its next trip clear.
+  const impactsUnknown = leg.impact.status === "unavailable";
+  const nextTrip = formatNextTrip(leg.nextTrip);
+  const nextTripStatus = nextTrip && leg.nextTrip && !impactsUnknown ? nextTripVerdict(leg, leg.nextTrip.impactIds) : null;
+  const tone = impactsUnknown ? "neutral" : estimate.status === "standard" ? "ok" : estimate.status === "estimated" ? "warning" : "danger";
+  const parts = commuteTimingParts(networkId, leg.path);
+  const note = isCrossNetworkCommute(commute)
+    ? crossNetworkTimingNote(legParts, leg.crossTransfer ?? null)
+    : commuteTimingBasisNote(networkId as NetworkId, leg.path);
+  const noteId = `commute-timing-basis-${commute.id}-${leg.id}`;
+  // Typical = Ride + Wait + Walk, spelled out; the parts' minutes add up to it (commuteTimingParts).
+  const typical = (headline.typical || parts) && estimate.baselineSeconds > 0 ? formatEstimateDuration(estimate.baselineSeconds) : null;
   return (
-    <div
-      className={`saved-commute-time-estimate ${estimate.status} severity-${severity}`}
-      data-travel-time-severity={severity}
-      aria-label={`Travel time estimate to ${leg.toStationName}`}
-    >
-      <div className="saved-commute-time-estimate-heading">
-        <Clock size={13} aria-hidden="true" />
-        <strong>Travel Time</strong>
-      </div>
-      {/* No estimate to give: the estimate box's own layout, with the usual
-          time beside what the impacts do to it ("Route Blocked"). The line
-          under the headline says what is reported, and where. */}
-      <div className="saved-commute-time-estimate-grid">
+    <div className="saved-commute-trip" data-travel-time-severity={severity} aria-label={`Travel time to ${leg.toStationName}`}>
+      {nextTrip ? (
+        <p className="saved-commute-next-trip">
+          <span className="saved-commute-next-trip-label">{nextTrip.underway ? "Trip Under Way" : "Next Trip"}</span>
+          <span className="saved-commute-next-trip-when">{nextTrip.when}</span>
+          {nextTripStatus ? (
+            <span className={`saved-commute-next-trip-status tone-${nextTripStatus.tone}`}>{nextTripStatus.label}</span>
+          ) : null}
+        </p>
+      ) : null}
+      <p className="saved-commute-trip-time">
+        <Clock className={`saved-commute-time-headline-clock severity-${severity}`} aria-hidden="true" />
+        <span>{headline.value}</span>
+      </p>
+      <p className={`saved-commute-trip-context tone-${tone}`}>
+        {impactsUnknown ? toTitleCase(leg.impact.statusLabel) : headline.context}
+      </p>
+      {typical ? (
+        <p className="saved-commute-trip-breakdown">
+          <span className="is-typical"><span>Typical</span> {typical}</span>
+          {parts?.map((part, index) => (
+            <span key={part.label}>
+              <b className="saved-commute-trip-operator">{index === 0 ? "=" : "+"}</b>
+              {/* The walk between networks is a reviewed estimate, so it says so even with the note closed. */}
+              <span>{part.label === "Walk" && isCrossNetworkCommute(commute) ? "Est. Walk" : part.label}</span> {part.value}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <p className="saved-commute-trip-route">
         <span>
-          <strong>Typical</strong>
-          <em>{formatEstimateDuration(estimate.baselineSeconds)}</em>
+          {commuteRouteCaption(
+            networkId,
+            leg.path,
+            commute.viaStationName,
+            leg.crossTransfer?.name ?? commute.transferPoint?.name,
+            legParts.map((part) => part.path),
+          )}
         </span>
-        <span>
-          <strong>With Impacts</strong>
-          <em className="saved-commute-time-verdict">{verdict}</em>
-        </span>
-      </div>
+        {note ? (
+          <button
+            type="button"
+            className="saved-commute-timing-info-toggle"
+            aria-expanded={basisOpen}
+            aria-controls={noteId}
+            aria-label="How this trip time is worked out"
+            title="How this trip time is worked out"
+            onClick={() => setBasisOpen((open) => !open)}
+          >
+            <Info size={13} aria-hidden="true" />
+          </button>
+        ) : null}
+      </p>
+      {note ? (
+        <p id={noteId} className="saved-commute-timing-note" hidden={!basisOpen}>{note}</p>
+      ) : null}
     </div>
   );
 }
@@ -570,9 +529,6 @@ export interface SavedCommuteCardProps {
   commute: AccountSavedCommute;
   selectedLegId: AccountCommuteLegId;
   onToggleLeg: (commuteId: string, nextLegId: AccountCommuteLegId, currentLegId: AccountCommuteLegId) => void;
-  isUserToggled: boolean;
-  toggleCount: number;
-  onClearSwapAnimation: (commuteId: string) => void;
   stationNameFor: (stationId: string, commuteNetworkId: NetworkId) => string;
   /** The route preview on the map now (`${commuteId}-${legId}`); its leg's View on Map turns to Back. */
   viewedPathPreviewId?: string | null;
@@ -596,15 +552,16 @@ export interface SavedCommuteCardProps {
   isSavingNotificationRule: boolean;
   notificationRuleError?: string | null;
   onStartEditingRoute: (commute: AccountSavedCommute) => void;
+  /** Compact list: the card shows as one row until opened. */
+  collapsed?: boolean;
+  /** Compact list only: opens the row, or closes the card back to its row. */
+  onToggleCollapsed?: (commuteId: string) => void;
 }
 
 export function SavedCommuteCard({
   commute,
   selectedLegId,
   onToggleLeg,
-  isUserToggled,
-  toggleCount,
-  onClearSwapAnimation,
   stationNameFor,
   viewedPathPreviewId,
   viewedPathPreviewNetworkId,
@@ -624,6 +581,8 @@ export function SavedCommuteCard({
   isSavingNotificationRule,
   notificationRuleError,
   onStartEditingRoute,
+  collapsed = false,
+  onToggleCollapsed,
 }: SavedCommuteCardProps) {
   const legs = commuteLegs(commute);
   const selectedLeg = legs.find((leg) => leg.id === selectedLegId) ?? legs[0];
@@ -638,54 +597,39 @@ export function SavedCommuteCard({
   };
   const crossNetwork = isCrossNetworkCommute(commute);
   const networkIds = commuteNetworkIds(commute);
-  const legParts = commuteLegParts(commute, selectedLeg);
   const routeStops = selectedLeg.path.stationIds;
   const canViewPath = selectedLeg.path.status === "available" && selectedLeg.path.segmentIds.length > 0;
   const selectedPreview = commutePathPreviewFromCommute(commute, selectedLeg.id);
   const viewingPath = Boolean(selectedPreview && viewedPathPreviewId === selectedPreview.id);
   const notificationRule = ruleForCommute(commute);
   const activeNotificationDraft = notificationDraft ?? notificationRule;
-  const notificationRuleStatus = notificationRule.enabled ? "On" : "Off";
-  const selectedTravelTimeEstimate = selectedLeg.impact.travelTimeEstimate ?? fallbackTravelTimeEstimate(selectedLeg);
-  const selectedTravelTimeSeverity = travelTimeSeverity(selectedTravelTimeEstimate);
-  const travelTimeHeadline = formatTravelTimeHeadline(
-    selectedTravelTimeEstimate,
-    reportedRouteCondition(selectedLeg.impact.matchedImpacts),
-  );
-  const selectedLegClearByFilters = legIsClearByFilters(selectedLeg);
-  const selectedLegImpactSummary = summarizeMatchedImpacts(selectedLeg.impact.matchedImpacts);
+  const legSchedule = selectedLeg.id === "return" ? notificationRule.returnSchedule : notificationRule.outboundSchedule;
+  const legAlertsOn = notificationRule.enabled
+    && (selectedLeg.id === "return" ? notificationRule.returnEnabled : notificationRule.outboundEnabled);
+  const alertEventTypes = formatEventTypeCount(notificationRule, commute.networkId ?? "ttc");
+  // Each direction's own state: the tabs carry it, so the one not shown still says what is on it.
+  const legStatuses = legs.map(commuteLegStatus);
+  const selectedLegStatus = legStatuses.find((status) => status.legId === selectedLeg.id) ?? commuteLegStatus(selectedLeg);
+  const [quietImpactsOpen, setQuietImpactsOpen] = useState(false);
   const disclosureKey = `${commute.id}-${selectedLeg.id}`;
 
-  const currentImpactsCount = currentImpactCount(legs);
-  const ignoredImpactsCount = ignoredCurrentImpactCount(legs);
-  const hasCurrentImpacts = currentImpactsCount > 0;
-  const impactBgColor = hasCurrentImpacts
-    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-transparent"
-    : ignoredImpactsCount > 0
-      ? "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-transparent"
-      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-transparent";
-  const impactText = hasCurrentImpacts
-    ? `${currentImpactsCount} Impact${currentImpactsCount === 1 ? "" : "s"}`
-    : ignoredImpactsCount > 0
-      ? `${ignoredImpactsCount} Ignored`
-      : "No Impacts";
-
-  const originStationName =
-    selectedLeg.fromStationName || commute.originStationName || stationNameFor(commute.originStationId, commute.originNetworkId ?? networkIds[0]);
-  const destinationStationName =
-    selectedLeg.toStationName || commute.destinationStationName
-    || stationNameFor(commute.destinationStationId, commute.destinationNetworkId ?? networkIds[networkIds.length - 1]);
-
-  // Rows the route's filter ignores sink to the bottom, dimmed; the rest keep the backend's order.
-  const orderedMatchedImpacts = [
-    ...selectedLeg.impact.matchedImpacts.filter((impact) => !impact.ignoredByRule),
-    ...selectedLeg.impact.matchedImpacts.filter((impact) => impact.ignoredByRule),
-  ];
-  const renderedMatchedImpacts: ReactNode[] = [];
-  for (const impact of orderedMatchedImpacts) {
+  // What reaches the rider's trips leads; work outside the trip times and alert types the
+  // route's filters ignore stay listed, quieter, behind "More on Route".
+  const { affecting: affectingImpacts, outside: outsideImpacts, ignored: ignoredImpacts } = groupLegImpacts(selectedLeg.impact.matchedImpacts);
+  const quietImpacts = [...outsideImpacts, ...ignoredImpacts];
+  const affectingImpactSummary = summarizeMatchedImpacts(affectingImpacts);
+  const clearByFilters = affectingImpacts.length === 0 && ignoredImpacts.some((impact) => impact.status === "current");
+  // With two directions, the heading names the one it covers ("Affecting Trips to Union").
+  const tripsScope = legs.length > 1 ? `Trips to ${selectedLeg.toStationName}` : "Your Trips";
+  const impactHeading = affectingImpacts.length > 0
+    ? `Affecting ${tripsScope}`
+    : clearByFilters ? "Clear by Filters" : `Clear for ${tripsScope}`;
+  const quietListId = `commute-quiet-impacts-${commute.id}-${selectedLeg.id}`;
+  const renderMatchedImpact = (impact: AccountMatchedImpact) => {
     const inEffect = impact.kind === "planned-closure" && impact.status === "current";
     const location = impact.displayLocation || impact.location;
-    renderedMatchedImpacts.push(
+    const directionScope = impactDirectionScope(impact, selectedLeg.id, legs);
+    return (
       <li key={`${impact.kind}-${impact.id}`} className={impact.ignoredByRule ? "saved-commute-impact-ignored" : undefined}>
         <span className="saved-commute-impact-icon" aria-hidden="true">
           <ImpactIcon kind={impact.kind} activeClosure={inEffect} className="shrink-0" />
@@ -699,6 +643,16 @@ export function SavedCommuteCard({
                   <em className="saved-commute-impact-filter-note">(Ignored by Route Filter)</em>
                 ) : impact.outsideTripTimes ? (
                   <em className="saved-commute-impact-filter-note">(Outside Trip Times)</em>
+                ) : null}
+                {directionScope ? (
+                  <em className={`saved-commute-impact-scope is-${directionScope}`}>
+                    {directionScope === "this-direction" ? (
+                      <ArrowRight size={11} strokeWidth={2.75} aria-hidden="true" />
+                    ) : (
+                      <ArrowLeftRight size={11} strokeWidth={2.75} aria-hidden="true" />
+                    )}
+                    {directionScope === "this-direction" ? "This Direction Only" : "Both Directions"}
+                  </em>
                 ) : null}
               </strong>
             </div>
@@ -726,7 +680,46 @@ export function SavedCommuteCard({
             </button>
           </div>
         </div>
-      </li>,
+      </li>
+    );
+  };
+
+  if (collapsed) {
+    // Compact list: name, status and the selected direction's trip time; the whole row opens the card.
+    const { severity, headline } = legTripHeadline(selectedLeg);
+    return (
+      <div
+        id={`commute-card-${commute.id}`}
+        data-commute-card-id={commute.id}
+        data-compact="true"
+        className={`commute-card saved-commute-compact ${commuteTone(commute)} min-w-0 max-w-full w-full rounded-lg border-2 border-transparent !bg-slate-50 dark:border-transparent dark:!bg-[#12151c]`}
+      >
+        <h3 className="saved-commute-compact-heading">
+          <button
+            type="button"
+            className="saved-commute-compact-toggle"
+            aria-expanded="false"
+            onClick={() => onToggleCollapsed?.(commute.id)}
+          >
+            <span className="saved-commute-compact-title">
+              <Route size={15} aria-hidden="true" className="saved-commute-title-icon shrink-0" />
+              <span>{commute.label}</span>
+            </span>
+            <ChevronDown className="saved-commute-compact-chevron" size={16} aria-hidden="true" />
+            <span className="saved-commute-compact-meta">
+              {networkIds.map((networkId) => (
+                <AccountNetworkBadge key={networkId} networkId={networkId} />
+              ))}
+              <CommuteStatusPills commute={commute} />
+              <span className="saved-commute-compact-time">
+                <Clock className={`saved-commute-time-headline-clock severity-${severity}`} size={13} aria-hidden="true" />
+                {legs.length > 1 ? <span className="saved-commute-compact-direction">To {selectedLeg.toStationName}:</span> : null}
+                <span>{headline.value}</span>
+              </span>
+            </span>
+          </button>
+        </h3>
+      </div>
     );
   }
 
@@ -739,7 +732,7 @@ export function SavedCommuteCard({
       <div className="min-w-0 max-w-full w-full">
         <div className="saved-commute-card-header">
           <div className="saved-commute-card-identity">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 self-stretch">
               <h3 className="min-w-0 flex items-center gap-1.5 text-sm font-bold text-slate-800 dark:text-white whitespace-normal break-words">
                 <Route
                   size={15}
@@ -752,68 +745,21 @@ export function SavedCommuteCard({
                 {networkIds.map((networkId) => (
                   <AccountNetworkBadge key={networkId} networkId={networkId} />
                 ))}
-                <span className={`status-pill ${commuteTone(commute)}`}>{toTitleCase(commuteStatusLabel(commute))}</span>
               </div>
             </div>
           </div>
-          <div className={`saved-commute-current-impact-badge rounded-full font-bold uppercase tracking-wider shrink-0 ${impactBgColor}`}>
-            {hasCurrentImpacts || ignoredImpactsCount > 0 ? (
-              <ExclaimAlertIcon className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />
-            )}
-            <span>{impactText}</span>
-          </div>
-        </div>
-
-        <div className="saved-commute-endpoints">
-          <div className="saved-commute-endpoint-row is-origin">
-            <div className="saved-commute-endpoint-icon-col" aria-hidden="true">
-              <CommuteOriginIcon className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 shrink-0" />
-            </div>
-            <div className="saved-commute-endpoint-content">
-              <span className="saved-commute-endpoint-prefix">Origin:</span>
-              <span className="saved-commute-endpoint-station" title={originStationName}>
-                <span
-                  key={isUserToggled ? `origin-${selectedLeg.id}-${toggleCount}` : undefined}
-                  className={`saved-commute-station-text ${isUserToggled ? "saved-commute-origin-swap" : ""}`}
-                  onAnimationEnd={(e) => {
-                    if (e.animationName === "commuteOriginSwapIn") {
-                      onClearSwapAnimation(commute.id);
-                    }
-                  }}
-                >
-                  {originStationName}
-                </span>
-              </span>
-            </div>
-          </div>
-          <div className="saved-commute-endpoint-connector" aria-hidden="true">
-            <div className="saved-commute-endpoint-icon-col">
-              <CommuteConnectingDots className="w-1 h-3.5 text-slate-500 dark:text-white" />
-            </div>
-          </div>
-          <div className="saved-commute-endpoint-row is-destination">
-            <div className="saved-commute-endpoint-icon-col" aria-hidden="true">
-              <CommuteDestinationPinIcon className="w-3.5 h-3.5 text-red-500 dark:text-red-400 shrink-0" />
-            </div>
-            <div className="saved-commute-endpoint-content">
-              <span className="saved-commute-endpoint-prefix">Destination:</span>
-              <span className="saved-commute-endpoint-station" title={destinationStationName}>
-                <span
-                  key={isUserToggled ? `dest-${selectedLeg.id}-${toggleCount}` : undefined}
-                  className={`saved-commute-station-text ${isUserToggled ? "saved-commute-dest-swap" : ""}`}
-                  onAnimationEnd={(e) => {
-                    if (e.animationName === "commuteDestSwapIn") {
-                      onClearSwapAnimation(commute.id);
-                    }
-                  }}
-                >
-                  {destinationStationName}
-                </span>
-              </span>
-            </div>
-          </div>
+          {onToggleCollapsed ? (
+            <button
+              type="button"
+              className="saved-commute-collapse-button"
+              aria-expanded="true"
+              aria-label={`Collapse ${commute.label}`}
+              title="Collapse"
+              onClick={() => onToggleCollapsed(commute.id)}
+            >
+              <ChevronUp size={16} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
         {legs.length > 1 ? (
@@ -822,29 +768,30 @@ export function SavedCommuteCard({
             role="tablist"
             aria-label={`Route direction for ${commute.label}`}
             data-selected-index={legs.findIndex((l) => l.id === selectedLeg.id) <= 0 ? "0" : "1"}
-            data-selected-state={
-              selectedLegClearByFilters
-                ? "filtered"
-                : selectedLeg.impact.severity === "clear"
-                  ? "clear"
-                  : "affected"
-            }
+            data-selected-state={selectedLegStatus.tone}
           >
             <div className="commute-leg-glider" aria-hidden="true" />
-            {legs.map((leg) => {
-              const isClear = leg.impact.severity === "clear";
-              const isClearByFilters = legIsClearByFilters(leg);
+            {legs.map((leg, index) => {
+              // Each tab says how its own direction stands (icon, tone, and what reaches its trips),
+              // so a one-way problem shows on the direction it is on without opening it.
+              const status = legStatuses[index];
+              const statusText = status.affectingCount > 0
+                ? `${status.label}, ${status.affectingCount} ${status.affectingCount === 1 ? "alert" : "alerts"} affecting trips`
+                : status.label;
               return (
                 <button
                   key={leg.id}
                   type="button"
                   role="tab"
                   aria-selected={selectedLeg.id === leg.id}
-                  className={isClearByFilters ? "leg-btn-filtered" : isClear ? "leg-btn-clear" : "leg-btn-affected"}
+                  aria-label={`To ${leg.toStationName}: ${statusText}`}
+                  className={`leg-btn-${status.tone}`}
+                  data-leg-tone={status.tone}
                   onClick={() => onToggleLeg(commute.id, leg.id, selectedLeg.id)}
-                  title={`To ${leg.toStationName}`}
+                  title={`To ${leg.toStationName}: ${statusText}`}
                 >
-                  <span className="truncate min-w-0 max-w-full block">To {leg.toStationName}</span>
+                  <span className="commute-leg-label">To {leg.toStationName}</span>
+                  <LegStatusBadge count={status.affectingCount} />
                 </button>
               );
             })}
@@ -853,82 +800,21 @@ export function SavedCommuteCard({
           <div className="commute-single-leg-container">
             <div
               className="commute-single-leg-banner"
-              data-selected-state={
-                selectedLegClearByFilters
-                  ? "filtered"
-                  : selectedLeg.impact.severity === "clear"
-                    ? "clear"
-                    : "affected"
-              }
+              data-selected-state={selectedLegStatus.tone}
+              data-leg-tone={selectedLegStatus.tone}
+              title={`${selectedLeg.fromStationName} → ${selectedLeg.toStationName}: ${selectedLegStatus.label}`}
             >
-              <span>To {selectedLeg.toStationName}</span>
+              <span className="commute-leg-label">{selectedLeg.fromStationName} → {selectedLeg.toStationName}</span>
+              <LegStatusBadge count={selectedLegStatus.affectingCount} />
             </div>
           </div>
         )}
 
-        <div className="saved-commute-time-estimate-heading mt-3 justify-center">
-          <strong
-            className={`!text-[0.88rem] inline-block pb-1.5 border-b-2 ${
-              selectedLegClearByFilters
-                ? "text-slate-500 dark:text-slate-400 border-slate-400/30"
-                : selectedLeg.impact.severity === "clear"
-                  ? "text-emerald-600 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-400/30"
-                  : "text-amber-600 dark:text-amber-400 border-amber-500/30 dark:border-amber-400/30"
-            }`}
-            style={{
-              color: selectedLegClearByFilters
-                ? "var(--quiet)"
-                : selectedLeg.impact.severity === "clear"
-                  ? "var(--ok)"
-                  : "var(--warning)",
-            }}
-          >
-            {toTitleCase(selectedLeg.impact.statusLabel)}
-          </strong>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 mt-2 text-sm sm:text-base text-slate-800 dark:text-white font-bold">
-          <div className="flex items-center gap-2">
-            <NumStationsIcon className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-800 dark:text-white shrink-0" />
-            <span>
-              {toTitleCase(`${selectedLeg.path.stationIds.length} Station${selectedLeg.path.stationIds.length === 1 ? "" : "s"}`)}
-            </span>
-          </div>
-          <div className="flex items-center justify-center gap-2 text-center">
-            <Clock className={`saved-commute-time-headline-clock severity-${selectedTravelTimeSeverity} w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0`} />
-            <span>{travelTimeHeadline.value}</span>
-          </div>
-        </div>
-
-        <div
-          className={`mt-1 text-center text-[12.5px] font-bold tracking-wide ${
-            selectedTravelTimeEstimate.status === "standard"
-              ? "text-emerald-600 dark:text-emerald-400"
-              : selectedTravelTimeEstimate.status === "estimated"
-                ? "text-amber-600 dark:text-amber-400"
-                : "text-red-600 dark:text-red-400"
-          }`}
-        >
-          {travelTimeHeadline.context}
-        </div>
-
-        <div className="mt-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          {commuteRouteCaption(
-            commute.networkId ?? "ttc",
-            selectedLeg.path,
-            commute.viaStationName,
-            selectedLeg.crossTransfer?.name ?? commute.transferPoint?.name,
-            legParts.map((part) => part.path),
-          )} · To {selectedLeg.toStationName}
-        </div>
-
-        <CommuteTimingBreakdown commute={commute} leg={selectedLeg} />
-
-        <TravelTimeEstimateBlock leg={selectedLeg} />
+        <CommuteTripSummary commute={commute} leg={selectedLeg} />
 
         {selectedLeg.impact.matchedImpacts.length > 0 ? (
           <details
-            className="saved-commute-impact-disclosure commute-disruptions"
+            className={`saved-commute-impact-disclosure commute-disruptions${affectingImpacts.length === 0 ? " is-clear" : ""}`}
             open={isDisclosureOpen}
             onClick={handleAnimatedDisclosureClick}
             onToggle={(event) => {
@@ -937,15 +823,23 @@ export function SavedCommuteCard({
           >
             <summary className="saved-commute-impact-summary">
               <span className="saved-commute-impact-summary-heading">
-                <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" />
-                <strong>Active Disruptions</strong>
-                <span className={`desktop-menu-count-badge saved-commute-impact-total${selectedLeg.impact.matchedImpacts.length > 0 ? " is-affected" : ""}`}>
-                  {selectedLeg.impact.matchedImpacts.length}
-                </span>
+                {affectingImpacts.length > 0 ? (
+                  <AlertCircle className={`saved-commute-impact-summary-icon tone-${selectedLegStatus.tone}`} size={18} aria-hidden="true" />
+                ) : (
+                  <CircleCheck
+                    className={`saved-commute-impact-summary-icon ${clearByFilters ? "is-filtered" : "is-clear"}`}
+                    size={18}
+                    aria-hidden="true"
+                  />
+                )}
+                <strong title={impactHeading}>{impactHeading}</strong>
+                {affectingImpacts.length > 0 ? (
+                  <span className={`desktop-menu-count-badge saved-commute-impact-total is-affected tone-${selectedLegStatus.tone}`}>{affectingImpacts.length}</span>
+                ) : null}
               </span>
               <span className="saved-commute-impact-summary-chips-row">
                 <span className="saved-commute-impact-summary-chips">
-                  {selectedLegImpactSummary.map(({ key, kind, activeClosure, count }) => (
+                  {affectingImpactSummary.map(({ key, kind, activeClosure, count }) => (
                     <span
                       key={key}
                       className={`saved-commute-impact-summary-chip kind-${activeClosure ? "suspension" : kind}`}
@@ -956,6 +850,18 @@ export function SavedCommuteCard({
                         : impactKindCountLabel(kind, count)}
                     </span>
                   ))}
+                  {outsideImpacts.length > 0 ? (
+                    <span className="saved-commute-impact-summary-chip kind-quiet">
+                      <Clock size={14} className="shrink-0" aria-hidden="true" />
+                      {outsideImpacts.length} Outside Trip Times
+                    </span>
+                  ) : null}
+                  {ignoredImpacts.length > 0 ? (
+                    <span className="saved-commute-impact-summary-chip kind-quiet">
+                      <BellOff size={14} className="shrink-0" aria-hidden="true" />
+                      {ignoredImpacts.length} Ignored
+                    </span>
+                  ) : null}
                 </span>
               </span>
               <span className="saved-commute-impact-summary-action">
@@ -966,37 +872,64 @@ export function SavedCommuteCard({
             </summary>
             <div className="saved-commute-impact-content-wrapper">
               <div className="saved-commute-impact-content">
-                <ul className="saved-commute-impact-list">
-                  {renderedMatchedImpacts}
-                </ul>
+                {affectingImpacts.length > 0 ? (
+                  <ul className="saved-commute-impact-list">
+                    {affectingImpacts.map(renderMatchedImpact)}
+                  </ul>
+                ) : null}
+                {quietImpacts.length > 0 && affectingImpacts.length > 0 ? (
+                  <button
+                    type="button"
+                    className="saved-commute-impact-quiet-toggle"
+                    aria-expanded={quietImpactsOpen}
+                    aria-controls={quietListId}
+                    onClick={() => setQuietImpactsOpen((open) => !open)}
+                  >
+                    <span>{quietImpactsOpen ? "Hide" : "Show"} {quietImpacts.length} More on Route</span>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                ) : null}
+                {quietImpacts.length > 0 ? (
+                  <ul
+                    id={quietListId}
+                    className="saved-commute-impact-list is-quiet"
+                    hidden={affectingImpacts.length > 0 && !quietImpactsOpen}
+                  >
+                    {quietImpacts.map(renderMatchedImpact)}
+                  </ul>
+                ) : null}
               </div>
             </div>
           </details>
         ) : null}
 
         {selectedLeg.impact.matchedImpacts.length === 0 ? (
-          <hr className="border-slate-800/10 dark:border-slate-200/10 mt-5 mb-1.5 mx-1" />
+          // Unknown impacts are never called clear; with two directions, say which one is clear.
+          selectedLegStatus.tone === "unavailable" ? (
+            <p className="saved-commute-impact-clear">
+              <CircleHelp className="saved-commute-impact-summary-icon is-unknown" size={18} aria-hidden="true" />
+              <strong>{selectedLegStatus.label}</strong>
+            </p>
+          ) : (
+            <p className="saved-commute-impact-clear">
+              <CircleCheck className="saved-commute-impact-summary-icon is-clear" size={18} aria-hidden="true" />
+              <strong>{legs.length > 1 ? `No Disruptions to ${selectedLeg.toStationName}` : "No Disruptions on Route"}</strong>
+            </p>
+          )
         ) : null}
-        <div className="saved-commute-rule-summary">
-          <div>
-            <strong>Route Notifications: {notificationRuleStatus}</strong>
-            <ul className="list-disc list-outside pl-3 mt-1 space-y-0.5 text-[0.66rem] font-medium text-slate-600 dark:text-slate-400">
-              {notificationRule.enabled ? (
-                <>
-                  <li>{formatLegSchedule("Outbound", notificationRule.outboundEnabled, notificationRule.outboundSchedule)}</li>
-                  {commute.watchReturnTrip ? (
-                    <li>{formatLegSchedule("Return", notificationRule.returnEnabled, notificationRule.returnSchedule)}</li>
-                  ) : null}
-                  <li>{formatEventTypes(notificationRule, commute.networkId ?? "ttc")}</li>
-                  {crossNetwork ? (
-                    <li>Alerts for the second network continue past these times by the time it takes to reach it.</li>
-                  ) : null}
-                </>
-              ) : (
-                <li>Notifications are disabled for this commute.</li>
-              )}
-            </ul>
-          </div>
+        <div className="saved-commute-rule-summary" data-alerts={legAlertsOn ? "on" : "off"}>
+          <p className="saved-commute-rule-summary-copy">
+            {legAlertsOn ? (
+              <Bell size={14} className="saved-commute-rule-summary-icon" aria-hidden="true" />
+            ) : (
+              <BellOff size={14} className="saved-commute-rule-summary-icon" aria-hidden="true" />
+            )}
+            <strong>
+              {legAlertsOn ? "Alerts On" : notificationRule.enabled ? `${selectedLeg.id === "return" ? "Return" : "Outbound"} Alerts Off` : "Alerts Off"}
+            </strong>
+            {legAlertsOn ? <span>{formatCompactTripTimes(legSchedule)}</span> : null}
+            {legAlertsOn && alertEventTypes ? <span>{alertEventTypes}</span> : null}
+          </p>
           <button
             type="button"
             onClick={() => (isEditingNotificationRule ? onCloseEditingNotificationRule() : onStartEditingNotificationRule(commute))}

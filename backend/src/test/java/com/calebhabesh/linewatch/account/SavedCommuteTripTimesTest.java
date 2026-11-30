@@ -105,6 +105,34 @@ class SavedCommuteTripTimesTest {
         assertThat(SavedCommuteTripTimes.pushRelevant(commute, "outbound", planned(List.of(monday), true))).isTrue();
     }
 
+    @Test
+    void aTripOccurrenceIsReachedByWorkInEffectAndByWindowsThatMeetIt() {
+        // Wednesday Nov 18's outbound trip, 6:30 to 9:30 AM.
+        var wednesday = SavedCommuteNotificationSchedule.occurrenceOn(
+            SavedCommuteNotificationSchedule.Window.forLeg(commute, "outbound"), java.time.LocalDate.parse("2026-11-18")).orElseThrow();
+        // Tuesday night's work runs to 7:00 AM Wednesday; Monday night's ends first.
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(monNight, tueNightLate), false))).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(monNight, thuEvening), false))).isFalse();
+        // In effect now always counts; outside the trip times or a filtered type never does.
+        CommuteResponses.MatchedImpactResponse delay = new CommuteResponses.MatchedImpactResponse(
+            "d", "delay", "current", "minor", "Delay", "line-1", "1", null, null, null, "TTC", List.of(), List.of(),
+            null, null, null, "active-now", null, false);
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay)).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay.withIgnoredByRule(true))).isFalse();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday,
+            planned(List.of(tueNightLate), true).withOutsideTripTimes(true))).isFalse();
+        // Listing no windows: it counts when it starts before the trip ends.
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(null, false)
+            .withEventStartAt(OffsetDateTime.parse("2026-11-18T09:00:00-05:00")))).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(null, false)
+            .withEventStartAt(OffsetDateTime.parse("2026-11-18T09:30:00-05:00")))).isFalse();
+        // A date-only window covers its service days.
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(new CommuteResponses.ServiceWindow(
+            OffsetDateTime.parse("2026-11-18T00:00:00-05:00"), OffsetDateTime.parse("2026-11-19T00:00:00-05:00"), true)), true))).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(new CommuteResponses.ServiceWindow(
+            OffsetDateTime.parse("2026-11-19T00:00:00-05:00"), OffsetDateTime.parse("2026-11-20T00:00:00-05:00"), true)), true))).isFalse();
+    }
+
     private static CommuteResponses.ServiceWindow window(String start, String end) {
         return new CommuteResponses.ServiceWindow(OffsetDateTime.parse(start), OffsetDateTime.parse(end), false);
     }

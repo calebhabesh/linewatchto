@@ -459,6 +459,50 @@ class SavedCommuteServiceTest {
         assertThat(SavedCommuteAlertRules.dashboardMatchCounts(rule, delay)).isTrue();
     }
 
+    @Test
+    void eachLegNamesItsNextTripAndTheMatchesThatReachIt() {
+        // Fri Jun 5, 10:30 AM in Toronto: the morning trip is over, so Monday's is next; the trip home is today.
+        SavedCommuteEntity commute = SavedCommuteEntity.create("commute_1", account, "Work", "finch", "union", true, clock.instant());
+        commute.updateNotificationRule(true, 62, 390, 570, 62, 900, 1140, true, true, true, true, true, true, true, clock.instant());
+        stubPath("finch", "union");
+        stubPath("union", "finch");
+        CommuteResponses.MatchedImpactResponse delay = new CommuteResponses.MatchedImpactResponse(
+            "delay-now", "delay", "current", "minor", "Delay", "line-1", "1", null, null, null, "TTC", List.of(), List.of(),
+            null, null, null, "active-now", null, false);
+        // Monday 5:00 to 7:00 AM reaches Monday's trip; Tuesday 7:00 to 8:00 AM only a later one.
+        CommuteResponses.MatchedImpactResponse monday = plannedClosure("closure-monday",
+            "2026-06-08T05:00:00-04:00", "2026-06-08T07:00:00-04:00");
+        CommuteResponses.MatchedImpactResponse tuesday = plannedClosure("closure-tuesday",
+            "2026-06-09T07:00:00-04:00", "2026-06-09T08:00:00-04:00");
+        when(commuteImpactService.impactFor(any())).thenReturn(new CommuteResponses.ImpactResponse(
+            "affected", "minor", "Affected now", "", List.of(delay, monday, tuesday)));
+        when(commuteImpactService.responseForMatches(any(), any())).thenAnswer(invocation -> new CommuteResponses.ImpactResponse(
+            "affected", "minor", "Affected now", "", invocation.getArgument(1)));
+        when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
+        stubNameValidationStations();
+
+        AccountResponses.SavedCommuteResponse response = service.list(account).commutes().getFirst();
+
+        assertThat(response.outboundLeg().nextTrip()).satisfies(trip -> {
+            assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-08T10:30:00Z"));
+            assertThat(trip.endsAt()).isEqualTo(Instant.parse("2026-06-08T13:30:00Z"));
+            assertThat(trip.allDay()).isFalse();
+            assertThat(trip.impactIds()).containsExactly("delay-now", "closure-monday");
+        });
+        assertThat(response.returnLeg().nextTrip()).satisfies(trip -> {
+            assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-05T19:00:00Z"));
+            assertThat(trip.impactIds()).containsExactly("delay-now");
+        });
+    }
+
+    private static CommuteResponses.MatchedImpactResponse plannedClosure(String id, String startsAt, String endsAt) {
+        return new CommuteResponses.MatchedImpactResponse(
+            id, "planned-closure", "planned", "planned", "Planned Closure", "line-1", "1", null, null, null, "TTC",
+            List.of(), List.of(), null, null, null, "upcoming", null, false)
+            .withServiceWindows(new CommuteResponses.ServiceWindows(List.of(new CommuteResponses.ServiceWindow(
+                OffsetDateTime.parse(startsAt), OffsetDateTime.parse(endsAt), false)), true));
+    }
+
     private CommuteResponses.ImpactResponse reducedSpeedZoneCommuteImpact(boolean notificationsEnabled, boolean outboundEnabled) {
         AlertDashboardService dashboardService = mock(AlertDashboardService.class);
         SavedCommuteService serviceWithRealImpactMatching = new SavedCommuteService(

@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.commute;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -139,7 +140,8 @@ public final class CommuteResponses {
         PathResponse path,
         ImpactResponse impact,
         List<CommuteLegPartResponse> parts,
-        CrossNetworkTransferResponse crossTransfer
+        CrossNetworkTransferResponse crossTransfer,
+        NextTripResponse nextTrip
     ) {
         public CommuteLegResponse(
             String id,
@@ -151,7 +153,37 @@ public final class CommuteResponses {
             PathResponse path,
             ImpactResponse impact
         ) {
-            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, null, null);
+            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, null, null, null);
+        }
+
+        public CommuteLegResponse(
+            String id,
+            String routeLabel,
+            String fromStationId,
+            String fromStationName,
+            String toStationId,
+            String toStationName,
+            PathResponse path,
+            ImpactResponse impact,
+            List<CommuteLegPartResponse> parts,
+            CrossNetworkTransferResponse crossTransfer
+        ) {
+            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, parts, crossTransfer, null);
+        }
+
+        public CommuteLegResponse withNextTrip(NextTripResponse value) {
+            return new CommuteLegResponse(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact,
+                parts, crossTransfer, value);
+        }
+    }
+
+    /**
+     * The leg's trip under way, else its next one (Toronto trip times), and the matches that reach
+     * it ({@code impactIds}, SavedCommuteTripTimes.meetsOccurrence). Null when the leg has no days.
+     */
+    public record NextTripResponse(Instant startsAt, Instant endsAt, boolean allDay, List<String> impactIds) {
+        public NextTripResponse {
+            impactIds = impactIds == null ? List.of() : List.copyOf(impactIds);
         }
     }
 

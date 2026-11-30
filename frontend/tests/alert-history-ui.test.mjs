@@ -94,7 +94,8 @@ describe("alert history timeline UI", () => {
     assert.match(cssSource, /\.alert-history-fact-grid/);
     assert.match(cssSource, /\.alert-history-status-label/);
     assert.match(timelineSource, /alert-history-fact-location/);
-    assert.match(cssSource, /\.alert-history-fact-location\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;/s);
+    // Affected stations sit in the heading under the line name, not below the description.
+    assert.match(timelineSource, /alert-history-heading-top[\s\S]*?alert-history-fact-location[\s\S]*?alert-history-heading-badges/);
     assert.match(cssSource, /\.alert-history-fact-location\s*>\s*strong\s*\{[^}]*white-space:\s*normal;/s);
     assert.doesNotMatch(timelineSource, /alert-history-line-number/);
     assert.doesNotMatch(cssSource, /\.alert-history-line-number/);

@@ -276,6 +276,8 @@ const demoCommutes = [
       toStationName: "Union",
       path: demoOutboundPath,
       impact: demoOutboundImpact,
+      // Friday 6:30 AM, a day after the smoke clock; the suspension reaches it.
+      nextTrip: { startsAt: "2026-06-05T10:30:00Z", endsAt: "2026-06-05T13:30:00Z", allDay: false, impactIds: ["stub-alert-line-1"] },
     },
     returnLeg: {
       id: "return",
@@ -286,6 +288,7 @@ const demoCommutes = [
       toStationName: "Stub Station",
       path: demoReturnPath,
       impact: demoReturnImpact,
+      nextTrip: { startsAt: "2026-06-04T19:00:00Z", endsAt: "2026-06-04T23:00:00Z", allDay: false, impactIds: [] },
     },
     path: demoOutboundPath,
     impact: demoOutboundImpact,

@@ -173,7 +173,11 @@ describe("My Stations UI", () => {
     assert.match(transitLineBadge, /\/assets\/linewatch\/\$\{assetId\}-legend\.svg\?v=3/);
     // Active Disruptions shares My Commutes' heading, count and List View sizing.
     assert.doesNotMatch(styles, /\.saved-station-disruption-(total|action)\b/);
-    assert.match(panel, /<strong>\{disruptionCount > 0 \? "Active Disruptions"[\s\S]*?className="saved-commute-impact-summary-action">/);
+    assert.match(panel, /<strong>Active Disruptions<\/strong>[\s\S]*?className="saved-commute-impact-summary-action">/);
+    // A clear station shows only the green check status: no count, no List View disclosure.
+    assert.equal(panel.match(/\{disruptionCount === 0 \? <SavedStationDisruptionsClear \/> : \(\s*<details/g)?.length, 2);
+    assert.match(panel, /function SavedStationDisruptionsClear\(\)[\s\S]*?good-service-check-badge[\s\S]*?<strong>No Active Disruptions<\/strong>[\s\S]*?\n\}/);
+    assert.doesNotMatch(panel.match(/function SavedStationDisruptionsClear\(\)[\s\S]*?\n\}/)[0], /desktop-menu-count-badge|List View|<details/);
     assert.match(panel, /saved-station-arrival-line-header/);
     assert.match(panel, /formatArrivalLineHeaderLabel/);
     assert.match(styles, /\.saved-station-arrival-line-header\s*\{[^}]*justify-content:\s*space-between;/s);

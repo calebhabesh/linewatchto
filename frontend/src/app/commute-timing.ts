@@ -41,23 +41,44 @@ export function commuteRouteCaption(
   return "Default Scheduled Route";
 }
 
-function formatPartDuration(seconds: number) {
-  if (seconds < 30) return "<1 min";
-  return formatEstimateDuration(seconds);
+/**
+ * Whole minutes for each part that add up to the rounded total (largest remainder first), so the
+ * card's Ride + Wait + Walk always equals its Typical time.
+ */
+function apportionMinutes(seconds: number[]) {
+  const exact = seconds.map((value) => Math.max(0, value) / 60);
+  const minutes = exact.map(Math.floor);
+  const total = Math.max(1, Math.round(exact.reduce((sum, value) => sum + value, 0)));
+  let spare = total - minutes.reduce((sum, value) => sum + value, 0);
+  const byRemainder = exact
+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((left, right) => right.remainder - left.remainder || left.index - right.index);
+  for (const { index } of byRemainder) {
+    if (spare <= 0) break;
+    minutes[index] += 1;
+    spare -= 1;
+  }
+  return minutes;
 }
 
 /**
  * Riding, waiting and walking time, when the route has more than riding to show. A GO/UP time
- * starts at the first train's departure, so its wait is only the wait for connections.
+ * starts at the first train's departure, so its wait is only the wait for connections. The parts'
+ * minutes add up to the leg's typical time.
  */
 export function commuteTimingParts(networkId: CommuteNetworkId, path: AccountCommutePath): CommuteTimingPart[] | null {
   const timing = path.timing;
   if (path.status !== "available" || !timing) return null;
-  const parts: CommuteTimingPart[] = [{ label: "Ride", value: formatPartDuration(timing.rideSeconds) }];
+  const parts: Array<{ label: CommuteTimingPart["label"]; seconds: number }> = [{ label: "Ride", seconds: timing.rideSeconds }];
   const showWait = timing.waitSeconds > 0 || (networkId !== "regional" && timing.waitsIncluded);
-  if (showWait) parts.push({ label: "Wait", value: formatPartDuration(timing.waitSeconds) });
-  if (timing.walkSeconds > 0) parts.push({ label: "Walk", value: formatPartDuration(timing.walkSeconds) });
-  return parts.length > 1 ? parts : null;
+  if (showWait) parts.push({ label: "Wait", seconds: timing.waitSeconds });
+  if (timing.walkSeconds > 0) parts.push({ label: "Walk", seconds: timing.walkSeconds });
+  if (parts.length < 2) return null;
+  const minutes = apportionMinutes(parts.map((part) => part.seconds));
+  return parts.map((part, index) => ({
+    label: part.label,
+    value: minutes[index] === 0 ? "<1 min" : formatEstimateDuration(minutes[index] * 60),
+  }));
 }
 
 /** One sentence on what the leg's time comes from, or null when the backend sent no timing. */

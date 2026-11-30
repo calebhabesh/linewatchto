@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 public final class SavedCommuteNotificationSchedule {
     public static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
@@ -185,6 +186,44 @@ public final class SavedCommuteNotificationSchedule {
     }
 
     private static final int MAX_OVERLAP_DAYS = 400;
+
+    /** One ride of a leg's trip times: the selected day it starts on, and when it starts and ends. */
+    public record Occurrence(LocalDate date, Instant startsAt, Instant endsAt) {}
+
+    /**
+     * The occurrence under way at {@code now}, else the next to start; empty when the window has
+     * no days. An overnight occurrence from yesterday can still be under way.
+     */
+    public static Optional<Occurrence> currentOrNext(Window window, Instant now) {
+        if (window == null || now == null || window.dayMask() == 0) {
+            return Optional.empty();
+        }
+        LocalDate date = now.atZone(TORONTO_ZONE).toLocalDate().minusDays(1);
+        for (int days = 0; days < 9; days++, date = date.plusDays(1)) {
+            Optional<Occurrence> occurrence = occurrenceOn(window, date);
+            if (occurrence.isPresent() && occurrence.get().endsAt().isAfter(now)) {
+                return occurrence;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The window's occurrence starting on {@code date}, when that is one of its days: the
+     * start-to-end minutes (past midnight when the end is not after the start), or the whole day.
+     */
+    public static Optional<Occurrence> occurrenceOn(Window window, LocalDate date) {
+        if (window == null || date == null || !includes(window.dayMask(), date)) {
+            return Optional.empty();
+        }
+        if (window.startMinute() == null) {
+            return Optional.of(new Occurrence(date,
+                date.atStartOfDay(TORONTO_ZONE).toInstant(), date.plusDays(1).atStartOfDay(TORONTO_ZONE).toInstant()));
+        }
+        int start = window.startMinute();
+        int end = window.endMinute();
+        return Optional.of(new Occurrence(date, atMinute(date, start), atMinute(start < end ? date : date.plusDays(1), end)));
+    }
 
     private static Instant atMinute(LocalDate date, int minute) {
         // Wall-clock minutes, so a 7:00 AM trip stays 7:00 AM on a clock-change day.

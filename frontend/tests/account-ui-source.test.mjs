@@ -144,52 +144,47 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /commute-leg-toggle/);
     assert.match(savedCommuteCardSource, /saved-commute-card-header/);
     assert.match(savedCommuteCardSource, /saved-commute-card-identity/);
-    assert.match(savedCommuteCardSource, /saved-commute-current-impact-badge/);
-    assert.match(savedCommuteCardSource, /saved-commute-endpoints/);
-    assert.match(savedCommuteCardSource, /saved-commute-endpoint-prefix">Origin:<\/span>/);
-    assert.match(savedCommuteCardSource, /saved-commute-endpoint-prefix">Destination:<\/span>/);
-    assert.match(savedCommuteCardSource, /CommuteOriginIcon/);
-    assert.match(savedCommuteCardSource, /CommuteDestinationPinIcon/);
-    assert.match(savedCommuteCardSource, /CommuteConnectingDots/);
+    // The direction tabs, or a one-way commute's banner, name the ends and carry the status, so
+    // there are no Origin/Destination rows.
+    assert.match(savedCommuteCardSource, /function CommuteStatusPills/);
+    // Only the Compact row shows the pills; the open card's status is its direction tabs.
+    assert.equal(savedCommuteCardSource.match(/<CommuteStatusPills commute=\{commute\} \/>/g)?.length, 1);
+    assert.match(savedCommuteCardSource, /saved-commute-compact-meta[\s\S]*?<CommuteStatusPills commute=\{commute\} \/>/);
+    assert.match(savedCommuteCardSource, /commuteStatusPills\(commuteLegs\(commute\)\.map\(commuteLegStatus\)\)/);
+    assert.match(savedCommuteCardSource, /status-pill saved-commute-status-pill/);
+    assert.doesNotMatch(savedCommuteCardSource, /saved-commute-current-impact-badge/);
+    assert.doesNotMatch(savedCommuteCardSource, /saved-commute-endpoint/);
+    assert.doesNotMatch(globalCss, /\.saved-commute-(current-impact-badge|endpoint|origin-swap|dest-swap)/);
+    assert.match(savedCommuteCardSource, /\{selectedLeg\.fromStationName\} → \{selectedLeg\.toStationName\}/);
     assert.match(
       globalCss,
       /\.saved-commute-card-header\s*\{(?=[^}]*align-items:\s*flex-start;)(?=[^}]*display:\s*flex;)(?=[^}]*flex-wrap:\s*nowrap;)(?=[^}]*justify-content:\s*space-between;)[^}]*\}/s,
     );
-    assert.match(
-      globalCss,
-      /\.saved-commute-current-impact-badge\s*\{(?=[^}]*align-items:\s*center;)(?=[^}]*justify-content:\s*center;)(?=[^}]*min-height:\s*28px;)(?=[^}]*font-size:\s*0\.72rem;)(?=[^}]*line-height:\s*1;)[^}]*\}/s,
-    );
-    assert.match(
-      globalCss,
-      /\.saved-commute-endpoints\s*\{(?=[^}]*display:\s*flex)(?=[^}]*flex-direction:\s*column)[^}]*\}/s,
-    );
-    assert.match(
-      globalCss,
-      /\.saved-commute-endpoint-row\s*\{(?=[^}]*align-items:\s*center;)(?=[^}]*display:\s*flex)(?=[^}]*gap:\s*0\.5rem;)[^}]*\}/s,
-    );
-    assert.match(
-      globalCss,
-      /\.saved-commute-endpoint-prefix\s*\{(?=[^}]*font-family:\s*var\(--font-sans\))(?=[^}]*font-weight:\s*800;)(?=[^}]*text-transform:\s*uppercase;)[^}]*\}/s,
-    );
-    assert.match(
-      globalCss,
-      /\.saved-commute-origin-swap\s*\{(?=[^}]*animation:[^}]*commuteOriginSwapIn)/s,
-    );
-    assert.match(
-      globalCss,
-      /\.saved-commute-dest-swap\s*\{(?=[^}]*animation:[^}]*commuteDestSwapIn)/s,
-    );
-    assert.match(globalCss, /@keyframes commuteOriginSwapIn/);
-    assert.match(globalCss, /@keyframes commuteDestSwapIn/);
-    assert.match(savedCommuteCardSource, /saved-commute-origin-swap/);
     assert.match(savedCommuteCardSource, /onToggleLeg\([\s\S]*?commute\.id,\s*leg\.id,\s*selectedLeg\.id\)/);
     assert.match(savedCommutesSource, /handleToggleLeg/);
-    assert.match(savedCommutesSource, /clearCommuteSwapAnimation/);
-    assert.match(savedCommuteCardSource, /onAnimationEnd=\{[\s\S]*?commuteOriginSwapIn[\s\S]*?onClearSwapAnimation/);
-    assert.match(savedCommuteCardSource, /onAnimationEnd=\{[\s\S]*?commuteDestSwapIn[\s\S]*?onClearSwapAnimation/);
+    // Compact list: a remembered per-browser preference; each row opens its card, and a commute
+    // opened from elsewhere (an alert's commute link) shows as a card.
+    assert.match(savedCommutesSource, /COMMUTE_LIST_DENSITY_STORAGE_KEY = "linewatch-commute-list-density-v1"/);
+    assert.match(savedCommutesSource, /collapsed=\{compactList && !openCompactCommuteIds\.has\(commute\.id\)\}/);
+    assert.match(savedCommutesSource, /if \(focusedCompactCommuteId && compactList\) \{\s*setOpenCompactCommuteIds/);
+    assert.match(savedCommutesSource, /aria-pressed=\{compactList\}/);
+    assert.match(savedCommuteCardSource, /className="saved-commute-compact-toggle"[\s\S]*?aria-expanded="false"/);
+    assert.match(savedCommuteCardSource, /aria-label=\{`Collapse \$\{commute\.label\}`\}/);
     assert.match(savedCommuteCardSource, /To \{leg\.toStationName\}/);
-    assert.match(savedCommuteCardSource, /Clear both ways/);
-    assert.match(savedCommuteCardSource, /Return affected/);
+    // Each direction tab carries its own state (icon, tone, count), so a one-way problem shows
+    // on the direction it is on; the disruptions heading names the direction it covers.
+    assert.match(savedCommuteCardSource, /className=\{`leg-btn-\$\{status\.tone\}`\}/);
+    // A soft count after the name (no icon), only when alerts reach that direction's trips.
+    assert.match(savedCommuteCardSource, /<span className="commute-leg-label">To \{leg\.toStationName\}<\/span>\s*<LegStatusBadge count=\{status\.affectingCount\} \/>/);
+    assert.match(savedCommuteCardSource, /function LegStatusBadge[\s\S]*?if \(count <= 0\) return null;/);
+    assert.match(globalCss, /\.commute-leg-badge\s*\{(?=[^}]*background:\s*color-mix\(in srgb, var\(--leg-tone\) 20%, transparent\);)[^}]*\}/s);
+    assert.match(globalCss, /\.commute-leg-toggle button\[aria-selected="true"\] \.commute-leg-badge/);
+    assert.match(savedCommuteCardSource, /data-selected-state=\{selectedLegStatus\.tone\}/);
+    assert.match(savedCommuteCardSource, /`Trips to \$\{selectedLeg\.toStationName\}`/);
+    for (const tone of ["danger", "warning", "planned", "filtered", "unavailable"]) {
+      assert.match(globalCss, new RegExp(`\\.commute-leg-toggle\\[data-selected-state="${tone}"\\] \\.commute-leg-glider`));
+      assert.match(globalCss, new RegExp(`\\.commute-leg-toggle button\\.leg-btn-${tone}\\[aria-selected="false"\\]`));
+    }
     assert.match(savedCommuteDraftSource, /Plotting route/);
     assert.match(savedCommuteDraftSource, /Loader2/);
     assert.match(savedCommuteCardSource, /commute-route-stop-list/);
@@ -229,10 +224,10 @@ describe("account UI source", () => {
   });
 
   it("keeps ignored route impacts visible without treating filters as physical conditions", () => {
-    assert.match(savedCommuteCardSource, /Clear by filters/);
+    assert.match(savedCommuteCardSource, /Clear by Filters/);
     assert.match(savedCommuteCardSource, /Ignored by Route Filter/);
     assert.match(savedCommuteCardSource, /saved-commute-impact-ignored/);
-    assert.match(savedCommuteCardSource, /leg-btn-filtered/);
+    assert.match(savedCommuteCardSource, /leg-btn-\$\{status\.tone\}/);
     assert.doesNotMatch(savedCommuteCardSource, /Ignored By Route Alert Filters/);
     assert.match(globalCss, /\.saved-commute-impact-ignored/);
     assert.match(globalCss, /\.commute-leg-toggle button\.leg-btn-filtered/);
@@ -240,7 +235,7 @@ describe("account UI source", () => {
   });
 
   it("collapses saved-commute disruptions behind alert-type summary chips", () => {
-    assert.match(savedCommuteCardSource, /<details[\s\S]*?className="saved-commute-impact-disclosure commute-disruptions"/);
+    assert.match(savedCommuteCardSource, /<details[\s\S]*?className=\{`saved-commute-impact-disclosure commute-disruptions/);
     // The chips preview the list while it is closed; open, the rows replace them.
     // Their row folds on the list's curve (and takes the gap above it), so the
     // card never jumps shorter before the list grows.
@@ -270,9 +265,11 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /saved-commute-impact-summary-action-collapsed">List View/);
     assert.match(savedCommuteCardSource, /saved-commute-impact-summary-action-expanded">Hide List/);
     assert.match(globalCss, /\.saved-commute-impact-summary-action\s*\{(?=[^}]*align-self:\s*flex-start;)(?=[^}]*justify-self:\s*end;)[^}]*\}/s);
+    // The heading names the direction it covers, so it wraps to two lines before it truncates.
+    assert.match(globalCss, /\.saved-commute-impact-summary-heading strong\s*\{(?=[^}]*-webkit-line-clamp:\s*2;)(?=[^}]*display:\s*-webkit-box;)[^}]*\}/s);
     assert.match(
       globalCss,
-      /@media \(max-width:\s*30rem\)\s*\{(?=[\s\S]*?\.saved-commute-impact-summary-heading strong\s*\{[^}]*white-space:\s*nowrap;)(?=[\s\S]*?\.saved-commute-impact-summary-action\s*\{[^}]*grid-row:\s*1;)(?=[\s\S]*?\.saved-commute-impact-summary-chips-row\s*\{[^}]*grid-column:\s*1 \/ -1;)/s,
+      /@media \(max-width:\s*30rem\)\s*\{(?=[\s\S]*?\.saved-commute-impact-summary-heading strong\s*\{[^}]*min-width:\s*0;)(?=[\s\S]*?\.saved-commute-impact-summary-action\s*\{[^}]*grid-row:\s*1;)(?=[\s\S]*?\.saved-commute-impact-summary-chips-row\s*\{[^}]*grid-column:\s*1 \/ -1;)/s,
     );
     assert.match(
       globalCss,
@@ -306,36 +303,54 @@ describe("account UI source", () => {
     assert.doesNotMatch(geographicMapSource, /geographic-commute-preview-banner/);
   });
 
-  it("renders saved commute extra-time estimates without claiming precision for major disruptions", () => {
+  it("leads each leg with one trip time and keeps how it was worked out behind an info button", () => {
+    assert.match(savedCommuteCardSource, /function CommuteTripSummary/);
     assert.match(savedCommuteCardSource, /travelTimeEstimate/);
-    assert.match(savedCommuteCardSource, /formatEstimateDuration/);
-    assert.match(savedCommuteCardSource, /function TravelTimeEstimateBlock/);
-    assert.match(savedCommuteCardSource, /saved-commute-time-estimate/);
-    assert.match(savedCommuteCardSource, /Travel Time/);
-    assert.match(savedCommuteCardSource, /With Impacts/);
-    assert.match(savedCommuteCardSource, /Extra Time/);
-    assert.match(savedCommuteCardSource, /Confidence/);
-    assert.match(savedCommuteCardSource, /routeConditionVerdict\(reportedRouteCondition\(leg\.impact\.matchedImpacts\)\)/);
-    assert.doesNotMatch(savedCommuteCardSource, /Usually <b/);
+    assert.match(savedCommuteCardSource, /formatTravelTimeHeadline\(estimate, reportedRouteCondition\(leg\.impact\.matchedImpacts\)\)/);
+    // The trip time, its typical time and parts, and the route: no second Travel Time box.
+    assert.doesNotMatch(savedCommuteCardSource, /saved-commute-time-estimate/);
+    assert.doesNotMatch(globalCss, /\.saved-commute-time-estimate/);
     assert.doesNotMatch(savedCommuteCardSource, /Not Reliable/);
     assert.match(savedCommuteCardSource, /function travelTimeSeverity/);
     assert.match(savedCommuteCardSource, /data-travel-time-severity/);
-    assert.match(globalCss, /\.saved-commute-time-estimate/);
-    assert.match(globalCss, /\.saved-commute-time-estimate\.unreliable/);
-    // No estimate: the estimate grid (Typical | With Impacts); no separate status layout.
-    assert.doesNotMatch(globalCss, /\.saved-commute-time-(status|note|usual)\b/);
-    assert.match(globalCss, /\.severity-good \.saved-commute-time-verdict/);
-    assert.match(globalCss, /\.severity-decent \.saved-commute-time-verdict/);
-    assert.match(globalCss, /\.severity-moderate \.saved-commute-time-verdict/);
-    assert.match(globalCss, /\.severity-poor \.saved-commute-time-verdict/);
-    assert.match(globalCss, /\.severity-severe \.saved-commute-time-verdict/);
-    assert.match(savedCommuteCardSource, /saved-commute-time-headline-clock severity-\$\{selectedTravelTimeSeverity\}/);
-    assert.match(savedCommuteCardSource, /hasCurrentImpacts \|\| ignoredImpactsCount > 0 \? \([\s\S]*?<ExclaimAlertIcon[\s\S]*?: \([\s\S]*?<Check/s);
+    assert.match(savedCommuteCardSource, /saved-commute-time-headline-clock severity-\$\{severity\}/);
+    // Typical = Ride + Wait + Walk, written out.
+    assert.match(savedCommuteCardSource, /saved-commute-trip-operator">\{index === 0 \? "=" : "\+"\}/);
+    // The next trip, and the backend's verdict on what reaches it (never Clear while impacts are unknown).
+    assert.match(savedCommuteCardSource, /formatNextTrip\(leg\.nextTrip\)/);
+    assert.match(savedCommuteCardSource, /nextTrip && leg\.nextTrip && !impactsUnknown \? nextTripVerdict/);
+    // The walk between networks stays labelled as an estimate with the timing note closed.
+    assert.match(savedCommuteCardSource, /part\.label === "Walk" && isCrossNetworkCommute\(commute\) \? "Est\. Walk"/);
+    // Unknown impacts are never called on schedule.
+    assert.match(savedCommuteCardSource, /impactsUnknown \? toTitleCase\(leg\.impact\.statusLabel\) : headline\.context/);
+    assert.match(savedCommuteCardSource, /className="saved-commute-timing-info-toggle"[\s\S]*?aria-expanded=\{basisOpen\}/);
+    assert.match(savedCommuteCardSource, /className="saved-commute-timing-note" hidden=\{!basisOpen\}/);
+    assert.match(globalCss, /\.commute-card \.saved-commute-timing-note\[hidden\]\s*\{[^}]*display:\s*none;/s);
+    assert.match(savedCommuteCardSource, /function LegStatusIcon[\s\S]*?case "danger":[\s\S]*?<AlertTriangle[\s\S]*?case "warning":[\s\S]*?<ExclaimAlertIcon[\s\S]*?<Check/);
+    assert.match(savedCommuteCardSource, /<LegStatusIcon tone=\{pill\.tone\} \/>/);
     assert.match(globalCss, /\.saved-commute-time-headline-clock\.severity-good/);
     assert.match(globalCss, /\.saved-commute-time-headline-clock\.severity-severe/);
     assert.match(savedCommuteCardSource, /saved-commute-impact-icon/);
     assert.match(globalCss, /\.saved-commute-impact-icon\s*\{[^}]*align-items:\s*center;[^}]*height:\s*0\.875rem;/s);
     assert.match(globalCss, /\.saved-commute-impact-list\s*\{[^}]*gap:\s*0\.75rem;/s);
+  });
+
+  it("leads a commute's disruptions with what reaches the rider's trips", () => {
+    assert.match(savedCommuteCardSource, /groupLegImpacts\(selectedLeg\.impact\.matchedImpacts\)/);
+    assert.match(savedCommuteCardSource, /summarizeMatchedImpacts\(affectingImpacts\)/);
+    assert.match(savedCommuteCardSource, /`Affecting \$\{tripsScope\}`/);
+    assert.match(savedCommuteCardSource, /: "Your Trips"/);
+    // Each row says which of the commute's directions the alert is on.
+    assert.match(savedCommuteCardSource, /impactDirectionScope\(impact, selectedLeg\.id, legs\)/);
+    assert.match(savedCommuteCardSource, /"This Direction Only" : "Both Directions"/);
+    // Work outside the trip times and ignored alert types stay listed, behind More on Route.
+    assert.match(savedCommuteCardSource, /Outside Trip Times/);
+    assert.match(savedCommuteCardSource, /More on Route/);
+    assert.match(savedCommuteCardSource, /hidden=\{affectingImpacts\.length > 0 && !quietImpactsOpen\}/);
+    assert.match(globalCss, /\.saved-commute-impact-list\[hidden\]\s*\{[^}]*display:\s*none;/s);
+    // The alerts row: on or off for the selected direction, and its trip times.
+    assert.match(savedCommuteCardSource, /formatCompactTripTimes\(legSchedule\)/);
+    assert.match(savedCommuteCardSource, /Edit Alerts/);
   });
 
   it("renders saved-commute granular notification controls inside the commute feature", () => {

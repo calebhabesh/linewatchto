@@ -84,19 +84,23 @@
 }
 
 /* Lucide MapPinned: red pin, blue folded-map base */
-.impact-card-map-btn .map-pinned-icon .map-pinned-pin {
+.impact-card-map-btn .map-pinned-icon .map-pinned-pin,
+.compact-impact-list-item__map-action .map-pinned-icon .map-pinned-pin {
   stroke: #ef4444;
 }
 
-.dark .impact-card-map-btn .map-pinned-icon .map-pinned-pin {
+.dark .impact-card-map-btn .map-pinned-icon .map-pinned-pin,
+.dark .compact-impact-list-item__map-action .map-pinned-icon .map-pinned-pin {
   stroke: #f87171;
 }
 
-.impact-card-map-btn .map-pinned-icon .map-pinned-base {
+.impact-card-map-btn .map-pinned-icon .map-pinned-base,
+.compact-impact-list-item__map-action .map-pinned-icon .map-pinned-base {
   stroke: #2563eb;
 }
 
-.dark .impact-card-map-btn .map-pinned-icon .map-pinned-base {
+.dark .impact-card-map-btn .map-pinned-icon .map-pinned-base,
+.dark .compact-impact-list-item__map-action .map-pinned-icon .map-pinned-base {
   stroke: #60a5fa;
 }
 
@@ -130,32 +134,23 @@
 }
 
 /* JumpToLocationIcon dual-tone styling for other consumers */
-.jump-to-location-icon .jump-to-corners path,
-.compact-impact-list-item__map-action .jump-to-corners path {
+.jump-to-location-icon .jump-to-corners path {
   stroke: #ffffff !important;
 }
 
-.jump-to-location-icon .jump-to-pin,
-.compact-impact-list-item__map-action .jump-to-pin {
+.jump-to-location-icon .jump-to-pin {
   color: #2563eb;
   filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.5));
 }
 
-.jump-to-location-icon .jump-to-pin path,
-.compact-impact-list-item__map-action .jump-to-pin path {
+.jump-to-location-icon .jump-to-pin path {
   stroke: currentColor;
   fill: none;
 }
 
-.jump-to-location-icon .jump-to-pin circle,
-.compact-impact-list-item__map-action .jump-to-pin circle {
+.jump-to-location-icon .jump-to-pin circle {
   fill: currentColor;
   stroke: none;
-}
-
-.linewatch-shell:not(.dark) .compact-impact-list-item__map-action .jump-to-pin {
-  color: #2563eb;
-  filter: none;
 }
 
 .impact-card-map-btn .impact-card-back-icon path {
@@ -1437,14 +1432,6 @@
   border-left-color: #3b82f6;
 }
 
-.compact-impact-list-item:hover {
-  background: rgb(241, 245, 249);
-}
-
-.dark .compact-impact-list-item:hover {
-  background: rgb(28, 33, 43);
-}
-
 .compact-impact-list-item.is-active {
   background: rgb(239, 246, 255);
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.32);
@@ -1630,11 +1617,13 @@
 
 }
 
+/* The card view's View button (.impact-card-map-btn) scaled to the row: same surface,
+   raised edge, two-tone MapPinned and Back state; the row itself carries selection. */
 .compact-impact-list-item__map-action {
   display: inline-flex;
   grid-column: 3;
   grid-row: 1;
-  gap: 4px;
+  gap: 5px;
   width: 68px;
   min-width: 68px;
   height: 32px;
@@ -1642,56 +1631,58 @@
   justify-content: center;
   border: none;
   outline: none;
-  border-radius: 9999px;
-  background: rgba(37, 99, 235, 0.08);
-  color: #2563eb;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  border-radius: 6px;
+  background: rgba(241, 245, 249, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.08);
+  color: #334155;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .compact-impact-list-item__map-action-icon {
   flex: 0 0 auto;
-  height: 18px;
-  width: 18px;
+  height: 16px;
+  width: 16px;
 }
 
 .compact-impact-list-item__map-action-label {
   color: #334155;
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   line-height: 1;
   white-space: nowrap;
 }
 
 .dark .compact-impact-list-item__map-action {
-  background: rgba(56, 189, 248, 0.09);
-  color: #38bdf8;
+  background: rgba(30, 41, 59, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28);
+  color: #e2e8f0;
 }
 
 .dark .compact-impact-list-item__map-action-label {
-  color: #ffffff;
+  color: #f1f5f9;
 }
 
-.compact-impact-list-item.is-active .compact-impact-list-item__map-action {
-  background: #2563eb;
-  color: #ffffff;
+.compact-impact-list-item:hover .compact-impact-list-item__map-action {
+  background: rgba(226, 232, 240, 0.95);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 5px rgba(15, 23, 42, 0.12);
 }
 
-.compact-impact-list-item.is-active .compact-impact-list-item__map-action-label {
-  color: #ffffff;
-}
-
-.dark .compact-impact-list-item.is-active .compact-impact-list-item__map-action {
-  background: #1d4ed8;
-  color: #ffffff;
-}
-
-.compact-impact-list-item.is-active .compact-impact-list-item__map-action .jump-to-pin {
-  color: #ffffff;
-  filter: none;
+.dark .compact-impact-list-item:hover .compact-impact-list-item__map-action {
+  background: rgba(51, 65, 85, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 8px rgba(0, 0, 0, 0.35);
 }
 
 .high-contrast .compact-impact-list-item__map-action {
+  background: #000000;
   border: 1px solid currentColor;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.high-contrast .compact-impact-list-item__map-action svg path,
+.high-contrast .compact-impact-list-item__map-action svg circle {
+  stroke: currentColor;
 }
 
 @media (max-width: 420px) {

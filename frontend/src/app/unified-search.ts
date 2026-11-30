@@ -126,10 +126,12 @@ export function matchGlobalDestinations(query: string, limit = 4) {
     .slice(0, limit);
 }
 
+/** `statusText` is the status the result shows, so a rider can search by it ("suspended"). */
 export function searchSavedCommutes<T extends SearchableSavedCommute>(
   commutes: T[],
   query: string,
   limit = 5,
+  statusText: (commute: T) => string = (commute) => commute.impact.statusLabel,
 ): SavedCommuteSearchResult<T>[] {
   return commutes
     .map((commute) => {
@@ -139,7 +141,7 @@ export function searchSavedCommutes<T extends SearchableSavedCommute>(
           commute.originStationName,
           commute.destinationStationName,
           commute.routeLabel,
-          commute.impact.statusLabel,
+          statusText(commute),
         ].join(" "),
         query,
       );

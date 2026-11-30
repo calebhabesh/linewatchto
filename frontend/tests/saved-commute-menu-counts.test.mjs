@@ -29,8 +29,31 @@ function impact(status) {
           matchedSegmentIds: [],
           matchedStationIds: [],
         }]
-      : [],
+      : status === "planned" ? [plannedClosure()] : [],
   };
+}
+
+function plannedClosure(overrides = {}) {
+  return {
+    id: "closure-1",
+    kind: "planned-closure",
+    status: "planned",
+    severity: "planned",
+    title: "Weekend closure",
+    lineId: "line-1",
+    lineNumber: "1",
+    location: "Station to Station",
+    displayDirection: null,
+    source: "Fixture",
+    matchedSegmentIds: [],
+    matchedStationIds: [],
+    ...overrides,
+  };
+}
+
+/** Upcoming work on the route that misses the trip times: the backend still calls it planned. */
+function outsideTripTimesImpact() {
+  return { ...impact("planned"), matchedImpacts: [plannedClosure({ outsideTripTimes: true })] };
 }
 
 function ignoredCurrentImpact() {
@@ -129,9 +152,11 @@ describe("saved commute menu counts", () => {
         commute("both-legs-affected", impact("affected"), impact("affected")),
         commute("planned-not-now", impact("planned"), null),
         commute("ignored-rsz", ignoredCurrentImpact(), null),
+        // Work that misses both directions' trip times reaches no trip, so the commute is clear.
+        commute("outside-trip-times", outsideTripTimesImpact(), outsideTripTimesImpact()),
       ]),
       {
-        clear: 2,
+        clear: 3,
         affectedNow: 2,
       }
     );

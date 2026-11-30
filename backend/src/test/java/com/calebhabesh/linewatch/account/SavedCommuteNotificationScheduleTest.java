@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.account;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 class SavedCommuteNotificationScheduleTest {
@@ -108,5 +109,33 @@ class SavedCommuteNotificationScheduleTest {
         // No days stays no days (unlike a routing window).
         SavedCommuteNotificationSchedule.Window none = new SavedCommuteNotificationSchedule.Window(0, 6 * 60, 7 * 60);
         assertThat(SavedCommuteNotificationSchedule.matches(none.extendedBy(600), java.time.Instant.parse("2026-06-05T10:30:00Z"))).isFalse();
+    }
+
+    @Test
+    void theNextTripIsTheOneUnderWayElseTheNextToStart() {
+        var weekdayMornings = new SavedCommuteNotificationSchedule.Window(62, 390, 570);
+        // Fri Jun 5, 7:00 AM in Toronto: Friday's trip is under way.
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(weekdayMornings, Instant.parse("2026-06-05T11:00:00Z")))
+            .hasValueSatisfying(trip -> {
+                assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-05"));
+                assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-05T10:30:00Z"));
+                assertThat(trip.endsAt()).isEqualTo(Instant.parse("2026-06-05T13:30:00Z"));
+            });
+        // Its 9:30 AM end is exclusive: then the weekend is skipped for Monday's.
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(weekdayMornings, Instant.parse("2026-06-05T13:30:00Z")))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-08T10:30:00Z")));
+        // An overnight trip that started Monday is still under way after midnight.
+        var mondayNights = new SavedCommuteNotificationSchedule.Window(2, 22 * 60, 2 * 60);
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(mondayNights, Instant.parse("2026-06-09T05:00:00Z")))
+            .hasValueSatisfying(trip -> {
+                assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-08"));
+                assertThat(trip.endsAt()).isEqualTo(Instant.parse("2026-06-09T06:00:00Z"));
+            });
+        // A whole-day window is the day; no days, no trip.
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(new SavedCommuteNotificationSchedule.Window(127, null, null),
+            Instant.parse("2026-06-05T14:30:00Z")))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-05T04:00:00Z")));
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(new SavedCommuteNotificationSchedule.Window(0, 390, 570),
+            Instant.parse("2026-06-05T14:30:00Z"))).isEmpty();
     }
 }

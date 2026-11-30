@@ -7,6 +7,14 @@ import {
   type AdapterOptions,
 } from "./account-transport.ts";
 import { formatEstimateDuration } from "./commute-duration.ts";
+import {
+  commuteLegIsFlagged,
+  commuteLegStatus,
+  commuteOverallTone,
+  commuteStatusPills,
+  commuteToneRank,
+  groupLegImpacts,
+} from "./commute-leg-status.ts";
 import type { NetworkId } from "./regional-data.ts";
 
 /**
@@ -163,6 +171,20 @@ export type AccountCommuteLeg = {
   /** Cross-network legs only: each network's part in travel order. */
   parts?: AccountCommuteLegPart[] | null;
   crossTransfer?: AccountCrossNetworkTransfer | null;
+  /** The leg's trip under way, else its next (Toronto trip times); null when it has no days. */
+  nextTrip?: AccountCommuteNextTrip | null;
+};
+
+/**
+ * One trip of a leg's trip times and the matches that reach it (the backend's
+ * SavedCommuteTripTimes.meetsOccurrence: in effect now, or a listed window meeting it).
+ */
+export type AccountCommuteNextTrip = {
+  startsAt: string;
+  endsAt: string;
+  /** The trip times cover whole days, so there is no one trip to name. */
+  allDay: boolean;
+  impactIds: string[];
 };
 
 /** A reviewed place where a commute can change between GO/UP and the TTC. */
@@ -374,33 +396,20 @@ export function commutesByTripTimes(commutes: ImpactCommute[] | undefined) {
   return { during: list.filter((entry) => !entry.outsideTripTimes), outside: list.filter((entry) => entry.outsideTripTimes) };
 }
 
+// The leg grouping lives with the direction state it feeds; re-exported for existing importers.
+export { groupLegImpacts };
+
 export type SavedCommuteSort = "impact" | "recent" | "oldest" | "name";
 
-function commuteSeverityPriority(severity: AccountCommuteImpact["severity"]) {
-  switch (severity) {
-    case "suspended":
-      return 5;
-    case "major":
-      return 4;
-    case "minor":
-      return 3;
-    case "planned":
-      return 2;
-    case "unavailable":
-      return 1;
-    case "clear":
-    default:
-      return 0;
-  }
-}
-
+/**
+ * Most Affected: the worst direction state (commuteLegStatus), then how many alerts reach the
+ * commute's trips. Work outside the trip times and filtered alert types never raise a commute.
+ */
 function commuteImpactSortKey(commute: AccountSavedCommute) {
-  const legs = commuteLegsForCommute(commute);
+  const statuses = commuteLegsForCommute(commute).map(commuteLegStatus);
   return {
-    severity: Math.max(...legs.map((leg) => commuteSeverityPriority(leg.impact.severity)), 0),
-    currentImpacts: legs
-      .flatMap((leg) => leg.impact.matchedImpacts)
-      .filter((impact) => impact.status === "current" && !impact.ignoredByRule).length,
+    severity: commuteToneRank(commuteOverallTone(statuses)),
+    affectingImpacts: statuses.reduce((total, status) => total + status.affectingCount, 0),
   };
 }
 
@@ -433,7 +442,7 @@ export function sortSavedCommutes(commutes: AccountSavedCommute[], sort: SavedCo
     const aImpact = commuteImpactSortKey(a);
     const bImpact = commuteImpactSortKey(b);
     return bImpact.severity - aImpact.severity
-      || bImpact.currentImpacts - aImpact.currentImpacts
+      || bImpact.affectingImpacts - aImpact.affectingImpacts
       || savedCommuteTime(b.createdAt) - savedCommuteTime(a.createdAt)
       || a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
   });
@@ -444,18 +453,26 @@ export type SavedCommuteStatusSummary = {
   affectedNow: number;
 };
 
+/**
+ * The toolbar's and menus' counts, from each direction's state (commuteLegStatus): affected now
+ * when something in effect reaches either direction's trips, clear when neither direction has
+ * anything reaching its trips. Planned work that does reach them, or unknown status, is neither.
+ */
 export function summarizeSavedCommuteStatuses(commutes: AccountSavedCommute[]): SavedCommuteStatusSummary {
   return commutes.reduce<SavedCommuteStatusSummary>((summary, commute) => {
-    const legs = commuteLegsForCommute(commute);
-    if (legs.some((leg) => leg.impact.status === "affected" || leg.impact.matchedImpacts.some((impact) => impact.status === "current" && !impact.ignoredByRule))) {
+    const statuses = commuteLegsForCommute(commute).map(commuteLegStatus);
+    if (statuses.some((status) => status.tone === "danger" || status.tone === "warning")) {
       summary.affectedNow++;
-      return summary;
-    }
-    if (legs.length > 0 && legs.every((leg) => leg.impact.status === "clear")) {
+    } else if (statuses.length > 0 && !statuses.some(commuteLegIsFlagged)) {
       summary.clear++;
     }
     return summary;
   }, { clear: 0, affectedNow: 0 });
+}
+
+/** A commute's status as text where its direction tabs are not shown ("Suspended to Union"). */
+export function commuteStatusText(commute: AccountSavedCommute) {
+  return commuteStatusPills(commuteLegsForCommute(commute).map(commuteLegStatus)).map((pill) => pill.text).join(" · ");
 }
 
 export function commuteLegForCommute(commute: AccountSavedCommute, legId: AccountCommuteLegId = "outbound"): AccountCommuteLeg {

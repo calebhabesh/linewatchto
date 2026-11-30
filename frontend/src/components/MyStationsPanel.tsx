@@ -5,7 +5,7 @@ import { FilterSearchRow } from "./FilterSearchRow";
 
 import { type CSSProperties, Fragment, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, Bookmark, ChevronDown, ChevronRight, LoaderCircle, MapPin, MapPinned, Plus, Search, Train, X } from "lucide-react";
+import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, LoaderCircle, MapPin, MapPinned, Plus, Search, Train, X } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import type { AccountSavedStation } from "../app/saved-station-data";
@@ -107,6 +107,16 @@ const ACCOUNT_NETWORK_OPTIONS: Array<{ value: AccountNetworkFilter; label: strin
   { value: "regional", label: "GO & UP" },
 ];
 
+
+/** A clear station has nothing to list, so it shows the status alone: no count, no List View. */
+function SavedStationDisruptionsClear() {
+  return (
+    <div className="saved-station-disruption-clear saved-station-section-title">
+      <CircleCheck size={18} strokeWidth={2.7} className="good-service-check-badge" aria-hidden="true" />
+      <strong>No Active Disruptions</strong>
+    </div>
+  );
+}
 function AccountNetworkBadge({ networkId }: { networkId: NetworkId }) {
   return <span className={`account-network-badge ${networkId}`}>{networkId === "regional" ? "GO & UP" : "TTC"}</span>;
 }
@@ -412,20 +422,20 @@ function SavedStationRow({
         </div>
       ) : (
         <div className="saved-station-rich-content">
+          {disruptionCount === 0 ? <SavedStationDisruptionsClear /> : (
           <details
-            className={`saved-commute-impact-disclosure saved-station-disruption-disclosure${disruptionCount === 0 ? " is-clear" : ""}`}
+            className="saved-commute-impact-disclosure saved-station-disruption-disclosure"
             open={disruptionExpanded}
             onClick={handleAnimatedDisclosureClick}
             onToggle={(event) => onDisruptionExpandedChange(event.currentTarget.open)}
           >
             <summary className="saved-commute-impact-summary saved-station-disruption-summary">
               <span className="saved-commute-impact-summary-heading saved-station-disruption-heading saved-station-section-title">
-                {disruptionCount > 0 ? <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" /> : <span className="saved-station-clear-dot" aria-hidden="true" />}
-                <strong>{disruptionCount > 0 ? "Active Disruptions" : "No Active Disruptions"}</strong>
-                <span className={`desktop-menu-count-badge saved-commute-impact-total ${disruptionCount > 0 ? " is-affected" : ""}`}>{disruptionCount}</span>
+                <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" />
+                <strong>Active Disruptions</strong>
+                <span className="desktop-menu-count-badge saved-commute-impact-total is-affected">{disruptionCount}</span>
               </span>
-              {disruptionCount > 0 ? (
-                <span className="saved-commute-impact-summary-chips-row">
+              <span className="saved-commute-impact-summary-chips-row">
                   <span className="saved-commute-impact-summary-chips saved-station-disruption-chips">
                     {disruptionSummary.map(({ kind, count }) => (
                       <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
@@ -434,8 +444,7 @@ function SavedStationRow({
                       </span>
                     ))}
                   </span>
-                </span>
-              ) : null}
+              </span>
               <span className="saved-commute-impact-summary-action">
                 <span className="saved-commute-impact-summary-action-collapsed">List View</span>
                 <span className="saved-commute-impact-summary-action-expanded">Hide List</span>
@@ -444,7 +453,6 @@ function SavedStationRow({
             </summary>
             <div className="saved-commute-impact-content-wrapper">
             <div className="saved-commute-impact-content">
-            {disruptionCount > 0 ? (
               <ul className="saved-commute-impact-list saved-station-disruption-list">
                 {classifiedActiveImpacts.map(({ impactId, kind, selection }) => (
                   <li key={selection ? `${selection.kind}-${selection.id}` : impactId} className={`kind-${disruptionKindClassName(kind)}`}>
@@ -489,10 +497,10 @@ function SavedStationRow({
                   </li>
                 ))}
               </ul>
-            ) : <p className="saved-station-disruption-clear-copy">No directly linked service impacts or accessibility outages.</p>}
             </div>
             </div>
           </details>
+          )}
 
           <section className="saved-station-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
             <div className="station-arrival-line-divider saved-station-section-divider" aria-hidden="true" />
@@ -772,20 +780,20 @@ function SavedStationRow({
         <div className="saved-station-detail-loading">Station information is unavailable.</div>
       ) : (
         <div className="saved-station-rich-content">
+          {disruptionCount === 0 ? <SavedStationDisruptionsClear /> : (
           <details
-            className={`saved-commute-impact-disclosure saved-station-disruption-disclosure${disruptionCount === 0 ? " is-clear" : ""}`}
+            className="saved-commute-impact-disclosure saved-station-disruption-disclosure"
             open={disruptionExpanded}
             onClick={handleAnimatedDisclosureClick}
             onToggle={(event) => onDisruptionExpandedChange(event.currentTarget.open)}
           >
             <summary className="saved-commute-impact-summary saved-station-disruption-summary">
               <span className="saved-commute-impact-summary-heading saved-station-disruption-heading saved-station-section-title">
-                {disruptionCount > 0 ? <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" /> : <span className="saved-station-clear-dot" aria-hidden="true" />}
-                <strong>{disruptionCount > 0 ? "Active Disruptions" : "No Active Disruptions"}</strong>
-                <span className={`desktop-menu-count-badge saved-commute-impact-total ${disruptionCount > 0 ? " is-affected" : ""}`}>{disruptionCount}</span>
+                <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" />
+                <strong>Active Disruptions</strong>
+                <span className="desktop-menu-count-badge saved-commute-impact-total is-affected">{disruptionCount}</span>
               </span>
-              {disruptionCount > 0 ? (
-                <span className="saved-commute-impact-summary-chips-row">
+              <span className="saved-commute-impact-summary-chips-row">
                   <span className="saved-commute-impact-summary-chips saved-station-disruption-chips">
                     {disruptionSummary.map(({ kind, count }) => (
                       <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
@@ -794,8 +802,7 @@ function SavedStationRow({
                       </span>
                     ))}
                   </span>
-                </span>
-              ) : null}
+              </span>
               <span className="saved-commute-impact-summary-action">
                 <span className="saved-commute-impact-summary-action-collapsed">List View</span>
                 <span className="saved-commute-impact-summary-action-expanded">Hide List</span>
@@ -804,7 +811,6 @@ function SavedStationRow({
             </summary>
             <div className="saved-commute-impact-content-wrapper">
             <div className="saved-commute-impact-content">
-            {disruptionCount > 0 ? (
               <ul className="saved-commute-impact-list saved-station-disruption-list">
                 {classifiedActiveImpacts.map(({ impactId, kind, selection }) => (
                   <li key={selection ? `${selection.kind}-${selection.id}` : impactId} className={`kind-${disruptionKindClassName(kind)}`}>
@@ -852,10 +858,10 @@ function SavedStationRow({
                   </li>
                 ))}
               </ul>
-            ) : <p className="saved-station-disruption-clear-copy">No directly linked service impacts or accessibility outages.</p>}
             </div>
             </div>
           </details>
+          )}
 
           <section className="saved-station-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
               <div className="station-arrival-line-divider saved-station-section-divider" aria-hidden="true" />

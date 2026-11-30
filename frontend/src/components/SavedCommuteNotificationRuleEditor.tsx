@@ -307,6 +307,9 @@ export function SavedCommuteNotificationRuleEditor({
         </summary>
         <ul>
           <li>All times use Toronto time (ET).</li>
+          {networkId === "cross" ? (
+            <li>Alerts for the second network continue past these times by the time it takes to reach it.</li>
+          ) : null}
           <li>If a time window continues past midnight, it counts as part of the day it started.</li>
           <li>If a disruption starts outside your selected hours, you may be notified when your next notification window opens.</li>
           <li>Changing these settings will not send an immediate notification for disruptions that are already active.</li>

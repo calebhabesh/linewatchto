@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { commuteStatusText, sortSavedCommutes, summarizeSavedCommuteStatuses } from "../src/app/commute-data.ts";
+import {
+  commuteLegStatus,
+  commuteOverallTone,
+  commuteStatusPills,
+  defaultCommuteLegId,
+  impactDirectionScope,
+} from "../src/app/commute-leg-status.ts";
+
+function match(overrides = {}) {
+  return {
+    id: "alert-1",
+    kind: "delay",
+    status: "current",
+    severity: "minor",
+    title: "Delay",
+    lineId: "line-1",
+    lineNumber: "1",
+    location: null,
+    displayDirection: null,
+    source: "ttc",
+    matchedSegmentIds: [],
+    matchedStationIds: [],
+    ...overrides,
+  };
+}
+
+function leg(id, toStationName, matchedImpacts = [], overrides = {}) {
+  const counted = matchedImpacts.filter((impact) => !impact.ignoredByRule);
+  return {
+    id,
+    routeLabel: "",
+    fromStationId: "a",
+    fromStationName: id === "outbound" ? "Finch" : "Union",
+    toStationId: "b",
+    toStationName,
+    path: { status: "available" },
+    impact: {
+      status: counted.length === 0 ? "clear" : counted.some((impact) => impact.status === "current") ? "affected" : "planned",
+      severity: "clear",
+      statusLabel: "",
+      detail: "",
+      matchedImpacts,
+    },
+    ...overrides,
+  };
+}
+
+const toUnion = (impacts, overrides) => leg("outbound", "Union", impacts, overrides);
+const toFinch = (impacts, overrides) => leg("return", "Finch", impacts, overrides);
+const pillTexts = (legs) => commuteStatusPills(legs.map(commuteLegStatus)).map((pill) => pill.text);
+
+describe("commute direction status", () => {
+  it("puts a one-way suspension on the direction it reaches and leaves the other clear", () => {
+    const legs = [toUnion([match({ id: "s1", kind: "suspension", severity: "suspended" })]), toFinch([])];
+    const [outbound, back] = legs.map(commuteLegStatus);
+    assert.deepEqual(
+      { tone: outbound.tone, label: outbound.label, count: outbound.affectingCount },
+      { tone: "danger", label: "Suspended", count: 1 },
+    );
+    assert.deepEqual({ tone: back.tone, label: back.label }, { tone: "clear", label: "Clear" });
+    assert.deepEqual(pillTexts(legs), ["Suspended to Union"]);
+    assert.equal(commuteOverallTone([outbound, back]), "danger");
+  });
+
+  it("says Both Ways when each direction is in the same state, and names each when they differ", () => {
+    assert.deepEqual(
+      pillTexts([toUnion([match({ kind: "reduced-speed-zone" })]), toFinch([match({ id: "d2" })])]),
+      ["Affected Both Ways"],
+    );
+    assert.deepEqual(
+      pillTexts([toUnion([match({ id: "s1", kind: "suspension" })]), toFinch([match({ id: "d2" })])]),
+      ["Suspended to Union", "Affected to Finch"],
+    );
+    assert.deepEqual(pillTexts([toUnion([]), toFinch([])]), ["Clear Both Ways"]);
+  });
+
+  it("names what blocks service: suspension, a closure in effect, then limited service", () => {
+    const label = (impacts) => commuteLegStatus(toUnion(impacts)).label;
+    assert.equal(label([match({ kind: "planned-closure", severity: "major" })]), "Closure in Effect");
+    assert.equal(label([match({ serviceEffect: "limited-service" })]), "Limited Service");
+    assert.equal(
+      label([match({ serviceEffect: "limited-service" }), match({ id: "s1", kind: "suspension" })]),
+      "Suspended",
+    );
+    // Upcoming limited service is planned work, not a current block.
+    const upcoming = commuteLegStatus(toUnion([match({ serviceEffect: "limited-service", status: "planned", severity: "planned" })]));
+    assert.deepEqual({ tone: upcoming.tone, label: upcoming.label }, { tone: "planned", label: "Planned Work" });
+  });
+
+  it("keeps a direction clear when its only planned work misses its trip times, and says so", () => {
+    const outsideWork = match({ kind: "planned-closure", status: "planned", severity: "planned", outsideTripTimes: true });
+    const status = commuteLegStatus(toUnion([outsideWork]));
+    assert.deepEqual(
+      { tone: status.tone, label: status.label, count: status.affectingCount, outside: status.outsideCount },
+      { tone: "clear", label: "Clear", count: 0, outside: 1 },
+    );
+    assert.deepEqual(pillTexts([toUnion([outsideWork]), toFinch([])]), ["Clear for Your Trips"]);
+    assert.deepEqual(pillTexts([toUnion([outsideWork])]), ["Clear for Your Trips"]);
+    // Only planned work that meets the trip times turns a direction blue.
+    const meeting = commuteLegStatus(toUnion([{ ...outsideWork, outsideTripTimes: false }]));
+    assert.deepEqual({ tone: meeting.tone, count: meeting.affectingCount }, { tone: "planned", count: 1 });
+  });
+
+  it("leads with what reaches the trips over planned work outside them", () => {
+    const status = commuteLegStatus(toUnion([
+      match({ id: "p1", kind: "planned-closure", status: "planned", severity: "planned", outsideTripTimes: true }),
+      match({ id: "r1", kind: "reduced-speed-zone" }),
+    ]));
+    assert.deepEqual({ tone: status.tone, count: status.affectingCount }, { tone: "warning", count: 1 });
+  });
+
+  it("reads clear by filters only when current alerts are all filtered out", () => {
+    const legs = [toUnion([match({ ignoredByRule: true })]), toFinch([])];
+    assert.equal(commuteLegStatus(legs[0]).tone, "filtered");
+    assert.deepEqual(pillTexts(legs), ["Clear by Filters"]);
+    assert.equal(commuteOverallTone(legs.map(commuteLegStatus)), "filtered");
+  });
+
+  it("never calls an unknown direction clear", () => {
+    const unknown = toFinch([], { impact: { status: "unavailable", severity: "unavailable", statusLabel: "", detail: "", matchedImpacts: [] } });
+    assert.equal(commuteLegStatus(unknown).label, "Status Unknown");
+    assert.equal(commuteLegStatus({ ...unknown, path: { status: "unavailable" } }).label, "Route Unavailable");
+    assert.deepEqual(pillTexts([toUnion([]), unknown]), ["Status Unknown to Finch"]);
+    assert.equal(commuteOverallTone([toUnion([]), unknown].map(commuteLegStatus)), "unavailable");
+  });
+
+  it("names a one-way commute's state alone", () => {
+    assert.deepEqual(pillTexts([toUnion([match()])]), ["Affected"]);
+    assert.deepEqual(pillTexts([toUnion([])]), ["Clear"]);
+  });
+});
+
+describe("impact direction scope", () => {
+  const suspension = match({ id: "s1", kind: "suspension" });
+
+  it("marks an alert on only the selected direction, and one on both", () => {
+    const oneWay = [toUnion([suspension]), toFinch([match({ id: "d2" })])];
+    assert.equal(impactDirectionScope(suspension, "outbound", oneWay), "this-direction");
+    const bothWays = [toUnion([suspension]), toFinch([{ ...suspension, outsideTripTimes: true }])];
+    assert.equal(impactDirectionScope(suspension, "outbound", bothWays), "both-directions");
+  });
+
+  it("matches the other direction by alert kind as well as id", () => {
+    const legs = [toUnion([suspension]), toFinch([match({ id: "s1", kind: "delay" })])];
+    assert.equal(impactDirectionScope(suspension, "outbound", legs), "this-direction");
+  });
+
+  it("claims nothing for a one-way commute or against a direction it cannot see", () => {
+    assert.equal(impactDirectionScope(suspension, "outbound", [toUnion([suspension])]), null);
+    const unknownBack = toFinch([], { impact: { status: "unavailable", severity: "unavailable", statusLabel: "", detail: "", matchedImpacts: [] } });
+    assert.equal(impactDirectionScope(suspension, "outbound", [toUnion([suspension]), unknownBack]), null);
+    const noRouteBack = toFinch([], { path: { status: "unavailable" } });
+    assert.equal(impactDirectionScope(suspension, "outbound", [toUnion([suspension]), noRouteBack]), null);
+  });
+});
+
+describe("default commute direction by time of day", () => {
+  // Thursday trip times in Toronto (EDT, UTC-4): out 6:30–9:30 AM, back 3–7 PM.
+  const trip = (startsAt, endsAt, allDay = false) => ({ startsAt, endsAt, allDay, impactIds: [] });
+  const legsAt = (outboundTrip, returnTrip) => [
+    { id: "outbound", nextTrip: outboundTrip },
+    { id: "return", nextTrip: returnTrip },
+  ];
+  const at = (iso) => Date.parse(iso);
+
+  it("shows the return during its PM-rush trip times", () => {
+    const legs = legsAt(trip("2026-06-05T10:30:00Z", "2026-06-05T13:30:00Z"), trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T17:00:00-04:00")), "return");
+  });
+
+  it("shows the outbound during its AM-rush trip times", () => {
+    const legs = legsAt(trip("2026-06-04T10:30:00Z", "2026-06-04T13:30:00Z"), trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T07:15:00-04:00")), "outbound");
+  });
+
+  it("shows whichever trip comes next between and after them", () => {
+    const midday = legsAt(trip("2026-06-05T10:30:00Z", "2026-06-05T13:30:00Z"), trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(midday, at("2026-06-04T12:00:00-04:00")), "return");
+    const evening = legsAt(trip("2026-06-05T10:30:00Z", "2026-06-05T13:30:00Z"), trip("2026-06-05T19:00:00Z", "2026-06-05T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(evening, at("2026-06-04T21:00:00-04:00")), "outbound");
+  });
+
+  it("skips a trip already over in an older response", () => {
+    // Fetched before 9:30 AM: the outbound's trip has ended since, so the return is next.
+    const legs = legsAt(trip("2026-06-04T10:30:00Z", "2026-06-04T13:30:00Z"), trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T10:00:00-04:00")), "return");
+  });
+
+  it("prefers the trip that started last when trip times overlap", () => {
+    const legs = legsAt(trip("2026-06-04T10:00:00Z", "2026-06-05T02:00:00Z"), trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"));
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T16:00:00-04:00")), "return");
+  });
+
+  it("keeps the first direction without timed trips", () => {
+    assert.equal(defaultCommuteLegId(legsAt(null, null), at("2026-06-04T17:00:00-04:00")), "outbound");
+    const wholeDay = legsAt(trip("2026-06-04T04:00:00Z", "2026-06-05T04:00:00Z", true), trip("2026-06-04T04:00:00Z", "2026-06-05T04:00:00Z", true));
+    assert.equal(defaultCommuteLegId(wholeDay, at("2026-06-04T17:00:00-04:00")), "outbound");
+    assert.equal(defaultCommuteLegId([{ id: "outbound", nextTrip: null }], at("2026-06-04T17:00:00-04:00")), "outbound");
+  });
+});
+
+describe("commute-wide status from direction states", () => {
+  const commute = (id, createdAt, outboundImpacts, returnImpacts = null) => ({
+    id,
+    label: id,
+    originStationId: "a",
+    originStationName: "Finch",
+    destinationStationId: "b",
+    destinationStationName: "Union",
+    routeLabel: "Finch -> Union",
+    watchReturnTrip: returnImpacts !== null,
+    outboundLeg: toUnion(outboundImpacts),
+    returnLeg: returnImpacts === null ? null : toFinch(returnImpacts),
+    path: { status: "available" },
+    impact: toUnion(outboundImpacts).impact,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  const outsideWork = match({ id: "p1", kind: "planned-closure", status: "planned", severity: "planned", outsideTripTimes: true });
+
+  it("sorts Most Affected by what reaches the trips, never by work outside them", () => {
+    const commutes = [
+      commute("outside-only-newest", "2026-06-05T00:00:00Z", [outsideWork], [outsideWork]),
+      commute("delay", "2026-06-02T00:00:00Z", [], [match({ id: "d1" })]),
+      commute("suspended-oldest", "2026-06-01T00:00:00Z", [match({ id: "s1", kind: "suspension", severity: "suspended" })], []),
+      commute("planned-reaching", "2026-06-03T00:00:00Z", [{ ...outsideWork, outsideTripTimes: false }], []),
+      commute("clear", "2026-06-04T00:00:00Z", [], []),
+    ];
+    assert.deepEqual(
+      sortSavedCommutes(commutes).map((entry) => entry.id),
+      ["suspended-oldest", "delay", "planned-reaching", "outside-only-newest", "clear"],
+    );
+  });
+
+  it("counts a commute with only work outside its trip times as clear", () => {
+    assert.deepEqual(
+      summarizeSavedCommuteStatuses([
+        commute("outside-only", "2026-06-01T00:00:00Z", [outsideWork], [outsideWork]),
+        commute("one-way-delay", "2026-06-01T00:00:00Z", [], [match({ id: "d1" })]),
+        commute("planned-reaching", "2026-06-01T00:00:00Z", [{ ...outsideWork, outsideTripTimes: false }], []),
+      ]),
+      { clear: 1, affectedNow: 1 },
+    );
+  });
+
+  it("gives search the Compact row's status text", () => {
+    assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [match({ id: "d1" })])), "Affected to Finch");
+    assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [])), "Clear for Your Trips");
+  });
+});

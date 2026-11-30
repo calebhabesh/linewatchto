@@ -283,7 +283,7 @@ public class SavedCommuteService {
                 toStationName,
                 part.path(),
                 impact
-            );
+            ).withNextTrip(nextTrip(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)));
         }
 
         List<CommuteResponses.CommuteLegPartResponse> parts = new ArrayList<>();
@@ -330,7 +330,43 @@ public class SavedCommuteService {
                 point.outdoor(),
                 point.source()
             )
-        );
+        ).withNextTrip(nextTrip(commute, legId, leg.parts(),
+            partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()));
+    }
+
+    /**
+     * The leg's trip under way, else its next one, and the matches that reach it. Each part's
+     * matches are judged on that part's own trip times on the trip's day (a later cross-network
+     * part's window runs on by the time it takes to reach it).
+     */
+    private CommuteResponses.NextTripResponse nextTrip(
+        SavedCommuteEntity commute,
+        String legId,
+        List<SavedCommuteRoutes.Part> parts,
+        List<CommuteResponses.ImpactResponse> impacts
+    ) {
+        SavedCommuteNotificationSchedule.Window legWindow = SavedCommuteNotificationSchedule.Window.forLeg(commute, legId);
+        SavedCommuteNotificationSchedule.Occurrence trip =
+            SavedCommuteNotificationSchedule.currentOrNext(legWindow, clock.instant()).orElse(null);
+        if (trip == null) {
+            return null;
+        }
+        List<String> impactIds = new ArrayList<>();
+        for (int index = 0; index < parts.size() && index < impacts.size(); index++) {
+            CommuteResponses.ImpactResponse impact = impacts.get(index);
+            if (impact == null || impact.matchedImpacts() == null) {
+                continue;
+            }
+            SavedCommuteNotificationSchedule.Occurrence partTrip = SavedCommuteNotificationSchedule
+                .occurrenceOn(parts.get(index).tripTimes(), trip.date())
+                .orElse(trip);
+            impact.matchedImpacts().stream()
+                .filter(match -> SavedCommuteTripTimes.meetsOccurrence(partTrip, match))
+                .map(CommuteResponses.MatchedImpactResponse::id)
+                .filter(id -> !impactIds.contains(id))
+                .forEach(impactIds::add);
+        }
+        return new CommuteResponses.NextTripResponse(trip.startsAt(), trip.endsAt(), legWindow.startMinute() == null, impactIds);
     }
 
     /** The part's matches from its own network's source (GO/UP only while its poll is fresh). */

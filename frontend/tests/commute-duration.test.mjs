@@ -7,7 +7,6 @@ import {
   formatExtraTimeRange,
   formatTravelTimeHeadline,
   reportedRouteCondition,
-  routeConditionVerdict,
 } from "../src/app/commute-duration.ts";
 
 describe("saved commute duration formatting", () => {
@@ -37,16 +36,19 @@ describe("saved commute duration formatting", () => {
     assert.equal(formatExtraTimeRange(null, null), "+0 min");
   });
 
-  it("leads affected commute summaries with the current impacted estimate", () => {
+  it("leads affected commute summaries with the current impacted estimate, then the typical time", () => {
     assert.deepEqual(formatTravelTimeHeadline({
       status: "estimated",
       baselineSeconds: 59 * 60,
       estimatedLowSeconds: 63 * 60,
       estimatedHighSeconds: 71 * 60,
+      extraLowSeconds: 4 * 60,
+      extraHighSeconds: 12 * 60,
       confidence: "low",
     }), {
       value: "1 hr 3 min\u00a0–\u00a01 hr 11 min",
-      context: "Estimated Now · Low Confidence",
+      context: "+4\u00a0–\u00a012 min Extra · Low Confidence",
+      typical: "59 min",
     });
   });
 
@@ -60,6 +62,7 @@ describe("saved commute duration formatting", () => {
     }), {
       value: "About 59 min",
       context: "Typical Scheduled Time",
+      typical: null,
     });
   });
 
@@ -81,9 +84,11 @@ describe("saved commute duration formatting", () => {
     ]);
     assert.equal(suspension.label, "Suspension");
     assert.match(suspension.context, /^No Trains: Kennedy . Victoria Park$/);
+    // The headline names the condition; the typical time follows it.
     assert.deepEqual(formatTravelTimeHeadline(unreliable, suspension), {
       value: "Suspension on Route",
       context: suspension.context,
+      typical: "10 min",
     });
     // A closure in effect, and limited service (even filed as a closure or delay).
     assert.equal(reportedRouteCondition([impact({ kind: "planned-closure" })]).label, "Closure");
@@ -93,14 +98,9 @@ describe("saved commute duration formatting", () => {
     assert.equal(reportedRouteCondition([impact({ kind: "planned-closure" }), impact({ kind: "suspension" })]).label, "Suspension");
     assert.equal(reportedRouteCondition([impact({ kind: "suspension", ignoredByRule: true }), impact({ kind: "planned-closure" })]).label, "Closure");
     assert.equal(reportedRouteCondition([impact({ kind: "suspension", status: "planned" })]), null);
-    // Limited service: fewer trains; the box can't size the extra time.
+    // Limited service: fewer trains.
     const limited = reportedRouteCondition([impact({ kind: "planned-closure", serviceEffect: "limited-service" })]);
     assert.match(limited.context, /^Fewer Trains: Kennedy . Victoria Park$/);
-    // The Travel Time box's With Impacts value.
-    assert.equal(routeConditionVerdict(suspension), "Route Blocked");
-    assert.equal(routeConditionVerdict(reportedRouteCondition([impact({ kind: "planned-closure" })])), "Route Blocked");
-    assert.equal(routeConditionVerdict(limited), "Extra Time Unknown");
-    assert.equal(routeConditionVerdict(null), "No Estimate");
     // Without a stretch it still says what the alert type means.
     assert.equal(reportedRouteCondition([impact({ kind: "suspension", location: null })]).context, "No Trains on Part of Route");
   });
@@ -115,6 +115,7 @@ describe("saved commute duration formatting", () => {
     }), {
       value: "Service Disrupted on Route",
       context: "No Travel Time Estimate",
+      typical: "59 min",
     });
     assert.deepEqual(formatTravelTimeHeadline({
       status: "unavailable",
@@ -125,6 +126,7 @@ describe("saved commute duration formatting", () => {
     }), {
       value: "Estimate Unavailable",
       context: "No Route Time Available",
+      typical: null,
     });
   });
 });

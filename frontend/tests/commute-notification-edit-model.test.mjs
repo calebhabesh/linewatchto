@@ -15,8 +15,10 @@ import {
   formatWindow,
   formatScheduleSummary,
   formatLegSchedule,
+  formatCompactTripTimes,
   hasInvalidNotificationSchedule,
   formatEventTypes,
+  formatEventTypeCount,
   ruleForCommute,
 } from "../src/app/commute-notification-edit-model.ts";
 import { defaultSavedCommuteNotificationRule } from "../src/app/commute-data.ts";
@@ -102,6 +104,16 @@ describe("commute notification edit model", () => {
       );
       assert.equal(formatLegSchedule("Outbound", false, schedule), "Outbound: Off");
       assert.equal(formatLegSchedule("Return", false, schedule), "Return: Off");
+    });
+
+    it("shortens a leg's trip times for the card's alerts row", () => {
+      assert.equal(formatCompactTripTimes({ dayMask: 62, startMinute: 390, endMinute: 570 }), "Weekdays · 6:30–9:30 AM");
+      assert.equal(formatCompactTripTimes({ dayMask: 62, startMinute: 900, endMinute: 1140 }), "Weekdays · 3–7 PM");
+      // Across noon or midnight, each end keeps its own period.
+      assert.equal(formatCompactTripTimes({ dayMask: 65, startMinute: 1380, endMinute: 90 }), "Weekends · 11 PM–1:30 AM");
+      assert.equal(formatCompactTripTimes({ dayMask: 2, startMinute: 690, endMinute: 780 }), "Mon · 11:30 AM–1 PM");
+      assert.equal(formatCompactTripTimes({ dayMask: 127, startMinute: 0, endMinute: 720 }), "Every Day · 12 AM–12 PM");
+      assert.equal(formatCompactTripTimes({ dayMask: 127, startMinute: null, endMinute: null }), "Every Day · All Day");
     });
   });
 
@@ -297,6 +309,13 @@ describe("commute notification edit model", () => {
         },
       };
       assert.equal(formatEventTypes(subsetRule, "ttc"), "Suspensions, Delays");
+
+      // The card's alerts row counts the types instead, and says nothing when all are on.
+      assert.equal(formatEventTypeCount(allEventsRule, "ttc"), null);
+      assert.equal(formatEventTypeCount(allEventsRule, "cross"), null);
+      assert.equal(formatEventTypeCount(subsetRule, "ttc"), "2 of 5 Alert Types");
+      assert.equal(formatEventTypeCount(subsetRule, "cross"), "2 of 6 Alert Types");
+      assert.equal(formatEventTypeCount(noEventsRule, "regional"), "No Alert Types");
     });
   });
 
