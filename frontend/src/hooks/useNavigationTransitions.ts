@@ -526,9 +526,11 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     return previous.view;
   }, [isMobile]);
 
-  const restoreMapDrilldownOrigin = useCallback(() => {
+  /** `back`: the view returned to reopens where it was left (Alert History's `restoreView`). */
+  const restoreMapDrilldownOrigin = useCallback((options?: { back?: boolean }) => {
     if (activeViewRef.current !== "map") return;
     restorePreviousView();
+    if (options?.back) setNavDirection("back");
   }, [restorePreviousView]);
 
   // Select Station

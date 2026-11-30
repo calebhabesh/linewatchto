@@ -225,3 +225,35 @@ export function CommutePathPreviewChip({
     </div>
   );
 }
+
+/**
+ * A notice no longer listed, framed on the Map View from Alert History (plan
+ * 18): the cleared alert's banner, captioned so the selection is never read
+ * as current service, with Back to the history.
+ */
+export function PastNoticeChip({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <div
+      className="commute-path-preview-chip commute-path-preview-chip--notice"
+      role="status" aria-live="polite" data-map-chooser-keepout data-past-notice-chip>
+      <span>
+        <span className="commute-path-preview-chip__heading">
+          <span className="commute-path-preview-chip__caption">
+            Viewing Past Notice<span className="commute-path-preview-chip__colon">:</span>
+          </span>
+        </span>{" "}
+        <strong>{title}</strong>
+      </span>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onBack();
+        }}
+        aria-label="Back to Alert History"
+      >
+        Back
+      </button>
+    </div>
+  );
+}

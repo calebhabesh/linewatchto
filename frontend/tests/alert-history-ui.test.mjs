@@ -190,7 +190,7 @@ describe("alert history timeline UI", () => {
   });
 
   it("uses occurrence identity for repeated source alert cards", () => {
-    assert.match(timelineSource, /key=\{historyIncidentKey\(item\.incident\)\}/);
+    assert.match(timelineSource, /const key = historyIncidentKey\(item\.incident\);[\s\S]*?key=\{key\}/);
     assert.match(timelineSource, /incident\.incidentId/);
     assert.match(timelineSource, /incident\.events\.at\(-1\)\?\.id/);
   });

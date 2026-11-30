@@ -60,6 +60,8 @@ export type NotificationDestination =
     impactKind: ImpactKind;
     alertId: string;
     notice: NotificationTapNotice;
+    /** The Alert History mode holding the record: taps are for rail alerts, so `rail` (plan 18). */
+    mode: "rail";
   }
   | { type: "line-impacts"; network: NetworkId; lineId: string; notice: NotificationTapNotice }
   | { type: "trip-changes"; tripChangeId: string; lineId: string | null }
@@ -189,7 +191,7 @@ export function resolveNotificationTarget(
     const notice = unconfirmedNotice(network);
     return lineId
       ? { type: "line-impacts", network, lineId, notice }
-      : { type: "alert-history", network, lineId, impactKind: selection.kind, alertId: selection.id, notice };
+      : { type: "alert-history", network, lineId, impactKind: selection.kind, alertId: selection.id, notice, mode: "rail" };
   }
 
   if (network === "regional") {
@@ -203,6 +205,7 @@ export function resolveNotificationTarget(
         impactKind: selection.kind,
         alertId: selection.id,
         notice: UNLISTED_ADVISORY_NOTICE,
+        mode: "rail",
       };
   }
 
@@ -213,6 +216,7 @@ export function resolveNotificationTarget(
     impactKind: selection.kind,
     alertId: selection.id,
     notice: endedNotice(selection.kind, network),
+    mode: "rail",
   };
 }
 

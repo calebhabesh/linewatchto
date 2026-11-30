@@ -697,64 +697,25 @@ const server = createServer(async (request, response) => {
 
   // Public Dashboard APIs
   if (request.method === "GET" && url.pathname === "/api/alert-history") {
+    // Plan 18: rail (or no mode) is the rail alerts; surface the notices; all both.
+    const historyMode = url.searchParams.get("mode") ?? "alerts";
+    const regionalHistory = url.searchParams.get("network") === "regional";
+    const railIncidents = historyMode === "surface" ? [] : [
+      ...stubRailHistoryIncidents(),
+      ...(regionalHistory && historyMode !== "alerts" ? stubRegionalTrainNoticeIncidents() : []),
+    ];
+    const noticeIncidents = historyMode === "surface" || historyMode === "all"
+      ? regionalHistory ? stubGoBusNoticeIncidents() : stubTtcSurfaceNoticeIncidents()
+      : [];
     sendJson(request, response, 200, {
       generatedAt: "2026-08-25T12:30:00-04:00",
       period: url.searchParams.get("period") ?? "today",
       since: "2026-08-25T00:00:00-04:00",
       until: "2026-08-25T12:30:00-04:00",
-      incidents: [
-        {
-          incidentId: "ttc-route-history-1:occurrence:101",
-          alertId: "ttc-route-history-1",
-          sourceId: "history-1",
-          lineId: "line-2",
-          lineNumber: "2",
-          lineName: "Bloor-Danforth",
-          eventType: "delay",
-          title: "Track issue at Warden",
-          location: "Victoria Park to Warden",
-          displayDirection: "Eastbound",
-          source: "TTC Live Alerts",
-          cause: "Track Issue",
-          status: "cleared",
-          latestState: "cleared",
-          latestEventAt: "2026-08-25T10:27:00-04:00",
-          firstSeenAt: "2026-08-24T11:52:00-04:00",
-          lastUpdatedAt: "2026-08-25T09:15:00-04:00",
-          clearedAt: "2026-08-25T10:27:00-04:00",
-          durationMinutes: 1355,
-          events: [
-            { id: 103, state: "cleared", label: "Service restored", happenedAt: "2026-08-25T10:27:00-04:00", title: "Track issue at Warden", description: "Service restored.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
-            { id: 102, state: "updated", label: "Alert updated", happenedAt: "2026-08-25T09:15:00-04:00", title: "Track issue at Warden", description: "Crews continue track repairs.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
-            { id: 101, state: "opened", label: "Alert opened", happenedAt: "2026-08-24T11:52:00-04:00", title: "Track issue at Warden", description: "Trains are moving slowly.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
-          ],
-        },
-        {
-          incidentId: "ttc-route-history-2:occurrence:201",
-          alertId: "ttc-route-history-2",
-          sourceId: "history-2",
-          lineId: "line-1",
-          lineNumber: "1",
-          lineName: "Yonge-University",
-          eventType: "reduced-speed-zone",
-          title: "Reduced speed zone near Rosedale",
-          location: "Rosedale to Bloor-Yonge",
-          displayDirection: "Southbound",
-          source: "TTC Live Alerts",
-          cause: "Track Issue",
-          status: "active",
-          latestState: "updated",
-          latestEventAt: "2026-08-25T10:23:00-04:00",
-          firstSeenAt: "2026-08-25T03:02:00-04:00",
-          lastUpdatedAt: "2026-08-25T10:23:00-04:00",
-          clearedAt: null,
-          durationMinutes: null,
-          events: [
-            { id: 202, state: "updated", label: "Alert updated", happenedAt: "2026-08-25T10:23:00-04:00", title: "Reduced speed zone near Rosedale", description: "Track work continues.", location: "Rosedale to Bloor-Yonge", displayDirection: "Southbound", cause: "Track Issue", source: "TTC Live Alerts" },
-            { id: 201, state: "opened", label: "Alert opened", happenedAt: "2026-08-25T03:02:00-04:00", title: "Reduced speed zone near Rosedale", description: "Trains are moving slowly.", location: "Rosedale to Bloor-Yonge", displayDirection: "Southbound", cause: "Track Issue", source: "TTC Live Alerts" },
-          ],
-        },
-      ],
+      mode: historyMode,
+      noticeHistoryStartedAt: "2026-08-01T00:00:00-04:00",
+      incidents: [...railIncidents, ...noticeIncidents]
+        .sort((a, b) => Date.parse(b.latestEventAt) - Date.parse(a.latestEventAt)),
     });
     return;
   }
@@ -1259,3 +1220,185 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1", () => {
   console.log(`LineWatch smoke API stub listening on http://127.0.0.1:${port}`);
 });
+
+// Alert History (plan 18). Rail alerts, as every mode but surface lists them.
+function stubRailHistoryIncidents() {
+  return [
+    {
+      incidentId: "ttc-route-history-1:occurrence:101",
+      alertId: "ttc-route-history-1",
+      sourceId: "history-1",
+      lineId: "line-2",
+      lineNumber: "2",
+      lineName: "Bloor-Danforth",
+      eventType: "delay",
+      title: "Track issue at Warden",
+      location: "Victoria Park to Warden",
+      displayDirection: "Eastbound",
+      source: "TTC Live Alerts",
+      cause: "Track Issue",
+      status: "cleared",
+      latestState: "cleared",
+      latestEventAt: "2026-08-25T10:27:00-04:00",
+      firstSeenAt: "2026-08-24T11:52:00-04:00",
+      lastUpdatedAt: "2026-08-25T09:15:00-04:00",
+      clearedAt: "2026-08-25T10:27:00-04:00",
+      durationMinutes: 1355,
+      events: [
+        { id: 103, state: "cleared", label: "Service restored", happenedAt: "2026-08-25T10:27:00-04:00", title: "Track issue at Warden", description: "Service restored.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
+        { id: 102, state: "updated", label: "Alert updated", happenedAt: "2026-08-25T09:15:00-04:00", title: "Track issue at Warden", description: "Crews continue track repairs.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
+        { id: 101, state: "opened", label: "Alert opened", happenedAt: "2026-08-24T11:52:00-04:00", title: "Track issue at Warden", description: "Trains are moving slowly.", location: "Victoria Park to Warden", displayDirection: "Eastbound", cause: "Track Issue", source: "TTC Live Alerts" },
+      ],
+    },
+    {
+      incidentId: "ttc-route-history-2:occurrence:201",
+      alertId: "ttc-route-history-2",
+      sourceId: "history-2",
+      lineId: "line-1",
+      lineNumber: "1",
+      lineName: "Yonge-University",
+      eventType: "reduced-speed-zone",
+      title: "Reduced speed zone near Rosedale",
+      location: "Rosedale to Bloor-Yonge",
+      displayDirection: "Southbound",
+      source: "TTC Live Alerts",
+      cause: "Track Issue",
+      status: "active",
+      latestState: "updated",
+      latestEventAt: "2026-08-25T10:23:00-04:00",
+      firstSeenAt: "2026-08-25T03:02:00-04:00",
+      lastUpdatedAt: "2026-08-25T10:23:00-04:00",
+      clearedAt: null,
+      durationMinutes: null,
+      events: [
+        { id: 202, state: "updated", label: "Alert updated", happenedAt: "2026-08-25T10:23:00-04:00", title: "Reduced speed zone near Rosedale", description: "Track work continues.", location: "Rosedale to Bloor-Yonge", displayDirection: "Southbound", cause: "Track Issue", source: "TTC Live Alerts" },
+        { id: 201, state: "opened", label: "Alert opened", happenedAt: "2026-08-25T03:02:00-04:00", title: "Reduced speed zone near Rosedale", description: "Trains are moving slowly.", location: "Rosedale to Bloor-Yonge", displayDirection: "Southbound", cause: "Track Issue", source: "TTC Live Alerts" },
+      ],
+    },
+  ];
+}
+
+function stubNoticeIncident({ network, occurrence, alertId, mode = "surface", routeType, routeIds, stops = [], category = "detour", title, status, at, firstSeenAt }) {
+  const cleared = status === "cleared";
+  const source = network === "regional" ? "Metrolinx GO information, marketing + GTFS-RT bus alerts" : "TTC Live Alerts + GTFS-RT";
+  const event = (id, state, label, happenedAt) => ({
+    id, state, label, happenedAt, title, description: "", location: stops.map((stop) => stop.stopName).join(", "),
+    displayDirection: null, cause: null, source,
+  });
+  const events = cleared
+    ? [event(occurrence * 10 + 2, "cleared", "No Longer Listed", at), event(occurrence * 10 + 1, "opened", "Notice Posted", firstSeenAt)]
+    : [event(occurrence * 10 + 1, "opened", "Notice Posted", at)];
+  return {
+    incidentId: `notice:${network}:${occurrence}`,
+    alertId,
+    sourceId: alertId,
+    lineId: null,
+    lineNumber: null,
+    lineName: null,
+    eventType: category === "notice" ? "notice" : `notice-${category}`,
+    title,
+    location: stops.map((stop) => stop.stopName).join(", "),
+    displayDirection: null,
+    source,
+    cause: null,
+    status: cleared ? "cleared" : "active",
+    latestState: cleared ? "cleared" : "opened",
+    latestEventAt: at,
+    firstSeenAt: cleared ? firstSeenAt : at,
+    lastUpdatedAt: cleared ? firstSeenAt : at,
+    clearedAt: cleared ? at : null,
+    durationMinutes: cleared ? Math.round((Date.parse(at) - Date.parse(firstSeenAt)) / 60_000) : null,
+    events,
+    stationIds: [],
+    mode,
+    kind: "notice",
+    routeIds,
+    stops,
+    routeType,
+    category,
+    timing: network === "regional" ? null : "live",
+    url: null,
+    beforeHistory: false,
+  };
+}
+
+/**
+ * TTC: a notice still listed (its Service Notices card is `history-live-29`),
+ * a past one naming two Keele St poles, and enough older past notices on
+ * unscheduled routes that the past one is on the second page.
+ */
+function stubTtcSurfaceNoticeIncidents() {
+  const filler = Array.from({ length: 55 }, (_, index) => stubNoticeIncident({
+    network: "ttc",
+    occurrence: 1000 + index,
+    alertId: `history-filler-${index}`,
+    routeType: "Bus",
+    routeIds: [String(900 + index)],
+    title: `Past filler notice ${index}`,
+    status: "cleared",
+    at: new Date(Date.parse("2026-08-25T08:00:00-04:00") - index * 60_000).toISOString(),
+    firstSeenAt: "2026-08-24T08:00:00-04:00",
+  }));
+  return [
+    stubNoticeIncident({
+      network: "ttc",
+      occurrence: 1,
+      alertId: "history-live-29",
+      routeType: "Bus",
+      routeIds: ["29"],
+      stops: [{ stopId: "2034", stopName: "Dufferin St at College St" }],
+      category: "no-service",
+      title: "29 Dufferin: Buses not stopping at College",
+      status: "active",
+      at: "2026-08-25T11:40:00-04:00",
+    }),
+    ...filler,
+    stubNoticeIncident({
+      network: "ttc",
+      occurrence: 2,
+      alertId: "history-past-41",
+      routeType: "Bus",
+      routeIds: ["41"],
+      stops: [
+        { stopId: "7897", stopName: "Keele St at Sheppard Ave West North Side" },
+        { stopId: "11321", stopName: "Keele St at Finch Ave West - Finch West Station" },
+      ],
+      title: "41 Keele: Detour via Sheppard",
+      status: "cleared",
+      at: "2026-08-25T06:00:00-04:00",
+      firstSeenAt: "2026-08-24T22:10:00-04:00",
+    }),
+  ];
+}
+
+/** GO/UP train notices are rail-mode notices: nothing on the Map View to frame. */
+function stubRegionalTrainNoticeIncidents() {
+  return [stubNoticeIncident({
+    network: "regional",
+    occurrence: 3,
+    alertId: "history-past-barrie-notice",
+    mode: "rail",
+    routeType: "GO / UP",
+    routeIds: ["BR"],
+    stops: [{ stopId: "AU", stopName: "Aurora GO" }],
+    category: "service-change",
+    title: "Barrie station construction notice",
+    status: "cleared",
+    at: "2026-08-25T09:00:00-04:00",
+    firstSeenAt: "2026-08-24T09:00:00-04:00",
+  })];
+}
+
+function stubGoBusNoticeIncidents() {
+  return [stubNoticeIncident({
+    network: "regional",
+    occurrence: 4,
+    alertId: "history-past-go-bus-31",
+    routeType: "GO Bus",
+    routeIds: ["31"],
+    title: "Route 31 buses detoured",
+    status: "cleared",
+    at: "2026-08-25T07:30:00-04:00",
+    firstSeenAt: "2026-08-24T07:30:00-04:00",
+  })];
+}

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { alertHistoryLineSpan, alertHistoryMapTarget } from "../src/app/alert-history-map-target.ts";
+import { readFileSync } from "node:fs";
+
+import {
+  alertHistoryLineSpan,
+  alertHistoryMapTarget,
+  alertHistoryNoticeDetail,
+  alertHistoryNoticeMapTarget,
+  alertHistoryPreviewId,
+  listedNoticeViewTarget,
+} from "../src/app/alert-history-map-target.ts";
+import { prepareSurfaceSearchIndex } from "../src/app/surface-search.ts";
 
 const segment = (lineId, a, b, impacts = []) => ({
   id: `${lineId}-${a}-${b}`, lineId, label: "", stationAId: a, stationBId: b, pathD: "", overlay: "clear", impacts,
@@ -88,5 +98,106 @@ describe("alert history View target", () => {
   it("offers nothing without recorded stations on the line", () => {
     assert.equal(alertHistoryMapTarget(incident({ stationIds: [] }), { ...emptyCards, networkSegments: segments, stations }), null);
     assert.equal(alertHistoryMapTarget(incident({ stationIds: undefined }), { ...emptyCards, networkSegments: segments, stations }), null);
+  });
+});
+
+describe("alert history notice View target (plan 18)", () => {
+  const asset = (name) => JSON.parse(readFileSync(new URL(`../public/assets/linewatch/geographic/${name}`, import.meta.url), "utf8"));
+  const ttc = { index: prepareSurfaceSearchIndex(asset("search-index-ttc.json")), failed: false };
+  const go = { index: prepareSurfaceSearchIndex(asset("search-index-go.json")), failed: false };
+  const notice = (overrides = {}) => ({
+    incidentId: "notice:ttc:12",
+    alertId: "gtfsrt-41-detour",
+    sourceId: "gtfsrt-41-detour",
+    lineId: null,
+    title: "41 Keele: Detour via Sheppard",
+    location: "Keele St at Sheppard Ave West North Side",
+    eventType: "notice-detour",
+    source: "TTC Live Alerts + GTFS-RT",
+    status: "cleared",
+    latestEventAt: "2026-11-30T12:00:00Z",
+    stationIds: [],
+    events: [],
+    mode: "surface",
+    kind: "notice",
+    routeIds: ["41"],
+    routeType: "Bus",
+    category: "detour",
+    stops: [
+      { stopId: "7897", stopName: "Keele St at Sheppard Ave West North Side" },
+      { stopId: "11321", stopName: "Keele St at Finch Ave West - Finch West Station" },
+    ],
+    ...overrides,
+  });
+
+  it("opens a notice still listed at its Service Notices card, by the panel's notice id", () => {
+    const target = alertHistoryNoticeMapTarget(notice({ status: "active" }), "ttc", { index: null, failed: false });
+    assert.equal(target.type, "live-notice");
+    assert.equal(target.notice.id, "gtfsrt-41-detour");
+    assert.deepEqual(target.notice.routeIds, ["41"]);
+  });
+
+  it("frames a past notice's recorded stops, with its card's preview id", () => {
+    const incident = notice();
+    const target = alertHistoryNoticeMapTarget(incident, "ttc", ttc);
+    assert.equal(target.type, "past-notice");
+    assert.deepEqual(target.target, { kind: "stops", stopCodes: ["7897", "11321"] });
+    assert.equal(target.previewId, alertHistoryPreviewId(incident));
+  });
+
+  it("frames a past notice's routes when it named no stops, and says why an undrawn one has none", () => {
+    assert.deepEqual(alertHistoryNoticeMapTarget(notice({ routeIds: ["29C"], stops: [] }), "ttc", ttc).target, {
+      kind: "routes", routes: [{ layer: "bus", route: "29" }],
+    });
+    const undrawn = alertHistoryNoticeMapTarget(notice({ routeType: "Streetcar", routeIds: ["503"], stops: [] }), "ttc", ttc);
+    assert.equal(undrawn.type, "none");
+    assert.equal(undrawn.label, "Not on Map");
+    assert.match(undrawn.reason, /none of its trips are drawn/);
+  });
+
+  it("waits for the stop index, and gives up on it when it can't load", () => {
+    assert.equal(alertHistoryNoticeMapTarget(notice(), "ttc", { index: null, failed: false }), null);
+    assert.deepEqual(alertHistoryNoticeMapTarget(notice(), "ttc", { index: null, failed: true }), { type: "none", label: "No Map Location" });
+  });
+
+  it("gives a past GO/UP train notice No Map Location, and frames a GO Bus one", () => {
+    const train = notice({ incidentId: "notice:regional:3", mode: "rail", routeType: "GO / UP", routeIds: ["BR"], stops: [{ stopId: "AU", stopName: "Aurora GO" }] });
+    assert.deepEqual(alertHistoryNoticeMapTarget(train, "regional", go), { type: "none", label: "No Map Location" });
+    const bus = alertHistoryNoticeMapTarget(notice({ routeType: "GO Bus", routeIds: ["31"], stops: [] }), "regional", go);
+    assert.equal(bus.type, "past-notice");
+    assert.equal(bus.target.kind, "routes");
+  });
+
+  describe("a listed notice, checked against Service Notices when View is pressed", () => {
+    const listed = () => alertHistoryNoticeMapTarget(notice({ status: "active" }), "ttc", { index: null, failed: false });
+    const fresh = (notices) => ({ source: "backend", data: { fresh: true, notices } });
+
+    it("opens the card as Service Notices has it now", () => {
+      const current = { ...listed().notice, title: "41 Keele: Detour via Sheppard (updated)" };
+      const target = listedNoticeViewTarget(listed(), fresh([current]), "ttc", null);
+      assert.equal(target.type, "live-notice");
+      assert.equal(target.notice.title, "41 Keele: Detour via Sheppard (updated)");
+    });
+
+    it("shows a notice gone from a fresh list as a past notice", () => {
+      const target = listedNoticeViewTarget(listed(), fresh([]), "ttc", ttc.index);
+      assert.equal(target.type, "past-notice");
+      assert.deepEqual(target.target, { kind: "stops", stopCodes: ["7897", "11321"] });
+      assert.equal(target.previewId, alertHistoryPreviewId(notice()));
+    });
+
+    it("trusts history when the list isn't fresh, didn't load, or the notice has nothing to frame", () => {
+      assert.equal(listedNoticeViewTarget(listed(), { source: "fallback", data: { fresh: false, notices: [] } }, "ttc", ttc.index).type, "live-notice");
+      assert.equal(listedNoticeViewTarget(listed(), null, "ttc", ttc.index).type, "live-notice");
+      assert.equal(listedNoticeViewTarget(listed(), fresh([]), "ttc", null).type, "live-notice");
+      const train = alertHistoryNoticeMapTarget(notice({ status: "active", routeType: "GO / UP", routeIds: ["BR"] }), "regional", go);
+      assert.equal(listedNoticeViewTarget(train, fresh([]), "regional", go.index).type, "live-notice");
+    });
+  });
+
+  it("reads recorded stops with either half missing", () => {
+    const detail = alertHistoryNoticeDetail(notice({ stops: [{ stopId: null, stopName: "Dufferin St at College St" }, { stopId: " ", stopName: null }] }));
+    assert.deepEqual(detail.stops, [{ stopId: "", stopName: "Dufferin St at College St" }]);
+    assert.deepEqual(detail.stopIds, []);
   });
 });

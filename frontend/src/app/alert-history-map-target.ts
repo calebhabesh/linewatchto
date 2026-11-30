@@ -2,7 +2,16 @@ import type { AlertHistoryIncident } from "./alert-history-data.ts";
 import type { AccountCommutePathPreview } from "./commute-data.ts";
 import type { DashboardData } from "./dashboard-contract.ts";
 import type { ImpactSelection, NetworkSegment } from "./linewatch-data.ts";
+import type { NetworkId } from "./regional-data.ts";
 import { stationImpactSelection } from "./station-impact-types.ts";
+import type { SurfaceNoticeDetail, SurfaceNoticeResponse } from "./surface-notice-data.ts";
+import type { PreparedSurfaceIndex } from "./surface-search.ts";
+import {
+  noticeHasSurfaceTarget,
+  surfaceNoticeMapTarget,
+  surfaceNoticeNoMapCopy,
+  type SurfaceNoticeMapTarget,
+} from "./surface-notice-target.ts";
 
 /**
  * Where Alert History's View goes. An alert still listed opens its live card,
@@ -10,10 +19,24 @@ import { stationImpactSelection } from "./station-impact-types.ts";
  * history recorded for it: its line's stretch between the outermost of them
  * (one station's alert marks just that station), as a neutral route preview
  * that is never mistaken for a current disruption.
+ *
+ * Notices (plan 18): one still listed opens its card in Service Notices; one
+ * no longer listed frames the stops or routes recorded for it on the Map View
+ * (plan 15's notice View, never in service colours). `none` is a notice with
+ * nothing to show, and the disabled button's copy.
  */
 export type AlertHistoryMapTarget =
   | { type: "live"; selection: NonNullable<ImpactSelection> }
-  | { type: "path"; preview: AccountCommutePathPreview };
+  | { type: "path"; preview: AccountCommutePathPreview }
+  | { type: "live-notice"; notice: SurfaceNoticeDetail; previewId: string }
+  | {
+    type: "past-notice";
+    notice: SurfaceNoticeDetail;
+    target: Exclude<SurfaceNoticeMapTarget, { kind: "none" }>;
+    /** The card's View reads Back while this is shown (`alertHistoryPreviewId`). */
+    previewId: string;
+  }
+  | { type: "none"; label: string; reason?: string };
 
 type MapTargetData = Pick<
   DashboardData,
@@ -122,4 +145,72 @@ export function alertHistoryMapTarget(
       chipLabel: incident.status === "cleared" ? "Cleared Alert" : "Alert History",
     },
   };
+}
+
+/**
+ * A recorded notice in the Service Notices list's shape, for its View: the
+ * history ID is the panel's notice ID (plan 18, N4), and the recorded routes
+ * and stops are what the notice named.
+ */
+export function alertHistoryNoticeDetail(incident: AlertHistoryIncident): SurfaceNoticeDetail {
+  const stops = (incident.stops ?? [])
+    .map((stop) => ({ stopId: stop.stopId?.trim() ?? "", stopName: stop.stopName?.trim() ?? "" }))
+    .filter((stop) => stop.stopId || stop.stopName);
+  return {
+    id: incident.alertId,
+    category: incident.category ?? "notice",
+    routeType: incident.routeType ?? "",
+    routeIds: incident.routeIds ?? [],
+    title: incident.title,
+    description: "",
+    location: incident.location || null,
+    stopIds: stops.map((stop) => stop.stopId).filter(Boolean),
+    updatedAt: incident.latestEventAt,
+    url: incident.url ?? null,
+    source: incident.source,
+    stops,
+  };
+}
+
+/**
+ * A notice's View in Alert History. Null while the stop index loads (the
+ * button waits, disabled), as in the Service Notices list.
+ */
+export function alertHistoryNoticeMapTarget(
+  incident: AlertHistoryIncident,
+  network: NetworkId,
+  surfaceIndex: { index: PreparedSurfaceIndex | null; failed: boolean },
+): AlertHistoryMapTarget | null {
+  const notice = alertHistoryNoticeDetail(incident);
+  if (incident.status !== "cleared") return { type: "live-notice", notice, previewId: alertHistoryPreviewId(incident) };
+  const none = (target: SurfaceNoticeMapTarget): AlertHistoryMapTarget => ({ type: "none", ...surfaceNoticeNoMapCopy(target, network) });
+  // GO/UP rail notices name stations and lines, not stops or routes the Map View draws.
+  if (!noticeHasSurfaceTarget(notice, network) || surfaceIndex.failed) return none({ kind: "none" });
+  if (!surfaceIndex.index) return null;
+  const target = surfaceNoticeMapTarget(notice, network, surfaceIndex.index);
+  if (target.kind === "none") return none(target);
+  return { type: "past-notice", notice, target, previewId: alertHistoryPreviewId(incident) };
+}
+
+/**
+ * A listed notice's View, checked against the Service Notices list when pressed
+ * (history can be minutes old, or more while the list sits open):
+ * - still listed: its card, as Service Notices has it now;
+ * - gone from a fresh list: shown as a past notice when it has a map location;
+ * - unconfirmed (no fresh list), or gone with nothing to frame: Service Notices
+ *   on its route, as history last recorded it.
+ */
+export function listedNoticeViewTarget(
+  target: Extract<AlertHistoryMapTarget, { type: "live-notice" }>,
+  current: { source: "backend" | "fallback"; data: Pick<SurfaceNoticeResponse, "fresh" | "notices"> } | null,
+  network: NetworkId,
+  index: PreparedSurfaceIndex | null,
+): Extract<AlertHistoryMapTarget, { type: "live-notice" | "past-notice" }> {
+  const listed = current?.data.notices.find((notice) => notice.id === target.notice.id);
+  if (listed) return { ...target, notice: listed };
+  if (current?.source !== "backend" || !current.data.fresh) return target;
+  if (!index || !noticeHasSurfaceTarget(target.notice, network)) return target;
+  const shown = surfaceNoticeMapTarget(target.notice, network, index);
+  if (shown.kind === "none") return target;
+  return { type: "past-notice", notice: target.notice, target: shown, previewId: target.previewId };
 }

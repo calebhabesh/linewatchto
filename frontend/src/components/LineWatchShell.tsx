@@ -73,7 +73,7 @@ import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
 import { savedStationImpactIds, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import type { AccessibilityOutageTarget } from "./AccessibilityOutagesPanel";
 const AccessibilityOutagesPanel = preloadablePanel(() => import("./AccessibilityOutagesPanel").then((mod) => mod.AccessibilityOutagesPanel));
-import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import type { SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import type { SurfaceNoticePlace } from "./SurfaceNoticesPanel";
 import { SurfaceNoticeMapStrip } from "./SurfaceNoticeMapStrip";
@@ -180,9 +180,14 @@ import {
   type NotificationTapNotice as NotificationTapNoticeValue,
   type NotificationTarget,
 } from "../app/notification-target";
-import type { AlertHistoryFocus } from "./AlertHistoryTimeline";
+import type { AlertHistoryFocus, AlertHistorySurfaceIndex } from "./AlertHistoryTimeline";
 import type { AlertHistoryIncident } from "../app/alert-history-data";
-import { alertHistoryMapTarget, type AlertHistoryMapTarget } from "../app/alert-history-map-target";
+import {
+  alertHistoryMapTarget,
+  alertHistoryNoticeMapTarget,
+  listedNoticeViewTarget,
+  type AlertHistoryMapTarget,
+} from "../app/alert-history-map-target";
 
 export type ActiveView = "map" | "search" | "status" | "line-impacts" | "alerts" | "delays" | "reduced-speed-zones" | "closures" | "commutes" | "notifications" | "analytics" | "more" | "my-stations" | "accessibility-outages" | "surface-notices" | "announcements" | "alert-history" | "feedback" | "privacy-acknowledgements" | "release-notes" | "source-status";
 import {
@@ -837,6 +842,8 @@ export function LineWatchShell({
     fromSearch: boolean;
     /** The System Map View switched away from; Back returns to it. */
     restoreMapView: MapViewPreference | null;
+    /** A past notice from Alert History (plan 18): its card's preview id; Back returns to the history. */
+    historyPreviewId: string | null;
   } | null>(null);
   const [surfaceNoticeRestore, setSurfaceNoticeRestore] = useState<SurfaceNoticePlace | null>(null);
   // A Stop Impacts card's View Details: the notice list opens at its card, and any
@@ -1370,6 +1377,14 @@ export function LineWatchShell({
     if (!shown) return;
     setSurfaceNoticeView(null);
     if (shown.restoreMapView) setMapViewPreference(shown.restoreMapView);
+    if (shown.historyPreviewId) {
+      // Alert History kept its place (desktop) or saved it on leaving (phone).
+      if (!fromBrowser) consumeSurfaceHistory(surfaceHistoryDepthRef.current);
+      setSurfaceMapSelection(null);
+      setSelectedSurfaceStop(null);
+      restoreMapDrilldownOrigin({ back: true });
+      return;
+    }
     if (surfaceSearchReturn) {
       handleSurfaceSearchBack(fromBrowser);
       return;
@@ -1450,6 +1465,11 @@ export function LineWatchShell({
     else closeSurfacePanels();
     return true;
   };
+
+  // A past notice from Alert History names itself over the map, as a cleared alert's route does.
+  const pastNoticeChip = surfaceNoticeView?.historyPreviewId && surfaceMapSelection?.owner === "notice"
+    ? { title: surfaceNoticeView.notice.title, onBack: () => handleSurfaceNoticeBack() }
+    : null;
 
   const surfaceStopNoticeBack = surfaceNoticeView
     ? { title: surfaceNoticeView.notice.title, onBack: () => handleSurfaceNoticeBack() }
@@ -1875,6 +1895,7 @@ export function LineWatchShell({
           lineId: destination.lineId,
           impactKind: destination.impactKind,
           notice: destination.notice,
+          mode: destination.mode,
         });
         navigateForward("alert-history");
         return;
@@ -2088,23 +2109,70 @@ export function LineWatchShell({
   };
 
   // Alert History's View: a listed alert opens like a map tap; any other is drawn from history.
+  // Notices (plan 18): a listed one opens its Service Notices card; any other frames what it named.
   const resolveAlertHistoryMapTarget = useCallback(
-    (incident: AlertHistoryIncident) => alertHistoryMapTarget(incident, selectedNetwork === "regional" ? regionalData : ttcData),
+    (incident: AlertHistoryIncident, surfaceIndex: AlertHistorySurfaceIndex) => (incident.kind === "notice"
+      ? alertHistoryNoticeMapTarget(incident, selectedNetwork, surfaceIndex)
+      : alertHistoryMapTarget(incident, selectedNetwork === "regional" ? regionalData : ttcData)),
     [regionalData, selectedNetwork, ttcData],
   );
 
-  const handleViewAlertHistoryTarget = (target: AlertHistoryMapTarget) => {
-    if (target.type === "live") {
-      // Opens the live card in its alert type's list, as search does; the
-      // card's Back ("Back to Alert History") returns to the list where it was.
-      // A drawn past alert goes first: a step taken from a preview records no Back.
+  /** Takes a past notice Alert History drew off the map, for another of its Views; its Back entry stays, as a path's does. */
+  const endAlertHistoryNoticeView = () => {
+    if (!surfaceNoticeView?.historyPreviewId) return;
+    setSurfaceNoticeView(null);
+    setSurfaceMapSelection(null);
+    if (surfaceNoticeView.restoreMapView) setMapViewPreference(surfaceNoticeView.restoreMapView);
+  };
+
+  // A listed notice is checked against Service Notices first; a later press, or leaving, wins.
+  const listedNoticeCheckRef = useRef(0);
+  const handleViewListedNotice = async (target: Extract<AlertHistoryMapTarget, { type: "live-notice" }>) => {
+    const check = ++listedNoticeCheckRef.current;
+    const network = selectedNetwork;
+    const view = activeViewRef.current;
+    const current = await getSurfaceNotices({ networkId: network }).catch(() => null);
+    const index = current?.data.notices.some((notice) => notice.id === target.notice.id)
+      ? null
+      : await loadSurfaceSearchIndex(network).catch(() => null);
+    if (check !== listedNoticeCheckRef.current || activeViewRef.current !== view || selectedNetworkRef.current !== network) return;
+    // Nothing the press depended on changed meanwhile, so its render's handler still applies.
+    handleViewAlertHistoryTarget(listedNoticeViewTarget(target, current, network, index), true);
+  };
+
+  const handleViewAlertHistoryTarget = (target: AlertHistoryMapTarget, checked = false) => {
+    if (target.type === "none") return;
+    if (target.type === "live-notice" && !checked) {
+      void handleViewListedNotice(target);
+      return;
+    }
+    listedNoticeCheckRef.current += 1;
+    if (target.type === "live" || target.type === "live-notice") {
+      // Opens the live card in its alert type's list (or Service Notices), as
+      // search does; the card's Back returns to Alert History where it was.
+      // A drawn past alert or notice goes first: a step taken from a preview records no Back.
       if (commutePathPreviewRef.current) {
         commutePathPreviewRef.current = null;
         setCommutePathPreview(null);
       }
-      handleSelectImpactDetails(target.selection);
+      endAlertHistoryNoticeView();
+      if (target.type === "live") handleSelectImpactDetails(target.selection);
+      else openSurfaceNoticeAt(target.notice);
       return;
     }
+    if (target.type === "past-notice") {
+      if (commutePathPreviewRef.current) {
+        commutePathPreviewRef.current = null;
+        setCommutePathPreview(null);
+      }
+      pushBrowserNavigationEntry();
+      surfaceHistoryDepthRef.current = 1;
+      setSurfaceStopNoticeReturn(null);
+      if (isMobile) navigateToMapDrilldown();
+      showSurfaceNoticeOnMap(target.notice, target.target, null, isMobile ? "map" : activeView, false, target.previewId);
+      return;
+    }
+    endAlertHistoryNoticeView();
     pushBrowserNavigationEntry();
     commutePathPreviewRef.current = target.preview;
     setCommutePathPreview(target.preview);
@@ -2704,7 +2772,14 @@ export function LineWatchShell({
   // A notice's View (plan 15, L4) selects and frames, nothing more. On a phone it
   // closes the list to the map; on desktop the list stays beside it. One entry
   // for Back, however many stops. A System Map switches to the Map View first, and back with Back.
-  const showSurfaceNoticeOnMap = (notice: SurfaceNoticeDetail, target: SurfaceNoticeMapTarget, place: SurfaceNoticePlace | null, view: ActiveView, fromSearch = false) => {
+  const showSurfaceNoticeOnMap = (
+    notice: SurfaceNoticeDetail,
+    target: SurfaceNoticeMapTarget,
+    place: SurfaceNoticePlace | null,
+    view: ActiveView,
+    fromSearch = false,
+    historyPreviewId: string | null = null,
+  ) => {
     if (target.kind === "none") return;
     if (mapViewPreference !== "geographic") setMapViewPreference("geographic");
     if (selectedStationId) navSelectStationId(null);
@@ -2716,9 +2791,12 @@ export function LineWatchShell({
       badgeRoutes: target.kind === "routes" ? target.routes.map((route) => route.route) : notice.routeIds,
       place,
       fromSearch,
-      restoreMapView: mapViewPreference !== "geographic" ? mapViewPreference : null,
+      // Another notice shown in its place keeps the System Map that View left.
+      restoreMapView: mapViewPreference !== "geographic" ? mapViewPreference : surfaceNoticeView?.restoreMapView ?? null,
+      historyPreviewId,
     });
-    if (target.kind === "stops" && target.stopCodes.length === 1) {
+    // A past notice's one stop is framed like several: its departures today say nothing about it.
+    if (target.kind === "stops" && target.stopCodes.length === 1 && !historyPreviewId) {
       setSurfaceMapSelection(null);
       handleSelectSurfaceStop(target.stopCodes[0], view);
     } else {
@@ -2784,6 +2862,18 @@ export function LineWatchShell({
     navigateForward(viewForImpactKind(kind));
   }, [navigateForward, setCommutePathPreview, setSelectedStationId, setSelection, viewForImpactKind]);
 
+  /** Service Notices, narrowed to the notice's route (or stop, or title) and opened at its card. */
+  const openSurfaceNoticeAt = useCallback((notice: SurfaceNoticeDetail) => {
+    const targetQuery = notice.routeIds[0]
+      ?? notice.stops?.[0]?.stopName
+      ?? notice.stopIds[0]
+      ?? notice.title;
+    setSurfaceNoticeInitialQuery(targetQuery);
+    setSurfaceNoticeInitialId(notice.id);
+    setSurfaceNoticeInitialContent("notices");
+    navigateForward("surface-notices");
+  }, [navigateForward, setSurfaceNoticeInitialContent, setSurfaceNoticeInitialId, setSurfaceNoticeInitialQuery]);
+
   const handleSearchOpenSurfaceNotice = useCallback((notice: SurfaceNoticeDetail) => {
     if (searchClosingTimeoutRef.current) {
       window.clearTimeout(searchClosingTimeoutRef.current);
@@ -2794,15 +2884,8 @@ export function LineWatchShell({
     suppressSearchReopenRef.current = true;
     searchSessionActiveRef.current = false;
     setIsClosingSearch(false);
-    const targetQuery = notice.routeIds[0]
-      ?? notice.stops?.[0]?.stopName
-      ?? notice.stopIds[0]
-      ?? notice.title;
-    setSurfaceNoticeInitialQuery(targetQuery);
-    setSurfaceNoticeInitialId(notice.id);
-    setSurfaceNoticeInitialContent("notices");
-    navigateForward("surface-notices");
-  }, [navigateForward]);
+    openSurfaceNoticeAt(notice);
+  }, [openSurfaceNoticeAt]);
 
   const openRegionalTripChanges = useCallback(() => {
     setSurfaceNoticeInitialQuery("");
@@ -3419,8 +3502,9 @@ export function LineWatchShell({
             restoreView={navDirection === "back"}
             resolveMapTarget={resolveAlertHistoryMapTarget}
             onViewMapTarget={handleViewAlertHistoryTarget}
-            viewedPreviewId={commutePathPreview?.returnView === "alert-history" ? commutePathPreview.id : null}
-            onClearMapTarget={handleClearCommutePathPreview}
+            viewedPreviewId={surfaceNoticeView?.historyPreviewId
+              ?? (commutePathPreview?.returnView === "alert-history" ? commutePathPreview.id : null)}
+            onClearMapTarget={surfaceNoticeView?.historyPreviewId ? () => handleSurfaceNoticeBack() : handleClearCommutePathPreview}
           />
         );
       case "source-status":
@@ -4452,6 +4536,7 @@ export function LineWatchShell({
                 preserveCameraOnSelectionClear
                 commutePathPreview={commutePathPreview}
                 onClearCommutePathPreview={handleClearCommutePathPreview}
+                pastNotice={pastNoticeChip}
                 onShowCommutePart={handleShowCommutePart}
                 viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
                 estimatedTrainsEnabled={estimatedTrainMarkersVisible}
@@ -4525,6 +4610,7 @@ export function LineWatchShell({
             preserveCameraOnSelectionClear
             commutePathPreview={commutePathPreview}
             onClearCommutePathPreview={handleClearCommutePathPreview}
+            pastNotice={pastNoticeChip}
             onShowCommutePart={handleShowCommutePart}
             viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
             estimatedTrainsEnabled={estimatedTrainMarkersVisible}
@@ -4629,7 +4715,7 @@ export function LineWatchShell({
         && activeView === "map" && renderSurfaceStopPanel()}
 
       {isMobile && !showClosedScreen && !rotatedMapMode && activeView === "map"
-        && surfaceNoticeView && surfaceMapSelection?.owner === "notice" ? (
+        && surfaceNoticeView && !surfaceNoticeView.historyPreviewId && surfaceMapSelection?.owner === "notice" ? (
           <SurfaceNoticeMapStrip
             notice={surfaceNoticeView.notice}
             routeIds={surfaceNoticeView.badgeRoutes}

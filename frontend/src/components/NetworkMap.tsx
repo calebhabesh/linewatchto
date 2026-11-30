@@ -11,7 +11,7 @@ import { preloadRasterMapSource, rasterMapSource, type RasterMapTheme, type Rast
 import type { NetworkId } from "../app/regional-data";
 import { prepareSystemMap, RegisteredSystemMap, type RegisteredSystemMapProps } from "./system-map/system-map-registry";
 import { NetworkMapLegend, type NetworkMapLegendProps } from "./NetworkMapLegends";
-import { CommutePathPreviewChip } from "./CommuteRouteLabel";
+import { CommutePathPreviewChip, PastNoticeChip } from "./CommuteRouteLabel";
 import { SharedMapControlRailProvider } from "./SharedMapControlRail";
 import { useAdvancedTrainMarkers } from "../hooks/useAdvancedTrainMarkers";
 import { PreloadableGeographicMap } from "./geographic-map-loader";
@@ -95,6 +95,8 @@ type NetworkMapProps = SystemMapShellProps & {
   layersSheetOpen?: boolean;
   onCloseLayersSheet?: () => void;
   onLayersCustomizedChange?: (customized: boolean) => void;
+  /** A past notice Alert History shows on the Map View (plan 18): its chip, with Back to the history. */
+  pastNotice?: { title: string; onBack: () => void } | null;
 };
 
 export function NetworkMap({
@@ -120,6 +122,7 @@ export function NetworkMap({
   layersSheetOpen = false,
   onCloseLayersSheet,
   onLayersCustomizedChange,
+  pastNotice = null,
   ...shellProps
 }: NetworkMapProps) {
   // Timed GO/UP markers keep moving toward their next station between polls.
@@ -297,6 +300,8 @@ export function NetworkMap({
           onShowPart={props.onShowCommutePart}
           onClear={props.onClearCommutePathPreview}
         />
+      ) : pastNotice && !props.selection ? (
+        <PastNoticeChip title={pastNotice.title} onBack={pastNotice.onBack} />
       ) : null}
       <NetworkMapLegend mode={network} closingSoon={mobileAnnouncementVisible} {...legendProps} />
     </SharedMapControlRailProvider>

@@ -22,7 +22,7 @@ and [testing](../testing.md) before Playwright work.
 | N3 | GO/UP notice recording | Done 2026-11-30 (committed; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in N4's tree (see N4 results) |
 | N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (committed, `5434bc73`; not yet on `main`) |
 | N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (committed; not yet on `main`) |
-| N6 | View for notice records, notification taps, browser coverage | Not started |
+| N6 | View for notice records, notification taps, browser coverage | Done 2026-11-30 (uncommitted, for review; not yet on `main`) |
 | N7 | Close: measurements, docs, claims, release | Not started |
 
 Order: N1 → N2 → N3 → N4 → N5 → N6 → N7, one phase per session. N1 comes
@@ -466,6 +466,100 @@ and `restoredAlertHistoryMode(network)` feeds the panel's precedence on Back.
 Notice cards pass `mapAction={null}` in `AlertHistoryTimeline` (comment
 "Notices get their View in N6"); `resolveAlertHistoryMapTarget` returns null for
 notices today. `HistoryIncident` takes a `regional` prop for route identity.
+
+### N6 results (2026-11-30)
+
+Rechecked at HEAD `3ec8b835` (N5 committed; clean tree). The N5 handoff held:
+`AlertHistoryFocus.mode` was set by nothing yet (taps fell back to `rail` in
+`AlertHistoryPanel`), `restoredAlertHistoryMode` fed Back, and notice cards
+passed `mapAction={null}`. One gap: Back from the phone's map drilldown
+(`restoreMapDrilldownOrigin`) never set `navDirection` to `back`, so Alert
+History would reopen at the top after a phone View. It now takes `{ back: true }`
+for this path only; other callers are unchanged. Decisions taken here, within the
+plan's delegation:
+
+- **Targets** (`alert-history-map-target.ts`): `AlertHistoryMapTarget` adds
+  `live-notice`, `past-notice` and `none` (a disabled button with its copy).
+  `alertHistoryNoticeMapTarget` offers a notice as listed when its history status
+  is `active` (listed at the last recorded poll). `alertHistoryNoticeDetail` rebuilds the panel's notice shape from
+  the recorded routes and stops, so `surfaceNoticeMapTarget` (plan 15) resolves it.
+- **Live notices** open their Service Notices card (`initialNoticeId`, narrowed to
+  the first route, as search does; shared as `openSurfaceNoticeAt`). This includes
+  GO/UP train notices, whose card is useful even though it has no map location.
+  Its Back returns to Alert History restored.
+- **Listed is checked when pressed** (`listedNoticeViewTarget`): history can be
+  minutes old, or hours if the list sits open. View on a listed notice first
+  fetches Service Notices. If the notice is there, its card opens as listed now.
+  If a fresh list lacks it, it shows as a past notice. The card still offers it
+  as listed (Back from the map leaves its button reading View) until history
+  next loads. History is trusted when the list isn't fresh or didn't load, or the
+  ended notice has nothing to frame (GO/UP train notices); then Service Notices
+  opens on its route. A later press, a view change or a network switch while
+  checking cancels it.
+- **Past notices** frame their stops or routes through plan 15's notice View
+  (`showSurfaceNoticeOnMap`), switching a System Map to the Map View and back.
+  Two differences from the list's View: one stop is framed, not opened, since a
+  stop panel shows today's departures and impacts, not the past notice; and the
+  phone strip is replaced by the cleared-alert banner, captioned "Viewing Past
+  Notice" (`PastNoticeChip`, two lines at most), with "Back to Alert History", on
+  phone and desktop alike. Past GO/UP train notices get No Map Location; undrawn
+  or unscheduled routes get Not on Map with the reason, as in Service Notices. The
+  disabled button takes its words' width.
+- **Stop index:** the timeline loads it (`useSurfaceSearchIndex`) only when a shown
+  card is a past surface notice, and passes it to `resolveMapTarget`; the button
+  waits disabled until it loads.
+- **Switching Views:** View on another card ends a shown past notice first; showing
+  a second notice keeps the System Map the first one left (this also fixes the same
+  case in the Service Notices list, where Back after View on two notices used to
+  leave the rider on the Map View).
+- **Taps:** `NotificationDestination` `alert-history` carries `mode: "rail"` (taps
+  are only for rail alerts) and the shell passes it into `AlertHistoryFocus`.
+- **Stub:** `/api/alert-history` answers by mode and network: no mode or `rail`
+  returns the two rail incidents as before (GO/UP `rail` adds a past train
+  notice); `surface` returns TTC notices (one listed, one past naming two Keele St
+  poles, 55 older fillers so it lands on page two) or one past GO Bus notice;
+  `all` returns both. TTC Service Notices for the live card are routed in the
+  spec, so other specs see no new notices.
+
+Checks: `test:fast` (exit 0), `typecheck` clean, `lint` 0 errors (15 warnings, as
+at N5), `build` (test-harness build in an isolated copy). New or extended:
+`alert-history-map-target.test.mjs` (live, past stops and routes, Not on Map,
+index pending and failed, GO/UP train and GO Bus, partial stops, and the check
+when pressed: still listed, gone from a fresh list, stale or failed list, nothing
+to frame),
+`notification-target.test.mjs` (tap mode), `alert-history-ui.test.mjs` (key
+guard follows the new loop). `alert-history-modes.spec.ts`, added to `test:e2e`:
+default mode; saving and restoring after reload per network; a tap overriding a
+saved `surface` without saving; live notice View and Back with search kept; a
+notice history lists but Service Notices no longer does, shown as past; past
+notice View from a System Map with the chip, page two and the card's position
+restored, and the System Map restored; browser Back leaving no entry; GO/UP No
+Map Location; no page overflow and an untruncated title at 360 and 1440 px in
+every mode. On desktop-chrome and mobile-chromium, in an isolated copy on port
+4191: `alert-history-modes.spec.ts` and plan 15's `surface-notice-view.spec.ts`
+39 passed, 1 skipped (phone only), after the check when pressed was added. The
+fast checks above were rerun then in the same copy (HEAD plus N6 only), since
+another session's My Stations edits in the shared tree fail test:fast there. `dashboard.spec.ts` (the pattern
+also matches `offline-dashboard.spec.ts`): 182 passed, 56 skipped, 18 failed. Its
+Alert History cases all pass. The same 18 fail on a build of HEAD `3ec8b835`
+without N6, so N6 didn't cause them. On both projects they are: 7 `dashboard.spec`
+cases (card edge colours at 2466 and 3733 ×2, the overlap map hint at 3782, the
+search result border width at 4443, and saved commute clicks timing out at 5122
+and 5226), plus 4 `offline-dashboard` cases on desktop-chrome. Inspected by screenshot: the chip at phone and
+1440 px dark, the No Map Location button on a phone card. Not checked: high
+contrast and light theme of the chip (it reuses the cleared-alert banner's
+styles), a real device, the real N4 API end to end (dev backend still on pre-N4
+code), a past GO Bus notice in the browser (unit only).
+
+The scroll restore is asserted by the viewed card's offset in the list, not
+`scrollTop`: off-screen cards render at a placeholder height
+(`content-visibility`), so the restored list is shorter and its `scrollTop`
+differs (by 1,616 px on mobile-chromium) while the cards sit where they were.
+
+N6 handoff (for N7): measure with `all` on 30 days as planned; the stop index
+now also loads in Alert History when a past surface notice is on the page, so
+include one View in the measurement. Docs to update: the feature reference
+(notice View, Past Notice chip), testing (the new spec in `test:e2e`).
 
 ## Decisions
 

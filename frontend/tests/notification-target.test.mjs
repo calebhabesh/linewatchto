@@ -90,6 +90,8 @@ describe("notification target resolution", () => {
     assert.equal(destination.impactKind, "suspension");
     assert.equal(destination.notice.tone, "ended");
     assert.equal(destination.notice.title, "This alert has ended");
+    // Plan 18: taps are for rail alerts, so they open the train mode whatever the rider saved.
+    assert.equal(destination.mode, "rail");
   });
 
   it("names an ended planned closure as a closure", () => {
@@ -115,6 +117,7 @@ describe("notification target resolution", () => {
     assert.equal(destination.type, "alert-history");
     assert.equal(destination.network, "regional");
     assert.equal(destination.notice.tone, "unlisted");
+    assert.equal(destination.mode, "rail");
   });
 
   for (const [label, data, context] of [

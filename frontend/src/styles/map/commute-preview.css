@@ -132,6 +132,15 @@
   display: block;
 }
 
+/* A notice's title is prose, not a route: two lines at most. */
+.commute-path-preview-chip--notice strong {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
 /* The saved commute's name, beside the caption in the route's weight. */
 .commute-path-preview-chip__name {
   color: #0f172a;

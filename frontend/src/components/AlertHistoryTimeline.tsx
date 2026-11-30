@@ -46,6 +46,8 @@ import { formatFullImpactTimestamp, formatImpactTimestamp } from "../app/impact-
 import type { NetworkId } from "../app/regional-data";
 import { CompactImpactLocation, ImpactCardMapButton, formatCause } from "./ImpactCardFields";
 import { alertHistoryPreviewId, type AlertHistoryMapTarget } from "../app/alert-history-map-target";
+import type { PreparedSurfaceIndex } from "../app/surface-search";
+import { useSurfaceSearchIndex } from "../hooks/useSurfaceSearchIndexes";
 import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
@@ -178,6 +180,8 @@ function renderEventTypeIcon(value: string) {
   return <AlertTriangle size={13} className="text-slate-400 shrink-0" aria-hidden="true" />;
 }
 
+export type AlertHistorySurfaceIndex = { index: PreparedSurfaceIndex | null; failed: boolean };
+
 export type AlertHistoryFocus = {
   alertId: string;
   lineId: string | null;
@@ -189,7 +193,8 @@ export type AlertHistoryFocus = {
 
 /** View on each card: where the alert is (still listed) or was (drawn from history). */
 export type AlertHistoryMapProps = {
-  resolveMapTarget?: (incident: AlertHistoryIncident) => AlertHistoryMapTarget | null;
+  /** `surfaceIndex` is the network's stop index, loaded once a past surface notice is shown. */
+  resolveMapTarget?: (incident: AlertHistoryIncident, surfaceIndex: AlertHistorySurfaceIndex) => AlertHistoryMapTarget | null;
   onViewMapTarget?: (target: AlertHistoryMapTarget) => void;
   /** The past alert drawn on the map now (its preview id); its card's View reads Back. */
   viewedPreviewId?: string | null;
@@ -461,24 +466,33 @@ export function AlertHistoryTimeline({
     () => visibleItems.slice(0, effectiveVisibleCount),
     [effectiveVisibleCount, visibleItems],
   );
-  // Which cards can show a map location; recomputed as the live data changes.
-  const viewableKeys = useMemo(() => {
+  // A past notice's View frames its stops or routes from the stop index (plan 15, L4): load it only when one is shown.
+  const surfaceIndexWanted = Boolean(resolveMapTarget) && displayedItems.some((item) => (
+    isNoticeIncident(item.incident) && item.incident.status === "cleared" && item.incident.mode === "surface"
+  ));
+  const surfaceIndex = useSurfaceSearchIndex(network, surfaceIndexWanted);
+  const surfaceIndexState = useMemo(
+    () => ({ index: surfaceIndex.index, failed: surfaceIndex.failed }),
+    [surfaceIndex.index, surfaceIndex.failed],
+  );
+  // What each card's View can show; recomputed as the live data (and, for notices, the stop index) changes.
+  const mapTargets = useMemo(() => {
     if (!resolveMapTarget) return null;
-    const keys = new Set<string>();
+    const targets = new Map<string, AlertHistoryMapTarget | null>();
     for (const item of displayedItems) {
-      if (resolveMapTarget(item.incident)) keys.add(historyIncidentKey(item.incident));
+      targets.set(historyIncidentKey(item.incident), resolveMapTarget(item.incident, surfaceIndexState));
     }
-    return keys;
-  }, [displayedItems, resolveMapTarget]);
-  const mapActionsRef = useRef({ resolveMapTarget, onViewMapTarget, onClearMapTarget });
+    return targets;
+  }, [displayedItems, resolveMapTarget, surfaceIndexState]);
+  const mapActionsRef = useRef({ resolveMapTarget, onViewMapTarget, onClearMapTarget, surfaceIndexState });
   useLayoutEffect(() => {
-    mapActionsRef.current = { resolveMapTarget, onViewMapTarget, onClearMapTarget };
+    mapActionsRef.current = { resolveMapTarget, onViewMapTarget, onClearMapTarget, surfaceIndexState };
   });
   const clearView = useCallback(() => mapActionsRef.current.onClearMapTarget?.(), []);
   const viewIncident = useCallback((incident: AlertHistoryIncident) => {
-    const { resolveMapTarget: resolve, onViewMapTarget: view } = mapActionsRef.current;
-    const target = resolve?.(incident);
-    if (target) view?.(target);
+    const { resolveMapTarget: resolve, onViewMapTarget: view, surfaceIndexState: index } = mapActionsRef.current;
+    const target = resolve?.(incident, index);
+    if (target && target.type !== "none") view?.(target);
   }, []);
 
   const startNote = loading ? null : noticeHistoryStartNote({
@@ -791,23 +805,26 @@ export function AlertHistoryTimeline({
               subject={alertHistoryModeSubject(network, mode, visibleItems.length)}
             />
             <ol className="alert-history-list" aria-busy={searchQuery !== deferredSearchQuery}>
-              {displayedItems.map((item) => (
+              {displayedItems.map((item) => {
+                const key = historyIncidentKey(item.incident);
+                const target = mapTargets?.get(key);
+                return (
                 <HistoryIncident
-                  key={historyIncidentKey(item.incident)}
+                  key={key}
                   incident={item.incident}
                   latestEvent={item.latestEvent}
                   cleared={item.cleared}
                   regional={network === "regional"}
-                  highlighted={historyIncidentKey(item.incident) === focusIncidentKey}
-                  // Notices get their View in N6 (plan 18).
-                  mapAction={viewableKeys && !isNoticeIncident(item.incident)
-                    ? viewableKeys.has(historyIncidentKey(item.incident)) ? "available" : "unavailable"
-                    : null}
+                  highlighted={key === focusIncidentKey}
+                  mapAction={mapTargets ? target && target.type !== "none" ? "available" : "unavailable" : null}
+                  mapUnavailableLabel={target?.type === "none" ? target.label : undefined}
+                  mapUnavailableReason={target?.type === "none" ? target.reason : undefined}
                   viewing={viewedPreviewId !== null && viewedPreviewId === alertHistoryPreviewId(item.incident)}
                   onView={viewIncident}
                   onClearView={clearView}
                 />
-              ))}
+                );
+              })}
             </ol>
             {displayedItems.length < visibleItems.length ? (
               <button
@@ -836,6 +853,8 @@ const HistoryIncident = memo(function HistoryIncident({
   regional = false,
   highlighted = false,
   mapAction = null,
+  mapUnavailableLabel,
+  mapUnavailableReason,
   viewing = false,
   onView,
   onClearView,
@@ -845,6 +864,9 @@ const HistoryIncident = memo(function HistoryIncident({
   highlighted?: boolean;
   /** Whether View can show this alert on the map; no button without a map. */
   mapAction?: "available" | "unavailable" | null;
+  /** An unavailable notice's label and why ("No Map Location", "Not on Map"), as in Service Notices. */
+  mapUnavailableLabel?: string;
+  mapUnavailableReason?: string;
   /** This card's past location is drawn on the map now: View reads Back and takes it off. */
   viewing?: boolean;
   onView?: (incident: AlertHistoryIncident) => void;
@@ -920,11 +942,14 @@ const HistoryIncident = memo(function HistoryIncident({
           {/* View sits beside the stations and badges, top-aligned with the stations label. */}
           {mapAction ? (
             <ImpactCardMapButton
-              className="alert-history-map-btn"
-              title={`${lineLabel(incident)} ${formatAlertTypeName(incident.eventType.trim().toLowerCase())}${incident.location ? `, ${incident.location}` : ""}`}
-              disabled={mapAction === "unavailable"}
+              className={`alert-history-map-btn${!viewing && mapAction === "unavailable" && mapUnavailableLabel ? " alert-history-map-btn--no-map" : ""}`}
+              title={notice
+                ? incident.title
+                : `${lineLabel(incident)} ${formatAlertTypeName(incident.eventType.trim().toLowerCase())}${incident.location ? `, ${incident.location}` : ""}`}
+              disabled={!viewing && mapAction === "unavailable"}
+              disabledReason={mapUnavailableReason}
               onClick={() => (viewing ? onClearView?.() : onView?.(incident))}
-              actionLabel={viewing ? "Back" : undefined}
+              actionLabel={viewing ? "Back" : mapAction === "unavailable" ? mapUnavailableLabel : undefined}
               backLabel="Hide from Map"
             />
           ) : null}
