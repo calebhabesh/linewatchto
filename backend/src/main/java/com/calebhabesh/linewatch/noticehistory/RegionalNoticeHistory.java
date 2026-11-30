@@ -51,7 +51,7 @@ public class RegionalNoticeHistory {
         // says: a later model reading can add or drop its timetable and unverified-scope notices
         // (keyed by the reading's clause) without touching it. Its panel ID switches between the
         // record's code and bare number when an edit makes it a timetable announcement or not.
-        Set<String> recordIds = notices.recordNoticeIds(display.sourceId());
+        Set<String> recordIds = RegionalSurfaceServiceNoticeService.recordNoticeIds(display.sourceId());
         Set<String> members = recordIds.contains(detail.id()) ? recordIds : Set.of(detail.id());
         return new NoticeHistorySnapshot(
             detail.id(),

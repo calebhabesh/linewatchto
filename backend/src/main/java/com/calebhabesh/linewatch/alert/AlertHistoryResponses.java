@@ -11,7 +11,11 @@ public final class AlertHistoryResponses {
         String period,
         OffsetDateTime since,
         OffsetDateTime until,
-        List<AlertHistoryIncidentDto> incidents
+        List<AlertHistoryIncidentDto> incidents,
+        /** {@code rail}, {@code surface} or {@code all} (plan 18); {@code alerts} when none was asked for. */
+        String mode,
+        /** When this network's notice history began; null before its first recorded poll. */
+        OffsetDateTime noticeHistoryStartedAt
     ) {}
 
     public record AlertHistoryIncidentDto(
@@ -36,8 +40,24 @@ public final class AlertHistoryResponses {
         Long durationMinutes,
         List<AlertHistoryEventDto> events,
         /** Station ids the latest snapshot names along the line, for drawing where it was. */
-        List<String> stationIds
+        List<String> stationIds,
+        /** {@code rail} or {@code surface}. */
+        String mode,
+        /** {@code alert} (a rail alert) or {@code notice} (a recorded Service Notice). */
+        String kind,
+        // Notice fields, null on alerts.
+        List<String> routeIds,
+        List<AlertHistoryStopDto> stops,
+        String routeType,
+        String category,
+        /** {@code live} or {@code planned} (TTC); null when the source doesn't say. */
+        String timing,
+        String url,
+        /** Listed when recording began: no opening time or duration is known. */
+        Boolean beforeHistory
     ) {}
+
+    public record AlertHistoryStopDto(String stopId, String stopName) {}
 
     public record AlertHistoryEventDto(
         Long id,

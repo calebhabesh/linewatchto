@@ -97,13 +97,20 @@ public class AlertHistoryRepository {
             historyRowMapper());
     }
 
+    /**
+     * GO/UP rail history. {@code regional_alert_snapshots} stores advisories as inactive, since they
+     * are not service impacts (reliability reads that flag), and never records their end. History
+     * reads an advisory snapshot as listed instead, and dates its end from the alert's deactivation,
+     * so an advisory opens when first seen and ends as No Longer Listed, never Service restored.
+     * The synthetic end row carries the negated id of the snapshot it follows.
+     */
     public List<AlertHistoryRow> findRegionalLifecycleRows(
         OffsetDateTime since,
         OffsetDateTime until,
         int limit
     ) {
         return jdbc.query("""
-            with classified as (
+            with recorded as (
                 select s.id,
                        s.alert_id,
                        a.source_id,
@@ -112,32 +119,66 @@ public class AlertHistoryRepository {
                        a.description,
                        s.snapshot_time,
                        s.active,
+                       (s.active or s.impact_kind = 'advisory') as listed,
                        a.source_updated_at,
                        s.impact_kind,
                        s.station_ids,
-                       case when jsonb_array_length(s.station_ids) > 0
-                           then s.station_ids ->> 0 end as start_station_id,
-                       case when jsonb_array_length(s.station_ids) > 0
-                           then s.station_ids ->> (jsonb_array_length(s.station_ids) - 1) end as end_station_id,
                        a.cause,
-                       a.source_system,
-                       lag(s.active) over (
-                           partition by s.alert_id
-                           order by s.snapshot_time asc, s.id asc
-                       ) as previous_active
+                       a.source_system
                 from regional_alert_snapshots s
                 left join regional_alerts a on a.id = s.alert_id
+            ),
+            advisory_ends as (
+                select -latest.id as id,
+                       a.id as alert_id,
+                       a.source_id,
+                       latest.line_id,
+                       latest.title,
+                       a.description,
+                       greatest(a.updated_at, latest.snapshot_time) as snapshot_time,
+                       false as active,
+                       false as listed,
+                       a.source_updated_at,
+                       latest.impact_kind,
+                       latest.station_ids,
+                       a.cause,
+                       a.source_system
+                from regional_alerts a
+                join lateral (
+                    select s.id, s.line_id, s.title, s.impact_kind, s.station_ids, s.snapshot_time
+                    from regional_alert_snapshots s
+                    where s.alert_id = a.id
+                    order by s.snapshot_time desc, s.id desc
+                    limit 1
+                ) latest on true
+                where a.active = false and latest.impact_kind = 'advisory'
+            ),
+            classified as (
+                select r.*,
+                       case when jsonb_array_length(r.station_ids) > 0
+                           then r.station_ids ->> 0 end as start_station_id,
+                       case when jsonb_array_length(r.station_ids) > 0
+                           then r.station_ids ->> (jsonb_array_length(r.station_ids) - 1) end as end_station_id,
+                       lag(r.listed) over (
+                           partition by r.alert_id
+                           order by r.snapshot_time asc, r.id asc
+                       ) as previous_listed
+                from (
+                    select * from recorded
+                    union all
+                    select * from advisory_ends
+                ) r
             ),
             lifecycle as (
                 select c.*,
                        case
-                           when c.active = false then 'cleared'
-                           when c.previous_active is null or c.previous_active = false then 'opened'
+                           when c.listed = false then 'cleared'
+                           when c.previous_listed is null or c.previous_listed = false then 'opened'
                            else 'updated'
                        end as lifecycle_state,
                        sum(case
-                           when c.active = true
-                                and (c.previous_active is null or c.previous_active = false)
+                           when c.listed = true
+                                and (c.previous_listed is null or c.previous_listed = false)
                                then 1 else 0
                        end) over (
                            partition by c.alert_id

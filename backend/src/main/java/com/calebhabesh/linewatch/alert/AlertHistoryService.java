@@ -3,6 +3,10 @@ package com.calebhabesh.linewatch.alert;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryEventDto;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryIncidentDto;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryResponse;
+import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryStopDto;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository.NoticeHistoryRow;
+import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService;
 import com.calebhabesh.linewatch.station.StationDisplayNameFormatter;
 import com.calebhabesh.linewatch.regional.RegionalNetworkCatalog;
 import com.calebhabesh.linewatch.ingestion.TtcSubwayClosureParser;
@@ -11,22 +15,49 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
+/**
+ * Alert History (plan 18 N4). {@code rail} lists rail alerts, plus GO/UP Service Notices about
+ * trains; {@code surface} lists streetcar, bus and GO Bus notices; {@code all} lists both, newest
+ * latest event first. A request without a mode ({@code alerts}) lists rail alerts only, as before
+ * notices were recorded: a client that sends none can't tell a notice from an alert. Notices read
+ * as notices: Notice Posted, Notice Updated and No Longer Listed, never Service restored.
+ */
 @Service
 public class AlertHistoryService {
+    public static final String MODE_RAIL = "rail";
+    public static final String MODE_SURFACE = "surface";
+    public static final String MODE_ALL = "all";
+    /** No mode or an unknown one: rail alerts only, the response before plan 18. */
+    public static final String MODE_ALERTS = "alerts";
+    static final String KIND_ALERT = "alert";
+    static final String KIND_NOTICE = "notice";
+    static final String NO_LONGER_LISTED = "No Longer Listed";
+    /** A rail alert that opens this soon after a GO/UP notice ended took it over (a late reading). */
+    static final Duration FOLD_GAP = Duration.ofMinutes(10);
+
     private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
     private static final int MAX_LIMIT = 5_000;
+    private static final Pattern METROLINX_NUMBER = Pattern.compile("(?i)^M0*(\\d+)$");
 
     private final AlertHistoryRepository repository;
+    private final NoticeHistoryReadRepository notices;
     private final Clock clock;
 
-    public AlertHistoryService(AlertHistoryRepository repository, Clock clock) {
+    public AlertHistoryService(AlertHistoryRepository repository, NoticeHistoryReadRepository notices, Clock clock) {
         this.repository = repository;
+        this.notices = notices;
         this.clock = clock;
     }
 
@@ -35,8 +66,18 @@ public class AlertHistoryService {
     }
 
     public AlertHistoryResponse history(String requestedNetwork, String requestedPeriod, Integer requestedLimit) {
+        return history(requestedNetwork, requestedPeriod, MODE_ALERTS, requestedLimit);
+    }
+
+    public AlertHistoryResponse history(
+        String requestedNetwork,
+        String requestedPeriod,
+        String requestedMode,
+        Integer requestedLimit
+    ) {
         String network = normalizeNetwork(requestedNetwork);
         String period = normalizePeriod(requestedPeriod);
+        String mode = normalizeMode(requestedMode);
         OffsetDateTime until = OffsetDateTime.now(clock).atZoneSameInstant(TORONTO_ZONE).toOffsetDateTime();
         OffsetDateTime since = switch (period) {
             case "7d" -> until.minusDays(7);
@@ -44,14 +85,50 @@ public class AlertHistoryService {
             default -> until.toLocalDate().atStartOfDay(TORONTO_ZONE).toOffsetDateTime();
         };
         int limit = normalizeLimit(requestedLimit);
-        List<AlertHistoryRepository.AlertHistoryRow> rows = "regional".equals(network)
-            ? repository.findRegionalLifecycleRows(since, until, limit)
-            : repository.findLifecycleRows(since, until, limit);
-        return new AlertHistoryResponse(until, period, since, until, group(rows, network));
+
+        List<Listed> alerts = List.of();
+        if (!MODE_SURFACE.equals(mode)) {
+            List<AlertHistoryRepository.AlertHistoryRow> rows = "regional".equals(network)
+                ? repository.findRegionalLifecycleRows(since, until, limit)
+                : repository.findLifecycleRows(since, until, limit);
+            alerts = group(rows, network);
+        }
+        Set<String> noticeModes = switch (mode) {
+            case MODE_ALL -> Set.of(MODE_RAIL, MODE_SURFACE);
+            case MODE_ALERTS -> Set.of();
+            default -> Set.of(mode);
+        };
+        List<Listed> recordedNotices = noticeModes.isEmpty()
+            ? List.of()
+            : groupNotices(notices.findOccurrenceRows(network, noticeModes, since, until, limit));
+        if ("regional".equals(network) && !alerts.isEmpty()) {
+            recordedNotices = withoutFolded(recordedNotices, alerts, until);
+        }
+
+        List<Listed> merged = new ArrayList<>(alerts);
+        merged.addAll(recordedNotices);
+        // Stable, so each kind keeps its query's order on equal times and alerts come first.
+        merged.sort(Comparator.comparing((Listed listed) -> listed.incident().latestEventAt()).reversed());
+        List<AlertHistoryIncidentDto> incidents = merged.stream().limit(limit).map(Listed::incident).toList();
+        return new AlertHistoryResponse(
+            until, period, since, until, incidents, mode,
+            notices.findRecordingStartedAt(network).orElse(null)
+        );
     }
 
     static String normalizeNetwork(String network) {
         return "regional".equalsIgnoreCase(network) ? "regional" : "ttc";
+    }
+
+    /**
+     * Missing or unknown modes are {@code alerts}: what clients that send no mode always saw. Those
+     * clients would label a GO/UP train notice as an alert ("Cleared Alert"), so they never get one.
+     */
+    static String normalizeMode(String mode) {
+        if (MODE_RAIL.equalsIgnoreCase(mode)) return MODE_RAIL;
+        if (MODE_SURFACE.equalsIgnoreCase(mode)) return MODE_SURFACE;
+        if (MODE_ALL.equalsIgnoreCase(mode)) return MODE_ALL;
+        return MODE_ALERTS;
     }
 
     static String normalizePeriod(String period) {
@@ -68,7 +145,7 @@ public class AlertHistoryService {
         return Math.max(1, Math.min(requestedLimit == null ? MAX_LIMIT : requestedLimit, MAX_LIMIT));
     }
 
-    private List<AlertHistoryIncidentDto> group(
+    private List<Listed> group(
         List<AlertHistoryRepository.AlertHistoryRow> rows,
         String network
     ) {
@@ -78,8 +155,152 @@ public class AlertHistoryService {
             byOccurrence.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
         }
         return byOccurrence.values().stream()
-            .map(incidentRows -> incident(incidentRows, network))
+            .map(incidentRows -> {
+                AlertHistoryIncidentDto incident = incident(incidentRows, network);
+                OffsetDateTime start = incidentRows.getLast().snapshotTime();
+                return new Listed(incident, start, metrolinxNumbers(List.of(incident.sourceId())), false);
+            })
             .toList();
+    }
+
+    private List<Listed> groupNotices(List<NoticeHistoryRow> rows) {
+        Map<Long, List<NoticeHistoryRow>> byOccurrence = new LinkedHashMap<>();
+        for (NoticeHistoryRow row : rows) {
+            byOccurrence.computeIfAbsent(row.occurrenceId(), ignored -> new ArrayList<>()).add(row);
+        }
+        return byOccurrence.values().stream()
+            .map(occurrence -> new Listed(
+                noticeIncident(occurrence),
+                occurrence.getLast().happenedAt(),
+                metrolinxNumbers(occurrence.stream().map(NoticeHistoryRow::sourceId).toList()),
+                occurrence.stream().anyMatch(row -> "regional".equals(row.network())
+                    && RegionalSurfaceServiceNoticeService.recordNoticeIds(row.sourceId()).contains(row.noticeKey()))
+            ))
+            .toList();
+    }
+
+    /**
+     * A GO/UP notice from the same Metrolinx notice as a listed rail alert can be that alert told
+     * twice, and goes when the two overlap or the alert opened within {@link #FOLD_GAP} of the
+     * notice's end. JSON and GTFS-RT posts of one notice share its number ({@code M0000534503},
+     * {@code 534503}).
+     * <ul>
+     *   <li>The record's own notice always folds. The panel drops it once the record's reading
+     *       yields a rail impact, and a late reading can do that after it was recorded. It keeps it
+     *       beside an advisory, which says the same thing.</li>
+     *   <li>A timetable or unverified-scope notice (keyed by the reading's clause) folds only into
+     *       an advisory. Beside a closure or delay the panel lists it as separate news ("Timetable
+     *       adjustment — Dec. 5-6"), so history keeps it.</li>
+     * </ul>
+     */
+    private List<Listed> withoutFolded(List<Listed> recordedNotices, List<Listed> alerts, OffsetDateTime until) {
+        return recordedNotices.stream()
+            .filter(notice -> alerts.stream().noneMatch(alert ->
+                (notice.recordNotice() || "advisory".equals(alert.incident().eventType()))
+                    && alert.metrolinxNumbers().stream().anyMatch(notice.metrolinxNumbers()::contains)
+                    && !notice.start().isAfter(alert.end(until))
+                    && !alert.start().isAfter(notice.end(until).plus(FOLD_GAP))))
+            .toList();
+    }
+
+    private AlertHistoryIncidentDto noticeIncident(List<NoticeHistoryRow> rows) {
+        NoticeHistoryRow latest = rows.getFirst();
+        NoticeHistoryRow opening = rows.getLast();
+        boolean beforeHistory = rows.stream().anyMatch(NoticeHistoryRow::beforeHistory);
+        OffsetDateTime firstSeenAt = beforeHistory || !"opened".equals(opening.state()) ? null : opening.happenedAt();
+        OffsetDateTime lastUpdatedAt = rows.stream()
+            .filter(row -> "updated".equals(row.state()))
+            .map(NoticeHistoryRow::happenedAt)
+            .max(OffsetDateTime::compareTo)
+            .orElse(null);
+        boolean cleared = "cleared".equals(latest.state());
+        OffsetDateTime clearedAt = cleared ? latest.happenedAt() : null;
+        Long durationMinutes = firstSeenAt != null && clearedAt != null
+            ? Math.max(0, Duration.between(firstSeenAt, clearedAt).toMinutes())
+            : null;
+        return new AlertHistoryIncidentDto(
+            "notice:" + latest.network() + ":" + latest.occurrenceId(),
+            // The panel's current ID for the notice, which the View opens.
+            latest.noticeKey(),
+            latest.sourceId(),
+            null,
+            null,
+            null,
+            noticeEventType(latest.category()),
+            latest.title(),
+            latest.location(),
+            noticeDirection(latest.direction()),
+            noticeSourceLabel(latest.sourceSystem()),
+            latest.cause(),
+            cleared ? "cleared" : "active",
+            latest.state(),
+            latest.happenedAt(),
+            firstSeenAt,
+            lastUpdatedAt,
+            clearedAt,
+            durationMinutes,
+            rows.stream().map(this::noticeEvent).toList(),
+            List.of(),
+            latest.mode(),
+            KIND_NOTICE,
+            latest.routeIds(),
+            latest.stops().stream().map(stop -> new AlertHistoryStopDto(stop.stopId(), stop.stopName())).toList(),
+            latest.routeType(),
+            latest.category(),
+            latest.timing(),
+            latest.url(),
+            beforeHistory
+        );
+    }
+
+    private AlertHistoryEventDto noticeEvent(NoticeHistoryRow row) {
+        return new AlertHistoryEventDto(
+            row.id(),
+            row.state(),
+            noticeStateLabel(row.state(), row.beforeHistory()),
+            row.happenedAt(),
+            row.title(),
+            row.description(),
+            row.location(),
+            noticeDirection(row.direction()),
+            row.cause(),
+            noticeSourceLabel(row.sourceSystem())
+        );
+    }
+
+    /** Notice categories, kept apart from rail alert kinds ({@code delay}, {@code suspension}). */
+    static String noticeEventType(String category) {
+        String normalized = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
+        return normalized.isEmpty() || KIND_NOTICE.equals(normalized) ? KIND_NOTICE : "notice-" + normalized;
+    }
+
+    static String noticeStateLabel(String state, boolean beforeHistory) {
+        return switch (state == null ? "" : state) {
+            case "opened" -> beforeHistory ? "Listed Before History Began" : "Notice Posted";
+            case "updated" -> "Notice Updated";
+            case "cleared" -> NO_LONGER_LISTED;
+            default -> "Notice Event";
+        };
+    }
+
+    private String noticeDirection(String direction) {
+        return firstNonBlank(displayDirection(direction), direction);
+    }
+
+    private String noticeSourceLabel(String sourceSystem) {
+        if (sourceSystem != null && sourceSystem.startsWith("metrolinx-")) return "Metrolinx Open API";
+        if ("ttc-gtfs-rt".equals(sourceSystem)) return "TTC GTFS-RT";
+        return "TTC Live Alerts";
+    }
+
+    private static Set<String> metrolinxNumbers(List<String> sourceIds) {
+        Set<String> numbers = new LinkedHashSet<>();
+        for (String sourceId : sourceIds) {
+            if (sourceId == null || sourceId.isBlank()) continue;
+            Matcher matcher = METROLINX_NUMBER.matcher(sourceId.trim());
+            numbers.add(matcher.matches() ? matcher.group(1) : sourceId.trim());
+        }
+        return numbers;
     }
 
     private AlertHistoryIncidentDto incident(
@@ -135,7 +356,16 @@ public class AlertHistoryService {
             clearedAt,
             durationMinutes,
             events,
-            stationIds(latest)
+            stationIds(latest),
+            MODE_RAIL,
+            KIND_ALERT,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
         );
     }
 
@@ -157,9 +387,11 @@ public class AlertHistoryService {
         String alertId,
         List<AlertHistoryRepository.AlertHistoryRow> rows
     ) {
+        // A GO/UP advisory's end row carries a negated id; the occurrence keeps its opening's.
         long firstSnapshotId = rows.stream()
             .map(AlertHistoryRepository.AlertHistoryRow::id)
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
+            .filter(id -> id > 0)
             .min(Long::compareTo)
             .orElse(0L);
         return alertId + ":occurrence:" + firstSnapshotId;
@@ -169,7 +401,7 @@ public class AlertHistoryService {
         return new AlertHistoryEventDto(
             row.id(),
             row.lifecycleState(),
-            eventStateLabel(row.lifecycleState()),
+            eventStateLabel(row),
             row.snapshotTime(),
             firstNonBlank(row.title(), eventLabel(row)),
             row.description(),
@@ -197,11 +429,13 @@ public class AlertHistoryService {
         return "Service Alert".equals(label) ? titleCase(eventType.replace("-", " ")) : label;
     }
 
-    private String eventStateLabel(String state) {
+    private String eventStateLabel(AlertHistoryRepository.AlertHistoryRow row) {
+        String state = row.lifecycleState();
         return switch (state == null ? "" : state) {
             case "opened" -> "Alert opened";
             case "updated" -> "Alert updated";
-            case "cleared" -> "Service restored";
+            // An advisory never stopped service, so its end isn't a restoration.
+            case "cleared" -> "advisory".equals(row.impactKind()) ? NO_LONGER_LISTED : "Service restored";
             default -> "Alert event";
         };
     }
@@ -291,4 +525,19 @@ public class AlertHistoryService {
     }
 
     private record OccurrenceKey(String alertId, Long occurrenceNumber) {}
+
+    /**
+     * A listed incident with what the GO/UP fold compares: when it began and ended, its Metrolinx
+     * notice numbers, and (notices) whether it was its record's own notice rather than a clause's.
+     */
+    private record Listed(
+        AlertHistoryIncidentDto incident,
+        OffsetDateTime start,
+        Set<String> metrolinxNumbers,
+        boolean recordNotice
+    ) {
+        OffsetDateTime end(OffsetDateTime until) {
+            return incident.clearedAt() != null && "cleared".equals(incident.status()) ? incident.clearedAt() : until;
+        }
+    }
 }

@@ -19,8 +19,8 @@ and [testing](../testing.md) before Playwright work.
 | --- | --- | --- |
 | N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
 | N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
-| N3 | GO/UP notice recording | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
-| N4 | History API: modes, notice incidents, GO/UP advisory fix | Not started |
+| N3 | GO/UP notice recording | Done 2026-11-30 (committed; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in N4's tree (see N4 results) |
+| N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (uncommitted, for review) |
 | N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Not started |
 | N6 | View for notice records, notification taps, browser coverage | Not started |
 | N7 | Close: measurements, docs, claims, release | Not started |
@@ -290,6 +290,104 @@ fails when every source is treated as complete. Full backend suite: 1,781 tests,
 (V101 not applied to `linewatch`), so rows after real polls are still to be
 checked for both networks.
 
+### N4 results (2026-11-30)
+
+Rechecked at HEAD `24beaa5c` (unrelated uncommitted commute work in the tree).
+The dev backend now runs N3's code: V101 is applied to `linewatch`, and
+recording began at 21:04:59 (TTC) and 21:05:04 (GO/UP) UTC. Findings above held
+except as noted here.
+
+- **N3 defect, fixed here: GO GTFS-RT notices updated on every poll.** Metrolinx
+  ends every GO GTFS-RT alert a fixed time after the fetch: 19 hours after the
+  record's last poll (20 on records last read before the clock change), on all
+  1,835 records on dev. The fingerprint includes the end, so each 2-minute poll
+  appended an `updated` event for all 23 listed GO Bus notices (207 in the first
+  16 minutes, about 16,500 a day). `RegionalNoticeHistory.recordedEnd` now
+  records no end for `metrolinx-go-gtfs-alerts`; the JSON feeds' ends are kept.
+  Tests: `RegionalNoticeHistoryTest.onlyTheJsonFeedsEndsAreRecorded`,
+  `RegionalNoticeHistoryIntegrationTest.aGoGtfsRtEndThatMovesWithEveryFetchIsNotAnUpdate`
+  (fails without the fix). It has to ship with N1–N3, or before them. Dev
+  keeps adding these rows until its backend restarts on this code. They are
+  dev-only and were left alone. Retention removes them 31 days after their
+  notices end.
+- **Advisories.** `regional_alert_snapshots` stores every advisory inactive and
+  never records its end: `snapshotDeactivations` skips an alert whose latest
+  snapshot is already inactive. The GO/UP rail query now reads an advisory
+  snapshot as listed (`listed = active or impact_kind = 'advisory'`). It adds a
+  synthetic end row at `regional_alerts.updated_at` when the alert is inactive
+  and its latest snapshot is an advisory. That row's id is the negated id of the
+  snapshot it follows. The incident ID keeps its opening's id. Labels: "Alert
+  opened" and "No Longer Listed", never "Service restored". A closure read once
+  as an advisory (`529156`, `530816` on dev) is now one occurrence with
+  updates, not a restoration and a reopening. Limitation: an advisory that ends
+  and returns under the same alert ID reads as one occurrence, because nothing
+  records the gap. Snapshots and reliability are unchanged. On dev, all 67
+  advisories in the 30-day GO/UP history now have a first-seen time: 66 ended,
+  1 listed.
+- **API.** `mode=rail|surface|all`; missing or unknown is `alerts` (rail alerts
+  only, today's response; see Decisions → API). The cache key is
+  `alert-history:<network>:<period>:<mode>:<limit>`. Responses add `mode` and
+  `noticeHistoryStartedAt`. Incidents add `mode`, `kind` (`alert`/`notice`) and,
+  on notices only, `routeIds`, `stops` (`stopId`, `stopName`), `routeType`,
+  `category`, `timing`, `url` and `beforeHistory` (null on alerts).
+- **Notice incidents.** `incidentId` is `notice:<network>:<occurrenceId>`.
+  `alertId` is the panel's current notice ID, which N6's View opens. `lineId`
+  is null; routes are in `routeIds`. `stationIds` is empty. `eventType` is
+  `notice-<category>`, or `notice` for the plain category, so it never matches
+  a rail kind. Labels are Notice Posted, Notice Updated and No Longer Listed,
+  plus Listed Before History Began on a before-history opening. The frontend
+  title-cases every label (`formatHistoryStatusLabel`), so these show as
+  written. `status` and `latestState` keep the rail values (`active`/`cleared`,
+  `opened`/`updated`/`cleared`), so today's status filter and tones work
+  unchanged. `firstSeenAt` and `durationMinutes` are null for a before-history
+  occurrence. An occurrence's mode is that of its latest event before `until`.
+- **Merge.** `all` (and GO/UP `rail`) reads both kinds with the limit each,
+  folds, sorts by latest event (stably, so equal times keep alerts first), then
+  applies the limit. With no notices, a `rail` response keeps today's order.
+- **Dev measurements** (new code, read-only against `linewatch`, best of 5,
+  uncompressed JSON). Notice history was 16 minutes old.
+
+  | Network | Mode | Incidents (notices) | Events | Size | Time |
+  | --- | --- | --- | --- | --- | --- |
+  | TTC | rail | 299 (0) | 673 | 562 KB | 20 ms |
+  | TTC | surface | 23 (23) | 23 | 35 KB | 1 ms |
+  | TTC | all | 322 (23) | 696 | 596 KB | 17 ms |
+  | GO/UP | rail | 175 (34) | 317 | 332 KB | 12 ms |
+  | GO/UP | surface | 26 (26) | 233 | 181 KB | 2 ms |
+  | GO/UP | all | 201 (60) | 550 | 513 KB | 13 ms |
+
+  GO/UP surface events are inflated by the GTFS-RT defect above. A TTC notice
+  incident averages 1.5 KB with one event, and each further event adds about
+  0.7 KB. **Projection, to check before N5:** 806 TTC surface notices were
+  created on dev in the last 30 days. With an opening and a clear each, a full
+  30 days of TTC notices is about 1.8 MB, and TTC `all` about 2.3 MB
+  uncompressed (rail 0.56 MB). Merged variants and twins make the real count
+  somewhat lower. That is near the 2 MB line, not much over it, so `all` stays
+  one response (Decisions → API). GO/UP: about 260
+  notice occurrences a month (434 GO GTFS-RT, 389 service and 56 information
+  records first seen in 30 days, at the share that become notices today), so
+  `all` is about 0.9 MB.
+- **Fold on dev:** the first version folded every notice from the same
+  Metrolinx notice. It hid the two timetable notices above. After the
+  amendment (Decisions → API), nothing folds on dev now: the one listed
+  advisory (`534503`) has no recorded notice.
+
+N4 handoff (for N5): call `getAlertHistory(period, network, mode)` and always
+send the mode: without one the API answers `alerts`. Notice
+cards read `kind === "notice"`. Group the type filter on the `notice` prefix of
+`eventType`. Show "Listed before history began" from `beforeHistory`, and the
+history start from `noticeHistoryStartedAt`. Checks: `AlertHistoryServiceTest`
+(17), `AlertHistoryControllerTest` (3: mode in the cache key, default and
+unknown mode), `AlertHistoryIntegrationTest` (4, PostGIS: a no-mode response
+equals 1.5.0's JSON on the same dataset, with surface and GO/UP train notices
+present, while `rail` adds the train notice; advisory lifecycle;
+notice modes, period and limit; fold), `RegionalNoticeHistory*Test`. The
+contract fixtures (`src/test/resources/alert-history/rail-contract-*.json`)
+were written by HEAD `24beaa5c`'s service on that dataset. The advisory test
+fails on the old query, and the fold tests fail with the fold off. Full backend
+suite (working tree, including the unrelated commute changes): 1,795 tests, 0
+failures, 3 skipped (pre-existing opt-in skips).
+
 ## Decisions
 
 Owner, 2026-11-30: the first-visit default is the train mode, remembered once
@@ -358,7 +456,11 @@ the rider changes it. The owner delegated the rest to this plan.
 
 - `GET /api/alert-history` gains `mode=rail|surface|all`. Missing or unknown
   values mean `rail`, so installed clients see what they see today (minus the
-  advisory fix). The cache key includes the mode.
+  advisory fix). The cache key includes the mode. Amended at N4 (owner
+  delegated): missing or unknown values get `alerts`, rail alerts only, exactly
+  today's response. GO/UP `rail` lists train notices, and a client that sends no
+  mode would show them as alerts (a "Cleared Alert" View). N5 always sends a
+  mode.
 - Incidents gain `mode`, `kind` (`alert` or `notice`) and, for notices, route
   IDs, stops (ID and name), route type, category, timing (live or planned),
   source URL and `beforeHistory`. Existing fields keep their meaning; additions
@@ -371,6 +473,20 @@ the rider changes it. The owner delegated the rest to this plan.
   same Metrolinx source record as a rail incident it overlaps (or that opened
   within 10 minutes of the notice's last event) is folded away. This covers a
   model reading that arrives late and turns a notice into a rail alert.
+  Amended at N4: "same record" is the same Metrolinx notice number (JSON
+  `M0000534503` and GTFS-RT `534503` are one notice). The record's own notice
+  folds into any such rail incident. A timetable or unverified-scope clause
+  notice folds only into an advisory: beside a closure or delay the panel lists
+  it as separate news, and dev had two ("Timetable adjustment — Dec. 5-6" beside
+  the Lakeshore West planned closure).
+- GO/UP `rail` includes GO/UP rail-mode notices, per the modes table (N4 bullet
+  "`rail` reads today's queries" was shorthand). TTC `rail` lists the same as
+  `alerts`, since every TTC notice is `surface`.
+- `all` stays one response, unpaginated (N4, owner delegated). The projected
+  2.3 MB for 30 days of TTC is about 13 times smaller compressed (Caddy
+  `encode gzip zstd`; dev's 562 KB rail response is 44 KB gzipped). It loads
+  only when a rider picks All. N7's production-build measurement of parse and
+  render cost decides whether that changes.
 - Period semantics stay as they are for both kinds.
 
 ### Selector, preference and View

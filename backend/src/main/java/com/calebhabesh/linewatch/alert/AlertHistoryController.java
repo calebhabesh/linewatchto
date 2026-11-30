@@ -32,17 +32,20 @@ public class AlertHistoryController {
     public AlertHistoryResponses.AlertHistoryResponse getAlertHistory(
         @RequestParam(required = false, defaultValue = "ttc") String network,
         @RequestParam(required = false, defaultValue = "today") String period,
+        @RequestParam(required = false) String mode,
         @RequestParam(required = false, defaultValue = "5000") Integer limit
     ) {
         String normalizedNetwork = AlertHistoryService.normalizeNetwork(network);
         String normalizedPeriod = AlertHistoryService.normalizePeriod(period);
+        String normalizedMode = AlertHistoryService.normalizeMode(mode);
         int normalizedLimit = AlertHistoryService.normalizeLimit(limit);
-        String cacheKey = "alert-history:" + normalizedNetwork + ":" + normalizedPeriod + ":" + normalizedLimit;
+        String cacheKey = "alert-history:" + normalizedNetwork + ":" + normalizedPeriod + ":"
+            + normalizedMode + ":" + normalizedLimit;
         return cache.getOrCompute(
             cacheKey,
             RESPONSE_TYPE,
             cacheProperties.getAlertHistoryTtl(),
-            () -> historyService.history(normalizedNetwork, normalizedPeriod, normalizedLimit)
+            () -> historyService.history(normalizedNetwork, normalizedPeriod, normalizedMode, normalizedLimit)
         );
     }
 }

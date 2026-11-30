@@ -40,21 +40,14 @@ class AlertHistoryControllerTest {
 
     @Test
     void returnsAlertHistory() {
-        AlertHistoryResponses.AlertHistoryResponse history =
-            new AlertHistoryResponses.AlertHistoryResponse(
-                OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
-                "today",
-                OffsetDateTime.parse("2026-06-23T00:00:00-04:00"),
-                OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
-                List.of()
-            );
-        when(alertHistoryService.history("regional", "today", 5_000)).thenReturn(history);
+        AlertHistoryResponses.AlertHistoryResponse history = response("today", "surface");
+        when(alertHistoryService.history("regional", "today", "surface", 5_000)).thenReturn(history);
 
-        Object response = controller.getAlertHistory("regional", "today", 5_000);
+        Object response = controller.getAlertHistory("regional", "today", "surface", 5_000);
 
         assertThat(response).isEqualTo(history);
         verify(cache).getOrCompute(
-            eq("alert-history:regional:today:5000"),
+            eq("alert-history:regional:today:surface:5000"),
             any(TypeReference.class),
             eq(Duration.ofMinutes(1)),
             any(Supplier.class)
@@ -63,24 +56,46 @@ class AlertHistoryControllerTest {
 
     @Test
     void normalizesEquivalentRequestsIntoOneCacheKey() {
-        AlertHistoryResponses.AlertHistoryResponse history =
-            new AlertHistoryResponses.AlertHistoryResponse(
-                OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
-                "30d",
-                OffsetDateTime.parse("2026-05-24T12:30:00-04:00"),
-                OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
-                List.of()
-            );
-        when(alertHistoryService.history("ttc", "30d", 5_000)).thenReturn(history);
+        AlertHistoryResponses.AlertHistoryResponse history = response("30d", "all");
+        when(alertHistoryService.history("ttc", "30d", "all", 5_000)).thenReturn(history);
 
-        Object response = controller.getAlertHistory("unknown", "month", 10_000);
+        Object response = controller.getAlertHistory("unknown", "month", "ALL", 10_000);
 
         assertThat(response).isEqualTo(history);
         verify(cache).getOrCompute(
-            eq("alert-history:ttc:30d:5000"),
+            eq("alert-history:ttc:30d:all:5000"),
             any(TypeReference.class),
             eq(Duration.ofMinutes(1)),
             any(Supplier.class)
+        );
+    }
+
+    @Test
+    void aMissingOrUnknownModeIsTheAlertsOnlyHistory() {
+        // Clients that send no mode keep the rail alert history they always saw.
+        when(alertHistoryService.history("regional", "today", "alerts", 5_000)).thenReturn(response("today", "alerts"));
+
+        controller.getAlertHistory("regional", "today", null, 5_000);
+        controller.getAlertHistory("regional", "today", "trains", 5_000);
+
+        verify(alertHistoryService, org.mockito.Mockito.times(2)).history("regional", "today", "alerts", 5_000);
+        verify(cache, org.mockito.Mockito.times(2)).getOrCompute(
+            eq("alert-history:regional:today:alerts:5000"),
+            any(TypeReference.class),
+            eq(Duration.ofMinutes(1)),
+            any(Supplier.class)
+        );
+    }
+
+    private static AlertHistoryResponses.AlertHistoryResponse response(String period, String mode) {
+        return new AlertHistoryResponses.AlertHistoryResponse(
+            OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
+            period,
+            OffsetDateTime.parse("2026-06-23T00:00:00-04:00"),
+            OffsetDateTime.parse("2026-06-23T12:30:00-04:00"),
+            List.of(),
+            mode,
+            null
         );
     }
 }

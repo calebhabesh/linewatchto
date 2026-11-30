@@ -107,7 +107,7 @@ public class RegionalSurfaceServiceNoticeService {
      * notice {@code M0000534406} in its JSON feeds and {@code 534406} in GTFS-RT, and the panel uses
      * the bare number for timetable announcements, which an edit to the text can turn on or off.
      */
-    public Set<String> recordNoticeIds(String sourceId) {
+    public static Set<String> recordNoticeIds(String sourceId) {
         return new java.util.LinkedHashSet<>(List.of(
             "regional-notice-" + safeId(sourceId), "regional-notice-" + safeId(noticeId(sourceId))));
     }
@@ -311,7 +311,7 @@ public class RegionalSurfaceServiceNoticeService {
         return first == null || first.isBlank() ? fallback : first;
     }
 
-    private String noticeId(String sourceId) {
+    private static String noticeId(String sourceId) {
         var matcher = java.util.regex.Pattern.compile("(?i)^M0*(\\d+)$").matcher(sourceId);
         return matcher.matches() ? matcher.group(1) : sourceId;
     }
@@ -395,7 +395,7 @@ public class RegionalSurfaceServiceNoticeService {
             .toList();
     }
 
-    private String safeId(String value) {
+    private static String safeId(String value) {
         return value == null ? "unknown" : value.replaceAll("[^A-Za-z0-9_-]", "-");
     }
 }

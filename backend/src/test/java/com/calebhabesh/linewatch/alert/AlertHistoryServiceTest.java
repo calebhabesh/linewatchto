@@ -5,11 +5,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository.NoticeHistoryRow;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistorySnapshot;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AlertHistoryServiceTest {
@@ -18,7 +28,218 @@ class AlertHistoryServiceTest {
         Instant.parse("2026-06-23T16:30:00Z"),
         ZoneId.of("UTC")
     );
-    private final AlertHistoryService service = new AlertHistoryService(repository, clock);
+    private final NoticeHistoryReadRepository notices = mock(NoticeHistoryReadRepository.class);
+    private final AlertHistoryService service = new AlertHistoryService(repository, notices, clock);
+    private static final OffsetDateTime TODAY = OffsetDateTime.parse("2026-06-23T00:00:00-04:00");
+    private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-06-23T12:30:00-04:00");
+
+    @Test
+    void theSurfaceModeListsNoticesAsNotices() {
+        when(notices.findOccurrenceRows("ttc", Set.of("surface"), TODAY, NOW, 300)).thenReturn(List.of(
+            notice(12, 10, "ttc-surface-gtfsrt-80209", "cleared", "2026-06-23T11:00:00-04:00", "gtfsrt-80209", false),
+            notice(11, 10, "ttc-surface-80209", "updated", "2026-06-23T10:00:00-04:00", "80209", false),
+            notice(10, 10, "ttc-surface-80209", "opened", "2026-06-23T09:00:00-04:00", "80209", false)
+        ));
+        when(notices.findRecordingStartedAt("ttc")).thenReturn(Optional.of(OffsetDateTime.parse("2026-06-01T08:00:00Z")));
+
+        var response = service.history("ttc", "today", "surface", 300);
+
+        verify(repository, never()).findLifecycleRows(any(), any(), anyInt());
+        assertThat(response.mode()).isEqualTo("surface");
+        assertThat(response.noticeHistoryStartedAt()).isEqualTo(OffsetDateTime.parse("2026-06-01T08:00:00Z"));
+        assertThat(response.incidents()).singleElement().satisfies(incident -> {
+            assertThat(incident.incidentId()).isEqualTo("notice:ttc:10");
+            // The panel's ID for the notice now, which the View opens.
+            assertThat(incident.alertId()).isEqualTo("ttc-surface-gtfsrt-80209");
+            assertThat(incident.kind()).isEqualTo("notice");
+            assertThat(incident.mode()).isEqualTo("surface");
+            assertThat(incident.eventType()).isEqualTo("notice-detour");
+            assertThat(incident.lineId()).isNull();
+            assertThat(incident.routeIds()).containsExactly("505");
+            assertThat(incident.stops()).containsExactly(new AlertHistoryResponses.AlertHistoryStopDto("6086", "Dundas St West at Lansdowne Ave"));
+            assertThat(incident.routeType()).isEqualTo("Streetcar");
+            assertThat(incident.category()).isEqualTo("detour");
+            assertThat(incident.timing()).isEqualTo("live");
+            assertThat(incident.url()).isEqualTo("https://www.ttc.ca/service-advisories");
+            assertThat(incident.beforeHistory()).isFalse();
+            assertThat(incident.source()).isEqualTo("TTC GTFS-RT");
+            assertThat(incident.displayDirection()).isEqualTo("Eastbound");
+            assertThat(incident.status()).isEqualTo("cleared");
+            assertThat(incident.latestState()).isEqualTo("cleared");
+            assertThat(incident.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T09:00:00-04:00"));
+            assertThat(incident.lastUpdatedAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T10:00:00-04:00"));
+            assertThat(incident.clearedAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T11:00:00-04:00"));
+            assertThat(incident.durationMinutes()).isEqualTo(120L);
+            assertThat(incident.stationIds()).isEmpty();
+            assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+                .containsExactly("No Longer Listed", "Notice Updated", "Notice Posted");
+        });
+    }
+
+    @Test
+    void aNoticeListedBeforeHistoryBeganHasNoOpeningOrDuration() {
+        when(notices.findOccurrenceRows("ttc", Set.of("surface"), TODAY, NOW, 300)).thenReturn(List.of(
+            notice(21, 20, "ttc-surface-1", "cleared", "2026-06-23T11:00:00-04:00", "1", false),
+            notice(20, 20, "ttc-surface-1", "opened", "2026-06-23T08:00:00-04:00", "1", true)
+        ));
+
+        var incident = service.history("ttc", "today", "surface", 300).incidents().getFirst();
+
+        assertThat(incident.beforeHistory()).isTrue();
+        assertThat(incident.firstSeenAt()).isNull();
+        assertThat(incident.durationMinutes()).isNull();
+        assertThat(incident.clearedAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T11:00:00-04:00"));
+        assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+            .containsExactly("No Longer Listed", "Listed Before History Began");
+    }
+
+    @Test
+    void noticeTypesNeverCollideWithRailAlertKinds() {
+        assertThat(AlertHistoryService.noticeEventType("detour")).isEqualTo("notice-detour");
+        assertThat(AlertHistoryService.noticeEventType("no-service")).isEqualTo("notice-no-service");
+        assertThat(AlertHistoryService.noticeEventType("notice")).isEqualTo("notice");
+        assertThat(AlertHistoryService.noticeEventType(null)).isEqualTo("notice");
+        assertThat(List.of("delay", "suspension", "planned-closure", "reduced-speed-zone", "limited-service",
+            "advisory", "service-alert"))
+            .noneMatch(kind -> kind.startsWith("notice"));
+    }
+
+    @Test
+    void allMergesAlertsAndNoticesByLatestEventThenAppliesTheLimit() {
+        when(repository.findLifecycleRows(TODAY, NOW, 2)).thenReturn(List.of(
+            row(2L, "ttc-route-2", true, "opened", "2026-06-23T12:00:00-04:00"),
+            row(1L, "ttc-route-1", true, "opened", "2026-06-23T09:00:00-04:00")
+        ));
+        when(notices.findOccurrenceRows("ttc", Set.of("rail", "surface"), TODAY, NOW, 2)).thenReturn(List.of(
+            notice(31, 31, "ttc-surface-31", "opened", "2026-06-23T11:00:00-04:00", "31", false),
+            notice(30, 30, "ttc-surface-30", "opened", "2026-06-23T08:00:00-04:00", "30", false)
+        ));
+
+        var response = service.history("ttc", "today", "all", 2);
+
+        assertThat(response.mode()).isEqualTo("all");
+        assertThat(response.incidents()).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("ttc-route-2", "ttc-surface-31");
+    }
+
+    @Test
+    void theRailModeAddsGoUpTrainNoticesAndAMissingModeListsAlertsOnly() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(1L, "regional-go-1-lw", "M0000000001", "delay", "opened", "2026-06-23T09:00:00-04:00")
+        ));
+        when(notices.findOccurrenceRows("regional", Set.of("rail"), TODAY, NOW, 300)).thenReturn(List.of(
+            regionalNotice(40, 40, "opened", "2026-06-23T10:00:00-04:00", "M0000000040")
+        ));
+
+        assertThat(service.history("regional", "today", "rail", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::kind)
+            .containsExactly("notice", "alert");
+        verify(notices).findOccurrenceRows(eq("regional"), eq(Set.of("rail")), eq(TODAY), eq(NOW), eq(300));
+
+        // A client that sends no mode would show the notice as an alert, so it gets none.
+        for (String mode : java.util.Arrays.asList(null, "unknown")) {
+            var legacy = service.history("regional", "today", mode, 300);
+            assertThat(legacy.mode()).isEqualTo("alerts");
+            assertThat(legacy.incidents()).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::kind)
+                .containsExactly("alert");
+        }
+        verify(notices, org.mockito.Mockito.times(1)).findOccurrenceRows(any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void aGoUpNoticeOfARailAlertsMetrolinxNoticeFoldsWhenTheyOverlapOrFollowWithinTenMinutes() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(1L, "regional-go-534503-lw", "M0000534503", "delay", "opened", "2026-06-23T10:00:00-04:00")
+        ));
+        when(notices.findOccurrenceRows("regional", Set.of("rail", "surface"), TODAY, NOW, 300)).thenReturn(List.of(
+            // GTFS-RT post of the same notice, still listed: overlaps.
+            regionalNotice(50, 50, "opened", "2026-06-23T09:00:00-04:00", "534503"),
+            // Ended 9 minutes before the alert opened: a late reading took it over.
+            regionalNotice(61, 60, "cleared", "2026-06-23T09:51:00-04:00", "M0000534503"),
+            regionalNotice(60, 60, "opened", "2026-06-23T08:00:00-04:00", "M0000534503"),
+            // Ended 11 minutes before: a separate posting.
+            regionalNotice(71, 70, "cleared", "2026-06-23T09:49:00-04:00", "M0000534503"),
+            regionalNotice(70, 70, "opened", "2026-06-23T07:00:00-04:00", "M0000534503"),
+            // Another Metrolinx notice.
+            regionalNotice(80, 80, "opened", "2026-06-23T09:30:00-04:00", "M0000534504")
+        ));
+        when(notices.findOccurrenceRows("regional", Set.of("surface"), TODAY, NOW, 300)).thenReturn(List.of(
+            regionalNotice(50, 50, "opened", "2026-06-23T09:00:00-04:00", "534503")
+        ));
+
+        assertThat(service.history("regional", "today", "all", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::incidentId)
+            .containsExactly("regional-go-534503-lw:occurrence:1", "notice:regional:70", "notice:regional:80");
+        // Without the alert listed, nothing folds.
+        assertThat(service.history("regional", "today", "surface", 300).incidents()).hasSize(1);
+    }
+
+    @Test
+    void aTimetableNoticeBesideAClosureStaysButOneBesideAnAdvisoryFolds() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(1L, "regional-go-533640-lw", "M0000533640", "planned-closure", "opened", "2026-06-23T09:00:00-04:00"),
+            regionalRow(2L, "regional-go-534503-lw", "M0000534503", "advisory", "opened", "2026-06-23T09:00:00-04:00")
+        ));
+        when(notices.findOccurrenceRows("regional", Set.of("rail"), TODAY, NOW, 300)).thenReturn(List.of(
+            regionalNotice(90, 90, "regional-notice-533640-timetable-1", "opened", "2026-06-23T09:10:00-04:00", "M0000533640"),
+            regionalNotice(91, 91, "regional-notice-534503-unresolved-0", "opened", "2026-06-23T09:10:00-04:00", "M0000534503"),
+            regionalNotice(92, 92, "regional-notice-M0000534503", "opened", "2026-06-23T09:10:00-04:00", "M0000534503")
+        ));
+
+        assertThat(service.history("regional", "today", "rail", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-notice-533640-timetable-1", "regional-go-533640-lw", "regional-go-534503-lw");
+    }
+
+    @Test
+    void aGoUpAdvisoryEndsAsNoLongerListedAndKeepsItsOpeningsIncidentId() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(-5L, "regional-go-5-lw", "M0000000005", "advisory", "cleared", "2026-06-23T11:00:00-04:00"),
+            regionalRow(5L, "regional-go-5-lw", "M0000000005", "advisory", "opened", "2026-06-23T09:00:00-04:00")
+        ));
+
+        var incident = service.history("regional", "today", "rail", 300).incidents().getFirst();
+
+        assertThat(incident.incidentId()).isEqualTo("regional-go-5-lw:occurrence:5");
+        assertThat(incident.status()).isEqualTo("cleared");
+        assertThat(incident.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T09:00:00-04:00"));
+        assertThat(incident.durationMinutes()).isEqualTo(120L);
+        assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+            .containsExactly("No Longer Listed", "Alert opened");
+    }
+
+    private static NoticeHistoryRow notice(
+        long id, long occurrenceId, String key, String state, String at, String sourceId, boolean beforeHistory
+    ) {
+        return new NoticeHistoryRow(id, "ttc", key, occurrenceId, state, OffsetDateTime.parse(at),
+            sourceId.startsWith("gtfsrt-") ? "ttc-gtfs-rt" : "ttc-live-alerts", sourceId, "surface", "Streetcar",
+            "detour", "live", "505 Dundas: Detour", "Detour via Lansdowne.", "Dundas St West at Lansdowne Ave",
+            "DETOUR", "Construction", "Eastbound", List.of("505"),
+            List.of(new NoticeHistorySnapshot.Stop("6086", "Dundas St West at Lansdowne Ave")),
+            null, null, null, "https://www.ttc.ca/service-advisories", beforeHistory);
+    }
+
+    private static NoticeHistoryRow regionalNotice(long id, long occurrenceId, String state, String at, String sourceId) {
+        return regionalNotice(id, occurrenceId, "regional-notice-" + sourceId, state, at, sourceId);
+    }
+
+    private static NoticeHistoryRow regionalNotice(
+        long id, long occurrenceId, String key, String state, String at, String sourceId
+    ) {
+        return new NoticeHistoryRow(id, "regional", key, occurrenceId, state,
+            OffsetDateTime.parse(at), "metrolinx-go-service-alerts", sourceId, "rail", "GO / UP", "notice", null,
+            "Notice", "Body", "", null, "Timetable", null, List.of("LW"), List.of(), null, null, null, null, false);
+    }
+
+    private static AlertHistoryRepository.AlertHistoryRow regionalRow(
+        long id, String alertId, String sourceId, String impactKind, String state, String at
+    ) {
+        return new AlertHistoryRepository.AlertHistoryRow(
+            id, alertId, sourceId, "regional-lw", null, null, "Lakeshore West", "Body",
+            OffsetDateTime.parse(at), !"cleared".equals(state), OffsetDateTime.parse(at), impactKind,
+            "metrolinx-go-service-alerts", impactKind, "union", "exhibition", null, null, null, state, 1L
+        );
+    }
 
     @Test
     void todayStartsAtTorontoMidnightAndIncludesLifecycleDetailsFromBeforeToday() {
