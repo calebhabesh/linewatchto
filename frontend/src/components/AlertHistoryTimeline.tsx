@@ -6,7 +6,7 @@ import { availableFilterOptions } from "../app/filter-options";
 
 import { FilterOptionCount } from "./FilterOptionCount";
 
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -31,6 +31,13 @@ import {
   type AlertHistoryPeriod,
 } from "../app/alert-history-data";
 import { formatAlertHistoryDuration } from "../app/alert-history-time";
+import {
+  alertHistoryEmptyMessage,
+  alertHistoryLineFilterCopy,
+  alertHistoryModeSubject,
+  noticeHistoryStartNote,
+  type AlertHistoryMode,
+} from "../app/alert-history-mode";
 import type { ImpactKind } from "../app/linewatch-data";
 import { findNotifiedHistoryIncident, type NotificationTapNotice as TapNoticeValue } from "../app/notification-target";
 import { NotificationTapNotice } from "./NotificationTapNotice";
@@ -43,6 +50,8 @@ import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { DropdownMenuPortal } from "./DropdownMenuPortal";
+import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
+import { NoticeRouteBadge, NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import {
   ALL_LINES_VALUE,
   ALL_TYPES_VALUE,
@@ -60,6 +69,8 @@ import {
   SORT_MOST_UPDATES,
   SORT_OLDEST,
   SORT_SHORTEST_DURATION,
+  alertHistoryTypeOptionsGrouped,
+  availableAlertHistorySelection,
   buildAlertHistoryLineOptions,
   buildAlertHistorySearchIndex,
   buildAlertHistorySortGroups,
@@ -67,12 +78,25 @@ import {
   buildAlertHistoryTypeOptions,
   filterAndSortAlertHistory,
   formatAlertTypeName,
+  isNoticeEventType,
+  isNoticeIncident,
   normalizeEventTypeKey,
   type AlertHistoryStatusFilter,
   type AlertHistoryViewItem,
 } from "./alert-history-filters";
 
-import { affectedStationLabel, historyCategory, historyCause, historyChangedFields, historyDescription, historyEventsNewestFirst } from "./alert-history-details";
+import {
+  affectedStationLabel,
+  historyCategory,
+  historyCause,
+  historyChangedFields,
+  historyDescription,
+  historyEventsNewestFirst,
+  historyStatusLabel,
+  noticeHistoryFacts,
+  noticeHistoryPlace,
+  noticeHistoryRoutes,
+} from "./alert-history-details";
 
 const HISTORY_PAGE_SIZE = 50;
 const COLLAPSED_LIFECYCLE_THRESHOLD = 4;
@@ -93,20 +117,7 @@ function renderTypeOptionIcon(value: string) {
   if (value === ALL_TYPES_VALUE) {
     return <Layers size={13} className="text-slate-400 shrink-0" aria-hidden="true" />;
   }
-  const key = normalizeEventTypeKey(value);
-  if (key === "suspension") {
-    return <AlertTriangle size={13} className="text-red-500 shrink-0" aria-hidden="true" />;
-  }
-  if (key === "delay") {
-    return <DelayIcon size={13} className="text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />;
-  }
-  if (key === "reduced-speed-zone") {
-    return <Construction size={13} className="rsz-tone shrink-0" aria-hidden="true" />;
-  }
-  if (key === "planned-closure") {
-    return <PlannedClosureIcon size={13} className="text-blue-500 dark:text-blue-400 shrink-0" aria-hidden="true" />;
-  }
-  return <AlertTriangle size={13} className="text-slate-400 shrink-0" aria-hidden="true" />;
+  return renderEventTypeIcon(value);
 }
 
 function renderSortOptionIcon(value: string) {
@@ -144,7 +155,14 @@ function renderSortOptionIcon(value: string) {
     return <Check size={13} className="text-emerald-500 shrink-0" aria-hidden="true" />;
   }
 
+  return renderEventTypeIcon(value);
+}
+
+function renderEventTypeIcon(value: string) {
   const key = normalizeEventTypeKey(value);
+  if (isNoticeEventType(key)) {
+    return <SurfaceCategoryIcon category={key.slice("notice-".length) || "notice"} size={13} className="shrink-0" />;
+  }
   if (key === "suspension") {
     return <AlertTriangle size={13} className="text-red-500 shrink-0" aria-hidden="true" />;
   }
@@ -165,6 +183,8 @@ export type AlertHistoryFocus = {
   lineId: string | null;
   impactKind: ImpactKind;
   notice: TapNoticeValue;
+  /** The mode holding the tapped record; rail alerts when unset. Opening it never saves it. */
+  mode?: AlertHistoryMode;
 };
 
 /** View on each card: where the alert is (still listed) or was (drawn from history). */
@@ -184,6 +204,7 @@ export type AlertHistoryMapProps = {
  */
 type SavedHistoryView = {
   network: NetworkId;
+  mode: AlertHistoryMode;
   period: AlertHistoryPeriod;
   filter: AlertHistoryStatusFilter;
   searchQuery: string;
@@ -192,15 +213,29 @@ type SavedHistoryView = {
   selectedSortBy: string;
   pagination: { key: string; visibleCount: number };
   history: AlertHistoryIncident[];
-  historyWindow: { since: string; until: string };
+  historyWindow: HistoryWindow;
   loadedQuery: string | null;
   /** The card at the top of the list and how far it sat above the list's top edge. */
   scrollAnchor: { key: string; offset: number } | null;
 };
 let savedHistoryView: SavedHistoryView | null = null;
 
+type HistoryWindow = {
+  since: string;
+  until: string;
+  noticeHistoryStartedAt?: string | null;
+  /** False for the offline fallback, which says nothing about notice history. */
+  fromBackend?: boolean;
+};
+
+/** The mode of the list being returned to (Back), for the panel's selector. */
+export function restoredAlertHistoryMode(network: NetworkId): AlertHistoryMode | null {
+  return savedHistoryView?.network === network ? savedHistoryView.mode : null;
+}
+
 export function AlertHistoryTimeline({
   network,
+  mode,
   destination = null,
   restoreView = false,
   resolveMapTarget,
@@ -209,13 +244,17 @@ export function AlertHistoryTimeline({
   onClearMapTarget,
 }: {
   network: NetworkId;
+  /** Which records to list; the panel's selector owns it. */
+  mode: AlertHistoryMode;
   /** Set when a notification tap landed here because its alert is no longer current. */
   destination?: AlertHistoryFocus | null;
   /** Reopen the list as it was left (navigating back to it); a fresh open starts at the top. */
   restoreView?: boolean;
 } & AlertHistoryMapProps) {
   const [restored] = useState(() => (
-    restoreView && !destination && savedHistoryView?.network === network ? savedHistoryView : null
+    restoreView && !destination && savedHistoryView?.network === network && savedHistoryView.mode === mode
+      ? savedHistoryView
+      : null
   ));
   const [period, setPeriod] = useState<AlertHistoryPeriod>(restored?.period ?? "today");
   const [filter, setFilter] = useState<AlertHistoryStatusFilter>(restored?.filter ?? "all");
@@ -229,7 +268,7 @@ export function AlertHistoryTimeline({
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
   const [history, setHistory] = useState<AlertHistoryIncident[]>(restored?.history ?? []);
-  const [historyWindow, setHistoryWindow] = useState(restored?.historyWindow ?? { since: "", until: "" });
+  const [historyWindow, setHistoryWindow] = useState<HistoryWindow>(restored?.historyWindow ?? { since: "", until: "" });
   const [pagination, setPagination] = useState(restored?.pagination ?? { key: "", visibleCount: HISTORY_PAGE_SIZE });
   const [loadedQuery, setLoadedQuery] = useState<string | null>(restored?.loadedQuery ?? null);
   const lineDropdownRef = useRef<HTMLDivElement>(null);
@@ -240,7 +279,7 @@ export function AlertHistoryTimeline({
   const anchorFrameRef = useRef<number | null>(null);
   // Remember the list as it is, for when the rider comes back to it.
   const viewSnapshot: SavedHistoryView = {
-    network, period, filter, searchQuery, selectedLineId, selectedTypeId, selectedSortBy,
+    network, mode, period, filter, searchQuery, selectedLineId, selectedTypeId, selectedSortBy,
     pagination, history, historyWindow, loadedQuery, scrollAnchor: null,
   };
   const viewSnapshotRef = useRef(viewSnapshot);
@@ -298,31 +337,36 @@ export function AlertHistoryTimeline({
       : null;
   }, []);
 
-  const requestedQuery = `${network}:${period}`;
+  const requestedQuery = `${network}:${period}:${mode}`;
 
   useEffect(() => {
     let cancelled = false;
-    getAlertHistory(period, network).then((result) => {
+    getAlertHistory(period, network, mode).then((result) => {
       if (cancelled) return;
       setHistory(result.data.incidents);
-      setHistoryWindow({ since: result.data.since, until: result.data.until });
+      setHistoryWindow({
+        since: result.data.since,
+        until: result.data.until,
+        noticeHistoryStartedAt: result.data.noticeHistoryStartedAt ?? null,
+        fromBackend: result.source === "backend",
+      });
       setLoadedQuery(requestedQuery);
     });
     return () => {
       cancelled = true;
     };
-  }, [network, period, requestedQuery]);
+  }, [mode, network, period, requestedQuery]);
 
   const loading = loadedQuery !== requestedQuery;
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const searchIndex = useMemo(() => buildAlertHistorySearchIndex(history), [history]);
 
-  const lineOptions = useMemo(() => buildAlertHistoryLineOptions(history).map((option) => (
-    network === "regional" && option.value === ALL_LINES_VALUE
-      ? { ...option, label: "All Corridors" }
-      : option
-  )), [history, network]);
-  const typeOptions = useMemo(() => buildAlertHistoryTypeOptions(history), [history]);
+  const lineCopy = alertHistoryLineFilterCopy(network, mode);
+  const lineOptions = useMemo(() => buildAlertHistoryLineOptions(history, network).map((option) => (
+    option.value === ALL_LINES_VALUE ? { ...option, label: lineCopy.allLabel } : option
+  )), [history, lineCopy.allLabel, network]);
+  const typeOptions = useMemo(() => buildAlertHistoryTypeOptions(history, mode), [history, mode]);
+  const typeOptionsGrouped = alertHistoryTypeOptionsGrouped(typeOptions);
   const sortGroups = useMemo(() => buildAlertHistorySortGroups(), []);
   const sortOptions = useMemo(() => buildAlertHistorySortOptions(history), [history]);
 
@@ -354,12 +398,13 @@ export function AlertHistoryTimeline({
         ? `Showing recent ${focusLineLabel} history.`
         : "Its record isn't in recent history yet.";
 
-  // Options are empty while loading; resetting then would discard a notification's line filter.
-  if (!loading && selectedLineId !== ALL_LINES_VALUE && !lineOptions.some((option) => option.value === selectedLineId)) {
+  // A selection the loaded mode doesn't offer resets to All. Options are stale
+  // while loading; resetting then would discard a notification's line filter.
+  if (!loading && availableAlertHistorySelection(selectedLineId, lineOptions, ALL_LINES_VALUE) !== selectedLineId) {
     setSelectedLineId(ALL_LINES_VALUE);
   }
 
-  if (!loading && selectedTypeId !== ALL_TYPES_VALUE && !typeOptions.some((option) => option.value === selectedTypeId)) {
+  if (!loading && availableAlertHistorySelection(selectedTypeId, typeOptions, ALL_TYPES_VALUE) !== selectedTypeId) {
     setSelectedTypeId(ALL_TYPES_VALUE);
   }
 
@@ -371,7 +416,8 @@ export function AlertHistoryTimeline({
     sortBy: selectedSortBy,
     since: historyWindow.since,
     until: historyWindow.until,
-  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, searchIndex, selectedLineId, selectedTypeId, selectedSortBy]);
+    network,
+  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, searchIndex, selectedLineId, selectedTypeId, selectedSortBy]);
 
   const countHistoryOption = (lineId: string, typeId: string) => loading ? undefined : filterAndSortAlertHistory(history, {
     statusFilter: filter,
@@ -381,15 +427,17 @@ export function AlertHistoryTimeline({
     sortBy: selectedSortBy,
     since: historyWindow.since,
     until: historyWindow.until,
+    network,
   }, searchIndex).length;
 
   const statusOptions = FILTERS.map(option => ({ ...option, count: loading ? undefined : filterAndSortAlertHistory(history, {
     statusFilter: option.value, lineId: selectedLineId, typeId: selectedTypeId,
-    searchQuery: deferredSearchQuery, sortBy: selectedSortBy, since: historyWindow.since, until: historyWindow.until,
+    searchQuery: deferredSearchQuery, sortBy: selectedSortBy, since: historyWindow.since, until: historyWindow.until, network,
   }, searchIndex).length }));
 
   const resultSetKey = [
     network,
+    mode,
     period,
     filter,
     selectedLineId,
@@ -432,6 +480,14 @@ export function AlertHistoryTimeline({
     const target = resolve?.(incident);
     if (target) view?.(target);
   }, []);
+
+  const startNote = loading ? null : noticeHistoryStartNote({
+    network,
+    mode,
+    since: historyWindow.since,
+    noticeHistoryStartedAt: historyWindow.noticeHistoryStartedAt,
+    fromBackend: Boolean(historyWindow.fromBackend),
+  });
 
   const selectedLineOption = useMemo(() => {
     return lineOptions.find((o) => o.value === selectedLineId);
@@ -523,7 +579,7 @@ export function AlertHistoryTimeline({
           <div className="alert-history-selects-row">
             {/* Line / Corridor Selector */}
             <div className="alert-history-line-filter relative" ref={lineDropdownRef}>
-              <span className="alert-history-control-prefix">{network === "regional" ? "Corr" : "Line"}</span>
+              <span className="alert-history-control-prefix">{lineCopy.prefix}</span>
               <button
                 type="button"
                 className="alert-history-line-filter-trigger"
@@ -532,16 +588,18 @@ export function AlertHistoryTimeline({
                   setIsTypeDropdownOpen(false);
                   setIsSortDropdownOpen(false);
                 }}
-                aria-label="Transit line"
+                aria-label={lineCopy.ariaLabel}
                 aria-expanded={isLineDropdownOpen}
               >
-                {selectedLineOption?.lineNumber && selectedLineOption?.lineId ? (
+                {selectedLineOption?.routeId ? (
+                  <NoticeRouteBadge routeId={selectedLineOption.routeId} regional={Boolean(selectedLineOption.regional)} />
+                ) : selectedLineOption?.lineNumber && selectedLineOption?.lineId ? (
                   <span className="flex items-center gap-1.5 min-w-0">
                     <TransitLineBadge lineId={selectedLineOption.lineId} lineNumber={selectedLineOption.lineNumber} size={20} className="shrink-0" />
                     {selectedLineOption.lineName && <span className="truncate">{selectedLineOption.lineName}</span>}
                   </span>
                 ) : (
-                  <span className="truncate">{selectedLineOption?.label ?? (network === "regional" ? "All Corridors" : "All Lines")}</span>
+                  <span className="truncate">{selectedLineOption?.label ?? lineCopy.allLabel}</span>
                 )}
                 <FilterOptionCount count={countHistoryOption(selectedLineId, selectedTypeId)} />
                 <ChevronDown size={13} className="shrink-0 ml-1.5" aria-hidden="true" />
@@ -568,7 +626,9 @@ export function AlertHistoryTimeline({
                         setIsLineDropdownOpen(false);
                       }}
                     >
-                      {option.lineNumber && option.lineId ? (
+                      {option.routeId ? (
+                        <NoticeRouteBadge routeId={option.routeId} regional={Boolean(option.regional)} />
+                      ) : option.lineNumber && option.lineId ? (
                         <span className="flex items-center gap-2 min-w-0">
                           <TransitLineBadge lineId={option.lineId} lineNumber={option.lineNumber} size={22} className="shrink-0" />
                           {option.lineName && <span className="truncate">{option.lineName}</span>}
@@ -612,8 +672,14 @@ export function AlertHistoryTimeline({
                 as="ul"
                 className="alert-history-line-filter-options"
               >
-                {availableFilterOptions(typeOptions.map(option => ({ ...option, count: countHistoryOption(selectedLineId, option.value) })), selectedTypeId, ALL_TYPES_VALUE).map((option) => (
-                  <li key={option.value}>
+                {availableFilterOptions(typeOptions.map(option => ({ ...option, count: countHistoryOption(selectedLineId, option.value) })), selectedTypeId, ALL_TYPES_VALUE).map((option, index, shown) => (
+                  <Fragment key={option.value}>
+                  {typeOptionsGrouped && option.group && option.group !== shown[index - 1]?.group ? (
+                    <li className="alert-history-sort-group-header alert-history-type-group-header" role="presentation">
+                      {option.group === "alerts" ? "Alerts" : "Notices"}
+                    </li>
+                  ) : null}
+                  <li>
                     <button
                       type="button"
                       className={`alert-history-line-filter-option ${selectedTypeId === option.value ? "selected" : ""}`}
@@ -633,6 +699,7 @@ export function AlertHistoryTimeline({
                       <FilterOptionCount count={countHistoryOption(selectedLineId, option.value)} />
                     </button>
                   </li>
+                  </Fragment>
                 ))}
               </DropdownMenuPortal>
             </div>
@@ -705,6 +772,7 @@ export function AlertHistoryTimeline({
           if (anchorFrameRef.current === null) anchorFrameRef.current = window.requestAnimationFrame(recordScrollAnchor);
         }}
       >
+        {startNote ? <p className="alert-history-start-note">{startNote}</p> : null}
         {loading ? (
           <p className="notification-settings-message alert-history-loading" role="status">
             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -712,11 +780,16 @@ export function AlertHistoryTimeline({
           </p>
         ) : visibleItems.length === 0 ? (
           <p className="notification-settings-note alert-history-empty">
-            No alert incidents match the selected filters.
+            {alertHistoryEmptyMessage(network, mode, period, history.length > 0)}
           </p>
         ) : (
           <>
-            <FilterResultCount shown={displayedItems.length} total={visibleItems.length} noun="incidents" />
+            <FilterResultCount
+              shown={displayedItems.length}
+              total={visibleItems.length}
+              noun="incidents"
+              subject={alertHistoryModeSubject(network, mode, visibleItems.length)}
+            />
             <ol className="alert-history-list" aria-busy={searchQuery !== deferredSearchQuery}>
               {displayedItems.map((item) => (
                 <HistoryIncident
@@ -724,8 +797,10 @@ export function AlertHistoryTimeline({
                   incident={item.incident}
                   latestEvent={item.latestEvent}
                   cleared={item.cleared}
+                  regional={network === "regional"}
                   highlighted={historyIncidentKey(item.incident) === focusIncidentKey}
-                  mapAction={viewableKeys
+                  // Notices get their View in N6 (plan 18).
+                  mapAction={viewableKeys && !isNoticeIncident(item.incident)
                     ? viewableKeys.has(historyIncidentKey(item.incident)) ? "available" : "unavailable"
                     : null}
                   viewing={viewedPreviewId !== null && viewedPreviewId === alertHistoryPreviewId(item.incident)}
@@ -758,12 +833,15 @@ const HistoryIncident = memo(function HistoryIncident({
   incident,
   latestEvent,
   cleared,
+  regional = false,
   highlighted = false,
   mapAction = null,
   viewing = false,
   onView,
   onClearView,
 }: AlertHistoryViewItem & {
+  /** GO/UP: notice routes read as GO/UP lines and GO Bus badges. */
+  regional?: boolean;
   highlighted?: boolean;
   /** Whether View can show this alert on the map; no button without a map. */
   mapAction?: "available" | "unavailable" | null;
@@ -782,8 +860,11 @@ const HistoryIncident = memo(function HistoryIncident({
   const category = historyCategory(incident);
   const events = historyEventsNewestFirst(incident.events);
   const latestState = historyLifecycleTone(incident.latestState || latestEvent.state);
-  const statusLabel = formatHistoryStateLabel(latestState);
+  const statusLabel = historyStatusLabel(incident, latestState);
+  const notice = isNoticeIncident(incident);
+  const noticePlace = notice ? noticeHistoryPlace(incident) : null;
   const facts = [
+    ...(notice ? noticeHistoryFacts(incident) : []),
     incident.displayDirection ? { label: "Direction", value: incident.displayDirection } : null,
     cause ? { label: "Cause", value: formatCause(cause) } : null,
     !cause && category ? { label: "Source Category", value: category } : null,
@@ -806,11 +887,18 @@ const HistoryIncident = memo(function HistoryIncident({
             className="alert-history-heading-top"
             style={{ alignItems: "center", display: "flex", flexDirection: "row", flexWrap: "nowrap", justifyContent: "space-between", width: "100%" }}
           >
-            <HistoryLineIdentity incident={incident} />
+            {notice ? <HistoryNoticeRoutes incident={incident} regional={regional} /> : <HistoryLineIdentity incident={incident} />}
             {time ? <HistoryTimestamp timestamp={time} primary /> : null}
           </div>
           {/* Where it happened reads with the line it happened on, ahead of the long source text. */}
-          {incident.location ? (
+          {notice ? (
+            noticePlace ? (
+              <div className="alert-history-fact alert-history-fact-location">
+                <span>{noticePlace.label}</span>
+                <strong>{noticePlace.value}</strong>
+              </div>
+            ) : null
+          ) : incident.location ? (
             <div className="alert-history-fact alert-history-fact-location">
               <span>{affectedStationLabel(incident.location)}</span>
               <strong><CompactImpactLocation location={incident.location} direction={incident.displayDirection} /></strong>
@@ -906,7 +994,7 @@ const HistoryIncident = memo(function HistoryIncident({
                     {historyDescription(event) ? <p className="alert-history-description">{historyDescription(event)}</p> : null}
                     {!event.description?.trim() ? <p>No description supplied in this snapshot.</p> : null}
                     <dl>
-                      <dt>{affectedStationLabel(event.location)}</dt><dd>{event.location || "Not supplied"}</dd>
+                      <dt>{notice ? "Location" : affectedStationLabel(event.location)}</dt><dd>{event.location || "Not supplied"}</dd>
                       <dt>Direction</dt><dd>{event.displayDirection || "Not supplied"}</dd>
                       {historyCause(event.cause) ? <><dt>Cause</dt><dd>{formatCause(event.cause)}</dd></> : null}
                       <dt>Source</dt><dd>{normalizeDashboardSourceLabel(event.source)}</dd>
@@ -931,12 +1019,6 @@ function historyLifecycleTone(state: string) {
   if (state === "cleared") return "cleared";
   if (state === "opened") return "opened";
   return "updated";
-}
-
-function formatHistoryStateLabel(state: string) {
-  if (state === "cleared") return "Cleared";
-  if (state === "updated") return "Updated";
-  return "Opened";
 }
 
 function HistoryAlertType({ eventType }: { eventType: string }) {
@@ -996,6 +1078,26 @@ function HistoryLineIdentity({ incident }: { incident: AlertHistoryIncident }) {
       >
         {hasLine ? incident.lineName ?? `Line ${incident.lineNumber}` : "Line Unavailable"}
       </span>
+    </div>
+  );
+}
+
+const NOTICE_CARD_ROUTES = 3;
+
+/** A notice's routes, as its Service Notices card shows them; its route type when it names none. */
+function HistoryNoticeRoutes({ incident, regional }: { incident: AlertHistoryIncident; regional: boolean }) {
+  const routes = noticeHistoryRoutes(incident);
+  const more = routes.length - NOTICE_CARD_ROUTES;
+  return (
+    <div className="alert-history-line-identity alert-history-notice-routes">
+      {routes.length ? routes.slice(0, NOTICE_CARD_ROUTES).map((routeId) => (
+        <NoticeRouteIdentity key={routeId} routeId={routeId} regional={regional} />
+      )) : (
+        <span className="alert-history-line-name min-w-0 truncate unknown">{incident.routeType || "No Route Specified"}</span>
+      )}
+      {more > 0 ? (
+        <span className="alert-history-notice-routes-more" aria-label={`and ${more} more ${more === 1 ? "route" : "routes"}`}>+{more}</span>
+      ) : null}
     </div>
   );
 }

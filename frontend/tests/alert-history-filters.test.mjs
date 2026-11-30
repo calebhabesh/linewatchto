@@ -572,3 +572,100 @@ describe("alert history filtering", () => {
     assert.equal(visible[1].incident.alertId, "ttc-route-2-warden");
   });
 });
+
+describe("alert history filters by mode (plan 18)", async () => {
+  const filters = await import("../src/components/alert-history-filters.ts");
+  const at = "2026-11-30T15:00:00-05:00";
+  const event = (id, state = "opened") => ({ id, state, label: "Notice Posted", happenedAt: at, title: "t", description: "", location: "", displayDirection: null, cause: null, source: "TTC Live Alerts" });
+  const alert = (id, lineId, eventType = "delay") => ({
+    incidentId: `alert-${id}`, alertId: `alert-${id}`, sourceId: null, lineId, lineNumber: lineId.replace(/^line-|^regional-/, "").toUpperCase(), lineName: null,
+    eventType, title: "Alert", location: "", displayDirection: null, source: "TTC Live Alerts", cause: null, status: "active", latestState: "opened",
+    latestEventAt: at, firstSeenAt: at, lastUpdatedAt: null, clearedAt: null, durationMinutes: null, events: [event(id)], kind: "alert", mode: "rail",
+  });
+  const notice = (id, routeIds, { category = "detour", stops = [], alertId = `ttc-surface-${id}`, title = "Notice" } = {}) => ({
+    ...alert(id, "line-1"), incidentId: `notice:ttc:${id}`, alertId, lineId: null, lineNumber: null,
+    eventType: category === "notice" ? "notice" : `notice-${category}`, title, kind: "notice", mode: "surface",
+    routeIds, stops, routeType: "Bus", category, timing: "live", beforeHistory: false,
+  });
+
+  it("offers only notice types in surface, and both groups in all", () => {
+    const surfaceNotices = [notice(1, ["504"]), notice(2, ["29"], { category: "no-service" })];
+    const surface = filters.buildAlertHistoryTypeOptions(surfaceNotices, "surface");
+    assert.deepEqual(surface.map((option) => option.value), ["all", "notice-no-service", "notice-detour"]);
+    assert.deepEqual(surface.map((option) => option.label), ["All Types", "No Service", "Detour"]);
+    assert.equal(filters.alertHistoryTypeOptionsGrouped(surface), false);
+
+    const all = filters.buildAlertHistoryTypeOptions([alert(3, "line-1"), ...surfaceNotices], "all");
+    assert.deepEqual(all.map((option) => option.group ?? null), [null, "alerts", "alerts", "alerts", "alerts", "notices", "notices"]);
+    assert.equal(filters.alertHistoryTypeOptionsGrouped(all), true);
+    // TTC rail with no notices reads as before: no group headings.
+    assert.equal(filters.alertHistoryTypeOptionsGrouped(filters.buildAlertHistoryTypeOptions([alert(3, "line-1")], "rail")), false);
+  });
+
+  it("resets a line or type selection the new mode doesn't offer, and keeps one it does", () => {
+    const surfaceNotices = [notice(1, ["504"])];
+    const surfaceTypes = filters.buildAlertHistoryTypeOptions(surfaceNotices, "surface");
+    const surfaceLines = filters.buildAlertHistoryLineOptions(surfaceNotices, "ttc");
+    assert.equal(filters.availableAlertHistorySelection("delay", surfaceTypes, ALL_TYPES_VALUE), ALL_TYPES_VALUE);
+    assert.equal(filters.availableAlertHistorySelection("line-1", surfaceLines, ALL_LINES_VALUE), ALL_LINES_VALUE);
+    assert.equal(filters.availableAlertHistorySelection("route:504", surfaceLines, ALL_LINES_VALUE), "route:504");
+
+    const all = [alert(3, "line-1"), ...surfaceNotices];
+    assert.equal(filters.availableAlertHistorySelection("line-1", filters.buildAlertHistoryLineOptions(all, "ttc"), ALL_LINES_VALUE), "line-1");
+    assert.equal(filters.availableAlertHistorySelection("delay", filters.buildAlertHistoryTypeOptions(all, "all"), ALL_TYPES_VALUE), "delay");
+  });
+
+  it("lists notice routes by canonical code after the lines, and a notice with none last", () => {
+    const options = filters.buildAlertHistoryLineOptions([
+      notice(1, ["505", "504"]), notice(2, [" 29 "]), notice(3, []), alert(4, "line-2"),
+    ], "ttc");
+    assert.deepEqual(options.map((option) => option.value), ["all", "line-2", "route:29", "route:504", "route:505", filters.NO_ROUTE_VALUE]);
+    assert.deepEqual(options.slice(2).map((option) => option.label), ["Route 29", "Route 504", "Route 505", "No Route Specified"]);
+    assert.equal(options[2].routeId, "29");
+  });
+
+  it("joins a GO/UP train notice to its corridor (GT is Kitchener) and keeps GO Bus routes apart", () => {
+    const corridorAlert = { ...alert(1, "regional-ki"), lineNumber: "KI", lineName: "Kitchener" };
+    const trainNotice = notice(2, ["GT"], { alertId: "regional-notice-2" });
+    const busNotice = notice(3, ["56"], { alertId: "regional-notice-3" });
+    const incidents = [corridorAlert, trainNotice, busNotice];
+
+    assert.deepEqual(filters.incidentLineValues(trainNotice, "regional"), ["regional-ki"]);
+    assert.deepEqual(filters.incidentLineValues(busNotice, "regional"), ["route:56"]);
+    const options = filters.buildAlertHistoryLineOptions(incidents, "regional");
+    assert.deepEqual(options.map((option) => option.value), ["all", "regional-ki", "route:56"]);
+    assert.equal(options[2].label, "GO Bus 56");
+
+    const kitchener = filters.filterAndSortAlertHistory(incidents, { statusFilter: "all", lineId: "regional-ki", searchQuery: "", network: "regional" });
+    assert.deepEqual(kitchener.map((item) => item.incident.incidentId).sort(), ["alert-1", "notice:ttc:2"]);
+  });
+
+  it("filters a notice under any route it names", () => {
+    const incidents = [notice(1, ["504", "505"]), notice(2, ["29"]), alert(3, "line-1")];
+    const on505 = filters.filterAndSortAlertHistory(incidents, { statusFilter: "all", lineId: "route:505", searchQuery: "" });
+    assert.deepEqual(on505.map((item) => item.incident.incidentId), ["notice:ttc:1"]);
+  });
+
+  it("searches notice route numbers, route names and stop names and numbers", () => {
+    const incidents = [
+      notice(1, ["504"], { stops: [{ stopId: "1234", stopName: "King St West at Spadina Ave" }] }),
+      notice(2, ["29"]),
+      notice(3, ["56"], { alertId: "regional-notice-3" }),
+    ];
+    const search = (searchQuery) => filters.filterAndSortAlertHistory(incidents, { statusFilter: "all", lineId: ALL_LINES_VALUE, searchQuery })
+      .map((item) => item.incident.incidentId);
+    assert.deepEqual(search("spadina"), ["notice:ttc:1"]);
+    assert.deepEqual(search("1234"), ["notice:ttc:1"]);
+    assert.deepEqual(search("route 29"), ["notice:ttc:2"]);
+    assert.deepEqual(search("go bus 56"), ["notice:ttc:3"]);
+    assert.deepEqual(search("detour").length, 3);
+  });
+
+  it("names notice types by their Service Notices category", () => {
+    assert.equal(filters.formatAlertTypeName("notice-detour"), "Detour");
+    assert.equal(filters.formatAlertTypeName("notice-service-change"), "Service Change");
+    assert.equal(filters.formatAlertTypeName("notice"), "Notice");
+    assert.equal(filters.isNoticeEventType("notice-no-service"), true);
+    assert.equal(filters.isNoticeEventType("delay"), false);
+  });
+});

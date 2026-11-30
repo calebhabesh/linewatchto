@@ -71,9 +71,10 @@ describe("surface notices panel and routing source verification", () => {
     assert.match(panelSource, /Search line, station, or notice/);
     assert.match(panelSource, /REGIONAL_STATION_SEARCH_LINES/);
     assert.match(panelSource, /visibleCategories/);
-    assert.match(panelSource, /regional-line-identity/);
+    assert.match(panelSource, /<NoticeRouteIdentity key=\{routeId\} routeId=\{routeId\} regional=\{regional\} \/>/);
+    assert.match(noticeBadgeSource, /regional-line-identity/);
     assert.match(panelSource, /aria-hidden="true">·<\/span>/);
-    assert.doesNotMatch(panelSource, /regional-line-identity[^\n]+rounded border/);
+    assert.doesNotMatch(noticeBadgeSource, /regional-line-identity[^\n]+rounded border/);
     assert.match(panelSource, /Station \/ Lines Affected/);
     assert.match(panelSource, /displayRouteGroups/);
     assert.match(panelSource, /notices: \[notice\]/);

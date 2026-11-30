@@ -60,7 +60,7 @@ describe("alert history data adapter", () => {
 
     const result = await getAlertHistory("today", "ttc");
 
-    assert.equal(calls[0].url, "/api/alert-history?period=today&network=ttc&limit=5000");
+    assert.equal(calls[0].url, "/api/alert-history?period=today&network=ttc&mode=rail&limit=5000");
     assert.equal(calls[0].options.credentials, "include");
     assert.equal(result.source, "backend");
     assert.equal(result.data.incidents[0].incidentId, "ttc-route-1:occurrence:1");
@@ -86,7 +86,34 @@ describe("alert history data adapter", () => {
 
     await getAlertHistory("7d", "regional");
 
-    assert.equal(calls[0], "/api/alert-history?period=7d&network=regional&limit=5000");
+    assert.equal(calls[0], "/api/alert-history?period=7d&network=regional&mode=rail&limit=5000");
+  });
+
+  it("always sends the mode, since a request without one gets rail alerts only", async () => {
+    const calls = [];
+    global.fetch = async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => ({ ...emptyAlertHistory, mode: "surface", noticeHistoryStartedAt: "2026-11-30T21:04:59Z" }) };
+    };
+
+    const surface = await getAlertHistory("30d", "ttc", "surface");
+    await getAlertHistory("today", "regional", "all");
+
+    assert.equal(calls[0], "/api/alert-history?period=30d&network=ttc&mode=surface&limit=5000");
+    assert.equal(calls[1], "/api/alert-history?period=today&network=regional&mode=all&limit=5000");
+    assert.equal(surface.data.noticeHistoryStartedAt, "2026-11-30T21:04:59Z");
+  });
+
+  it("keeps the requested mode on an empty fallback", async () => {
+    global.fetch = async () => {
+      throw new Error("offline");
+    };
+
+    const result = await getAlertHistory("today", "ttc", "surface");
+
+    assert.equal(result.source, "fallback");
+    assert.equal(result.data.mode, "surface");
+    assert.deepEqual(result.data.incidents, []);
   });
 
   it("falls back to an empty history when the backend is unavailable", async () => {

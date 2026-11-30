@@ -12,6 +12,8 @@
    ========================================================================== */
 
 .alert-history-panel {
+  /* The mode selector shows its names only when the panel has room. */
+  container: alert-history-panel / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -21,6 +23,111 @@
   max-width: 100%;
   overflow: hidden;
   width: 100%;
+}
+
+/* ==========================================================================
+   Mode Selector (All | trains | surface) in the panel header
+   ========================================================================== */
+
+/* Fixed columns keep every segment's width across selection and themes. */
+.alert-history-mode-filter.account-network-filter[data-options-count="3"] {
+  --alert-history-mode-column: 32px;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, var(--alert-history-mode-column));
+  width: auto;
+}
+
+.alert-history-mode-filter[data-mode="all"] .alert-history-mode-glider {
+  transform: translateX(0);
+}
+
+.alert-history-mode-filter[data-mode="rail"] .alert-history-mode-glider {
+  transform: translateX(calc(100% + 3px));
+}
+
+.alert-history-mode-filter[data-mode="surface"] .alert-history-mode-glider {
+  transform: translateX(calc(200% + 6px));
+}
+
+.alert-history-mode-filter button {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.3rem;
+  justify-content: center;
+  min-height: 30px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+.alert-history-mode-filter button:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 1px;
+}
+
+.alert-history-mode-name {
+  display: none;
+}
+
+/* Names fit beside the untruncated title from about 700px of header. */
+@container alert-history-panel (min-width: 720px) {
+  .alert-history-mode-filter.account-network-filter[data-options-count="3"] {
+    --alert-history-mode-column: 136px;
+  }
+
+  .alert-history-mode-name {
+    display: inline;
+  }
+}
+
+/* A 360px phone has no room for the title's icon beside the selector; the title itself never truncates. */
+@container alert-history-panel (max-width: 408px) {
+  .alert-history-panel .panel-header-title-wrap > .panel-header-icon {
+    display: none;
+  }
+
+  .alert-history-panel .panel-header-title-group {
+    gap: 8px;
+  }
+
+  .alert-history-panel .panel-header-actions {
+    gap: 6px;
+  }
+}
+
+.motion-paused .alert-history-mode-glider {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert-history-mode-glider {
+    transition: none;
+  }
+}
+
+.high-contrast .alert-history-mode-filter {
+  background: #000000;
+  border-color: #ffffff;
+  box-shadow: none;
+}
+
+.high-contrast .alert-history-mode-filter button {
+  color: #ffffff;
+}
+
+.high-contrast .alert-history-mode-filter .alert-history-mode-glider {
+  background: #ffffff;
+  border: none;
+  box-shadow: none;
+}
+
+.high-contrast .alert-history-mode-filter button[aria-pressed="true"] {
+  color: #000000;
+}
+
+.high-contrast .alert-history-mode-filter button:focus-visible {
+  outline-color: #ffff00;
 }
 
 /* ==========================================================================
@@ -1084,4 +1191,53 @@
 
 .alert-history-snapshot dd {
   margin: 0;
+}
+
+/* ==========================================================================
+   Notice records (plan 18): routes in the line slot, notice history start
+   ========================================================================== */
+
+.alert-history-notice-routes {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.alert-history-notice-routes > * {
+  flex: 0 0 auto;
+}
+
+/* Sized like the 24px line badge an alert card leads with. */
+.alert-history-notice-routes .notice-route-badge.route-code-badge {
+  --route-badge-size: 24px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.alert-history-notice-routes-more {
+  color: rgb(100, 116, 139);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.dark .alert-history-notice-routes-more {
+  color: rgb(148, 163, 184);
+}
+
+.alert-history-start-note {
+  color: rgb(71, 85, 105);
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.dark .alert-history-start-note {
+  color: rgb(148, 163, 184);
+}
+
+.high-contrast .alert-history-start-note,
+.high-contrast .alert-history-notice-routes-more {
+  color: #ffffff;
 }

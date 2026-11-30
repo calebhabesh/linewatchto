@@ -1,3 +1,4 @@
+import type { AlertHistoryMode } from "./alert-history-mode.ts";
 import type { NetworkId } from "./regional-data";
 
 export type AlertHistoryPeriod = "today" | "7d" | "30d";
@@ -39,7 +40,23 @@ export type AlertHistoryIncident = {
   events: AlertHistoryEvent[];
   /** Stations the alert named along its line (GO/UP: every one listed; TTC: its ends). */
   stationIds?: string[];
+  /** `rail` or `surface` (plan 18). */
+  mode?: "rail" | "surface" | string;
+  /** `alert` (a rail alert) or `notice` (a recorded Service Notice). */
+  kind?: "alert" | "notice" | string;
+  // Notice fields, null on alerts.
+  routeIds?: string[] | null;
+  stops?: AlertHistoryStop[] | null;
+  routeType?: string | null;
+  category?: string | null;
+  /** `live` or `planned` (TTC); null when the source doesn't say. */
+  timing?: string | null;
+  url?: string | null;
+  /** Listed when recording began: no opening time or duration is known. */
+  beforeHistory?: boolean | null;
 };
+
+export type AlertHistoryStop = { stopId: string | null; stopName: string | null };
 
 type AlertHistoryResponse = {
   generatedAt: string;
@@ -47,6 +64,9 @@ type AlertHistoryResponse = {
   since: string;
   until: string;
   incidents: AlertHistoryIncident[];
+  mode?: AlertHistoryMode | "alerts" | string;
+  /** When this network's notice history began; null before its first recorded poll. */
+  noticeHistoryStartedAt?: string | null;
 };
 
 type AlertHistoryResult = {
@@ -65,11 +85,14 @@ export const emptyAlertHistory: AlertHistoryResponse = {
 export async function getAlertHistory(
   period: AlertHistoryPeriod = "today",
   network: NetworkId = "ttc",
+  // Always sent: without a mode the API answers rail alerts only ("alerts").
+  mode: AlertHistoryMode = "rail",
   limit = 5000,
 ): Promise<AlertHistoryResult> {
   const params = new URLSearchParams({
     period,
     network,
+    mode,
     limit: String(limit),
   });
 
@@ -88,6 +111,7 @@ export async function getAlertHistory(
       data: {
         ...emptyAlertHistory,
         period,
+        mode,
       },
     };
   }

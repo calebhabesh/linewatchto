@@ -20,8 +20,8 @@ and [testing](../testing.md) before Playwright work.
 | N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
 | N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
 | N3 | GO/UP notice recording | Done 2026-11-30 (committed; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in N4's tree (see N4 results) |
-| N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (uncommitted, for review) |
-| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Not started |
+| N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (committed, `5434bc73`; not yet on `main`) |
+| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (committed; not yet on `main`) |
 | N6 | View for notice records, notification taps, browser coverage | Not started |
 | N7 | Close: measurements, docs, claims, release | Not started |
 
@@ -387,6 +387,85 @@ were written by HEAD `24beaa5c`'s service on that dataset. The advisory test
 fails on the old query, and the fold tests fail with the fold off. Full backend
 suite (working tree, including the unrelated commute changes): 1,795 tests, 0
 failures, 3 skipped (pre-existing opt-in skips).
+
+### N5 results (2026-11-30)
+
+Rechecked at HEAD `5434bc73` (N4 committed; clean tree). The N4 results,
+handoff and amended Decisions held: a request without a mode gets `alerts`, so
+`getAlertHistory(period, network, mode)` always sends one (default `rail`). The
+dev backend still runs pre-N4 code and ignores `mode`, so browser checks stubbed
+`/api/alert-history` per mode with dev's real rail incidents plus notice
+incidents in N4's shape. Decisions taken here, within the plan's delegation:
+
+- **Preference:** `src/app/alert-history-mode.ts` owns the key, the per-network
+  read and save (each in try/catch; unknown, malformed or non-object values
+  read as unset) and the precedence (`initialAlertHistoryMode`). The panel is
+  client-only (`ssr: false`), so it reads the saved mode on first render with
+  no flash. `AlertHistoryPanel` owns the mode; switching network while open
+  shows that network's saved mode. A tap opens `destination.mode` (rail when
+  unset) without saving; choosing a mode always saves.
+- **Selector:** All | trains | surface on the glider control, 32px fixed
+  columns (stable across selection), `TrainFront` and `Bus` icons with the full
+  names as accessible names. Names show from a 720px panel (container query),
+  which today means phone sheets of 720–767px; the 552–560px desktop panel and
+  phones below 720px show icons. Reduced motion and `.motion-paused` stop the
+  glider; high contrast inverts the pressed segment; focus ring is explicit.
+- **Title never truncates:** at 360px the header was 73px short. On phones the
+  title uses the existing compact size (`mobile-sheets.css`), and below a 408px
+  panel the decorative History icon hides and header gaps tighten. Measured
+  untruncated at 360, 390, 412 and 767px, 1440px and 1680×905@1.333. The phone
+  rule sizing every header button 44×44 now skips segmented-control options
+  (`:where(:not(.account-network-filter button))`, specificity unchanged).
+- **Notices in GO/UP `rail`:** GO/UP `rail` lists train notices, so its summary
+  reads "GO/UP Rail alerts and notices", the notice-history start note shows
+  there too (the plan named surface and `all`), and the Type menu heads Alerts
+  and Notices whenever both kinds are offered, not only in `all`.
+- **Line / Route filter:** Line (Corr on GO/UP), Route, or Line / Route (Corr /
+  Route) by mode; in `all` the trigger's all-option reads "All", since the
+  longer prefix leaves room for little more. Notice routes are canonical
+  (`canonicalNoticeRoute`), one option each with the Service Notices badge; a
+  GO/UP train notice's line code joins its corridor's option, so a corridor
+  filter shows both its alerts and its train notices. Notices naming no route
+  are No Route Specified. Selections the new mode doesn't offer reset to All
+  after it loads (`availableAlertHistorySelection`); period, status and search
+  carry over.
+- **Shared helpers:** `noticeRouteLabel` and `regionalNoticeLine`
+  (`notice-filters.ts`) and `NoticeRouteIdentity` (`SurfaceNoticeMapStrip.tsx`)
+  replace the Service Notices panel's private copies; the panel uses them.
+- **Notice cards:** route badges (24px, three then +N) in the line slot; a
+  stops summary ("A, B and 3 more") in the location slot, since a notice's
+  location line just joins its stops (checked on dev's panel data); category
+  as the type badge (`notice-<category>` reads Detour, No Service…); Timing
+  when the source gives it; First Seen "Listed before history began" and no
+  duration. The status pill reads Posted (Listed before history), Updated or
+  No Longer Listed; lifecycle labels come from the API. Search adds route
+  codes and names, stop numbers and names, category and route type. Notice
+  cards have no View button until N6 (`mapAction` is null for notices).
+- **Copy:** summaries and empty states name the mode ("Showing 3 of 3 matching
+  Streetcar & Bus notices", "No GO Bus notices in the last 7 days."). The start
+  note shows only for backend responses, never the offline fallback, which
+  stays empty as before.
+
+Checks: `test:fast` 2,657 tests, 0 failures; `typecheck` clean; `lint` 0
+errors (15 warnings, all in untouched files). New or extended:
+`alert-history-mode.test.mjs` (precedence, per network, storage throwing,
+unknown and malformed values, a tap not saving, copy, start note),
+`alert-history-filters.test.mjs` (mode type options and grouping, resets,
+route options, corridor join with GT → KI, route filtering, search),
+`alert-history-details.test.mjs` (status labels, routes, stops summary,
+place, facts), `alert-history-data.test.mjs` (mode always sent, fallback). A
+headless matrix on the dev server (360, 767, 1440, 1680×905@1.333; both
+networks; both themes; each mode) found no title truncation, stable segment
+widths and no page overflow, and saved `{ "ttc": … }` / `{ "regional": … }`
+independently. Keyboard Enter switched and saved; high contrast checked at
+1440. Not checked: the real N4 API end to end (dev backend not restarted).
+
+N5 handoff (for N6): `AlertHistoryFocus.mode` is where a notice tap names its
+mode; the panel opens it without saving. `savedHistoryView` stores the mode,
+and `restoredAlertHistoryMode(network)` feeds the panel's precedence on Back.
+Notice cards pass `mapAction={null}` in `AlertHistoryTimeline` (comment
+"Notices get their View in N6"); `resolveAlertHistoryMapTarget` returns null for
+notices today. `HistoryIncident` takes a `regional` prop for route identity.
 
 ## Decisions
 

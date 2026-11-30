@@ -1,9 +1,22 @@
 import type { SurfaceNoticeDetail } from "./surface-notice-data.ts";
+import { REGIONAL_ROUTE_DEFINITIONS } from "./regional-data.ts";
 
 export const canonicalNoticeRoute = (route: string) => {
   const code = route.trim().toUpperCase();
   return code === "GT" ? "KI" : code;
 };
+
+/** The GO/UP rail line a notice's route code names (GT is Kitchener), if any. */
+export function regionalNoticeLine(route: string) {
+  const code = canonicalNoticeRoute(route);
+  return REGIONAL_ROUTE_DEFINITIONS.find((line) => line.number === code) ?? null;
+}
+
+/** "Route 504", "GO Bus 56" or a GO/UP line's name, as the Service Notices filters read. */
+export function noticeRouteLabel(route: string, regional: boolean) {
+  const code = canonicalNoticeRoute(route);
+  return regional ? regionalNoticeLine(code)?.name ?? `GO Bus ${code}` : `Route ${code}`;
+}
 
 export function matchesNoticeFilters(notice: SurfaceNoticeDetail, filters: {
   route?: string; service?: string; category?: string; timing?: string; query?: string;

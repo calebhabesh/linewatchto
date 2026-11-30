@@ -14,10 +14,16 @@ export function FilterSearchRow({ children, active, onReset }: {
   </div>;
 }
 
-export function FilterResultCount({ shown, total, noun }: { shown: number; total: number; noun: "incidents" | "notices" }) {
-  const nounText = noun === "incidents"
+export function FilterResultCount({ shown, total, noun, subject }: {
+  shown: number;
+  total: number;
+  noun: "incidents" | "notices";
+  /** Names what is counted in place of the noun ("Streetcar & Bus notices"). */
+  subject?: string;
+}) {
+  const nounText = subject ?? (noun === "incidents"
     ? (total === 1 ? "incident" : "incidents")
-    : (total === 1 ? "notice" : "notices");
+    : (total === 1 ? "notice" : "notices"));
   return <span className="filter-result-count" role="status">
     Showing <strong>{shown}</strong> of <strong>{total}</strong> matching {nounText}
   </span>;

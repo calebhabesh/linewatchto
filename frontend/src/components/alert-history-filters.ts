@@ -2,6 +2,10 @@ import type {
   AlertHistoryEvent,
   AlertHistoryIncident,
 } from "../app/alert-history-data";
+import type { AlertHistoryMode } from "../app/alert-history-mode.ts";
+import { canonicalNoticeRoute, noticeRouteLabel, regionalNoticeLine } from "../app/notice-filters.ts";
+import type { NetworkId } from "../app/regional-data.ts";
+import { surfaceNoticeCategoryLabel } from "../app/surface-notice-groups.ts";
 
 export type AlertHistoryStatusFilter = "all" | "active" | "cleared";
 
@@ -12,6 +16,9 @@ export type AlertHistoryLineOption = {
   lineId?: string | null;
   lineNumber?: string | null;
   lineName?: string | null;
+  /** A notice route (canonical code), drawn with the Service Notices badge. */
+  routeId?: string;
+  regional?: boolean;
 };
 
 export type AlertHistorySortGroup = {
@@ -32,6 +39,8 @@ export type AlertHistoryTypeOption = {
   value: string;
   label: string;
   eventType: string | null;
+  /** Listed under Alerts or Notices when both kinds are offered. */
+  group?: "alerts" | "notices";
 };
 
 export type AlertHistoryViewItem = {
@@ -50,11 +59,15 @@ export type AlertHistoryFilterControls = {
   sortBy?: string;
   since?: string;
   until?: string;
+  /** Which network's routes a notice's route codes name (GO/UP line codes join their corridor). */
+  network?: NetworkId;
 };
 
 export const ALL_LINES_VALUE = "all";
 export const ALL_TYPES_VALUE = "all";
 export const UNKNOWN_LINE_VALUE = "__unknown";
+export const NO_ROUTE_VALUE = "__no-route";
+const ROUTE_VALUE_PREFIX = "route:";
 export const MOST_RECENT_SORT_VALUE = "most-recent";
 
 export const SORT_MOST_RECENT = "most-recent";
@@ -119,7 +132,7 @@ export function filterAndSortAlertHistory(
 
     if (
       controls.lineId !== ALL_LINES_VALUE &&
-      lineValue(incident) !== controls.lineId
+      !incidentLineValues(incident, controls.network).includes(controls.lineId)
     ) {
       return [];
     }
@@ -363,6 +376,7 @@ function eventFallsWithinWindow(event: AlertHistoryEvent, since?: string, until?
 
 export function buildAlertHistoryLineOptions(
   incidents: AlertHistoryIncident[],
+  network: NetworkId = "ttc",
 ): AlertHistoryLineOption[] {
   const byValue = new Map<string, AlertHistoryLineOption>();
 
@@ -373,6 +387,12 @@ export function buildAlertHistoryLineOptions(
   });
 
   for (const incident of incidents) {
+    if (isNoticeIncident(incident)) {
+      for (const value of incidentLineValues(incident, network)) {
+        if (!byValue.has(value)) byValue.set(value, noticeLineOption(value, network));
+      }
+      continue;
+    }
     const value = lineValue(incident);
     if (byValue.has(value)) {
       continue;
@@ -395,42 +415,59 @@ export function buildAlertHistoryLineOptions(
   });
 }
 
+/**
+ * The rail alert kinds (always offered where the mode lists alerts) and each
+ * notice category present. Notice options follow the alert ones; both carry
+ * their group so `all` (and GO/UP `rail`) can head them Alerts and Notices.
+ */
 export function buildAlertHistoryTypeOptions(
   incidents: AlertHistoryIncident[],
+  mode: AlertHistoryMode = "rail",
 ): AlertHistoryTypeOption[] {
-  const options: AlertHistoryTypeOption[] = [
-    { value: ALL_TYPES_VALUE, label: "All Types", eventType: null },
-  ];
-
+  const alertOptions: AlertHistoryTypeOption[] = [];
+  const noticeOptions: AlertHistoryTypeOption[] = [];
   const seen = new Set<string>();
+  const add = (eventType: string) => {
+    const key = normalizeEventTypeKey(eventType);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const notice = isNoticeEventType(key);
+    (notice ? noticeOptions : alertOptions).push({
+      value: key,
+      label: formatAlertTypeName(eventType),
+      eventType,
+      group: notice ? "notices" : "alerts",
+    });
+  };
 
-  for (const type of STANDARD_ALERT_TYPES) {
-    const key = normalizeEventTypeKey(type);
-    if (!seen.has(key)) {
-      seen.add(key);
-      options.push({
-        value: key,
-        label: formatAlertTypeName(type),
-        eventType: type,
-      });
-    }
-  }
-
+  if (mode !== "surface") STANDARD_ALERT_TYPES.forEach(add);
   for (const incident of incidents) {
-    if (incident.eventType) {
-      const key = normalizeEventTypeKey(incident.eventType);
-      if (!seen.has(key)) {
-        seen.add(key);
-        options.push({
-          value: key,
-          label: formatAlertTypeName(incident.eventType),
-          eventType: incident.eventType,
-        });
-      }
-    }
+    if (incident.eventType) add(incident.eventType);
   }
+  noticeOptions.sort((a, b) => noticeTypeRank(a.value) - noticeTypeRank(b.value) || a.label.localeCompare(b.label));
 
-  return options;
+  return [
+    { value: ALL_TYPES_VALUE, label: "All Types", eventType: null },
+    ...alertOptions,
+    ...noticeOptions,
+  ];
+}
+
+/** Whether the type options mix alerts and notices, so the menu heads each group. */
+export function alertHistoryTypeOptionsGrouped(options: AlertHistoryTypeOption[]) {
+  return options.some((option) => option.group === "alerts") && options.some((option) => option.group === "notices");
+}
+
+/**
+ * A Line / Route or Type selection the current options don't offer (after a
+ * mode switch, say) falls back to All; one still offered is kept.
+ */
+export function availableAlertHistorySelection(
+  value: string,
+  options: ReadonlyArray<{ value: string }>,
+  allValue = ALL_LINES_VALUE,
+) {
+  return value === allValue || options.some((option) => option.value === value) ? value : allValue;
 }
 
 export function buildAlertHistorySortGroups(): AlertHistorySortGroup[] {
@@ -516,6 +553,24 @@ export function buildAlertHistorySortOptions(
   return options;
 }
 
+const NOTICE_TYPE_ORDER = ["notice-no-service", "notice-detour", "notice-bypass", "notice-service-change", "notice"];
+
+function noticeTypeRank(key: string) {
+  const rank = NOTICE_TYPE_ORDER.indexOf(key);
+  return rank === -1 ? NOTICE_TYPE_ORDER.length : rank;
+}
+
+/** A recorded Service Notice (plan 18), rather than a rail alert. */
+export function isNoticeIncident(incident: AlertHistoryIncident) {
+  return incident.kind === "notice";
+}
+
+/** Notice event types are `notice` or `notice-<category>`, apart from every rail kind. */
+export function isNoticeEventType(eventType: string) {
+  const normalized = (eventType || "").trim().toLowerCase();
+  return normalized === "notice" || normalized.startsWith("notice-");
+}
+
 export function normalizeEventTypeKey(eventType: string): string {
   const normalized = (eventType || "").trim().toLowerCase();
   if (
@@ -549,6 +604,9 @@ export function isSameEventType(typeA: string, typeB: string): boolean {
 export function formatAlertTypeName(eventType: string): string {
   if (!eventType) return "Alert";
   const normalized = eventType.trim().toLowerCase();
+  if (isNoticeEventType(normalized)) {
+    return surfaceNoticeCategoryLabel(normalized.slice("notice-".length) || "notice");
+  }
   if (
     normalized === "suspension" ||
     normalized === "active-alert" ||
@@ -607,6 +665,7 @@ function buildIncidentSearchText(incident: AlertHistoryIncident): string {
     incident.source,
     incident.cause,
     incident.status,
+    ...noticeSearchTerms(incident),
     ...incident.events.flatMap((event) => [
       event.state,
       event.label,
@@ -620,12 +679,71 @@ function buildIncidentSearchText(incident: AlertHistoryIncident): string {
   ].filter(Boolean).join(" "));
 }
 
+/** Route codes and their names, stops by number and name, and the notice's kind. */
+function noticeSearchTerms(incident: AlertHistoryIncident): Array<string | null | undefined> {
+  if (!isNoticeIncident(incident)) return [];
+  const regional = incident.alertId.startsWith("regional-");
+  const routes = (incident.routeIds ?? []).map(canonicalNoticeRoute).filter(Boolean);
+  return [
+    ...(incident.routeIds ?? []),
+    ...routes.map((route) => noticeRouteLabel(route, regional)),
+    ...(incident.stops ?? []).flatMap((stop) => [stop.stopId, stop.stopName]),
+    incident.routeType,
+    incident.category ? surfaceNoticeCategoryLabel(incident.category) : null,
+    incident.timing,
+  ];
+}
+
 function normalizeSearchText(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function lineValue(incident: AlertHistoryIncident): string {
   return incident.lineId || UNKNOWN_LINE_VALUE;
+}
+
+const lineValueCache = new WeakMap<AlertHistoryIncident, { network: NetworkId; values: string[] }>();
+
+/**
+ * The Line / Route values an incident falls under: an alert's line, or each
+ * route a notice names (canonical, so GT is KI). On GO/UP a rail line code
+ * joins its corridor's option; a notice naming no route is No Route Specified.
+ */
+export function incidentLineValues(incident: AlertHistoryIncident, network: NetworkId = "ttc"): string[] {
+  if (!isNoticeIncident(incident)) return [lineValue(incident)];
+  const cached = lineValueCache.get(incident);
+  if (cached?.network === network) return cached.values;
+  const routes = [...new Set((incident.routeIds ?? []).map(canonicalNoticeRoute).filter(Boolean))];
+  const values = routes.length
+    ? [...new Set(routes.map((route) => (network === "regional" ? regionalNoticeLine(route)?.id : null) ?? `${ROUTE_VALUE_PREFIX}${route}`))]
+    : [NO_ROUTE_VALUE];
+  lineValueCache.set(incident, { network, values });
+  return values;
+}
+
+function noticeLineOption(value: string, network: NetworkId): AlertHistoryLineOption {
+  if (value === NO_ROUTE_VALUE) {
+    return { value, label: "No Route Specified", sortKey: Number.MAX_SAFE_INTEGER };
+  }
+  if (value.startsWith(ROUTE_VALUE_PREFIX)) {
+    const route = value.slice(ROUTE_VALUE_PREFIX.length);
+    return { value, label: noticeRouteLabel(route, network === "regional"), sortKey: routeSortKey(route), routeId: route, regional: network === "regional" };
+  }
+  const line = regionalNoticeLine(value.replace(/^regional-/, ""));
+  return {
+    value,
+    label: line ? `Line ${line.number} ${line.name}` : value,
+    sortKey: 999,
+    lineId: value,
+    lineNumber: line?.number ?? null,
+    lineName: line?.name ?? null,
+  };
+}
+
+/** Routes follow the lines, in route-number order. */
+function routeSortKey(route: string) {
+  const number = Number.parseInt(route, 10);
+  return Number.isFinite(number) ? 1_000 + number : 100_000;
 }
 
 function lineOptionLabel(incident: AlertHistoryIncident): string {
@@ -638,6 +756,10 @@ function lineOptionLabel(incident: AlertHistoryIncident): string {
 }
 
 function lineSortKey(incident: AlertHistoryIncident): number {
+  if (isNoticeIncident(incident)) {
+    const route = incident.routeIds?.[0];
+    return route ? routeSortKey(canonicalNoticeRoute(route)) : Number.MAX_SAFE_INTEGER;
+  }
   if (incident.lineId) {
     const knownOrder = TTC_LINE_ORDER.get(incident.lineId);
     if (knownOrder !== undefined) {

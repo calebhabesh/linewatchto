@@ -1,8 +1,11 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { goBusRouteColor, goBusRouteTextColor } from "../app/go-bus-route-colors";
+import { canonicalNoticeRoute } from "../app/notice-filters";
+import { REGIONAL_STATION_SEARCH_LINES } from "../app/station-search";
 import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { ttcRouteBadgeStyle } from "../app/ttc-route-badge";
 
@@ -18,6 +21,21 @@ export function NoticeRouteBadge({ routeId, regional }: { routeId: string; regio
       {routeId}
     </span>
   );
+}
+
+/** A notice's route as the Service Notices list shows it: a GO/UP line's icon and name, or a route badge. */
+export function NoticeRouteIdentity({ routeId, regional }: { routeId: string; regional: boolean }) {
+  const code = canonicalNoticeRoute(routeId);
+  const line = regional ? REGIONAL_STATION_SEARCH_LINES.find((candidate) => candidate.number === code) : null;
+  if (line) {
+    return (
+      <span className="regional-line-identity inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+        <Image src={line.icon} alt="" width={16} height={16} className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {line.name}
+      </span>
+    );
+  }
+  return <NoticeRouteBadge routeId={routeId} regional={regional} />;
 }
 
 const STRIP_BADGES = 2;

@@ -36,3 +36,43 @@ test("snapshot changes include removed fields without treating clearance as a na
   assert.deepEqual(historyEventsNewestFirst(events).map(e => e.id), [2, 1]);
   assert.deepEqual(events.map(e => e.id), [1, 2]);
 });
+
+test("notice cards read Posted, Updated and No Longer Listed, never Cleared or Opened", async () => {
+  const { historyStatusLabel } = await import("../src/components/alert-history-details.ts");
+  assert.equal(historyStatusLabel({ kind: "notice", beforeHistory: false }, "opened"), "Posted");
+  assert.equal(historyStatusLabel({ kind: "notice", beforeHistory: true }, "opened"), "Listed");
+  assert.equal(historyStatusLabel({ kind: "notice" }, "updated"), "Updated");
+  assert.equal(historyStatusLabel({ kind: "notice" }, "cleared"), "No Longer Listed");
+  assert.equal(historyStatusLabel({ kind: "alert" }, "opened"), "Opened");
+  assert.equal(historyStatusLabel({}, "cleared"), "Cleared");
+});
+
+test("notice cards summarize routes, stops, timing and a listing before history began", async () => {
+  const { noticeHistoryRoutes, noticeStopsSummary, noticeHistoryPlace, noticeHistoryFacts, noticeTimingLabel } =
+    await import("../src/components/alert-history-details.ts");
+  assert.deepEqual(noticeHistoryRoutes({ routeIds: ["gt", "KI", "504", ""] }), ["KI", "504"]);
+  assert.deepEqual(noticeHistoryRoutes({ routeIds: null }), []);
+
+  assert.equal(noticeStopsSummary([]), null);
+  assert.deepEqual(noticeStopsSummary([{ stopId: "1", stopName: "King St West at Spadina Ave" }]), { label: "Stop", value: "King St West at Spadina Ave" });
+  assert.deepEqual(
+    noticeStopsSummary([
+      { stopId: "1", stopName: "A" }, { stopId: "2", stopName: "B" }, { stopId: "3", stopName: "A" }, { stopId: "4", stopName: null }, { stopId: null, stopName: "C" },
+    ]),
+    { label: "Stops", value: "A, B and 2 more" },
+  );
+
+  // A notice's location line joins its stops, so the stops summary takes its place.
+  assert.deepEqual(noticeHistoryPlace({ stops: [{ stopId: "1", stopName: "A" }, { stopId: "2", stopName: "B" }], location: "A to B" }), { label: "Stops", value: "A, B" });
+  assert.deepEqual(noticeHistoryPlace({ stops: [], location: "Highway 407 Bus Terminal" }), { label: "Location", value: "Highway 407 Bus Terminal" });
+  assert.equal(noticeHistoryPlace({ stops: null, location: " " }), null);
+
+  assert.equal(noticeTimingLabel("live"), "Live");
+  assert.equal(noticeTimingLabel("PLANNED"), "Planned");
+  assert.equal(noticeTimingLabel(null), null);
+  assert.deepEqual(noticeHistoryFacts({ timing: "planned", beforeHistory: true }), [
+    { label: "Timing", value: "Planned" },
+    { label: "First Seen", value: "Listed before history began" },
+  ]);
+  assert.deepEqual(noticeHistoryFacts({ timing: null, beforeHistory: false }), []);
+});

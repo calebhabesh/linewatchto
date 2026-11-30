@@ -44,7 +44,8 @@ describe("alert history timeline UI", () => {
   it("loads the history for the active TTC or GO/UP map mode", () => {
     assert.match(panelSource, /network: NetworkId/);
     assert.match(panelSource, /<AlertHistoryTimeline network=\{network\}/);
-    assert.match(timelineSource, /getAlertHistory\(period, network\)/);
+    assert.match(timelineSource, /getAlertHistory\(period, network, mode\)/);
+    assert.match(timelineSource, /const requestedQuery = `\$\{network\}:\$\{period\}:\$\{mode\}`/);
     assert.match(shellSource, /<AlertHistoryPanel[\s\S]*network=\{selectedNetwork\}/);
   });
 
@@ -127,7 +128,7 @@ describe("alert history timeline UI", () => {
   });
 
   it("uses a stable latest-state badge instead of changing the card for a filter", () => {
-    assert.match(timelineSource, /formatHistoryStateLabel\(latestState\)/);
+    assert.match(timelineSource, /historyStatusLabel\(incident, latestState\)/);
     assert.match(timelineSource, /incident\.latestState \|\| latestEvent\.state/);
     assert.match(timelineSource, /alert-history-status-\$\{latestState\}/);
   });
@@ -212,7 +213,7 @@ describe("alert history timeline UI", () => {
 
   it("renders search, transit line, alert type, and sort selector controls on two lines", () => {
     assert.match(timelineSource, /Search alert history/);
-    assert.match(timelineSource, /Transit line/);
+    assert.match(timelineSource, /aria-label=\{lineCopy\.ariaLabel\}/);
     assert.match(timelineSource, /Alert type/);
     assert.match(timelineSource, /Sort alert history/);
     assert.match(timelineSource, /Search\s+size=\{14\}/);

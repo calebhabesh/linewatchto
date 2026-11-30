@@ -3,11 +3,10 @@
 import { FilterSearchRow, FilterResultCount } from "./FilterSearchRow";
 
 import { availableFilterOptions } from "../app/filter-options";
-import { canonicalNoticeRoute, matchesNoticeFilters, noticeFacetRows } from "../app/notice-filters";
+import { canonicalNoticeRoute, matchesNoticeFilters, noticeFacetRows, noticeRouteLabel } from "../app/notice-filters";
 import { FilterOptionCount } from "./FilterOptionCount";
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useId } from "react";
-import Image from "next/image";
 import { ArrowRight, ArrowUpDown, CalendarClock, ChevronDown, CircleAlert, ExternalLink, MapPin, Megaphone, Search, Bus } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
 import {
@@ -26,7 +25,7 @@ import { NotificationTapNotice } from "./NotificationTapNotice";
 import { DropdownMenuPortal } from "./DropdownMenuPortal";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { ImpactCardMapButton } from "./ImpactCardFields";
-import { NoticeRouteBadge } from "./SurfaceNoticeMapStrip";
+import { NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import { useOverflowFade } from "../hooks/useOverflowFade";
 import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, surfaceNoticeNoMapCopy, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { useSurfaceSearchIndex } from "../hooks/useSurfaceSearchIndexes";
@@ -343,9 +342,7 @@ export function SurfaceNoticesPanel({
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const serviceOptions = [...new Set([...serviceRows.map(notice => notice.routeType),
     ...(serviceType !== "all" ? [serviceType] : [])])].sort();
-  const routeLabel = (code: string) => regional
-    ? REGIONAL_STATION_SEARCH_LINES.find(line => line.number === code)?.name ?? `GO Bus ${code}`
-    : `Route ${code}`;
+  const routeLabel = (code: string) => noticeRouteLabel(code, regional);
   const serviceFilteredNotices = availableNotices.filter(notice => matchesNoticeFilters(notice, filters, now));
   const resetFilters = () => {
     setRoute("all"); setServiceType("all"); setCategory("all"); setTiming("all");
@@ -441,26 +438,9 @@ export function SurfaceNoticesPanel({
     );
   };
 
-  const regionalLine = (routeId: string) => {
-    const canonicalCode = routeId.toUpperCase() === "GT" ? "KI" : routeId.toUpperCase();
-    return REGIONAL_STATION_SEARCH_LINES.find((line) => line.number === canonicalCode);
-  };
-
-  const renderRouteBadge = (routeId: string) => {
-    const line = regional ? regionalLine(routeId) : null;
-    if (line) {
-      return (
-        <span
-          key={routeId}
-          className="regional-line-identity inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200"
-        >
-          <Image src={line.icon} alt="" width={16} height={16} className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {line.name}
-        </span>
-      );
-    }
-    return <NoticeRouteBadge key={routeId} routeId={routeId} regional={regional} />;
-  };
+  const renderRouteBadge = (routeId: string) => (
+    <NoticeRouteIdentity key={routeId} routeId={routeId} regional={regional} />
+  );
 
   const renderMapAction = (notice: SurfaceNoticeGroupItem) => {
     if (!onViewOnMap) return null;
