@@ -33,7 +33,7 @@ public class MaintenanceCleanupService {
 
     public CleanupResult cleanup() {
         if (!properties.isEnabled()) {
-            return new CleanupResult(0, 0, 0, 0);
+            return new CleanupResult(0, 0, 0, 0, 0, 0);
         }
         OffsetDateTime now = OffsetDateTime.now(clock);
         int demoAccountsDeleted = store.deleteExpiredDemoAccounts(now);
@@ -54,19 +54,27 @@ public class MaintenanceCleanupService {
                 + store.deleteOldInactiveMetrolinxAlertSourceRecords(alertSourceCutoff)
                 + store.deleteOldInactiveMetrolinxOperationalSourceRecords(alertSourceCutoff)
                 + store.deleteOldRegionalAlertExtractions(alertSourceCutoff);
+        int surfaceNoticesDeleted = store.deleteOldInactiveSurfaceServiceNotices(alertSourceCutoff);
+        int noticeHistoryEventsDeleted =
+            store.deleteEndedNoticeHistory(now.minus(properties.getNoticeHistoryRetention()));
         CleanupResult result = new CleanupResult(
             demoAccountsDeleted,
             gtfsImportsDeleted,
             ingestionRunsDeleted,
-            alertSourceRecordsDeleted
+            alertSourceRecordsDeleted,
+            surfaceNoticesDeleted,
+            noticeHistoryEventsDeleted
         );
         if (result.totalDeleted() > 0) {
             log.info(
-                "Maintenance cleanup removed demoAccounts={} gtfsImports={} ingestionRuns={} alertSourceRecords={}",
+                "Maintenance cleanup removed demoAccounts={} gtfsImports={} ingestionRuns={} alertSourceRecords={} "
+                    + "surfaceNotices={} noticeHistoryEvents={}",
                 result.demoAccountsDeleted(),
                 result.gtfsImportsDeleted(),
                 result.ingestionRunsDeleted(),
-                result.alertSourceRecordsDeleted()
+                result.alertSourceRecordsDeleted(),
+                result.surfaceNoticesDeleted(),
+                result.noticeHistoryEventsDeleted()
             );
         }
         return result;
@@ -97,10 +105,13 @@ public class MaintenanceCleanupService {
         int demoAccountsDeleted,
         int gtfsImportsDeleted,
         int ingestionRunsDeleted,
-        int alertSourceRecordsDeleted
+        int alertSourceRecordsDeleted,
+        int surfaceNoticesDeleted,
+        int noticeHistoryEventsDeleted
     ) {
         int totalDeleted() {
-            return demoAccountsDeleted + gtfsImportsDeleted + ingestionRunsDeleted + alertSourceRecordsDeleted;
+            return demoAccountsDeleted + gtfsImportsDeleted + ingestionRunsDeleted + alertSourceRecordsDeleted
+                + surfaceNoticesDeleted + noticeHistoryEventsDeleted;
         }
     }
 }

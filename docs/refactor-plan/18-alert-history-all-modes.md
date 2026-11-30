@@ -18,7 +18,7 @@ and [testing](../testing.md) before Playwright work.
 | Phase | Owns | State |
 | --- | --- | --- |
 | N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
-| N2 | Notice history store, TTC recorder, retention | Not started |
+| N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
 | N3 | GO/UP notice recording | Not started |
 | N4 | History API: modes, notice incidents, GO/UP advisory fix | Not started |
 | N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Not started |
@@ -167,6 +167,54 @@ drops their merged Live twins
 `TtcProviderRecordContractIntegrationTest` all pass. The new outage tests fail
 with the keep-last-good branch disabled. Full backend suite: 1,755 tests, 0
 failures, 3 skipped (pre-existing skips).
+
+### N2 results (2026-11-30)
+
+- **Panel IDs do change for one notice.** `mergeStopIdAndNameVariants` keeps
+  the stop-name variant's ID. When the stop-ID variant arrives or leaves, the
+  panel's ID for the notice switches. A merged Live/GTFS-RT pair is listed under
+  `ttc-surface-gtfsrt-<id>` and switches to `ttc-surface-<id>` when the GTFS-RT
+  copy goes. So keys are not assumed stable. Each recorded notice carries
+  *member* IDs: the IDs its merged variants were listed under
+  (`SurfaceServiceNoticeService.DisplayNotice.absorbedIds`) plus its GTFS-RT or
+  Live twin ID. An occurrence is matched first by the panel ID, then by any
+  shared member. It continues under the new ID, with no event unless the
+  fingerprint changed (`notice_history_open.notice_key` holds the current panel
+  ID; each event keeps the ID it was recorded under). A notice merged into
+  another one is no longer listed on its own and clears after two polls.
+- **Fingerprint** leaves out the key, source system and source update time, so
+  a switch to a twin's ID or a provider re-stamp isn't an update.
+- **Schema** `V101__notice_history.sql`: events carry `location` (the panel's
+  location line) in addition to the planned display fields. Event IDs come
+  from a sequence, so an opening's `occurrence_id` equals its own `id`.
+- **Failure containment:** `NoticeHistoryRecorder.recordWithinRun` reads the
+  display list and writes inside one savepoint. A failure is undone, logged
+  with the network, and counted in
+  `linewatch_notice_history_recorder_failures_total` (documented in
+  [observability](../observability.md)).
+- **Retention:** `LINEWATCH_MAINTENANCE_NOTICE_HISTORY_RETENTION` (default and
+  floor `P31D`; a smaller value is raised to 31 days). Inactive
+  `surface_service_notices` rows go after the alert-source-record retention.
+  Only `SurfaceServiceNoticeStore` and `SurfaceServiceNoticeReadRepository`
+  touch that table, and the read repository reads active rows only. Both counts
+  are in `CleanupResult` and the cleanup log line. The operations guide entry
+  for the variable is left to N7, as planned.
+- **Dev, read-only** (the dev backend still runs pre-N2 code; V101 not applied
+  to `linewatch`): the TTC pipeline lists 23 notices now, all GTFS-RT, none
+  with merged variants, averaging 1.07 KB of display JSON each.
+  Still to do: rows after a few real polls and table sizes, once the dev
+  backend restarts on this code.
+
+N2 handoff (for N3): call
+`NoticeHistoryRecorder.recordWithinRun("regional", supplier, completeSourceSystems, now)`
+at the end of the regional apply. `NoticeHistorySnapshot.memberKeys` is where a
+GO/UP notice's stable source-record identity can go if its panel ID can change.
+Checks: `NoticeHistoryRecorderIntegrationTest` (9 cases),
+`TtcNoticeHistoryIntegrationTest` (4, through the real apply and panel
+pipeline), `MaintenanceCleanupStoreIntegrationTest` (retention, surface
+notices), `MaintenanceCleanupServiceTest`, `SurfaceServiceNoticeServiceTest`.
+Full backend suite: 1,773 tests, 0 failures, 3 skipped (pre-existing opt-in
+skips).
 
 ## Decisions
 

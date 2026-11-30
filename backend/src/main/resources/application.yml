@@ -145,6 +145,7 @@ linewatch:
       fixed-delay: ${LINEWATCH_MAINTENANCE_CLEANUP_FIXED_DELAY:PT24H}
       ingestion-run-retention: ${LINEWATCH_MAINTENANCE_INGESTION_RUN_RETENTION:P90D}
       alert-source-record-retention: ${LINEWATCH_MAINTENANCE_ALERT_SOURCE_RECORD_RETENTION:P90D}
+      notice-history-retention: ${LINEWATCH_MAINTENANCE_NOTICE_HISTORY_RETENTION:P31D}
       retain-inactive-gtfs-imports: ${LINEWATCH_MAINTENANCE_RETAIN_INACTIVE_GTFS_IMPORTS:1}
   reliability:
     observation-rollup:

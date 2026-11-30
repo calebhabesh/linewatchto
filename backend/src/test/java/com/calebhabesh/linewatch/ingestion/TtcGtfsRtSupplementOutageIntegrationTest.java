@@ -89,7 +89,8 @@ class TtcGtfsRtSupplementOutageIntegrationTest {
             new TtcAnnouncementNormalizer(),
             new TtcAnnouncementStore(jdbc),
             CLOCK,
-            new JdbcIngestionSavepoints(dataSource)
+            new JdbcIngestionSavepoints(dataSource),
+            mock(com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory.class)
         );
     }
 

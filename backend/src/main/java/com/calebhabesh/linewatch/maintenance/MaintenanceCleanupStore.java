@@ -105,6 +105,36 @@ public class MaintenanceCleanupStore {
             """, new MapSqlParameterSource("cutoff", cutoff));
     }
 
+    /**
+     * Deletes whole notice occurrences that have ended and whose last event is older than the
+     * cutoff. Open occurrences stay however old, so a long detour keeps its opening and duration.
+     * Returns the number of events deleted.
+     */
+    public int deleteEndedNoticeHistory(OffsetDateTime cutoff) {
+        return jdbc.update("""
+            delete from notice_history_events
+            where occurrence_id in (
+                select occurrence_id
+                from notice_history_events
+                group by occurrence_id
+                having max(happened_at) < :cutoff
+            )
+              and occurrence_id not in (select occurrence_id from notice_history_open)
+            """, new MapSqlParameterSource("cutoff", cutoff));
+    }
+
+    /**
+     * Deletes TTC surface notices the feed stopped listing before the cutoff, with their route and
+     * stop rows (cascade). Only active rows are read; a reused source ID inserts afresh.
+     */
+    public int deleteOldInactiveSurfaceServiceNotices(OffsetDateTime cutoff) {
+        return jdbc.update("""
+            delete from surface_service_notices
+            where active = false
+              and updated_at < :cutoff
+            """, new MapSqlParameterSource("cutoff", cutoff));
+    }
+
     public int deleteOldInactiveMetrolinxAlertSourceRecords(OffsetDateTime cutoff) {
         return jdbc.update("""
             delete from metrolinx_alert_source_records

@@ -40,6 +40,8 @@ class TtcAlertFeedApplicationServiceTest {
         mock(com.calebhabesh.linewatch.surface.SurfaceServiceNoticeStore.class);
     private final TtcAnnouncementNormalizer announcementNormalizer = mock(TtcAnnouncementNormalizer.class);
     private final TtcAnnouncementStore announcementStore = mock(TtcAnnouncementStore.class);
+    private final com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory noticeHistory =
+        mock(com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory.class);
     private final TtcFetchedRecord route = new TtcFetchedRecord(
         TestAlertRecords.route("route-source"),
         "{\"id\":\"route-source\"}"
@@ -77,7 +79,8 @@ class TtcAlertFeedApplicationServiceTest {
             announcementNormalizer,
             announcementStore,
             CLOCK,
-            IngestionSavepoints.NONE
+            IngestionSavepoints.NONE,
+            noticeHistory
         );
         when(store.upsertSource("routes", route, NOW)).thenReturn("routes:route-source");
         when(store.upsertSource("accessibility", outage, NOW))

@@ -201,6 +201,46 @@ class SurfaceServiceNoticeServiceTest {
         assertThat(response.categories().stream().filter(c -> c.category().equals("bypass")).findFirst().get().count()).isEqualTo(1);
     }
 
+    // Plan 18 N2: Alert History records this list, with the IDs merged variants were listed under.
+    @Test
+    void currentDisplayNoticesListsMergedVariantsUnderTheSurvivingIdWithoutTheFreshnessGate() {
+        OffsetDateTime activeStart = OffsetDateTime.parse("2026-06-12T07:13:00Z");
+        SurfaceServiceNotice numericStopNotice = new SurfaceServiceNotice(
+            "ttc-surface-live-1063", "live-1063", "bypass", "Streetcar", "1063", "", "", null,
+            "BYPASS", "Bypass", "Westbound", null, "Other Cause.", activeStart, null, activeStart, true, "{}",
+            List.of("509"), List.of(new SurfaceServiceNotice.StopDetail("1063", "1063"))
+        );
+        SurfaceServiceNotice namedStopNotice = new SurfaceServiceNotice(
+            "ttc-surface-gtfs-1063", "gtfs-1063", "bypass", "Streetcar",
+            "Streetcars are not stopping at Manitoba Dr at Strachan Ave West Side", "", "", null,
+            "BYPASS", "Bypass", "Westbound", null, "FIFA World Cup route adjustments.",
+            activeStart, null, activeStart, true, "{}",
+            List.of("509"),
+            List.of(new SurfaceServiceNotice.StopDetail("Manitoba Dr at Strachan Ave West Side", "Manitoba Dr at Strachan Ave West Side")),
+            SurfaceServiceNotice.SERVICE_ADVISORY
+        );
+        SurfaceServiceNotice other = new SurfaceServiceNotice(
+            "ttc-surface-7", "7", "detour", "Bus", "7 Bathurst: Detour", "", "", null,
+            "DETOUR", "Detour", null, null, null, activeStart, null, activeStart, true, "{}",
+            List.of("7"), List.of()
+        );
+        when(repository.findActiveNotices()).thenReturn(List.of(numericStopNotice, namedStopNotice, other));
+
+        List<SurfaceServiceNoticeService.DisplayNotice> notices = getService().currentDisplayNotices();
+
+        assertThat(notices).extracting(notice -> notice.detail().id())
+            .containsExactlyInAnyOrder("ttc-surface-gtfs-1063", "ttc-surface-7");
+        assertThat(notices).filteredOn(notice -> notice.detail().id().equals("ttc-surface-gtfs-1063"))
+            .singleElement()
+            .satisfies(notice -> {
+                assertThat(notice.absorbedIds()).containsExactly("ttc-surface-live-1063");
+                assertThat(notice.detail().stopIds()).containsExactly("1063");
+            });
+        assertThat(notices).filteredOn(notice -> notice.detail().id().equals("ttc-surface-7"))
+            .singleElement()
+            .satisfies(notice -> assertThat(notice.absorbedIds()).isEmpty());
+    }
+
     @Test
     void synthesizesLongNoServiceStopIdListIntoNamedEndpoints() {
         when(ingestionFreshness.isDashboardFresh()).thenReturn(true);

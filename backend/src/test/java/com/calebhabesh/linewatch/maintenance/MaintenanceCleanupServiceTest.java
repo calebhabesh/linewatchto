@@ -77,7 +77,24 @@ class MaintenanceCleanupServiceTest {
         verify(store).deleteOldInactiveMetrolinxAlertSourceRecords(cutoff);
         verify(store).deleteOldInactiveMetrolinxOperationalSourceRecords(cutoff);
         verify(store).deleteOldRegionalAlertExtractions(cutoff);
+        verify(store).deleteOldInactiveSurfaceServiceNotices(cutoff);
+        // Notice history: 31 days, one day of margin over Alert History's 30-day period.
+        verify(store).deleteEndedNoticeHistory(OffsetDateTime.parse("2026-06-07T12:00:00Z"));
         verifyNoMoreInteractions(store);
+    }
+
+    @Test
+    void noticeHistoryRetentionNeverDropsBelowThirtyOneDays() {
+        properties.setNoticeHistoryRetention(Duration.ofDays(7));
+        service.cleanup();
+        verify(store).deleteEndedNoticeHistory(OffsetDateTime.parse("2026-06-07T12:00:00Z"));
+    }
+
+    @Test
+    void usesALongerConfiguredNoticeHistoryRetention() {
+        properties.setNoticeHistoryRetention(Duration.ofDays(60));
+        service.cleanup();
+        verify(store).deleteEndedNoticeHistory(OffsetDateTime.parse("2026-05-09T12:00:00Z"));
     }
 
     @Test

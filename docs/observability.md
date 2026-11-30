@@ -81,6 +81,10 @@ We expose custom gauges in [LinewatchHealthMetrics.java](../backend/src/main/jav
 - `linewatch_regional_ingestion_live`: `1.0` while GO/UP has a fresh successful Metrolinx run, `0.0` otherwise.
 - `linewatch_regional_ingestion_records_quarantined`: Metrolinx records the latest successful run set aside.
 
+#### Notice History Counter
+[NoticeHistoryMetrics.java](../backend/src/main/java/com/calebhabesh/linewatch/observability/NoticeHistoryMetrics.java) (plan 18).
+- `linewatch_notice_history_recorder_failures_total`: notice history recordings that failed since startup. Each is rolled back to its savepoint and the ingestion run still applies, so this counter and the `NoticeHistoryRecorder` warning (`Notice history recording failed for network=...`) are the only signs. A rising count means Alert History is missing notice events for that network until it stops.
+
 #### GTFS Schedule Status Gauges
 - `linewatch_schedule_active`: `1.0` if a GTFS schedule import is active and not expired, `0.0` otherwise.
 - `linewatch_schedule_service_days_remaining`: Number of days remaining in the active GTFS schedule.

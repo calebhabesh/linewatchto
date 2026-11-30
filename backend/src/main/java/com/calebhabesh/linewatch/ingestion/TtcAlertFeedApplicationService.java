@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.ingestion;
 import com.calebhabesh.linewatch.announcement.TtcAnnouncement;
 import com.calebhabesh.linewatch.announcement.TtcAnnouncementNormalizer;
 import com.calebhabesh.linewatch.announcement.TtcAnnouncementStore;
+import com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory;
 import com.calebhabesh.linewatch.surface.SurfaceServiceNotice;
 import com.calebhabesh.linewatch.surface.SurfaceServiceNoticeMerger;
 import com.calebhabesh.linewatch.surface.SurfaceServiceNoticeNormalizer;
@@ -37,6 +38,7 @@ public class TtcAlertFeedApplicationService {
     private final TtcAnnouncementStore announcementStore;
     private final Clock clock;
     private final IngestionSavepoints savepoints;
+    private final TtcNoticeHistory noticeHistory;
 
     public TtcAlertFeedApplicationService(
         TtcAlertStore store,
@@ -47,7 +49,8 @@ public class TtcAlertFeedApplicationService {
         TtcAnnouncementNormalizer announcementNormalizer,
         TtcAnnouncementStore announcementStore,
         Clock clock,
-        IngestionSavepoints savepoints
+        IngestionSavepoints savepoints,
+        TtcNoticeHistory noticeHistory
     ) {
         this.store = store;
         this.normalizer = normalizer;
@@ -58,6 +61,7 @@ public class TtcAlertFeedApplicationService {
         this.announcementStore = announcementStore;
         this.clock = clock;
         this.savepoints = savepoints;
+        this.noticeHistory = noticeHistory;
     }
 
     @Transactional
@@ -266,6 +270,9 @@ public class TtcAlertFeedApplicationService {
         store.deactivateMissingAccessibilityOutages(seenOutageSourceIds, now);
         surfaceStore.deactivateMissingNotices(seenNoticeSourceIds, now);
         announcementStore.deactivateMissing(seenAnnouncementSourceIds, now);
+
+        // Alert History records the notices the panel now lists; its failures never fail the run.
+        noticeHistory.record(feed.gtfsRtSupplementComplete(), now);
 
         return new FeedApplicationCounts(
             feed.fetchedCount() + (subwayClosures.available() ? subwayClosures.records().size() : 0),

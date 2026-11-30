@@ -51,7 +51,7 @@ public class SurfaceServiceNoticeService {
             );
         }
 
-        List<SurfaceServiceNotice> activeNotices = synthesizeDisplayNotices(enrichStopNames(repository.findActiveNotices()));
+        List<SurfaceServiceNotice> activeNotices = displayList().notices();
 
         // Calculate Category Summaries (unfiltered count)
         Map<String, Integer> categoryCounts = new LinkedHashMap<>();
@@ -129,6 +129,34 @@ public class SurfaceServiceNoticeService {
             summaries,
             details
         );
+    }
+
+    /**
+     * Every notice the panel lists now, as it lists it, with the panel IDs each one absorbed. The
+     * freshness gate is left to the caller: Alert History records this list right after a
+     * successful TTC apply, which is its own freshness evidence.
+     */
+    public List<DisplayNotice> currentDisplayNotices() {
+        DisplayList list = displayList();
+        return list.notices().stream()
+            .map(notice -> new DisplayNotice(
+                notice,
+                toNoticeDetail(notice),
+                Set.copyOf(list.absorbedIds().getOrDefault(notice.id(), Set.of()))
+            ))
+            .toList();
+    }
+
+    /** {@code absorbedIds}: a merged variant's ID is listed under the ID of the notice it joined. */
+    public record DisplayNotice(SurfaceServiceNotice notice, NoticeDetail detail, Set<String> absorbedIds) {}
+
+    private record DisplayList(List<SurfaceServiceNotice> notices, Map<String, Set<String>> absorbedIds) {}
+
+    private DisplayList displayList() {
+        Map<String, Set<String>> absorbedIds = new HashMap<>();
+        List<SurfaceServiceNotice> notices =
+            synthesizeDisplayNotices(enrichStopNames(repository.findActiveNotices()), absorbedIds);
+        return new DisplayList(notices, absorbedIds);
     }
 
     private List<SurfaceServiceNotice> enrichStopNames(List<SurfaceServiceNotice> notices) {
@@ -303,7 +331,10 @@ public class SurfaceServiceNoticeService {
         );
     }
 
-    private List<SurfaceServiceNotice> synthesizeDisplayNotices(List<SurfaceServiceNotice> notices) {
+    private List<SurfaceServiceNotice> synthesizeDisplayNotices(
+        List<SurfaceServiceNotice> notices,
+        Map<String, Set<String>> absorbedIds
+    ) {
         if (notices == null || notices.isEmpty()) {
             return List.of();
         }
@@ -315,7 +346,7 @@ public class SurfaceServiceNoticeService {
 
         List<SurfaceServiceNotice> synthesized = new ArrayList<>();
         for (List<SurfaceServiceNotice> group : grouped.values()) {
-            synthesized.addAll(mergeStopIdAndNameVariants(group));
+            synthesized.addAll(mergeStopIdAndNameVariants(group, absorbedIds));
         }
         return synthesized.stream()
             .map(this::withPreciseRouteIds)
@@ -363,7 +394,10 @@ public class SurfaceServiceNoticeService {
         );
     }
 
-    private List<SurfaceServiceNotice> mergeStopIdAndNameVariants(List<SurfaceServiceNotice> group) {
+    private List<SurfaceServiceNotice> mergeStopIdAndNameVariants(
+        List<SurfaceServiceNotice> group,
+        Map<String, Set<String>> absorbedIds
+    ) {
         if (group.size() < 2) {
             return group;
         }
@@ -387,6 +421,8 @@ public class SurfaceServiceNoticeService {
                 if (candidates.size() == 1) {
                     SurfaceServiceNotice namedNotice = candidates.getFirst();
                     synthesized.add(mergeStopIdAndNameVariant(numericNotice, namedNotice));
+                    // The named variant's ID survives; the numeric one's is listed under it.
+                    absorbedIds.computeIfAbsent(namedNotice.id(), id -> new LinkedHashSet<>()).add(numericNotice.id());
                     remaining.remove(numericNotice);
                     remaining.remove(namedNotice);
                     mergedPair = true;

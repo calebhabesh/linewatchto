@@ -92,6 +92,88 @@ class MaintenanceCleanupStoreIntegrationTest {
             );
     }
 
+    // Plan 18 N2: notice history keeps whole occurrences; only ended ones past the cutoff go.
+    @Test
+    void deletesOnlyEndedNoticeOccurrencesWhoseLastEventIsPastTheCutoff() {
+        jdbc.getJdbcTemplate().execute("delete from notice_history_events; delete from notice_history_open;");
+        OffsetDateTime now = OffsetDateTime.parse("2026-11-30T12:00:00Z");
+        OffsetDateTime cutoff = now.minusDays(31);
+
+        insertNoticeEvent(1, 1, "opened", now.minusDays(45));
+        insertNoticeEvent(2, 1, "cleared", now.minusDays(40));
+        insertNoticeEvent(3, 3, "opened", now.minusDays(60));
+        insertNoticeEvent(4, 3, "updated", now.minusDays(50));
+        insertNoticeEvent(5, 3, "cleared", now.minusDays(10));
+        insertNoticeEvent(6, 6, "opened", now.minusDays(60));
+        jdbc.update("""
+            insert into notice_history_open (occurrence_id, network, notice_key, member_keys, fingerprint, source_system)
+            values (6, 'ttc', 'notice-6', '["notice-6"]', 'fingerprint', 'ttc-live-alerts')
+            """, Map.of());
+
+        int deleted = store.deleteEndedNoticeHistory(cutoff);
+
+        assertThat(deleted).isEqualTo(2);
+        assertThat(jdbc.queryForList("select id from notice_history_events order by id", Map.of(), Long.class))
+            .containsExactly(3L, 4L, 5L, 6L);
+    }
+
+    @Test
+    void deletesOldInactiveSurfaceNoticesWithTheirRoutesAndStops() {
+        jdbc.getJdbcTemplate().execute("delete from surface_service_notices where id like 'retention-%'");
+        OffsetDateTime now = OffsetDateTime.parse("2026-11-30T12:00:00Z");
+        insertSurfaceNotice("retention-old-inactive", false, now.minusDays(100));
+        insertSurfaceNotice("retention-recent-inactive", false, now.minusDays(10));
+        insertSurfaceNotice("retention-old-active", true, now.minusDays(100));
+
+        int deleted = store.deleteOldInactiveSurfaceServiceNotices(now.minusDays(90));
+
+        assertThat(deleted).isEqualTo(1);
+        assertThat(jdbc.queryForList(
+            "select id from surface_service_notices where id like 'retention-%' order by id", Map.of(), String.class))
+            .containsExactly("retention-old-active", "retention-recent-inactive");
+        assertThat(jdbc.queryForObject("""
+            select (select count(*) from surface_service_notice_routes where notice_id = 'retention-old-inactive')
+                 + (select count(*) from surface_service_notice_stops where notice_id = 'retention-old-inactive')
+            """, Map.of(), Integer.class)).isZero();
+        jdbc.getJdbcTemplate().execute("delete from surface_service_notices where id like 'retention-%'");
+    }
+
+    private void insertNoticeEvent(long id, long occurrenceId, String state, OffsetDateTime happenedAt) {
+        jdbc.update("""
+            insert into notice_history_events (
+                id, network, notice_key, occurrence_id, state, happened_at, source_system, source_id, mode,
+                title, fingerprint
+            ) values (
+                :id, 'ttc', :key, :occurrenceId, :state, :happenedAt, 'ttc-live-alerts', :key, 'surface',
+                'Detour', 'fingerprint'
+            )
+            """, new MapSqlParameterSource()
+                .addValue("id", id)
+                .addValue("key", "notice-" + occurrenceId)
+                .addValue("occurrenceId", occurrenceId)
+                .addValue("state", state)
+                .addValue("happenedAt", happenedAt));
+    }
+
+    private void insertSurfaceNotice(String id, boolean active, OffsetDateTime updatedAt) {
+        MapSqlParameterSource parameters = new MapSqlParameterSource()
+            .addValue("id", id)
+            .addValue("active", active)
+            .addValue("updatedAt", updatedAt);
+        jdbc.update("""
+            insert into surface_service_notices (
+                id, source_id, category, title, description, raw_payload, active, created_at, updated_at
+            ) values (:id, :id, 'detour', 'Detour', '', '{}', :active, :updatedAt, :updatedAt)
+            """, parameters);
+        jdbc.update("""
+            insert into surface_service_notice_routes (notice_id, route_id, sort_order) values (:id, '29', 1)
+            """, parameters);
+        jdbc.update("""
+            insert into surface_service_notice_stops (notice_id, stop_id, stop_name, sort_order)
+            values (:id, '1234', 'Dufferin St', 1)
+            """, parameters);
+    }
+
     private void insertRollup(String networkId, LocalDate date, OffsetDateTime rolledUpAt) {
         jdbc.update("""
             insert into reliability_observation_windows (network_id, observation_date, covered, observed_minutes, rolled_up_at)
