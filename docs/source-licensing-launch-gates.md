@@ -59,6 +59,10 @@ Recorded 2026-11-03. The owner confirmed on 2026-11-03 that the registered Metro
 
 Production, 2026-11-05: the owner enabled TTC streetcar positions, TTC bus positions and GO bus positions (`LINEWATCH_TTC_STREETCAR_POSITIONS_ENABLED`, `LINEWATCH_TTC_BUS_POSITIONS_ENABLED`, `LINEWATCH_REGIONAL_GO_BUS_POSITIONS_ENABLED`) for the next release. The backend still answers `no-store`. At the public edge, Caddy gives the three position endpoints the train-marker policy (`s-maxage=4`), so Cloudflare may share a response for a few seconds. Each response keeps its vehicles' report times and the source's freshness. Stop departures stay uncached.
 
+## Alert History notices (plan 18)
+
+Recorded 2026-11-30. Alert History will also list TTC streetcar and bus notices and GO/UP Service Notices (GO Bus and rail) from reads the backend already makes; no new source or upstream call is added. It keeps the normalized notice text and display fields the Service Notices panels already serve (title, description, routes, stops, timing, source link), never raw payloads, until 31 days after a notice's occurrence ends (the retention setting arrives with plan 18 N2). The sources and terms are those already recorded: TTC GTFS-RT service alerts under the Open Government Licence – Toronto (the acknowledgement above); TTC Live Alerts under the owner-confirmed terms for their normalized republication (Live integration terms below), which OGL–Toronto does not cover; Metrolinx notices under the registered API agreement, which already covers GO/UP rail alert text in Alert History.
+
 ## Repository publication decision
 
 On September 30, 2026, the owner chose to publish the Inkscape-authored TTC and regional schematic maps with explicit reference credits. Keep those drawings, their raster planes, and the README screenshots; preserve the [credits and third-party notices](../THIRD_PARTY_NOTICES.md), visible map attribution, and unofficial-project wording. This records the owner's publication decision, not a claim that a transit agency granted permission or endorsement.

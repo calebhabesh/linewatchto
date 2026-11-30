@@ -18,6 +18,8 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 public class TtcAlertClient {
     private static final Logger log = LoggerFactory.getLogger(TtcAlertClient.class);
+    // Every GTFS-RT feed message, even one with no alerts, starts with this header field.
+    private static final String GTFS_RT_FEED_HEADER = "gtfs_realtime_version";
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -43,20 +45,18 @@ public class TtcAlertClient {
                 .retrieve()
                 .body(String.class);
             TtcAlertFeed feed = parse(body);
-            List<TtcFetchedRecord> gtfsRtServiceAlerts = fetchGtfsRtServiceAlertRecords();
-            if (gtfsRtServiceAlerts.isEmpty()) {
-                return feed;
-            }
+            GtfsRtSupplement supplement = fetchGtfsRtSupplement();
 
             List<TtcFetchedRecord> routes = new ArrayList<>(feed.routes());
-            routes.addAll(gtfsRtServiceAlerts);
+            routes.addAll(supplement.records());
             return new TtcAlertFeed(
                 feed.lastUpdated(),
                 List.copyOf(routes),
                 feed.accessibility(),
                 feed.siteWideAnnouncements(),
                 feed.generalAnnouncements(),
-                feed.unparsed()
+                feed.unparsed(),
+                supplement.complete()
             );
         } catch (TtcAlertClientException exception) {
             throw exception;
@@ -189,32 +189,50 @@ public class TtcAlertClient {
         return node == null || node.isNull() ? null : TtcAlertTimes.parse(node.asText());
     }
 
-    private List<TtcFetchedRecord> fetchGtfsRtServiceAlertRecords() {
+    /**
+     * The supplement is incomplete when any configured feed fails or answers with something that
+     * is not a GTFS-RT feed message. Its records are still used, but the application keeps the
+     * last-good notices it could not confirm instead of reading the outage as their end.
+     */
+    private GtfsRtSupplement fetchGtfsRtSupplement() {
         if (!properties.isSurfaceGtfsRtEnabled()) {
-            return List.of();
+            return new GtfsRtSupplement(List.of(), true);
         }
 
         List<TtcFetchedRecord> records = new ArrayList<>();
+        boolean complete = true;
         for (URI url : properties.getSurfaceGtfsRtUrls()) {
-            records.addAll(fetchGtfsRtServiceAlertRecords(url));
+            List<TtcFetchedRecord> fetched = fetchGtfsRtServiceAlertRecords(url);
+            if (fetched == null) {
+                complete = false;
+            } else {
+                records.addAll(fetched);
+            }
         }
-        return List.copyOf(records);
+        return new GtfsRtSupplement(List.copyOf(records), complete);
     }
 
+    /** The feed's surface records, or null when it could not be read. */
     private List<TtcFetchedRecord> fetchGtfsRtServiceAlertRecords(URI url) {
         try {
             String body = restClient.get()
                 .uri(url)
                 .retrieve()
                 .body(String.class);
+            if (body == null || !body.contains(GTFS_RT_FEED_HEADER)) {
+                log.warn("TTC GTFS-RT service-alert supplement from {} is not a GTFS-RT feed message", url);
+                return null;
+            }
             return gtfsRtServiceAlertTextParser.parse(body).stream()
                 .filter(this::isSurfaceServiceAlertRecord)
                 .toList();
         } catch (Exception exception) {
             log.warn("Unable to fetch TTC GTFS-RT service-alert supplement from {}", url, exception);
-            return List.of();
+            return null;
         }
     }
+
+    private record GtfsRtSupplement(List<TtcFetchedRecord> records, boolean complete) {}
 
     private boolean isSurfaceServiceAlertRecord(TtcFetchedRecord fetched) {
         if (fetched == null || fetched.record() == null || fetched.record().routeType() == null) {

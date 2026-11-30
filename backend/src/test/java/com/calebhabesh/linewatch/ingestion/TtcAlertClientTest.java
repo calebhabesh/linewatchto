@@ -292,6 +292,94 @@ class TtcAlertClientTest {
     }
 
     @Test
+    void aFailedSupplementFeedMarksTheSupplementIncompleteAndKeepsTheOthersRecords() throws Exception {
+        TtcAlertFeed feed = fetchWithSupplement(
+            withSuccess(busFeed(), MediaType.TEXT_PLAIN),
+            withServerError()
+        );
+
+        assertThat(feed.gtfsRtSupplementComplete()).isFalse();
+        assertThat(feed.routes())
+            .anySatisfy(route -> assertThat(route.record().id()).isEqualTo("gtfsrt-bus-88"));
+    }
+
+    @Test
+    void aSupplementAnswerThatIsNotAFeedMessageMarksItIncomplete() throws Exception {
+        TtcAlertFeed feed = fetchWithSupplement(
+            withSuccess(busFeed(), MediaType.TEXT_PLAIN),
+            withSuccess("<html>Service unavailable</html>", MediaType.TEXT_HTML)
+        );
+
+        assertThat(feed.gtfsRtSupplementComplete()).isFalse();
+    }
+
+    @Test
+    void aSupplementReadInFullIsCompleteEvenWithNoAlerts() throws Exception {
+        TtcAlertFeed feed = fetchWithSupplement(
+            withSuccess(busFeed(), MediaType.TEXT_PLAIN),
+            withSuccess("header { gtfs_realtime_version: \"2.0\" incrementality: FULL_DATASET timestamp: 1781031644 }",
+                MediaType.TEXT_PLAIN)
+        );
+
+        assertThat(feed.gtfsRtSupplementComplete()).isTrue();
+    }
+
+    @Test
+    void aDisabledSupplementIsComplete() throws Exception {
+        server.expect(requestTo("https://alerts.ttc.ca/api/alerts/live-alerts"))
+            .andRespond(withSuccess(liveFeed(), MediaType.APPLICATION_JSON));
+
+        assertThat(client.fetch().gtfsRtSupplementComplete()).isTrue();
+    }
+
+    private TtcAlertFeed fetchWithSupplement(
+        org.springframework.test.web.client.ResponseCreator bus,
+        org.springframework.test.web.client.ResponseCreator streetcar
+    ) throws Exception {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer gtfsServer = MockRestServiceServer.bindTo(builder).build();
+        AlertIngestionProperties properties = new AlertIngestionProperties();
+        properties.setUrl(URI.create("https://alerts.ttc.ca/api/alerts/live-alerts"));
+        properties.setSurfaceGtfsRtEnabled(true);
+        TtcAlertClient gtfsClient = new TtcAlertClient(
+            builder.build(),
+            JsonMapper.builder().findAndAddModules().build(),
+            properties,
+            new GtfsRtServiceAlertTextParser()
+        );
+        gtfsServer.expect(requestTo("https://alerts.ttc.ca/api/alerts/live-alerts"))
+            .andRespond(withSuccess(liveFeed(), MediaType.APPLICATION_JSON));
+        gtfsServer.expect(requestTo("https://gtfsrt.ttc.ca/alerts/bus?format=text")).andRespond(bus);
+        gtfsServer.expect(requestTo("https://gtfsrt.ttc.ca/alerts/streetcar?format=text")).andRespond(streetcar);
+
+        TtcAlertFeed feed = gtfsClient.fetch();
+        gtfsServer.verify();
+        return feed;
+    }
+
+    private String liveFeed() throws Exception {
+        return new String(
+            getClass().getResourceAsStream("/fixtures/ttc-synthetic-alerts.json").readAllBytes(),
+            StandardCharsets.UTF_8
+        );
+    }
+
+    private static String busFeed() {
+        return """
+            header { gtfs_realtime_version: "2.0" incrementality: FULL_DATASET timestamp: 1781031643 }
+            entity {
+              id: "bus-88"
+              alert {
+                active_period { start: 1773547200 end: 1804221000 }
+                informed_entity { route_id: "88" }
+                effect: MODIFIED_SERVICE
+                header_text { translation { text: "88 South Leaside - Route change, due to Ontario Line construction" language: "en" } }
+              }
+            }
+            """;
+    }
+
+    @Test
     void fetchWrapsUpstreamHttpFailure() {
         server.expect(requestTo("https://alerts.ttc.ca/api/alerts/live-alerts"))
             .andRespond(withServerError());

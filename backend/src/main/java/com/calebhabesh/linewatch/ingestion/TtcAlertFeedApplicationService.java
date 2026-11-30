@@ -10,8 +10,10 @@ import com.calebhabesh.linewatch.surface.SurfaceServiceNoticeStore;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -143,7 +145,12 @@ public class TtcAlertFeedApplicationService {
         }
 
         // One alert published in both TTC Live Alerts and GTFS-RT becomes one notice.
-        for (SurfaceServiceNotice notice : SurfaceServiceNoticeMerger.merge(surfaceNotices)) {
+        List<SurfaceServiceNotice> mergedNotices = SurfaceServiceNoticeMerger.merge(surfaceNotices);
+        if (!feed.gtfsRtSupplementComplete()) {
+            mergedNotices = SurfaceServiceNoticeMerger.withoutLiveTwinsOf(
+                mergedNotices, keepLastGoodGtfsRtNotices(feed.routes(), seenNoticeSourceIds));
+        }
+        for (SurfaceServiceNotice notice : mergedNotices) {
             seenNoticeSourceIds.add(notice.sourceId());
             isolation.run("surface notice", notice.sourceId(), () -> surfaceStore.upsertNotice(notice, now));
         }
@@ -300,6 +307,31 @@ public class TtcAlertFeedApplicationService {
 
     private static boolean usableRecordId(String recordId) {
         return recordId != null && !recordId.isBlank() && recordId.strip().length() <= MAX_RECORD_ID_LENGTH;
+    }
+
+    /**
+     * A GTFS-RT outage is not the end of its alerts. While the supplement is incomplete, every
+     * active GTFS-RT notice whose record this poll did not read is kept as last-good. Before plan 18
+     * N1, a failed supplement ended every GTFS-RT notice (over half of TTC's surface notices on dev)
+     * until it returned.
+     * Returns the kept notices' stored route IDs, so their merged Live twins stay merged.
+     */
+    private Map<String, List<String>> keepLastGoodGtfsRtNotices(
+        List<TtcFetchedRecord> fetchedRoutes,
+        Set<String> seenNoticeSourceIds
+    ) {
+        // A record read in this poll is judged by this poll, even when the notice is gone.
+        Set<String> fetchedSourceIds = new HashSet<>();
+        for (TtcFetchedRecord fetched : fetchedRoutes) {
+            if (fetched.record().id() != null) {
+                fetchedSourceIds.add(fetched.record().id());
+            }
+        }
+        Map<String, List<String>> kept = new HashMap<>(
+            surfaceStore.findActiveNoticeRouteIds(SurfaceServiceNoticeMerger.GTFS_RT_PREFIX));
+        kept.keySet().removeAll(fetchedSourceIds);
+        seenNoticeSourceIds.addAll(kept.keySet());
+        return kept;
     }
 
     private static void keepLastGood(Set<String> seenSourceIds, String sourceId) {

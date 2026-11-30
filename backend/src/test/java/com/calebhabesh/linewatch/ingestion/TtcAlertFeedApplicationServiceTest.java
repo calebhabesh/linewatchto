@@ -123,6 +123,43 @@ class TtcAlertFeedApplicationServiceTest {
                 + "ERROR: value too long for type character varying(500)");
     }
 
+    // Plan 18 N1: a GTFS-RT outage used to end every GTFS-RT notice and split merged alerts in two.
+    @Test
+    void anIncompleteGtfsRtSupplementKeepsItsNoticesAndTheirMergedLiveTwinsStayMerged() {
+        TtcFetchedRecord twin = fetchedRoute("81431");
+        TtcFetchedRecord liveOnly = fetchedRoute("90001");
+        when(normalizer.normalizeRoute(any())).thenReturn(NormalizationResult.ignored());
+        var twinNotice = surfaceNotice("81431");
+        var liveOnlyNotice = surfaceNotice("90001");
+        when(surfaceNormalizer.normalize(twin)).thenReturn(Optional.of(twinNotice));
+        when(surfaceNormalizer.normalize(liveOnly)).thenReturn(Optional.of(liveOnlyNotice));
+        when(surfaceStore.findActiveNoticeRouteIds("gtfsrt-")).thenReturn(java.util.Map.of(
+            "gtfsrt-81431", List.of("79"),
+            "gtfsrt-200", List.of("31")
+        ));
+
+        service.apply(new TtcAlertFeed(feed.lastUpdated(), List.of(twin, liveOnly), List.of(), List.of(),
+            List.of(), List.of(), false));
+
+        verify(surfaceStore, never()).upsertNotice(twinNotice, NOW);
+        verify(surfaceStore).upsertNotice(liveOnlyNotice, NOW);
+        verify(surfaceStore).deactivateMissingNotices(Set.of("gtfsrt-81431", "gtfsrt-200", "90001"), NOW);
+    }
+
+    @Test
+    void aCompleteGtfsRtSupplementLetsMissingGtfsRtNoticesEnd() {
+        TtcFetchedRecord live = fetchedRoute("81431");
+        when(normalizer.normalizeRoute(live)).thenReturn(NormalizationResult.ignored());
+        var liveNotice = surfaceNotice("81431");
+        when(surfaceNormalizer.normalize(live)).thenReturn(Optional.of(liveNotice));
+
+        service.apply(new TtcAlertFeed(feed.lastUpdated(), List.of(live), List.of()));
+
+        verify(surfaceStore, never()).findActiveNoticeRouteIds(any());
+        verify(surfaceStore).upsertNotice(liveNotice, NOW);
+        verify(surfaceStore).deactivateMissingNotices(Set.of("81431"), NOW);
+    }
+
     // Nov 13, 2026: one untitled bus detour failed its insert and rolled back every TTC refresh.
     @Test
     void oneFailingSurfaceNoticeIsQuarantinedAndTheRestOfTheFeedApplies() {

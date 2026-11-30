@@ -20,7 +20,7 @@ import java.util.Set;
  * that left the feed.
  */
 public final class SurfaceServiceNoticeMerger {
-    private static final String GTFS_RT_PREFIX = "gtfsrt-";
+    public static final String GTFS_RT_PREFIX = "gtfsrt-";
 
     private SurfaceServiceNoticeMerger() {}
 
@@ -50,9 +50,30 @@ public final class SurfaceServiceNoticeMerger {
         return result;
     }
 
+    /**
+     * During a GTFS-RT outage the run keeps the last-good GTFS-RT notices ({@code keptGtfsRt}:
+     * source ID to stored route IDs). A Live notice that those keep merged must stay merged, or the
+     * panel would list the alert twice: it is left out, under the same rule as {@link #merge}.
+     */
+    public static List<SurfaceServiceNotice> withoutLiveTwinsOf(
+        List<SurfaceServiceNotice> notices,
+        Map<String, List<String>> keptGtfsRt
+    ) {
+        if (keptGtfsRt.isEmpty()) return notices;
+        return notices.stream()
+            .filter(notice -> notice.sourceId() == null
+                || notice.sourceId().startsWith(GTFS_RT_PREFIX)
+                || !shareRoute(notice.routeIds(), keptGtfsRt.get(GTFS_RT_PREFIX + notice.sourceId())))
+            .toList();
+    }
+
     private static boolean shareRoute(SurfaceServiceNotice first, SurfaceServiceNotice second) {
-        if (first.routeIds() == null || second.routeIds() == null) return false;
-        return first.routeIds().stream().anyMatch(second.routeIds()::contains);
+        return shareRoute(first.routeIds(), second.routeIds());
+    }
+
+    private static boolean shareRoute(List<String> first, List<String> second) {
+        if (first == null || second == null) return false;
+        return first.stream().anyMatch(second::contains);
     }
 
     private static SurfaceServiceNotice fill(SurfaceServiceNotice gtfsRt, SurfaceServiceNotice live) {

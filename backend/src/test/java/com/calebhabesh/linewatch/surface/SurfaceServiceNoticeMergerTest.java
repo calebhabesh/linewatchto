@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class SurfaceServiceNoticeMergerTest {
@@ -59,5 +60,22 @@ class SurfaceServiceNoticeMergerTest {
         assertThat(SurfaceServiceNoticeMerger.merge(List.of(feedGtfs, unrelatedLive, liveOnly)))
             .extracting(SurfaceServiceNotice::sourceId)
             .containsExactly("gtfsrt-1", "1", "2");
+    }
+
+    // During a GTFS-RT outage the kept GTFS-RT notice still covers its Live twin.
+    @Test
+    void leavesOutLiveTwinsOfKeptGtfsRtNoticesOnASharedRouteOnly() {
+        var twin = live("80209", "71", "Detour southbound", "Southbound");
+        var otherRoute = live("1", "505", "Detour", null);
+        var liveOnly = live("2", "29", "29 Dufferin: Detour", null);
+        var freshGtfsRt = gtfsRt("3", "7", "7 Bathurst: Detour", "1234");
+
+        List<SurfaceServiceNotice> kept = SurfaceServiceNoticeMerger.withoutLiveTwinsOf(
+            List.of(twin, otherRoute, liveOnly, freshGtfsRt),
+            Map.of("gtfsrt-80209", List.of("71"), "gtfsrt-1", List.of("71"))
+        );
+
+        assertThat(kept).extracting(SurfaceServiceNotice::sourceId).containsExactly("1", "2", "gtfsrt-3");
+        assertThat(SurfaceServiceNoticeMerger.withoutLiveTwinsOf(List.of(twin), Map.of())).containsExactly(twin);
     }
 }

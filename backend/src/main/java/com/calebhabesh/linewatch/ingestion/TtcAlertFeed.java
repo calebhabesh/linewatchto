@@ -3,13 +3,21 @@ package com.calebhabesh.linewatch.ingestion;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/**
+ * One TTC poll. {@code gtfsRtSupplementComplete} is false when the GTFS-RT service-alert
+ * supplement is enabled and any of its feeds could not be read: its records ({@code gtfsrt-} IDs)
+ * are then missing because of the outage, not because the alerts ended, so the run keeps their
+ * last-good notices. It is true when every feed was read, or when the supplement is turned off
+ * (its notices should then end).
+ */
 public record TtcAlertFeed(
     OffsetDateTime lastUpdated,
     List<TtcFetchedRecord> routes,
     List<TtcFetchedRecord> accessibility,
     List<TtcFetchedRecord> siteWideAnnouncements,
     List<TtcFetchedRecord> generalAnnouncements,
-    List<UnparsedRecord> unparsed
+    List<UnparsedRecord> unparsed,
+    boolean gtfsRtSupplementComplete
 ) {
     /** Staging section names, as stored in ttc_alert_source_records.source_section. */
     public static final String ROUTES = "routes";
@@ -26,6 +34,18 @@ public record TtcAlertFeed(
 
     public TtcAlertFeed {
         unparsed = unparsed == null ? List.of() : List.copyOf(unparsed);
+    }
+
+    /** A feed whose GTFS-RT supplement, if any, was read in full (or is turned off). */
+    public TtcAlertFeed(
+        OffsetDateTime lastUpdated,
+        List<TtcFetchedRecord> routes,
+        List<TtcFetchedRecord> accessibility,
+        List<TtcFetchedRecord> siteWideAnnouncements,
+        List<TtcFetchedRecord> generalAnnouncements,
+        List<UnparsedRecord> unparsed
+    ) {
+        this(lastUpdated, routes, accessibility, siteWideAnnouncements, generalAnnouncements, unparsed, true);
     }
 
     public TtcAlertFeed(

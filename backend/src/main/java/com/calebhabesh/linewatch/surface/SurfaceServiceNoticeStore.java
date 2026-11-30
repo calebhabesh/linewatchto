@@ -6,7 +6,10 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Repository
@@ -134,6 +137,29 @@ public class SurfaceServiceNoticeStore {
                 );
             }
         }
+    }
+
+    /**
+     * Active notices whose source ID starts with {@code prefix}, with their route IDs in stored
+     * order. A run that could not read a source keeps these as last-good.
+     */
+    public Map<String, List<String>> findActiveNoticeRouteIds(String prefix) {
+        Map<String, List<String>> routeIdsBySourceId = new LinkedHashMap<>();
+        jdbc.query("""
+            select notice.source_id, route.route_id
+            from surface_service_notices notice
+            left join surface_service_notice_routes route on route.notice_id = notice.id
+            where notice.active = true and starts_with(notice.source_id, :prefix)
+            order by notice.source_id, route.sort_order
+            """, new MapSqlParameterSource("prefix", prefix), resultSet -> {
+                List<String> routeIds = routeIdsBySourceId.computeIfAbsent(
+                    resultSet.getString("source_id"), sourceId -> new ArrayList<>());
+                String routeId = resultSet.getString("route_id");
+                if (routeId != null) {
+                    routeIds.add(routeId);
+                }
+            });
+        return routeIdsBySourceId;
     }
 
     record ActiveNoticeInfo(String id, String sourceId) {}

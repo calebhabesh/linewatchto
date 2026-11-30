@@ -1,0 +1,566 @@
+# N — Alert History for every mode
+
+Owner request, 2026-11-30: Alert History covers TTC subway and LRT alerts and
+GO/UP rail alerts only. It should also cover streetcar and bus alerts on the
+TTC, and GO bus and service notices on GO/UP, kept on a 30-day rolling basis.
+A selector divides the history into All, trains and surface, and remembers
+the rider's choice.
+
+Read first: the alerts, surface and push lines of
+[domain invariants](../domain-invariants.md), the Alert History and push-tap
+entries of the [feature reference](../feature-reference.md),
+[source launch gates](../source-licensing-launch-gates.md) before N1,
+[plan 15](15-map-view-layers-and-notice-view.md) L4 before N6 (notice View),
+and [testing](../testing.md) before Playwright work.
+
+## Status
+
+| Phase | Owns | State |
+| --- | --- | --- |
+| N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
+| N2 | Notice history store, TTC recorder, retention | Not started |
+| N3 | GO/UP notice recording | Not started |
+| N4 | History API: modes, notice incidents, GO/UP advisory fix | Not started |
+| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Not started |
+| N6 | View for notice records, notification taps, browser coverage | Not started |
+| N7 | Close: measurements, docs, claims, release | Not started |
+
+Order: N1 → N2 → N3 → N4 → N5 → N6 → N7, one phase per session. N1 comes
+first because history would otherwise record every supplement outage as a
+burst of cleared notices. N2 and N3 only record. Nothing reads the new table
+until N4, so they can merge (and deploy) early and history fills up before
+the selector ships. Recommended: merge N1–N3 as soon as they pass, after the
+owner's go-ahead. Merging to `main` deploys.
+
+## Findings
+
+Measured on the dev database and dev backend, 2026-11-30, at `fc49b7a9`.
+Dev polls only while the dev backend runs, so its volumes are a lower bound.
+
+### Storage today
+
+- **Rail history is not on a rolling basis.** `snapshots` (TTC) and
+  `regional_alert_snapshots` (GO/UP) are never pruned:
+  `MaintenanceCleanupService` deletes ingestion runs, source records and
+  extractions, not snapshots. Reliability Analytics derives its episodes from
+  these tables, so they must keep their current retention.
+- **TTC surface notices keep only their current state.**
+  `SurfaceServiceNoticeStore.upsertNotice` overwrites one row per `source_id`
+  on every poll. `deactivateMissingNotices` flips `active`. No opened,
+  updated or cleared events are kept, and a reused source ID overwrites the
+  earlier incident.
+- **`surface_service_notices` is unbounded.** Inactive rows are never
+  deleted: 6,090 rows since 2026-07-15 on dev, 12 MB plus 8.6 MB of stop rows
+  and 1 MB of route rows, mostly `raw_payload`.
+- **GO/UP notices aren't stored in display form.**
+  `RegionalSurfaceServiceNoticeService` builds the Service Notices list on
+  every request from active `metrolinx_alert_source_records` and their
+  classifications. It keeps one notice per ID, drops a notice whose record
+  became a rail alert, and adds timetable and unverified-scope notices. The
+  list mixes GO Bus notices (`routeType` "GO Bus") with rail notices.
+- **TTC's display list is also built at read time.**
+  `SurfaceServiceNoticeService` merges stop-ID and stop-name variants
+  (`synthesizeDisplayNotices`) and narrows route IDs (`withPreciseRouteIds`)
+  on each read. History should record that display list, not the raw rows.
+
+### Clearing is noisier than for rail alerts
+
+- **A notice clears after one missed poll.** `deactivateMissingNotices`
+  deactivates immediately. TTC rail alerts wait for two consecutive misses
+  (`REQUIRED_CONSECUTIVE_MISSING_POLLS = 2` in `TtcAlertStore`). Metrolinx
+  source records also deactivate on one miss, but only for sources that came
+  back complete (`feed.completeSources()`).
+- **A GTFS-RT supplement outage clears every GTFS-RT notice.**
+  `TtcAlertClient.fetchGtfsRtServiceAlertRecords` logs and returns an empty
+  list on any failure, so the run applies as if those notices had ended. On
+  dev, 455 of the 815 TTC surface notices created in the last 30 days came
+  from GTFS-RT (`gtfsrt-` IDs). A live record merged with its GTFS-RT twin
+  (`SurfaceServiceNoticeMerger`) would also come back under its own ID during
+  the outage, so the panel can list it twice.
+
+### Existing GO/UP history mislabels advisories
+
+`RegionalAlertStore.snapshotIfChanged` records `advisory` rows with
+`active = false`. The history query then reads each one as "cleared" with no
+opening. On dev, all 65 GO/UP advisory incidents in the 30-day history are
+"cleared", labelled "Service restored", with no first-seen time. They include
+still-posted notices such as "Train trip modified". The Service Notices panel
+already lists these as notices.
+
+### Volume and payload
+
+- 813 TTC surface notices were first seen on dev in the last 30 days.
+  Title plus description averages 105 characters. A history row without the
+  raw payload costs well under 1 KB, so 30 days of notices is a few MB at most.
+- The real cost is the response. `/api/alert-history?network=ttc&period=30d`
+  returns 299 incidents and 673 events as 520 KB of uncompressed JSON. The
+  panel filters, sorts and searches all of it in the browser, with a cap of
+  5,000 incidents. Adding notices to that one response would multiply it
+  several times.
+- Both endpoints answered in under 35 ms on dev. The rail queries run window
+  functions over the whole snapshot tables with no time bound (fine at dev's
+  4,287 and 2,084 rows; out of scope here).
+
+### Window semantics
+
+`AlertHistoryRepository` lists an occurrence when any of its events falls in
+the period. An occurrence that opened before the period and hasn't changed is
+not listed, even while still active (a long slow zone, a months-long detour).
+This plan keeps that rule for both kinds so the modes stay consistent.
+
+### UI pieces to reuse
+
+- `PanelHeader` has an `actions` slot, where the owner's sketch places the
+  selector.
+- The sliding segmented control `account-network-filter` (glider) supports
+  three options (`data-options-count="3"` in
+  `src/styles/account/my-stations.css`) and is already used for Service
+  Notices / Trip Changes.
+- App vocabulary: "Subway & LRT", "Streetcar & Bus" (TTC), "GO/UP Rail",
+  "GO Bus" (GO/UP).
+- `SurfaceNoticesPanel` takes `initialNoticeId` (open the list at a notice).
+  `surfaceNoticeMapTarget` (plan 15 L4) frames a notice's stops or routes on
+  the Map View without service colour.
+- Per-device preferences use versioned localStorage keys such as
+  `linewatch-impact-list-view-v1` (`useImpactListView`).
+- `DashboardCacheService.evictDashboard` deletes every key under its prefix,
+  so new cache keys are evicted with the rest. The Caddy rule for
+  `/api/alert-history` sets `s-maxage=30`. The `period` and `network` query
+  parameters already vary the cached response, so a `mode` parameter will too.
+
+### Rechecked at N1 (2026-11-30)
+
+The findings above held at HEAD (`fc49b7a9`, with unrelated uncommitted commute
+work in the tree). Dev now shows 453 of 812 TTC surface notices created in the
+last 30 days from GTFS-RT. Corrections and additions:
+
+- **Source gates:** OGL–Toronto covers the TTC GTFS Realtime dataset only.
+  The gates page says it must not be presented as licensing TTC Live Alerts.
+  So the N1 entry names Live Alerts under the owner-confirmed republication
+  terms, not "OGL–Toronto for TTC".
+- **A failed supplement feed can't be traced to its notices.** Each
+  `gtfsrt-` ID carries no feed (bus or streetcar). While the supplement is
+  incomplete, every active GTFS-RT notice whose record the poll did not read is
+  kept, even one that a feed that did answer has dropped. It ends at the first
+  complete poll. Records that were read apply as usual.
+- **An answer that is not a feed message counts as a failure.** A 200 response
+  without `gtfs_realtime_version` (an HTML error page, an empty body) marks the
+  supplement incomplete. Both live TTC feeds begin with that header, checked
+  2026-11-30. A real feed with no alerts is complete.
+- **Staging rows still deactivate during an outage.**
+  `ttc_alert_source_records` rows for `gtfsrt-` records go inactive and come
+  back with the feed. Only the 90-day cleanup reads that flag, so this was left
+  alone.
+- **No GTFS-RT rail alerts exist to protect.** `TtcAlertClient` drops
+  rapid-transit records from the supplement, and dev has no `alerts` or
+  `snapshots` rows with source type GTFS-RT.
+
+N1 handoff (for N2): `TtcAlertFeed.gtfsRtSupplementComplete()` reports
+completeness. `TtcAlertFeedApplicationService` keeps the last-good GTFS-RT
+notices (`SurfaceServiceNoticeStore.findActiveNoticeRouteIds("gtfsrt-")`) and
+drops their merged Live twins
+(`SurfaceServiceNoticeMerger.withoutLiveTwinsOf`). N2's recorder should treat
+`ttc-gtfs-rt` as complete exactly when this flag is true. Checks: targeted
+`TtcAlertClientTest`, `TtcAlertFeedApplicationServiceTest`,
+`SurfaceServiceNoticeMergerTest`, `TtcGtfsRtSupplementOutageIntegrationTest`
+(new, PostGIS test database), `SurfaceServiceNoticeStoreTest` and
+`TtcProviderRecordContractIntegrationTest` all pass. The new outage tests fail
+with the keep-last-good branch disabled. Full backend suite: 1,755 tests, 0
+failures, 3 skipped (pre-existing skips).
+
+## Decisions
+
+Owner, 2026-11-30: the first-visit default is the train mode, remembered once
+the rider changes it. The owner delegated the rest to this plan.
+
+### Modes
+
+| Mode | TTC (label) | GO/UP (label) |
+| --- | --- | --- |
+| `rail` (default) | Subway & LRT alerts, as today | GO/UP rail alerts, plus GO/UP service notices for trains ("GO/UP Rail") |
+| `surface` | Streetcar and bus notices ("Streetcar & Bus") | GO Bus notices ("GO Bus") |
+| `all` | Both, merged by latest event ("All") | Both, merged ("All") |
+
+- **History records what the Service Notices list showed.** The recorder
+  diffs the same display list the panel builds (after merging, narrowing and
+  de-duplication). History therefore agrees with the panel, and history IDs
+  equal panel notice IDs, which N6's View needs.
+- **Notices stay notices.** Their lifecycle reads Notice Posted, Notice
+  Updated and No Longer Listed, never "Service restored". They don't drive
+  status, overlays, commute matching, reliability or push, as the
+  invariants already require. They live in their own tables, so rail-only
+  readers (reliability derivation, push catch-up, `findLatestClearedSnapshotTime`)
+  can't pick them up.
+- **Included:** live and planned TTC surface notices (`service-alert` and
+  `service-advisory`), all GO/UP Service Notices (GO Bus, rail timetable and
+  unverified-scope notices, and ordinary notices).
+- **Not included:** elevator and escalator outages (a category, not a mode,
+  with their own panel, and no reliable restoration signal on GO/UP),
+  GO trip changes (their own history and coverage), station-page notices
+  (station-detail only), and site-wide announcements. Add any of them later
+  as a separate decision.
+
+### Recording and clearing
+
+- **Clears need confirmation and a complete source.** A recorded notice clears
+  only after two consecutive successful polls in which its source was complete
+  and the notice was absent. The clear is dated to the first of those polls.
+  An incomplete source (Metrolinx `completeSources` false; TTC GTFS-RT
+  supplement failed) never counts as a miss. A failed or stale run records
+  nothing. Because the recorder diffs state, a missed run only delays events.
+  It never loses them.
+- **Start clean, no backfill.** Old `surface_service_notices` rows can't
+  separate reopened incidents (TTC reuses source IDs) and have no update
+  history. Notices already listed when recording starts are recorded as
+  "Listed before history began" with no opening time or duration. The API
+  reports when each network's notice history started, and the UI says so until
+  30 days have passed.
+- **Recorder failures never fail ingestion.** The recorder runs inside the
+  ingestion transaction under its own savepoint, after the notices are
+  applied. A failure is logged and counted, and the dashboard stays fresh.
+
+### Retention
+
+- **Notice history: whole occurrences older than 31 days.** The daily cleanup
+  deletes an occurrence once it has ended and its last event is more than 31
+  days old (`LINEWATCH_MAINTENANCE_NOTICE_HISTORY_RETENTION`, code default and
+  minimum `P31D`, one day of margin over the 30-day period for the daily
+  cadence). Open occurrences are never deleted, so a detour that opened 45
+  days ago and ended yesterday keeps its opening and duration.
+- **Rail history: unchanged.** Reliability Analytics needs it.
+- **`surface_service_notices`:** inactive rows older than the existing
+  alert-source-record retention (`P90D`) are deleted with their route and stop
+  rows.
+
+### API
+
+- `GET /api/alert-history` gains `mode=rail|surface|all`. Missing or unknown
+  values mean `rail`, so installed clients see what they see today (minus the
+  advisory fix). The cache key includes the mode.
+- Incidents gain `mode`, `kind` (`alert` or `notice`) and, for notices, route
+  IDs, stops (ID and name), route type, category, timing (live or planned),
+  source URL and `beforeHistory`. Existing fields keep their meaning; additions
+  only.
+- GO/UP `advisory` rows leave the rail query. They are recorded as notices
+  from N3, with real opening and listing times.
+- In any response that includes both kinds, a GO/UP notice occurrence from the
+  same Metrolinx source record as a rail incident it overlaps (or that opened
+  within 10 minutes of the notice's last event) is folded away. This covers a
+  model reading that arrives late and turns a notice into a rail alert.
+- Period semantics stay as they are for both kinds.
+
+### Selector, preference and View
+
+- **Placement:** the `PanelHeader` `actions` slot, as in the owner's sketch:
+  a three-option segmented control on the existing glider pattern. "All" is
+  text. The two mode options use a train and a bus icon with their full names
+  (above) as accessible names. They show the names as text when the panel has
+  room, and icons only on narrow panels. The panel title must not truncate, and
+  segments keep stable widths across selection. The current mode's full name
+  always appears as text in the list summary or empty state, since icons
+  alone don't explain themselves on touch screens.
+- **Preference:** per network and per device, localStorage key
+  `linewatch-alert-history-mode-v1` holding `{ "ttc": mode, "regional": mode }`,
+  every read and write in try/catch, `rail` when unset or unreadable.
+  Precedence: a notification-tap destination (opens the mode holding its
+  record, without saving it), then the restored view when navigating back, then
+  the saved preference, then `rail`. Choosing a mode saves it.
+- **View:** a notice still listed opens its live card in Service Notices
+  (`initialNoticeId`). Back returns to Alert History as it left it, like rail
+  live cards. A notice no longer listed frames its recorded stops or routes on
+  the Map View through `surfaceNoticeMapTarget`, never in service colours, with
+  a "Past Notice" chip instead of "Cleared Alert". GO/UP rail notices get
+  No Map Location, as in the Service Notices panel.
+
+## Phases
+
+### N1 — Keep notices through a GTFS-RT supplement outage; amend invariants
+
+Backend and docs.
+
+- Make the TTC feed say whether the GTFS-RT supplement was complete:
+  - incomplete when the supplement is enabled and any configured URL failed;
+  - complete when every URL was read, or when the supplement is disabled
+    (its notices should then end).
+- When it is incomplete, `TtcAlertFeedApplicationService` keeps every
+  `gtfsrt-` notice as last-good (treat as seen, like `keepLastGood`).
+- When it is incomplete, a live record whose GTFS-RT twin is being kept is not
+  upserted as a separate notice. The display list during the outage must match
+  the one before it.
+- Docs:
+  - Domain invariants, the surface notices line: Alert History records surface
+    and service notices as notices. A notice no longer listed is not service
+    restored. Their history never drives status, overlays, commute matching,
+    reliability or push.
+  - Source gates: a dated entry. No new upstream calls. Normalized notice text
+    (never raw payloads) is kept for 31 days and served in Alert History under
+    the same sources and terms already recorded (OGL–Toronto for TTC, the
+    registered Metrolinx agreement, which already covers rail history text).
+
+Acceptance:
+
+- `TtcAlertFeedApplicationServiceTest` (or the owning test): with the
+  supplement failing, a poll leaves GTFS-RT notices active and lists no
+  duplicate of a merged live record. With it disabled, GTFS-RT notices end.
+  With it back, nothing reopens.
+- The client test proves a failed URL marks the supplement incomplete rather
+  than empty.
+- Targeted tests, then `mvn -f backend/pom.xml test` once.
+
+### N2 — Notice history store, TTC recorder, retention
+
+Backend. Next free Flyway version (V101 at `fc49b7a9`; re-check).
+
+Schema (names express ownership, not a required spelling):
+
+- `notice_history_events`, append-only:
+  - identity and state: `network` (`ttc` or `regional`), `notice_key` (the
+    panel's notice ID), `occurrence_id` (the opening row's ID), `state`
+    (`opened`, `updated`, `cleared`), `happened_at`;
+  - source: `source_system` (`ttc-live-alerts`, `ttc-gtfs-rt`, or the
+    Metrolinx source system), `source_id`;
+  - display fields: `mode` (`rail` or `surface`), `route_type`, `category`,
+    `timing`, `title`, `description`, `effect`, `cause`, `direction`,
+    `route_ids` jsonb, `stops` jsonb (`[{stopId, stopName}]`), active-period
+    start and end, `source_updated_at`, `url`;
+  - `fingerprint`, and `before_history` boolean.
+  - Indexes on (`network`, `happened_at` desc, `id` desc) and on
+    `occurrence_id`.
+- `notice_history_open`: one row per open occurrence (`network`,
+  `notice_key`, `occurrence_id`, `fingerprint`, `source_system`,
+  `first_missed_at`, `missed_polls`). It keeps the recorder off "latest row per
+  key" queries.
+- `notice_history_networks`: `network`, `recording_started_at`.
+
+Recorder (`NoticeHistoryRecorder`, network-agnostic). Input: the network, the
+current display notices (key, source system, display fields), the set of
+complete source systems, and `now`.
+
+- **Not open:** append `opened` and add an open row. On a network's first run
+  (no `notice_history_networks` row), set `before_history` on every opening and
+  record `recording_started_at`.
+- **Open, fingerprint changed:** append `updated`. Also reset the miss count.
+- **Open, unchanged:** reset the miss count if it is set.
+- **Open, absent, source complete:** count a miss (`first_missed_at` on the
+  first). On the second, append `cleared` dated `first_missed_at`, copying the
+  last event's display fields, and delete the open row.
+- **Open, absent, source incomplete:** change nothing.
+- **Fingerprint:** SHA-256 over the normalized display fields. Never include
+  fetch times or anything derived from `now`.
+
+TTC wiring:
+
+- Extract the panel's display pipeline from `SurfaceServiceNoticeService`
+  (active rows, stop-name enrichment, `synthesizeDisplayNotices`, precise route
+  IDs, `toNoticeDetail`) into a method both the panel and the recorder call,
+  without the freshness gate. The recorder runs only after a successful apply,
+  which is its freshness evidence.
+- Call it at the end of `TtcAlertFeedApplicationService.apply` in a savepoint.
+- Source system comes from the ID prefix. Live Alerts are complete whenever
+  the run applies. GTFS-RT completeness comes from N1.
+- Mode is `surface` for every TTC notice.
+- Check which ID survives a variant merge in `mergeStopIdAndNameVariants`. A
+  variant appearing or disappearing must not change the key, or history records
+  a false clear and reopening. If the surviving ID can flip, key on a stable
+  member and test it.
+
+Retention, in `MaintenanceCleanupService` and its store:
+
+- Delete events of occurrences that are not open and whose last event is older
+  than the notice-history retention (minimum `P31D`).
+- Delete inactive `surface_service_notices` rows older than the
+  alert-source-record retention. Confirm first that nothing reads inactive rows
+  (`rg surface_service_notices`). Re-insertion on a reused source ID is a fresh
+  insert.
+- Add both counts to the cleanup log line and `CleanupResult`.
+
+Observability: a recorder failure counter and a log line with the network and
+cause, following [observability](../observability.md).
+
+Acceptance (integration tests on the PostGIS test database):
+
+- Recorder:
+  - open, update and confirmed clear;
+  - a single miss followed by a return records nothing;
+  - an incomplete source never clears;
+  - the clear is dated to the first miss;
+  - a reused key after a clear opens a new occurrence;
+  - the first run marks `before_history`;
+  - an unchanged poll writes nothing;
+  - a recorder exception leaves the ingestion committed.
+- Retention: an occurrence ended 40 days ago that opened 45 days ago goes. An
+  occurrence opened 60 days ago that ended 10 days ago stays whole. An open one
+  stays.
+- The panel response is unchanged by the extraction (existing
+  `SurfaceServiceNoticeServiceTest` passes).
+- On dev, after a few polls: rows appear, an unchanged poll adds none, and the
+  table size is reported.
+
+### N3 — GO/UP notice recording
+
+Backend.
+
+- Extract from `RegionalSurfaceServiceNoticeService` a method returning
+  every display notice with its source system, without the freshness gate.
+  Also decide (and test) what happens to records from an incomplete source
+  that pass the dashboard age (`maxDashboardAge`): they drop out of the
+  display list, and the recorder must not read that as a miss.
+- Call the recorder after `RegionalFeedApplicationService.apply` applies the
+  feed, in the same transaction under a savepoint. Complete sources come from
+  `feed.completeSources()`.
+- Mode: `surface` for route type "GO Bus", `rail` for every other notice.
+- The key of an ordinary notice derives from its source record, so it stays
+  stable across classification changes. Test that a later model reading
+  changes the record's timetable or unverified clauses without clearing the
+  ordinary notice, unless the panel would really drop it.
+- Check on dev that every current GO/UP `advisory` alert's source record
+  yields a notice in the panel list. N4 drops advisories from the rail query
+  on that basis. If any doesn't, record why and keep that case in the rail
+  query.
+
+Acceptance: recorder cases specific to GO/UP (incomplete source; dashboard-age
+drop-out; cross-posted notices recorded once; a notice that becomes a rail
+alert ends as No Longer Listed). Full backend suite once.
+
+### N4 — History API
+
+Backend.
+
+- `AlertHistoryController`: `mode` parameter, normalized like `period`, in the
+  cache key.
+- `AlertHistoryService`:
+  - `rail` reads today's queries, with GO/UP `advisory` rows excluded from
+    `findRegionalLifecycleRows`.
+  - `surface` reads notice occurrences.
+  - `all` merges both by latest event, then applies the limit.
+- Notice incidents use the decisions above:
+  - lifecycle labels Notice Posted, Notice Updated, No Longer Listed. Check how
+    the frontend displays the existing labels and keep new ones in Title Case;
+  - duration only when both ends are known and `beforeHistory` is false;
+  - `eventType` values that can't collide with rail kinds in the type filter.
+- Response gains `mode` and `noticeHistoryStartedAt` (null before recording).
+- GO/UP fold rule from the decisions, with source system and source ID
+  carried on rail rows (from `regional_alerts`) and notice rows.
+- Measure on dev: 30-day `all` for each network (size, incidents, time).
+  Report the figures in this plan. If `all` is much over 2 MB uncompressed at dev
+  volumes, raise it before N5 rather than paginating speculatively.
+
+Acceptance: controller and service tests for each mode, default and unknown
+mode, cache key, fold, advisory exclusion, `beforeHistory` and duration
+rules, and `all` ordering and limit. JSON of a `rail` response for an
+unchanged dataset matches today's apart from removed advisories (a contract
+test).
+
+### N5 — Selector, preference, filters and notice cards
+
+Frontend: `AlertHistoryPanel`, `AlertHistoryTimeline`, `alert-history-data.ts`,
+`alert-history-filters.ts`, `src/styles/panels/alert-history.css`, and a small
+pure module for the preference and its precedence (for example
+`src/app/alert-history-mode.ts`).
+
+- **Selector:**
+  - In the header `actions`, per the decisions.
+  - Keyboard operable, with `aria-pressed`, visible focus and high contrast.
+  - The glider honours reduced motion.
+  - Checked at 360 and 767 px, 1440 px, the laptop viewport (1680×905 at
+    1.333), both networks, both themes.
+- **Data:**
+  - `getAlertHistory(period, network, mode)`. The request key includes the
+    mode. Switching mode refetches.
+  - The saved history view (`savedHistoryView`) stores the mode.
+  - A fallback response stays empty and labelled as today.
+- **Filters:**
+  - Switching mode keeps period, status and search.
+  - It resets the line or type filter when the selection doesn't exist in the
+    new mode.
+  - Status counts follow the mode.
+  - The Line filter becomes Line, Route or Line / Route by mode. Routes use the
+    Service Notices panel's badges and canonical route IDs; extract a shared
+    helper rather than copying.
+  - Type options are grouped into alerts and notices in `all`.
+- **Notice cards:**
+  - Route badges, a stops summary, category and timing.
+  - The notice lifecycle labels.
+  - "Listed before history began" with no duration.
+  - Search covers route IDs and stop names.
+- **Copy:**
+  - Empty states name the mode ("No Streetcar & Bus notices today").
+  - While a selected period starts before `noticeHistoryStartedAt`, surface and
+    `all` say when notice history starts.
+
+Acceptance: unit tests for the preference (precedence, per network, storage
+throwing, unknown stored values), mode-aware filter options and resets, and
+notice-card formatting. `test:fast`, `typecheck` and `lint`.
+
+### N6 — View, notification taps and browser coverage
+
+Frontend.
+
+- **View:**
+  - Extend `AlertHistoryMapTarget` with a live notice (open Service Notices at
+    `initialNoticeId`) and a past notice (`surfaceNoticeMapTarget` from the
+    recorded routes and stops, chip "Past Notice").
+  - Back from either returns to Alert History with filters, page and scroll
+    restored.
+  - From a System Map, View switches to the Map View and Back restores it (plan
+    15 behaviour).
+  - GO/UP rail notices show No Map Location.
+- **Notification taps** (`notification-target.ts`, `AlertHistoryFocus`): a
+  tap opens the mode holding its record even when `surface` is saved, without
+  changing the saved preference.
+- **Smoke:**
+  - `tests/smoke/api-stub.mjs` serves each mode.
+  - A new `alert-history-modes.spec.ts`, added to `test:e2e` so CI runs it,
+    covers:
+    - the default mode;
+    - saving and restoring after reload, independently per network;
+    - a tap overriding a saved `surface`;
+    - live and past notice View and Back;
+    - no page overflow at 360 and 1440 px.
+  - The existing Alert History cases in `dashboard.spec.ts` still pass.
+
+Acceptance: `test:fast`, typecheck, lint, `build`, the new spec and
+`dashboard.spec.ts` on `desktop-chrome` and `mobile-chromium`, run in an
+isolated copy on another port, per [testing](../testing.md).
+
+### N7 — Close
+
+- **Measure on the production build** (CDP, Pixel-class viewport, 4× CPU):
+  opening Alert History in each mode for 30 days, switching mode, typing in
+  search. Report the payload, longest task and slowest event.
+- **Production, read-only, after the owner deploys:** events per day for each
+  network, table sizes, one cleanup run's deletions, recorder failure count,
+  and `noticeHistoryStartedAt`.
+- **Docs:**
+  - the feature reference (Alert History entry);
+  - README claims for Alert History;
+  - the operations guide (the retention variable);
+  - testing (the new spec);
+  - this plan's status and findings.
+- **Release:** a release note through the usual release process. The owner
+  picks the version (1.5.0 is the latest; 1.2.x is never reused).
+
+## Verification for this plan
+
+- **Backend:** targeted `mvn -f backend/pom.xml -Dtest=ClassName test` while
+  editing. Integration tests need the local PostGIS test database on 5434. Run
+  `mvn -f backend/pom.xml test` once per phase when stable.
+- **Frontend:** `test:fast`, `typecheck` and `lint` per phase, plus `build`
+  and the browser specs in N6.
+- **Production:** read-only queries and public endpoints only. Every deploy or
+  environment change needs the owner's go-ahead.
+
+## Risks
+
+- **Clears after a long outage are late.** When a feed comes back after hours
+  down, notices that ended meanwhile clear at the first polls after recovery.
+  The time says when LineWatchTO noticed, not when the notice ended. Rail
+  history has the same property.
+- **Notice IDs can churn.** If TTC or Metrolinx re-issue a notice under a new
+  ID, history shows one ending and another starting. N2 and N3 keep keys
+  stable where the panel's own IDs allow, and no further.
+- **`all` grows with surface volume.** N4 measures before the UI depends on
+  it; per-mode requests keep the default `rail` view as light as today.
+- **The rail queries scan whole tables.** They are unchanged here, and they
+  grow with rail history. Bounding them is a separate change if N4's
+  measurements show cost.
