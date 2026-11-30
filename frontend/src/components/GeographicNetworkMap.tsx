@@ -1,6 +1,5 @@
 "use client";
 
-import { CommutePreviewChipText } from "./CommuteRouteLabel";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type RefObject } from "react";
 import { Map as MapLibreMap, AttributionControl, getVersion, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
 import { installTilePrefetch, type PrefetchSource } from "./map-tile-prefetch";
@@ -382,7 +381,6 @@ export type GeographicNetworkMapProps = {
   selection?: ImpactSelection;
   onSelectImpact?: (selection: ImpactSelection) => void;
   commutePathPreview?: AccountCommutePathPreview | null;
-  onClearCommutePathPreview?: () => void;
   filteredLineId?: string | null;
   onFilterLineId?: (lineId: string | null) => void;
   networkSegments?: NetworkSegment[];
@@ -1001,7 +999,6 @@ export function GeographicNetworkMap({
   selection,
   onSelectImpact,
   commutePathPreview,
-  onClearCommutePathPreview,
   filteredLineId,
   onFilterLineId,
   networkSegments: propNetworkSegments,
@@ -1749,11 +1746,12 @@ export function GeographicNetworkMap({
     // Whether the station's own name is drawn (not lost to a collision).
     const stationNameDrawn = (stationId: string) => {
       const coordinates = catalogRef.current && getStationCoordinates(catalogRef.current, stationId);
-      if (!coordinates || !map.getLayer("transit-station-labels")) return false;
+      const labelLayers = ["transit-station-labels", "transit-commute-endpoint-labels"].filter((id) => map.getLayer(id));
+      if (!coordinates || labelLayers.length === 0) return false;
       const point = map.project(coordinates);
       return map.queryRenderedFeatures(
         [[point.x - 160, point.y - 80], [point.x + 160, point.y + 80]],
-        { layers: ["transit-station-labels"] },
+        { layers: labelLayers },
       ).some((feature) => feature.properties?.stationId === stationId);
     };
 
@@ -4398,30 +4396,6 @@ export function GeographicNetworkMap({
           </span>
         </div>
       ) : null}
-
-      {/* Floating Commute Path Preview Banner */}
-      {commutePathPreview && !selection && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="geographic-commute-preview-banner absolute bottom-16 sm:bottom-8 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-xl bg-slate-900/90 dark:bg-slate-800/90 text-white text-xs font-semibold shadow-xl backdrop-blur-xs border-2 border-blue-500/80"
-        >
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-cyan-400" />
-            {/* Map View draws a cross-network commute whole, so it names the whole leg. */}
-            <span><CommutePreviewChipText preview={commutePathPreview} wholeRoute /></span>
-          </span>
-          {onClearCommutePathPreview && (
-            <button
-              type="button"
-              onClick={onClearCommutePathPreview}
-              className="px-2 py-1 rounded-md text-[11px] font-bold bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
 
       {layersSheetOpen && onCloseLayersSheet ? (
         <MapLayersSheet

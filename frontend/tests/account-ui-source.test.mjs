@@ -28,6 +28,9 @@ const myStationsSource = readFileSync(new URL("../src/components/MyStationsPanel
 const accountDialogSource = readFileSync(new URL("../src/components/AccountDialog.tsx", import.meta.url), "utf8");
 const accountDialogStateSource = readFileSync(new URL("../src/components/account-dialog-state.ts", import.meta.url), "utf8");
 const accountSessionSource = readFileSync(new URL("../src/hooks/useAccountSession.ts", import.meta.url), "utf8");
+const systemMapSource = readFileSync(new URL("../src/components/system-map/SystemMap.tsx", import.meta.url), "utf8");
+const geographicMapSource = readFileSync(new URL("../src/components/GeographicNetworkMap.tsx", import.meta.url), "utf8");
+const networkMapSource = readFileSync(new URL("../src/components/NetworkMap.tsx", import.meta.url), "utf8");
 
 describe("account UI source", () => {
   it("loads account state and exposes sign-in, create-account, demo, and sign-out actions", () => {
@@ -285,15 +288,22 @@ describe("account UI source", () => {
     assert.match(globalCss, /\.saved-commute-impact-summary-chevron\s*\{(?=[^}]*transition:\s*transform)[^}]*\}/s);
   });
 
-  it("renders a prominent saved-commute map preview banner", () => {
+  it("renders a prominent saved-commute map preview banner shared by both map modes", () => {
     assert.match(globalCss, /\.commute-path-preview-chip\s*\{[^}]*min-width:\s*min\(560px, calc\(100vw - 2rem\)\);/s);
-    assert.match(globalCss, /\.commute-path-preview-chip\s*\{[^}]*bottom:\s*calc\(1\.5rem \+ 64px \+ 28px\);/s);
+    assert.match(globalCss, /\.commute-path-preview-chip\s*\{[^}]*bottom:\s*20px;/s);
     assert.match(globalCss, /\.commute-path-preview-chip > span\s*\{[^}]*font-size:\s*0\.9rem;/s);
     assert.match(globalCss, /@media \(max-width: 767px\)[\s\S]*?\.commute-path-preview-chip\s*\{[^}]*left:\s*0\.75rem;[^}]*right:\s*0\.75rem;/s);
     assert.match(
       globalCss,
       /\.linewatch-shell\.mobile-map-inspector-impact \.commute-path-preview-chip\s*\{[^}]*bottom:\s*calc\(var\(--mobile-inspector-total-height\) \+ 10px\);[^}]*top:\s*auto;/s,
     );
+    // One banner over both views (NetworkMap), so a view or network switch never remounts it:
+    // a second copy replayed its entrance and crossfaded with the first.
+    assert.equal(networkMapSource.match(/<CommutePathPreviewChip\b/g)?.length, 1);
+    assert.match(networkMapSource, /<CommutePathPreviewChip[\s\S]*?wholeRoute=\{view === "geographic"\}/);
+    assert.doesNotMatch(systemMapSource, /<CommutePathPreviewChip\b/);
+    assert.doesNotMatch(geographicMapSource, /<CommutePathPreviewChip\b/);
+    assert.doesNotMatch(geographicMapSource, /geographic-commute-preview-banner/);
   });
 
   it("renders saved commute extra-time estimates without claiming precision for major disruptions", () => {

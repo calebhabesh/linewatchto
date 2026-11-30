@@ -91,4 +91,12 @@ describe("My Commutes navigation and state restoration", () => {
     assert.match(panelSource, /\+ Add Commute/);
     assert.doesNotMatch(panelSource, /\+ Add Route/);
   });
+
+  it("keeps a viewed commute route on a tap on open map, which deselects with a null station", () => {
+    const stationHandler = navSource.match(/const handleSelectStationId = useCallback\([\s\S]*?\n {2}\}, \[/)?.[0] ?? "";
+    assert.ok(stationHandler, "handleSelectStationId should be found");
+    // Only opening a station replaces the route on view.
+    assert.match(stationHandler, /if \(id\) \{\s*commutePathPreviewRef\.current = null;\s*setCommutePathPreview\(null\);\s*\}\s*\}, \[$/);
+    assert.equal(stationHandler.match(/setCommutePathPreview\(null\)/g)?.length, 1);
+  });
 });

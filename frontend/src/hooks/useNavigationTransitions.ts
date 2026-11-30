@@ -562,8 +562,12 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     setSelectedStationId(id);
     selectionRef.current = null;
     setSelection(null);
-    commutePathPreviewRef.current = null;
-    setCommutePathPreview(null);
+    // Opening a station replaces a viewed route; a tap on open map (id null) only clears
+    // selections, so a route on view stays, with its own Back (as handleMapSelectImpact keeps it).
+    if (id) {
+      commutePathPreviewRef.current = null;
+      setCommutePathPreview(null);
+    }
   }, [announceDesktop, consumeBrowserNavigationEntries, isMobile, navigateToMapDrilldown, onDesktopSidebarEnsureOpen, onRecordPwaEngagement, onSetMobileInspectorDetent, pushBrowserNavigationEntry]);
 
   // Close Specific Station

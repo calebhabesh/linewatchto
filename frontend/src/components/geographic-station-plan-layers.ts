@@ -68,7 +68,7 @@ const MINOR_SIZE = 22;
 /** The lowest transit line present: footprints go under it. */
 const LINE_LAYERS_BOTTOM_UP = ["transit-bus-casing", "transit-streetcar-casing", "transit-routes-casing"];
 /** The first layer above the subway lines: icons go under it. */
-const ICON_BEFORE = "transit-commute-line";
+const ICON_BEFORE = "transit-impacts-casing";
 /** Bays go over stops and station markers, under train markers and station names. */
 const BAY_BEFORE = "transit-train-markers-halo";
 

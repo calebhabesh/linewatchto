@@ -106,18 +106,24 @@ test("saved commute preview leaves room around its route", async ({ page, isMobi
   const arrow = page.locator(".commute-path-preview-chip .commute-route-direction-arrow");
   await expect(arrow).toHaveAttribute("stroke-width", "3");
   if (!isMobile) {
-    // The chip centres under the map toolbar, which keeps clear of the sidebar
-    // and the right-hand buttons, so it follows the toolbar rather than the
-    // viewport's centre (observeDesktopControlRail, --desktop-rail-center).
+    // The chip centres on the map, kept clear of the sidebar. It doesn't follow the toolbar,
+    // whose width and place differ between the two views and glide during a view switch.
     const banner = page.locator(".commute-path-preview-chip");
+    const sidebar = page.locator("#desktop-sidebar-container");
+    const clearOfSidebar = async () => {
+      const bannerBox = (await banner.boundingBox())!;
+      const sidebarBox = (await sidebar.boundingBox())!;
+      return bannerBox.x - (sidebarBox.x + sidebarBox.width);
+    };
+    await expect.poll(clearOfSidebar).toBeGreaterThanOrEqual(0);
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(sidebar).toHaveClass(/desktop-sidebar-container--collapsed/);
+    // With the sidebar out of the way, the toolbar and the chip both sit on the map's centre.
     const offsetFromToolbar = async () => {
       const bannerBox = (await banner.boundingBox())!;
       const toolbar = (await page.locator(".desktop-map-control-rail:visible").first().boundingBox())!;
       return Math.abs(bannerBox.x + bannerBox.width / 2 - (toolbar.x + toolbar.width / 2));
     };
-    await expect.poll(offsetFromToolbar).toBeLessThan(2);
-    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    await expect(page.locator("#desktop-sidebar-container")).toHaveClass(/desktop-sidebar-container--collapsed/);
     await expect.poll(offsetFromToolbar).toBeLessThan(2);
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   }

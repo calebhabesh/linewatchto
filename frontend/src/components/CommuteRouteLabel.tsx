@@ -58,14 +58,17 @@ export function CommutePreviewChipText({
 export function CommutePreviewPartSwitch({
   preview,
   onShowPart,
+  wholeRoute = false,
 }: {
   preview: AccountCommutePathPreview;
   onShowPart: (networkId: NetworkId) => void;
+  /** Map View draws every part at once; pressing a part switches which network's lines and alerts show. */
+  wholeRoute?: boolean;
 }) {
   const parts = preview.parts ?? [];
   if (parts.length < 2) return null;
   return (
-    <span className="commute-preview-parts" role="group" aria-label="Route parts, one map each">
+    <span className="commute-preview-parts" role="group" aria-label={wholeRoute ? "Route networks" : "Route parts, one map each"}>
       {parts.map((part, index) => {
         const active = part.networkId === preview.networkId;
         const name = PART_NETWORK_NAMES[part.networkId];
@@ -76,7 +79,9 @@ export function CommutePreviewPartSwitch({
               type="button"
               className={`commute-preview-part ${part.networkId}`}
               aria-pressed={active}
-              aria-label={active ? `Showing the ${name} part` : `Show the ${name} part on the ${name} map`}
+              aria-label={active
+                ? (wholeRoute ? `Showing ${name} lines and alerts` : `Showing the ${name} part`)
+                : (wholeRoute ? `Switch map to ${name} lines and alerts` : `Show the ${name} part on the ${name} map`)}
               onClick={(event) => {
                 event.stopPropagation();
                 if (!active) onShowPart(part.networkId);
@@ -89,5 +94,43 @@ export function CommutePreviewPartSwitch({
         );
       })}
     </span>
+  );
+}
+
+/**
+ * Floating map preview banner shared by the System Maps and Map View: shows the
+ * previewed commute or alert route, cross-network part switcher when applicable,
+ * and a Back action returning to the originating panel.
+ */
+export function CommutePathPreviewChip({
+  preview,
+  wholeRoute = false,
+  onShowPart,
+  onClear,
+}: {
+  preview: AccountCommutePathPreview;
+  wholeRoute?: boolean;
+  onShowPart?: (networkId: NetworkId) => void;
+  onClear?: () => void;
+}) {
+  return (
+    <div
+      className="commute-path-preview-chip"
+      role="status" aria-live="polite" data-map-chooser-keepout>
+      <span>
+        <CommutePreviewChipText preview={preview} wholeRoute={wholeRoute} />
+        {onShowPart ? <CommutePreviewPartSwitch preview={preview} onShowPart={onShowPart} wholeRoute={wholeRoute} /> : null}
+      </span>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClear?.();
+        }}
+        aria-label={preview.returnView === "alert-history" ? "Back to Alert History" : "Back to My Commutes"}
+      >
+        Back
+      </button>
+    </div>
   );
 }

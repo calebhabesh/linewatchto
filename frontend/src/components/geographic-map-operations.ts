@@ -210,6 +210,110 @@ function registerMapImages(map: MapLibreMap): void {
       // Ignored if canvas or WebGL image creation is unsupported
     }
   }
+
+  // Commute preview start (origin bullseye) and end (emerald teardrop pin) sprites,
+  // drawn with dual dark/white contrast edges so they stay readable over dense downtown badges.
+  if (map.hasImage && !map.hasImage("commute-endpoint-origin")) {
+    try {
+      const s = 2;
+      const cssSize = 28;
+      const canvas = document.createElement("canvas");
+      canvas.width = cssSize * s;
+      canvas.height = cssSize * s;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(s, s);
+        const c = cssSize / 2;
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 1;
+        ctx.beginPath();
+        ctx.arc(c, c, 8.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(c, c, 8.75, 0, Math.PI * 2);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+        ctx.stroke();
+        const grad = ctx.createLinearGradient(c, c - 6.2, c, c + 6.2);
+        grad.addColorStop(0, "#22c55e");
+        grad.addColorStop(1, "#16a34a");
+        ctx.beginPath();
+        ctx.arc(c, c, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(c, c, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        map.addImage("commute-endpoint-origin", ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: s });
+      }
+    } catch {
+      // Ignored if canvas or WebGL image creation is unsupported
+    }
+  }
+
+  if (map.hasImage && !map.hasImage("commute-endpoint-destination")) {
+    try {
+      const s = 2;
+      const cssW = 32;
+      const cssH = 40;
+      const canvas = document.createElement("canvas");
+      canvas.width = cssW * s;
+      canvas.height = cssH * s;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(s, s);
+        const cx = cssW / 2;
+        const headY = 14.5;
+        const headR = 10.2;
+        const tipY = 36.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, tipY, 5.2, 2.0, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
+        ctx.fill();
+
+        const tracePin = () => {
+          ctx.beginPath();
+          ctx.moveTo(cx, tipY);
+          ctx.bezierCurveTo(cx - 1.4, 31.8, cx - headR, 22.8, cx - headR, headY);
+          ctx.arc(cx, headY, headR, Math.PI, 0, false);
+          ctx.bezierCurveTo(cx + headR, 22.8, cx + 1.4, 31.8, cx, tipY);
+          ctx.closePath();
+        };
+
+        ctx.lineJoin = "round";
+        tracePin();
+        ctx.lineWidth = 4.4;
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+        ctx.stroke();
+
+        tracePin();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        const grad = ctx.createLinearGradient(cx, headY - headR, cx, tipY);
+        grad.addColorStop(0, "#22c55e");
+        grad.addColorStop(1, "#15803d");
+        tracePin();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, headY, 4.0, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+
+        map.addImage("commute-endpoint-destination", ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: s });
+      }
+    } catch {
+      // Ignored if canvas or WebGL image creation is unsupported
+    }
+  }
 }
 
 /** Station names show from these zooms in Map View (TTC's stations sit closer together). */
@@ -384,6 +488,25 @@ export function lineBadgeOpacityExpression(activeLine: string | null): Expressio
 /** The data each GeoJSON source last received, so an unchanged one is not re-sent. */
 const sentSourceData = new WeakMap<GeoJSONSource, unknown>();
 
+/** Extract origin/destination station IDs so regular station labels yield to the bold endpoint labels. */
+function commuteEndpointStationIds(commuteStations: GeoJSON.FeatureCollection | undefined): string[] {
+  if (!commuteStations?.features?.length) return [];
+  const ids = new Set<string>();
+  for (const feature of commuteStations.features) {
+    const props = feature.properties as { isOrigin?: unknown; isDestination?: unknown; stationId?: unknown } | null;
+    if ((props?.isOrigin === true || props?.isDestination === true) && typeof props.stationId === "string" && props.stationId) {
+      ids.add(props.stationId);
+    }
+  }
+  return [...ids];
+}
+
+function stationLabelFilterForCommuteEndpoints(ids: readonly string[]): ExpressionSpecification | null {
+  return ids.length > 0
+    ? (["!", ["in", ["get", "stationId"], ["literal", [...ids]]]] as unknown as ExpressionSpecification)
+    : null;
+}
+
 /**
  * Sends each dynamic source its data, skipping a source whose data is the
  * same object it last received: a hover changes the badges or arrows, and
@@ -409,7 +532,11 @@ export function updateGeographicDynamicSources(
   send("transit-impact-arrows", overlayData.impactArrows);
   send("transit-train-markers", overlayData.trainMarkers);
   send("transit-commute-links", overlayData.commuteLinks);
-  send("transit-commute-stations", overlayData.commuteStations);
+  send("transit-commute-stations", overlayData.commuteStations, () => {
+    if (map.getLayer?.("transit-station-labels") && map.setFilter) {
+      map.setFilter("transit-station-labels", stationLabelFilterForCommuteEndpoints(commuteEndpointStationIds(overlayData.commuteStations)));
+    }
+  });
   send("transit-commute-walk", overlayData.commuteWalk ?? EMPTY_GEOJSON_FEATURE_COLLECTION);
 
   recordGeographicMapLifecycle("sourceUpdate");
@@ -1005,64 +1132,7 @@ export function installTransitLayers(
     });
   }
 
-  // --- LAYER 3a: A cross-network commute's walk between networks, dashed, in the route's colour ---
-  if (!map.getLayer("transit-commute-walk")) {
-    map.addLayer({
-      id: "transit-commute-walk",
-      type: "line",
-      source: "transit-commute-walk",
-      layout: {
-        "line-cap": "round",
-        "line-join": "round",
-      },
-      paint: {
-        "line-color": "#38bdf8",
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          2.5,
-          14,
-          4.0,
-          17,
-          6.0,
-        ],
-        "line-dasharray": [0.6, 1.6],
-        "line-opacity": 0.95,
-      },
-    });
-  }
-
-  // --- LAYER 3: Commute path highlight stroke ---
-  if (!map.getLayer("transit-commute-line")) {
-    map.addLayer({
-      id: "transit-commute-line",
-      type: "line",
-      source: "transit-commute-links",
-      layout: {
-        "line-cap": "round",
-        "line-join": "round",
-      },
-      paint: {
-        "line-color": "#38bdf8",
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          5.5,
-          14,
-          9.0,
-          17,
-          14.0,
-        ],
-        "line-opacity": 0.85,
-      },
-    });
-  }
-
-  // --- LAYER 4: Impacted segments wide glow casing ---
+  // --- LAYER 3: Impacted segments wide glow casing ---
   if (!map.getLayer("transit-impacts-casing")) {
     map.addLayer({
       id: "transit-impacts-casing",
@@ -1091,7 +1161,152 @@ export function installTransitLayers(
     });
   }
 
-  // --- LAYER 5: Selection glow and band for the selected impact ---
+  // Hover keylines sit below severity rail
+  for (const [id, color, widths] of [
+    ["transit-impacts-hover-edge", "#f8fafc", [9.2, 12.5, 15.5]],
+    ["transit-impacts-hover-core", "#0f172a", [8.0, 11.0, 14.0]],
+  ] as const) {
+    if (map.getLayer(id)) continue;
+    map.addLayer({
+      id,
+      type: "line",
+      source: "transit-impacts",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": color,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, widths[0], 14, widths[1], 17, widths[2]],
+        "line-offset": routeOffsetExpr,
+        "line-opacity": ["case", ["boolean", ["feature-state", "hovered"], false], 1, 0],
+        "line-opacity-transition": { duration: 0, delay: 0 },
+      },
+    });
+  }
+
+  // --- LAYER 4: Impacted segments main overlay line ---
+  if (!map.getLayer("transit-impacts-line")) {
+    map.addLayer({
+      id: "transit-impacts-line",
+      type: "line",
+      source: "transit-impacts",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": ["get", "impactColor"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_IMPACT_LINE_WIDTHS.flat()],
+        "line-dasharray": [
+          "case",
+          ["get", "isDashed"],
+          ["literal", [2.5, 1.8]],
+          ["literal", [1, 0]],
+        ],
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
+  // --- LAYER 5: Commute route preview (above rest alerts, under selected/raised alerts, as on the System Map) ---
+  // A cross-network commute's walk between networks, dashed, in the route's royal-blue palette.
+  if (!map.getLayer("transit-commute-walk")) {
+    map.addLayer({
+      id: "transit-commute-walk",
+      type: "line",
+      source: "transit-commute-walk",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#3b82f6",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          2.5,
+          14,
+          4.0,
+          17,
+          6.0,
+        ],
+        "line-dasharray": [0.6, 1.6],
+        "line-opacity": 0.95,
+      },
+    });
+  }
+
+  // Soft wide royal-blue halo matching the System Map's commute preview glow.
+  if (!map.getLayer("transit-commute-glow")) {
+    map.addLayer({
+      id: "transit-commute-glow",
+      type: "line",
+      source: "transit-commute-links",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#2563eb",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          12.0,
+          14,
+          20.0,
+          17,
+          28.0,
+        ],
+        "line-blur": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          4.5,
+          14,
+          7.5,
+          17,
+          10.5,
+        ],
+        "line-opacity": 0.4,
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
+  // Semi-transparent royal-blue highlight wider than the base line and rest alert overlay so the
+  // commute trace covers the whole route while still letting underlying disruptions tint through.
+  if (!map.getLayer("transit-commute-line")) {
+    map.addLayer({
+      id: "transit-commute-line",
+      type: "line",
+      source: "transit-commute-links",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#1d4ed8",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          6.5,
+          14,
+          11.5,
+          17,
+          16.5,
+        ],
+        "line-opacity": 0.74,
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
+  // --- LAYER 6: Selection glow and band for the selected impact (above the commute route) ---
   const selectedImpactId = initialData?.selection?.id ?? initialData?.selectionId;
   if (!map.getLayer("transit-impacts-selection-glow")) {
     map.addLayer({
@@ -1132,51 +1347,6 @@ export function installTransitLayers(
         "line-width": geographicSelectionWidthExpression(GEOGRAPHIC_SELECTION_BAND_WIDTHS),
         "line-opacity": 0.9,
         "line-opacity-transition": { duration: 0, delay: 0 },
-        "line-offset": routeOffsetExpr,
-      },
-    });
-  }
-
-  // Hover keylines sit below severity rail
-  for (const [id, color, widths] of [
-    ["transit-impacts-hover-edge", "#f8fafc", [9.2, 12.5, 15.5]],
-    ["transit-impacts-hover-core", "#0f172a", [8.0, 11.0, 14.0]],
-  ] as const) {
-    if (map.getLayer(id)) continue;
-    map.addLayer({
-      id,
-      type: "line",
-      source: "transit-impacts",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": color,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 9, widths[0], 14, widths[1], 17, widths[2]],
-        "line-offset": routeOffsetExpr,
-        "line-opacity": ["case", ["boolean", ["feature-state", "hovered"], false], 1, 0],
-        "line-opacity-transition": { duration: 0, delay: 0 },
-      },
-    });
-  }
-
-  // --- LAYER 6: Impacted segments main overlay line ---
-  if (!map.getLayer("transit-impacts-line")) {
-    map.addLayer({
-      id: "transit-impacts-line",
-      type: "line",
-      source: "transit-impacts",
-      layout: {
-        "line-cap": "round",
-        "line-join": "round",
-      },
-      paint: {
-        "line-color": ["get", "impactColor"],
-        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_IMPACT_LINE_WIDTHS.flat()],
-        "line-dasharray": [
-          "case",
-          ["get", "isDashed"],
-          ["literal", [2.5, 1.8]],
-          ["literal", [1, 0]],
-        ],
         "line-offset": routeOffsetExpr,
       },
     });
@@ -1286,6 +1456,43 @@ export function installTransitLayers(
             ]
           : ["case", ["get", "isSelected"], 1.0, 0.85]),
         "icon-opacity-transition": { duration: 0, delay: 0 },
+      },
+    });
+  }
+
+  // --- LAYER 6d: Subtle stop dots for cross-network commute stops under the active network's markers ---
+  if (!map.getLayer("transit-commute-stops")) {
+    map.addLayer({
+      id: "transit-commute-stops",
+      type: "circle",
+      source: "transit-commute-stations",
+      paint: {
+        "circle-radius": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          2.5,
+          12,
+          4.0,
+          15,
+          6.5,
+        ],
+        "circle-color": dark ? "#0f172a" : "#ffffff",
+        "circle-stroke-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          1.2,
+          14,
+          2.2,
+          17,
+          3.0,
+        ],
+        "circle-stroke-color": "#1d4ed8",
+        "circle-opacity": 1.0,
+        "circle-stroke-opacity": 0.95,
       },
     });
   }
@@ -1473,32 +1680,6 @@ export function installTransitLayers(
     });
   }
 
-  // --- LAYER 10b: Commute origin and destination station rings ---
-  if (!map.getLayer("transit-commute-stations")) {
-    map.addLayer({
-      id: "transit-commute-stations",
-      type: "circle",
-      source: "transit-commute-stations",
-      paint: {
-        "circle-radius": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          8.0,
-          14,
-          14.0,
-          17,
-          20.0,
-        ],
-        "circle-color": "transparent",
-        "circle-stroke-width": 3.5,
-        "circle-stroke-color": "#38bdf8",
-        "circle-stroke-opacity": 0.95,
-      },
-    });
-  }
-
   // --- LAYER 11: Selected station indicator ring ---
   if (!map.getLayer("transit-station-selection")) {
     map.addLayer({
@@ -1639,11 +1820,15 @@ export function installTransitLayers(
 
   // --- LAYER 14: Station Names (progressive zoom reveal) ---
   if (!map.getLayer("transit-station-labels")) {
+    const initialEndpointLabelFilter = stationLabelFilterForCommuteEndpoints(
+      commuteEndpointStationIds(initialOverlay?.commuteStations),
+    );
     map.addLayer({
       id: "transit-station-labels",
       type: "symbol",
       source: "transit-stations",
       minzoom: GEOGRAPHIC_STATION_LABEL_MIN_ZOOM[network],
+      ...(initialEndpointLabelFilter ? { filter: initialEndpointLabelFilter } : {}),
       layout: {
         "text-field": ["get", "name"],
         "text-font": [MAP_LABEL_FONT_REGULAR],
@@ -1770,6 +1955,136 @@ export function installTransitLayers(
     });
   }
   if (map.getLayer("transit-impact-badges")) map.moveLayer("transit-impact-badges");
+
+  // --- LAYER 16: Commute start/end markers and labels at the very top of the stack ---
+  // Drawn above line badges, vehicles, station labels, and alert overlap badges so start
+  // and end stations stay legible in dense downtown clutter (badges underneath remain
+  // clickable because hit-testing queries transit-impact-badges directly).
+  const isCommuteEndpointFilter: ExpressionSpecification = [
+    "any",
+    ["==", ["get", "isOrigin"], true],
+    ["==", ["get", "isDestination"], true],
+  ];
+
+  if (!map.getLayer("transit-commute-stations")) {
+    map.addLayer({
+      id: "transit-commute-stations",
+      type: "circle",
+      source: "transit-commute-stations",
+      filter: isCommuteEndpointFilter,
+      paint: {
+        "circle-radius": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          9.0,
+          14,
+          13.0,
+          17,
+          17.0,
+        ],
+        "circle-color": highContrast ? "rgba(34, 197, 94, 0.45)" : "rgba(34, 197, 94, 0.30)",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": highContrast ? "#16a34a" : "#22c55e",
+        "circle-opacity": 1.0,
+        "circle-stroke-opacity": 0.95,
+      },
+    });
+  }
+
+  if (!map.getLayer("transit-commute-endpoints")) {
+    map.addLayer({
+      id: "transit-commute-endpoints",
+      type: "symbol",
+      source: "transit-commute-stations",
+      filter: isCommuteEndpointFilter,
+      layout: {
+        "icon-image": [
+          "case",
+          ["==", ["get", "isDestination"], true],
+          "commute-endpoint-destination",
+          "commute-endpoint-origin",
+        ],
+        "icon-anchor": [
+          "case",
+          ["==", ["get", "isDestination"], true],
+          "bottom",
+          "center",
+        ],
+        "icon-offset": [
+          "case",
+          ["==", ["get", "isDestination"], true],
+          ["literal", [0, 3.5]],
+          ["literal", [0, 0]],
+        ],
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          0.85,
+          14,
+          1.0,
+          17,
+          1.15,
+        ],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "symbol-sort-key": ["case", ["==", ["get", "isDestination"], true], 2, 1],
+      },
+      paint: {
+        "icon-opacity": 1.0,
+      },
+    });
+  }
+
+  if (!map.getLayer("transit-commute-endpoint-labels")) {
+    map.addLayer({
+      id: "transit-commute-endpoint-labels",
+      type: "symbol",
+      source: "transit-commute-stations",
+      filter: isCommuteEndpointFilter,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": [MAP_LABEL_FONT_BOLD],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          13,
+          14,
+          15,
+          17,
+          17,
+        ],
+        "text-variable-anchor": ["left", "right", "top", "bottom"],
+        "text-radial-offset": [
+          "case",
+          ["==", ["get", "isDestination"], true],
+          1.5,
+          1.15,
+        ],
+        "text-justify": "auto",
+        "text-allow-overlap": true,
+        // Reserves space so regular station labels underneath yield instead of double-drawing,
+        // while alert badges (icon-allow-overlap: true) still always draw.
+        "text-ignore-placement": false,
+      },
+      paint: {
+        "text-color": dark ? "#f8fafc" : "#0f172a",
+        "text-halo-color": dark ? "rgba(15, 23, 42, 0.96)" : "rgba(255, 255, 255, 0.96)",
+        "text-halo-width": 2.5,
+        "text-halo-blur": 0.5,
+        "text-opacity": 1.0,
+      },
+    });
+  }
+
+  for (const id of ["transit-commute-stations", "transit-commute-endpoints", "transit-commute-endpoint-labels"]) {
+    if (map.getLayer(id)) map.moveLayer(id);
+  }
 
   if (initialData?.overlayData) {
     applyGeographicDynamicState(map, {

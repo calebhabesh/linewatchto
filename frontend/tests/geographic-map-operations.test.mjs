@@ -235,6 +235,43 @@ describe("Geographic map operations", () => {
       assert.equal(stats.sourceUpdates, 2);
     });
 
+    it("suppresses regular station labels for commute endpoints so bold endpoint labels do not duplicate", () => {
+      const filters = [];
+      const commuteSource = { setData() {} };
+      const mockMap = {
+        getSource: (id) => (id === "transit-commute-stations" ? commuteSource : undefined),
+        getLayer: (id) => id === "transit-station-labels",
+        setFilter: (id, filter) => filters.push({ id, filter }),
+        hasImage: () => true,
+      };
+      const base = {
+        impactedLinks: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        impactedStations: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        impactBadges: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        impactArrows: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        trainMarkers: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        commuteLinks: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        commuteWalk: EMPTY_GEOJSON_FEATURE_COLLECTION,
+      };
+      updateGeographicDynamicSources(mockMap, {
+        ...base,
+        commuteStations: {
+          type: "FeatureCollection",
+          features: [
+            { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { stationId: "old-elm", isOrigin: true, isDestination: false } },
+            { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { stationId: "kennedy", isOrigin: false, isDestination: false } },
+            { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { stationId: "st-patrick", isOrigin: false, isDestination: true } },
+          ],
+        },
+      });
+      assert.deepEqual(filters.at(-1), {
+        id: "transit-station-labels",
+        filter: ["!", ["in", ["get", "stationId"], ["literal", ["old-elm", "st-patrick"]]]],
+      });
+      updateGeographicDynamicSources(mockMap, { ...base, commuteStations: EMPTY_GEOJSON_FEATURE_COLLECTION });
+      assert.deepEqual(filters.at(-1), { id: "transit-station-labels", filter: null });
+    });
+
     it("handles missing sources gracefully without throwing", () => {
       const mockMap = {
         getSource: () => undefined,
@@ -682,11 +719,20 @@ describe("Geographic map operations", () => {
       assert.ok(addedLayers.find((l) => l.id === "transit-train-markers-halo"));
 
       const layerCount = addedLayers.length;
-      assert.equal(layerCount, 34, "Should install exactly 34 transit layers");
-      // The walk between networks is dashed and sits under the commute route's stroke.
+      assert.equal(layerCount, 38, "Should install exactly 38 transit layers");
+      // The commute route sits above rest alert overlays and under selected/raised alerts,
+      // wider than the alert casing so the highlight covers the whole route (as on the System Map).
+      const ids = addedLayers.map((l) => l.id);
       const walkLayer = addedLayers.find((l) => l.id === "transit-commute-walk");
+      const commuteGlow = addedLayers.find((l) => l.id === "transit-commute-glow");
+      const commuteLine = addedLayers.find((l) => l.id === "transit-commute-line");
+      const impactCasing = addedLayers.find((l) => l.id === "transit-impacts-casing");
       assert.ok(walkLayer?.paint["line-dasharray"]);
-      assert.ok(addedLayers.indexOf(walkLayer) < addedLayers.findIndex((l) => l.id === "transit-commute-line"));
+      assert.ok(ids.indexOf("transit-impacts-line") < ids.indexOf("transit-commute-walk"));
+      assert.ok(ids.indexOf("transit-commute-walk") < ids.indexOf("transit-commute-glow"));
+      assert.ok(ids.indexOf("transit-commute-glow") < ids.indexOf("transit-commute-line"));
+      assert.ok(ids.indexOf("transit-commute-line") < ids.indexOf("transit-impacts-selection-glow"));
+      assert.ok(ids.indexOf("transit-commute-stops") < ids.indexOf("transit-stations-outer"));
 
       // The selected alert's glow sits under its band, and both are wider than
       // the alert line so the selection shows beside its glyphs.
@@ -699,7 +745,31 @@ describe("Geographic map operations", () => {
       for (const zoom of [9, 14, 17]) {
         assert.ok(widthAt(band, zoom) >= 2.5 * widthAt(line, zoom), `band at zoom ${zoom}`);
         assert.ok(widthAt(glow, zoom) > widthAt(band, zoom), `glow at zoom ${zoom}`);
+        assert.ok(widthAt(commuteLine, zoom) > widthAt(impactCasing, zoom), `commute line wider than alert casing at zoom ${zoom}`);
+        assert.ok(widthAt(commuteGlow, zoom) > widthAt(commuteLine, zoom), `commute glow wider than commute line at zoom ${zoom}`);
       }
+      // Commute start/end markers and bold labels sit at the very top of the stack (above alert
+      // overlap badges, line badges, vehicles, and regular station labels) and render only for
+      // origin and destination stations.
+      assert.ok(ids.indexOf("transit-impact-badges") < ids.indexOf("transit-commute-stations"));
+      assert.ok(ids.indexOf("transit-commute-stations") < ids.indexOf("transit-commute-endpoints"));
+      assert.ok(ids.indexOf("transit-commute-endpoints") < ids.indexOf("transit-commute-endpoint-labels"));
+      const endpointFilter = featureFilter(
+        addedLayers.find((l) => l.id === "transit-commute-stations").filter,
+        "layers[0].filter",
+      );
+      assert.equal(endpointFilter.filter({ zoom: 12 }, { properties: { isOrigin: true, isDestination: false } }), true);
+      assert.equal(endpointFilter.filter({ zoom: 12 }, { properties: { isOrigin: false, isDestination: true } }), true);
+      assert.equal(endpointFilter.filter({ zoom: 12 }, { properties: { isOrigin: false, isDestination: false } }), false);
+      const endpointLayer = addedLayers.find((l) => l.id === "transit-commute-endpoints");
+      const endpointImage = createExpression(endpointLayer.layout["icon-image"], "layout.icon-image");
+      assert.equal(endpointImage.result, "success");
+      assert.equal(endpointImage.value.evaluateWithoutErrorHandling({ zoom: 12 }, { properties: { isOrigin: true, isDestination: false } }), "commute-endpoint-origin");
+      assert.equal(endpointImage.value.evaluateWithoutErrorHandling({ zoom: 12 }, { properties: { isOrigin: false, isDestination: true } }), "commute-endpoint-destination");
+      const endpointLabels = addedLayers.find((l) => l.id === "transit-commute-endpoint-labels");
+      assert.equal(endpointLabels.layout["text-allow-overlap"], true);
+      assert.equal(endpointLabels.layout["text-ignore-placement"], false);
+      assert.equal(createExpression(endpointLabels.layout["text-radial-offset"], "layout.text-radial-offset").result, "success");
 
       // Station names take their placement from the station, and alert badges keep names clear.
       assert.ok(addedSources["transit-stations"].data.features[0].properties.labelPlacements.length >= 2);
@@ -709,7 +779,6 @@ describe("Geographic map operations", () => {
       // The raised alert (a hovered chooser row's, else the selected one) draws
       // over the alert line and under its arrows. Its layers' paint never
       // changes: feature state shows the alert's own colour and dash at once.
-      const ids = addedLayers.map((l) => l.id);
       assert.ok(ids.indexOf("transit-impacts-line") < ids.indexOf("transit-impacts-raised-base"));
       assert.ok(ids.indexOf("transit-impacts-raised-base") < ids.indexOf("transit-impacts-raised"));
       assert.ok(ids.indexOf("transit-impacts-raised-planned") < ids.indexOf("transit-impact-arrows-casing"));

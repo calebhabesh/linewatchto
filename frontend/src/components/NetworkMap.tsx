@@ -11,6 +11,7 @@ import { preloadRasterMapSource, rasterMapSource, type RasterMapTheme, type Rast
 import type { NetworkId } from "../app/regional-data";
 import { prepareSystemMap, RegisteredSystemMap, type RegisteredSystemMapProps } from "./system-map/system-map-registry";
 import { NetworkMapLegend, type NetworkMapLegendProps } from "./NetworkMapLegends";
+import { CommutePathPreviewChip } from "./CommuteRouteLabel";
 import { SharedMapControlRailProvider } from "./SharedMapControlRail";
 import { useAdvancedTrainMarkers } from "../hooks/useAdvancedTrainMarkers";
 import { PreloadableGeographicMap } from "./geographic-map-loader";
@@ -256,7 +257,6 @@ export function NetworkMap({
                 if (!isRepeatMapSelection(props, next)) props.onSelectImpact(next);
               }}
               commutePathPreview={props.commutePathPreview}
-              onClearCommutePathPreview={props.onClearCommutePathPreview}
               recenterSignal={props.recenterSignal}
               zoomInSignal={props.zoomInSignal}
               zoomOutSignal={props.zoomOutSignal}
@@ -288,6 +288,16 @@ export function NetworkMap({
           </FrozenWhileHidden>
         </div>
       ) : null}
+      {/* One route banner over both views and networks, as the toolbar is: a switch keeps it
+          in place instead of mounting another that replays its entrance or crossfades with it. */}
+      {props.commutePathPreview && !props.selection ? (
+        <CommutePathPreviewChip
+          preview={props.commutePathPreview}
+          wholeRoute={view === "geographic"}
+          onShowPart={props.onShowCommutePart}
+          onClear={props.onClearCommutePathPreview}
+        />
+      ) : null}
       <NetworkMapLegend mode={network} closingSoon={mobileAnnouncementVisible} {...legendProps} />
     </SharedMapControlRailProvider>
   );
@@ -317,9 +327,7 @@ function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagram
   }, []);
   const selectStation = useCallback<SystemMapShellProps["onSelectStationId"]>(station => callbacks.current.onSelectStationId(station), []);
   const changeNetwork = useCallback((next: NetworkId) => callbacks.current.onNetworkChange?.(next), []);
-  const showCommutePart = useCallback((next: NetworkId) => callbacks.current.onShowCommutePart?.(next), []);
   const changeView = useCallback<NonNullable<SystemMapShellProps["onMapViewChange"]>>(view => callbacks.current.onMapViewChange?.(view), []);
-  const clearCommute = useCallback(() => callbacks.current.onClearCommutePathPreview?.(), []);
   const markReady = useCallback((ready: NetworkId) =>
     setReadyNetworks(current => current[ready] ? current : { ...current, [ready]: true }), []);
   const readyCallbacks = useMemo(() => ({ ttc: () => markReady("ttc"), regional: () => markReady("regional") }), [markReady]);
@@ -336,8 +344,9 @@ function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagram
       stations={diagramStations[diagramNetwork]}
       onSelectImpact={selectImpact}
       onSelectStationId={selectStation}
-      onClearCommutePathPreview={clearCommute}
-      onShowCommutePart={props.onShowCommutePart ? showCommutePart : undefined}
+      // The route banner is NetworkMap's; unused here, and unstable from the shell.
+      onClearCommutePathPreview={undefined}
+      onShowCommutePart={undefined}
       onNetworkChange={props.onNetworkChange ? changeNetwork : undefined}
       onMapViewChange={props.onMapViewChange ? changeView : undefined}
       estimatedTrainMarkers={props.estimatedTrainsEnabled ? props.estimatedTrainMarkers : EMPTY_MARKERS}

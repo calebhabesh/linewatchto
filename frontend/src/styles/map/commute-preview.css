@@ -72,7 +72,8 @@
   background: rgba(248, 250, 252, 0.94);
   border: 2.5px solid rgba(37, 99, 235, 0.75);
   border-radius: 8px;
-  bottom: calc(1.5rem + 64px + 28px);
+  /* Matches the upper-middle desktop control rail's 20px top inset (--desktop-rail-top). */
+  bottom: 20px;
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22), 0 0 16px rgba(37, 99, 235, 0.16);
   color: rgb(15, 23, 42);
   display: flex;
@@ -127,8 +128,7 @@
   display: none;
 }
 
-.commute-path-preview-chip strong,
-.geographic-commute-preview-banner strong {
+.commute-path-preview-chip strong {
   display: block;
 }
 
@@ -141,8 +141,7 @@
 }
 
 .dark .commute-path-preview-chip__name,
-.high-contrast .commute-path-preview-chip__name,
-.geographic-commute-preview-banner .commute-path-preview-chip__name {
+.high-contrast .commute-path-preview-chip__name {
   color: #f8fafc;
 }
 
@@ -339,20 +338,14 @@
 
 /* Center the banner in the map area exposed beside the desktop sidebar. */
 @media (min-width: 768px) {
-  .desktop-map-workspace .geographic-commute-preview-banner {
-    left: calc(50% + var(--commute-preview-left-inset, 0px) / 2);
-    /* Sized to its route, not to the space right of its centring point. */
-    max-width: calc(100% - var(--commute-preview-left-inset, 0px) - 2rem);
-    width: max-content;
-  }
-
-  /* The chip centres under the map toolbar (observeDesktopControlRail sets
-     --desktop-rail-center), kept clear of the sidebar and the right edge. */
+  /* The chip centres on the map, kept clear of the sidebar and the right edge. It doesn't follow
+     the toolbar: the two views' toolbars differ in width and glide during a view switch, which
+     slid the chip sideways (into the legend) mid-switch and snapped it back after. */
   .desktop-map-workspace .commute-path-preview-chip:not(.commute-path-preview-embedded) {
     --commute-preview-chip-width: min(680px, calc(100% - var(--commute-preview-left-inset, 0px) - 2rem));
     left: clamp(
       calc(var(--commute-preview-left-inset, 0px) + 1rem + var(--commute-preview-chip-width) / 2),
-      var(--desktop-rail-center, 50%),
+      50%,
       calc(100% - 1rem - var(--commute-preview-chip-width) / 2)
     );
     width: var(--commute-preview-chip-width);

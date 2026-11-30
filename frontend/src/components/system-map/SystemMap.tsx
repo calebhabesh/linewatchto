@@ -13,7 +13,6 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from "react";
 import { Locate, ZoomIn, ZoomOut } from "lucide-react";
-import { CommutePreviewChipText, CommutePreviewPartSwitch } from "../CommuteRouteLabel";
 import { CardinalNorthIcon } from "../CardinalNorthIcon";
 import { NetworkSelector } from "../NetworkSelector";
 import { SharedMapControlRail } from "../SharedMapControlRail";
@@ -119,8 +118,9 @@ export type SystemMapProps = {
   mapChromeVisible?: boolean;
   preserveCameraOnSelectionClear?: boolean;
   commutePathPreview?: AccountCommutePathPreview | null;
+  /** Back from the route banner, which NetworkMap draws over both views. */
   onClearCommutePathPreview?: () => void;
-  /** A cross-network commute's other part: switches to that network's map, which draws it. */
+  /** A cross-network commute's other part (the banner's part switch): that network's map draws it. */
   onShowCommutePart?: (network: NetworkId) => void;
   viewportOrientation?: MapViewportOrientation;
   estimatedTrainsEnabled?: boolean;
@@ -207,8 +207,6 @@ function SystemMapComponent({
   mapChromeVisible = false,
   preserveCameraOnSelectionClear = false,
   commutePathPreview = null,
-  onShowCommutePart,
-  onClearCommutePathPreview,
   viewportOrientation = "standard",
   estimatedTrainsEnabled = false,
   estimatedTrainMarkers = NO_TRAIN_MARKERS,
@@ -1049,24 +1047,6 @@ function SystemMapComponent({
           />
         ) : null}
       </div>
-      {commutePathPreview && !selection ? (
-        <div className="commute-path-preview-chip" role="status" aria-live="polite" data-map-chooser-keepout>
-          <span>
-            <CommutePreviewChipText preview={commutePathPreview} />
-            {onShowCommutePart ? <CommutePreviewPartSwitch preview={commutePathPreview} onShowPart={onShowCommutePart} /> : null}
-          </span>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onClearCommutePathPreview?.();
-            }}
-            aria-label={commutePathPreview.returnView === "alert-history" ? "Back to Alert History" : "Back to My Commutes"}
-          >
-            Back
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }
