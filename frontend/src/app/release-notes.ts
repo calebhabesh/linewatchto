@@ -20,11 +20,29 @@ export const RELEASE_NOTES_SEEN_STORAGE_KEY = "linewatch-seen-release-notes-vers
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: "1.5.0",
+    releasedAt: "2026-11-30",
+    title: "Commutes across GO/UP and the TTC",
+    summary: "One saved commute can now start on GO or UP and finish on the TTC, or the other way round, and its travel time follows the trains scheduled when you ride.",
+    announceOnLaunch: true,
+    sections: [
+      {
+        title: "Highlights",
+        items: [
+          "Choose a GO or UP station at one end and a TTC station at the other, and My Commutes saves one route that changes networks at a transfer point such as Union, Kipling, or Kennedy. Change At picks where you switch, and each part is checked only against its own network's alerts.",
+          "Every station picker now lists both networks, and you can browse stations line by line.",
+          "Travel times are worked out from the trains scheduled in each leg's trip times and split into riding, waiting, and walking. Walks between GO/UP and TTC stations are LineWatchTO estimates. An optional Via Station sends the TTC part through a station you choose.",
+          "Both maps preview every part of a commute, with the walk between networks, and the route banner stays put when you switch between the System Map and Map View.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     releasedAt: "2026-11-24",
     title: "Reliability Analytics starts collecting",
     summary: "LineWatchTO has begun recording TTC and GO/UP disruption history. The sample is small for now, and gets more useful as it grows.",
-    announceOnLaunch: true,
+    announceOnLaunch: false,
     sections: [
       {
         title: "Highlights",

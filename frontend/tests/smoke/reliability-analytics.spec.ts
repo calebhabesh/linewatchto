@@ -463,7 +463,7 @@ for (const network of NETWORKS) {
     await page.addInitScript(() => {
       localStorage.setItem("linewatch-welcome-seen-v1", "true");
       localStorage.setItem("linewatch-unofficial-notice-ack-v1", "true");
-      localStorage.setItem("linewatch-seen-release-notes-version", "1.4.0");
+      localStorage.setItem("linewatch-seen-release-notes-version", "1.5.0");
     });
     const api = await routeAnalytics(page);
     await page.goto(`/?network=${network.id}&panel=analytics`);
@@ -534,7 +534,7 @@ for (const network of NETWORKS) {
     await page.addInitScript(() => {
       localStorage.setItem("linewatch-welcome-seen-v1", "true");
       localStorage.setItem("linewatch-unofficial-notice-ack-v1", "true");
-      localStorage.setItem("linewatch-seen-release-notes-version", "1.4.0");
+      localStorage.setItem("linewatch-seen-release-notes-version", "1.5.0");
     });
     await routeAnalytics(page);
     await page.goto(`/?network=${network.id}&panel=analytics`);
@@ -573,7 +573,7 @@ test("the dashboard panel never shows the 30-day figures under a range that fail
   await page.addInitScript(() => {
     localStorage.setItem("linewatch-welcome-seen-v1", "true");
     localStorage.setItem("linewatch-unofficial-notice-ack-v1", "true");
-    localStorage.setItem("linewatch-seen-release-notes-version", "1.4.0");
+    localStorage.setItem("linewatch-seen-release-notes-version", "1.5.0");
   });
   const api = await routeAnalytics(page);
   api.failing = 503;

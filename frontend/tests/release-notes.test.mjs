@@ -26,10 +26,10 @@ const cardUrl = new URL("../src/components/ReleaseNoteCard.tsx", import.meta.url
 
 describe("release notes data", () => {
   it("publishes semantic-version release notes newest first", () => {
-    assert.equal(packageJson.version, "1.4.0");
-    assert.deepEqual(releaseNotes.map((note) => note.version), ["1.4.0", "1.3.0", "1.1.0", "1.0.0"]);
+    assert.equal(packageJson.version, "1.5.0");
+    assert.deepEqual(releaseNotes.map((note) => note.version), ["1.5.0", "1.4.0", "1.3.0", "1.1.0", "1.0.0"]);
     assert.equal(hasReleaseNotes, true);
-    assert.equal(latestReleaseNote?.version, "1.4.0");
+    assert.equal(latestReleaseNote?.version, "1.5.0");
     assert.equal(currentReleaseNote?.version, packageJson.version);
     assert.equal(releaseNotePreviewForVersion("1.0.0")?.title, "The first LineWatchTO release");
     assert.doesNotMatch(JSON.stringify(releaseNotes), /Dev Notes/i);
@@ -39,10 +39,10 @@ describe("release notes data", () => {
     const preview = releaseNotePreviewForVersion(packageJson.version);
 
     assert.equal(preview?.version, packageJson.version);
-    assert.equal(preview?.title, "Reliability Analytics starts collecting");
-    assert.match(preview?.summary ?? "", /TTC and GO\/UP disruption history/);
-    // The ranges must not read as a claim that the history already exists.
-    assert.match(preview?.sections[0].items[0] ?? "", /only just begun/);
+    assert.equal(preview?.title, "Commutes across GO/UP and the TTC");
+    assert.match(preview?.summary ?? "", /trains scheduled/);
+    // Cross-network walk times are reviewed estimates, not measurements, and must read that way.
+    assert.match(preview?.sections[0].items[2] ?? "", /LineWatchTO estimates/);
   });
 
   it("shows the one-time notice only until the current app version has been seen", () => {
