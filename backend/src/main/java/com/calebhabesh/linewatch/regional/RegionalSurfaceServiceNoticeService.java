@@ -48,6 +48,12 @@ public class RegionalSurfaceServiceNoticeService {
         this.properties = properties;
     }
 
+    /**
+     * One notice as the Service Notices panel lists it, with the source record it came from (the
+     * first in source order when several records give the same panel ID).
+     */
+    public record DisplayNotice(String sourceSystem, String sourceId, OffsetDateTime lastSeenAt, NoticeDetail detail) {}
+
     public SurfaceServiceNoticesResponse getSurfaceNotices(String categoryFilter, String query, Integer limit) {
         String category = validateCategory(categoryFilter);
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -55,15 +61,7 @@ public class RegionalSurfaceServiceNoticeService {
             return new SurfaceServiceNoticesResponse(now, false, SOURCE, List.of(), List.of());
         }
 
-        Map<String, NoticeDetail> unique = new LinkedHashMap<>();
-        repository.findActiveRecords(now.minus(properties.getMaxDashboardAge())).stream()
-            .sorted(java.util.Comparator.comparingInt(record ->
-                MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(record.sourceSystem()) ? 1 : 0))
-            .flatMap(record -> normalizeAll(record).stream())
-            .forEach(notice -> unique.putIfAbsent(notice.id(), notice));
-        List<NoticeDetail> all = unique.values().stream()
-            .sorted((left, right) -> compareTimes(right.updatedAt(), left.updatedAt()))
-            .toList();
+        List<NoticeDetail> all = currentDisplayNotices(now).stream().map(DisplayNotice::detail).toList();
         Map<String, Integer> counts = new LinkedHashMap<>();
         CATEGORIES.forEach(value -> counts.put(value, 0));
         all.forEach(notice -> counts.computeIfPresent(notice.category(), (key, value) -> value + 1));
@@ -81,8 +79,41 @@ public class RegionalSurfaceServiceNoticeService {
         return new SurfaceServiceNoticesResponse(now, true, SOURCE, summaries, notices);
     }
 
-    private List<NoticeDetail> normalizeAll(SourceRecord record) {
-        NoticeDetail ordinary = normalize(record);
+    /**
+     * The panel's notice list at {@code now}, newest first, without the freshness gate: Alert
+     * History records it after each successful GO/UP apply (plan 18 N3). Like the panel, it reads
+     * active records seen within the dashboard age, so a record whose source stopped answering
+     * drops out once it passes that age; the recorder doesn't count that as a miss while the source
+     * is incomplete.
+     */
+    public List<DisplayNotice> currentDisplayNotices(OffsetDateTime now) {
+        return displayNotices(repository.findActiveRecords(now.minus(properties.getMaxDashboardAge())), now);
+    }
+
+    List<DisplayNotice> displayNotices(List<SourceRecord> records, OffsetDateTime now) {
+        Map<String, DisplayNotice> unique = new LinkedHashMap<>();
+        records.stream()
+            .sorted(java.util.Comparator.comparingInt(record ->
+                MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(record.sourceSystem()) ? 1 : 0))
+            .forEach(record -> normalizeAll(record, now).forEach(notice -> unique.putIfAbsent(notice.id(),
+                new DisplayNotice(record.sourceSystem(), record.sourceId(), record.lastSeenAt(), notice))));
+        return unique.values().stream()
+            .sorted((left, right) -> compareTimes(right.detail().updatedAt(), left.detail().updatedAt()))
+            .toList();
+    }
+
+    /**
+     * Every panel ID the notice of one source record could be listed under: Metrolinx numbers a
+     * notice {@code M0000534406} in its JSON feeds and {@code 534406} in GTFS-RT, and the panel uses
+     * the bare number for timetable announcements, which an edit to the text can turn on or off.
+     */
+    public Set<String> recordNoticeIds(String sourceId) {
+        return new java.util.LinkedHashSet<>(List.of(
+            "regional-notice-" + safeId(sourceId), "regional-notice-" + safeId(noticeId(sourceId))));
+    }
+
+    private List<NoticeDetail> normalizeAll(SourceRecord record, OffsetDateTime now) {
+        NoticeDetail ordinary = normalize(record, now);
         List<NoticeDetail> notices = new ArrayList<>();
         if (ordinary != null) notices.add(ordinary);
         if (!Set.of(MetrolinxSourceSystem.GO_SERVICE_ALERTS,
@@ -128,11 +159,11 @@ public class RegionalSurfaceServiceNoticeService {
         return notices;
     }
 
-    private NoticeDetail normalize(SourceRecord record) {
+    private NoticeDetail normalize(SourceRecord record, OffsetDateTime now) {
         try {
             JsonNode message = objectMapper.readTree(record.rawPayload());
             if (MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(record.sourceSystem())) {
-                return normalizeGtfsNotice(record, message);
+                return normalizeGtfsNotice(record, message, now);
             }
             String title = text(message, "SubjectEnglish");
             String description = text(message, "BodyEnglish");
@@ -174,7 +205,7 @@ public class RegionalSurfaceServiceNoticeService {
         }
     }
 
-    private NoticeDetail normalizeGtfsNotice(SourceRecord record, JsonNode entity) {
+    private NoticeDetail normalizeGtfsNotice(SourceRecord record, JsonNode entity, OffsetDateTime now) {
         JsonNode alert = entity.path("alert");
         if (entity.path("is_deleted").asBoolean(false) || !alert.isObject()) return null;
         String title = translation(alert.path("header_text"), "GO service notice");
@@ -194,7 +225,7 @@ public class RegionalSurfaceServiceNoticeService {
             .filter(java.util.Objects::nonNull).min(OffsetDateTime::compareTo).orElse(null);
         OffsetDateTime endsAt = periods.stream().map(period -> epoch(period.get("end")))
             .filter(java.util.Objects::nonNull).max(OffsetDateTime::compareTo).orElse(null);
-        if (endsAt != null && !endsAt.isAfter(OffsetDateTime.now(clock))) return null;
+        if (endsAt != null && !endsAt.isAfter(now)) return null;
 
         String effect = text(alert, "effect");
         String cause = firstNonBlank(humanize(text(alert, "cause")), humanize(effect));

@@ -1,6 +1,7 @@
 package com.calebhabesh.linewatch.regional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.calebhabesh.linewatch.ingestion.FeedApplicationCounts;
 import com.calebhabesh.linewatch.ingestion.IngestionSavepoints;
 import com.calebhabesh.linewatch.ingestion.QuarantinedRecord;
+import com.calebhabesh.linewatch.noticehistory.RegionalNoticeHistory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 class RegionalFeedApplicationServiceTest {
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-07-30T16:00:00Z");
@@ -25,8 +28,10 @@ class RegionalFeedApplicationServiceTest {
     @Test
     void stagesOperationalCollectionsSeparatelyAndDeactivatesOnlyCompleteSnapshots() {
         RegionalAlertStore alertStore = mock(RegionalAlertStore.class);
+        RegionalNoticeHistory noticeHistory = mock(RegionalNoticeHistory.class);
         RegionalOperationalSourceStore operationalStore = mock(RegionalOperationalSourceStore.class);
-        RegionalFeedApplicationService service = new RegionalFeedApplicationService(alertStore, operationalStore, CLOCK, IngestionSavepoints.NONE);
+        RegionalFeedApplicationService service = new RegionalFeedApplicationService(
+            alertStore, operationalStore, CLOCK, IngestionSavepoints.NONE, noticeHistory);
         MetrolinxFetchedRecord alertRecord = new MetrolinxFetchedRecord(
             MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M1", "{\"Code\":\"M1\"}"
         );
@@ -73,13 +78,18 @@ class RegionalFeedApplicationServiceTest {
         verify(operationalStore).deactivateMissing(MetrolinxSourceSystem.GO_TRAIN_EXCEPTIONS, Set.of("EX-1"));
         verify(operationalStore, never()).deactivateMissing(MetrolinxSourceSystem.GO_GTFS_TRIP_UPDATES, Set.of("TU-1"));
         assertThat(counts).isEqualTo(new FeedApplicationCounts(3, 3, 1, 2));
+        // Notice history reads the panel after the run's deactivations, with the feed's completeness.
+        InOrder order = inOrder(alertStore, noticeHistory);
+        order.verify(alertStore).deactivateMissingSources(MetrolinxSourceSystem.GO_SERVICE_ALERTS, Set.of("M1"));
+        order.verify(noticeHistory).record(feed.completeSources(), NOW);
     }
 
     @Test
     void revisionRemovesObsoleteImpactsButFailedSupplementalCollectionKeepsLastGoodRows() {
         RegionalAlertStore alertStore = mock(RegionalAlertStore.class);
         RegionalFeedApplicationService service = new RegionalFeedApplicationService(
-            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE);
+            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE,
+            mock(RegionalNoticeHistory.class));
         MetrolinxFetchedRecord revised = new MetrolinxFetchedRecord(
             MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M1", "{\"Code\":\"M1\"}");
         MetrolinxFeed feed = new MetrolinxFeed(NOW, List.of(revised), Map.of(
@@ -99,7 +109,8 @@ class RegionalFeedApplicationServiceTest {
     void republishedAdvisoryKeepsOneActiveAlertAndRetiresThePreviouslyStoredCopy() {
         RegionalAlertStore alertStore = mock(RegionalAlertStore.class);
         RegionalFeedApplicationService service = new RegionalFeedApplicationService(
-            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE);
+            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE,
+            mock(RegionalNoticeHistory.class));
         String body = """
             {"Code":"%s","Status":"INIT","PostedDateTime":"2026-07-30 09:00:00",
              "SubjectEnglish":"Aug. 8-9: Kitchener line service adjustments",
@@ -131,7 +142,8 @@ class RegionalFeedApplicationServiceTest {
     void oneFailingMetrolinxAlertIsQuarantinedAndKeepsItsLastGoodRow() {
         RegionalAlertStore alertStore = mock(RegionalAlertStore.class);
         RegionalFeedApplicationService service = new RegionalFeedApplicationService(
-            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE);
+            alertStore, mock(RegionalOperationalSourceStore.class), CLOCK, IngestionSavepoints.NONE,
+            mock(RegionalNoticeHistory.class));
         List<MetrolinxFetchedRecord> records = java.util.stream.IntStream.range(0, 4)
             .mapToObj(index -> new MetrolinxFetchedRecord(
                 MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M" + index, "{\"Code\":\"M" + index + "\"}"))

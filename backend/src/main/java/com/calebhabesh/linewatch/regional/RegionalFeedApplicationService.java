@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.regional;
 import com.calebhabesh.linewatch.ingestion.FeedApplicationCounts;
 import com.calebhabesh.linewatch.ingestion.IngestionRecordIsolation;
 import com.calebhabesh.linewatch.ingestion.IngestionSavepoints;
+import com.calebhabesh.linewatch.noticehistory.RegionalNoticeHistory;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -18,17 +19,20 @@ public class RegionalFeedApplicationService {
     private final RegionalOperationalSourceStore operationalStore;
     private final Clock clock;
     private final IngestionSavepoints savepoints;
+    private final RegionalNoticeHistory noticeHistory;
 
     public RegionalFeedApplicationService(
         RegionalAlertStore store,
         RegionalOperationalSourceStore operationalStore,
         Clock clock,
-        IngestionSavepoints savepoints
+        IngestionSavepoints savepoints,
+        RegionalNoticeHistory noticeHistory
     ) {
         this.store = store;
         this.operationalStore = operationalStore;
         this.clock = clock;
         this.savepoints = savepoints;
+        this.noticeHistory = noticeHistory;
     }
 
     @Transactional
@@ -93,6 +97,9 @@ public class RegionalFeedApplicationService {
                 store.deactivateMissingAlerts(sourceSystem, activeAlertIds, now);
             }
         }
+
+        // Alert History records the Service Notices the panel now lists; its failures never fail the run.
+        noticeHistory.record(feed.completeSources(), now);
 
         long normalizedSourceCount = alerts.stream()
             .map(alert -> alert.sourceSystem() + ":" + alert.sourceId())

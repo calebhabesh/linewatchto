@@ -19,7 +19,7 @@ and [testing](../testing.md) before Playwright work.
 | --- | --- | --- |
 | N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
 | N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
-| N3 | GO/UP notice recording | Not started |
+| N3 | GO/UP notice recording | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
 | N4 | History API: modes, notice incidents, GO/UP advisory fix | Not started |
 | N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Not started |
 | N6 | View for notice records, notification taps, browser coverage | Not started |
@@ -216,6 +216,80 @@ notices), `MaintenanceCleanupServiceTest`, `SurfaceServiceNoticeServiceTest`.
 Full backend suite: 1,773 tests, 0 failures, 3 skipped (pre-existing opt-in
 skips).
 
+### N3 results (2026-11-30)
+
+Rechecked at HEAD `5e9d1607` (unrelated uncommitted commute work in the tree).
+The GO/UP findings above held. Corrections and additions:
+
+- **Extraction:** `RegionalSurfaceServiceNoticeService.currentDisplayNotices(now)`
+  returns the panel's list without the freshness gate. Each entry is a
+  `DisplayNotice`: the notice and the source record that won its panel ID. The
+  panel and the recorder both use it, and `now` is passed in, so a GO GTFS-RT
+  notice's end time is checked against the apply time.
+- **Dashboard age:** the recorder reads the same list as the panel, including
+  the `maxDashboardAge` cut. A source that stops answering keeps its records
+  active but unseen. Once they are older than 10 minutes they leave the list.
+  The recorder skips occurrences whose source is incomplete, so that is not a
+  miss. When the source comes back with the notice, nothing is recorded. When it
+  comes back without it, the notice clears after two complete polls. One case
+  is accepted: a record quarantined by `IngestionRecordIsolation` while its
+  source is complete leaves the panel after 10 minutes and clears as No Longer
+  Listed, which is what the panel showed.
+- **Keys:** an ordinary notice's members are both panel IDs its record can
+  take, `regional-notice-M0000534406` and `regional-notice-534406`
+  (`recordNoticeIds`). The panel switches to the bare number when an edit makes
+  the text a timetable announcement. Timetable and unverified-scope notices are
+  keyed by the reading's clause (`…-timetable-1`, `…-unresolved-0`), so a new
+  reading that renumbers them closes one and opens another. The ordinary notice
+  doesn't depend on the classification, except that a reading which yields a
+  rail alert drops it from the panel. It then ends as No Longer Listed.
+- **Cross-posts:** a notice that several records give the same panel ID (JSON
+  `M0000525000` and GTFS-RT `525000`) is recorded once, under the record the
+  panel prefers (JSON before GTFS-RT). The panel still lists one Metrolinx notice
+  twice when its records get different IDs. On dev, GTFS-RT `535063` ("GO Bus")
+  and information alert `M0000535063` are both listed. History records both, as
+  the panel lists them. Folding them is a panel change, out of scope here.
+- **Mode, amended:** `surface` for route type "GO Bus", **and** for a notice
+  whose route IDs are all GO bus route numbers (`\d{1,3}[A-Z]?`). The panel types
+  every JSON-feed notice "GO / UP". On dev, 3 of the 60 listed notices name only
+  bus routes ("Highway 407 Bus Terminal - Water shut off", route 56). The plain
+  rule would have put them under GO/UP Rail. Everything else is `rail`.
+- **Other fields:** `timing` is null for GO/UP, since Metrolinx doesn't class
+  notices as live or planned, and deriving it from the poll time would change
+  the fingerprint. `source_updated_at` is null when the panel's update time is
+  the record's last poll (GTFS-RT and clause notices). It is set only for JSON
+  `PostedDateTime`. `effect` is null.
+- **GO/UP advisories mostly have no notice.** The source records behind all 65
+  GO/UP advisory alerts in dev's 30-day history went through the extracted
+  pipeline (read-only; current payloads and stored classifications). 51 yield no
+  panel notice: 46 from GO service alerts, 5 from GO GTFS-RT. These are
+  real-time messages the classifier couldn't place ("Train trip modified",
+  "Signal issue", "Equipment issue", "Longer wait time between trains"). The
+  panel lists a service alert only when it is a timetable announcement or has an
+  unverified clause, and it never reads UP GTFS-RT. The 14 others yield a clause
+  or timetable notice. The one advisory active now (`regional-go-534503-lw`,
+  "Dec. 11-12: Service adjustments", unknown scope) has none. **So N4 keeps
+  GO/UP advisories in the rail query** and fixes how they read (no "Service
+  restored", a real first-seen time). Where both kinds are shown, the fold rule
+  below removes the 14 that also have a notice, since it matches on source record.
+
+N3 handoff (for N4): GO/UP notice events carry `source_system` and `source_id`
+of the record that won the panel ID. A clause notice's ID embeds the Metrolinx
+number, not the full source ID. Fold against `regional_alerts.source_id` through
+the record, or through the event's canonical event. Wiring:
+`RegionalNoticeHistory.record(feed.completeSources(), now)` at the end of
+`RegionalFeedApplicationService.apply`, after the deactivations. Checks:
+`RegionalNoticeHistoryIntegrationTest` (4, through the real apply, stores,
+panel pipeline and recorder: modes and a cross-post recorded once; an
+incomplete source past the dashboard age; a later reading changing clauses, then
+making it a rail alert; recorder failure), `RegionalNoticeHistoryTest` (3),
+`RegionalFeedApplicationServiceTest` (records after deactivation),
+`RegionalSurfaceServiceNoticeServiceTest` (unchanged, passes). The outage test
+fails when every source is treated as complete. Full backend suite: 1,781 tests,
+0 failures, 3 skipped (pre-existing opt-in skips). Dev still runs pre-N2 code
+(V101 not applied to `linewatch`), so rows after real polls are still to be
+checked for both networks.
+
 ## Decisions
 
 Owner, 2026-11-30: the first-visit default is the train mode, remembered once
@@ -289,8 +363,10 @@ the rider changes it. The owner delegated the rest to this plan.
   IDs, stops (ID and name), route type, category, timing (live or planned),
   source URL and `beforeHistory`. Existing fields keep their meaning; additions
   only.
-- GO/UP `advisory` rows leave the rail query. They are recorded as notices
-  from N3, with real opening and listing times.
+- ~~GO/UP `advisory` rows leave the rail query.~~ Amended at N3: most GO/UP
+  advisories have no panel notice (see N3 results), so they stay in the rail
+  query, with their lifecycle fixed. The fold below removes those that also have
+  a notice.
 - In any response that includes both kinds, a GO/UP notice occurrence from the
   same Metrolinx source record as a rail incident it overlaps (or that opened
   within 10 minutes of the notice's last event) is folded away. This covers a
@@ -456,7 +532,8 @@ Backend.
 - Call the recorder after `RegionalFeedApplicationService.apply` applies the
   feed, in the same transaction under a savepoint. Complete sources come from
   `feed.completeSources()`.
-- Mode: `surface` for route type "GO Bus", `rail` for every other notice.
+- Mode: `surface` for route type "GO Bus", `rail` for every other notice
+  (amended at N3: also `surface` when every route ID is a GO bus route number).
 - The key of an ordinary notice derives from its source record, so it stays
   stable across classification changes. Test that a later model reading
   changes the record's timetable or unverified clauses without clearing the
@@ -477,8 +554,8 @@ Backend.
 - `AlertHistoryController`: `mode` parameter, normalized like `period`, in the
   cache key.
 - `AlertHistoryService`:
-  - `rail` reads today's queries, with GO/UP `advisory` rows excluded from
-    `findRegionalLifecycleRows`.
+  - `rail` reads today's queries. GO/UP `advisory` rows stay (amended at N3),
+    read as advisories: no "Service restored", and a real first-seen time.
   - `surface` reads notice occurrences.
   - `all` merges both by latest event, then applies the limit.
 - Notice incidents use the decisions above:
@@ -494,10 +571,10 @@ Backend.
   volumes, raise it before N5 rather than paginating speculatively.
 
 Acceptance: controller and service tests for each mode, default and unknown
-mode, cache key, fold, advisory exclusion, `beforeHistory` and duration
+mode, cache key, fold, advisory lifecycle, `beforeHistory` and duration
 rules, and `all` ordering and limit. JSON of a `rail` response for an
-unchanged dataset matches today's apart from removed advisories (a contract
-test).
+unchanged dataset matches today's apart from the advisory lifecycle fix (a
+contract test).
 
 ### N5 — Selector, preference, filters and notice cards
 
