@@ -227,12 +227,32 @@ describe("Geographic map operations", () => {
       // A cross-network commute's walk between its two transfer stations.
       assert.equal(setDataCalls.find((c) => c.name === "transit-commute-walk")?.data, overlayData.commuteWalk);
 
+      // A new route sets which alert segments are drawn again over its band.
+      const filters = [];
+      const mapWithLayers = {
+        ...mockMap,
+        getLayer: () => ({}),
+        setFilter: (id, filter) => filters.push({ id, filter }),
+      };
+      const routed = {
+        ...overlayData,
+        commuteLinks: { type: "FeatureCollection", features: [{ properties: { segmentId: "segment-st-union-kennedy" } }] },
+      };
+      updateGeographicDynamicSources(mapWithLayers, routed);
+      const routeLineFilter = filters.find((call) => call.id === "transit-commute-impacts-line")?.filter;
+      assert.deepEqual(filters.find((call) => call.id === "transit-commute-impacts-keyline")?.filter, routeLineFilter);
+      const onRoute = featureFilter(routeLineFilter, "filter");
+      assert.equal(onRoute.filter({ zoom: 12 }, { type: 2, properties: { segmentId: "segment-st-union-kennedy" } }), true);
+      // Another line's alert on the same track stays under the band.
+      assert.equal(onRoute.filter({ zoom: 12 }, { type: 2, properties: { segmentId: "segment-le-union-danforth" } }), false);
+      updateGeographicDynamicSources(mockMap, overlayData);
+
       // A hover changes only the arrows: only they are sent again, not every alert's geometry.
       setDataCalls.length = 0;
       const hovered = { ...overlayData, impactArrows: { type: "FeatureCollection", features: [{ id: "a2" }] } };
       updateGeographicDynamicSources(mockMap, hovered);
       assert.deepEqual(setDataCalls.map((call) => call.name), ["transit-impact-arrows"]);
-      assert.equal(stats.sourceUpdates, 2);
+      assert.equal(stats.sourceUpdates, 4);
     });
 
     it("suppresses regular station labels for commute endpoints so bold endpoint labels do not duplicate", () => {
@@ -719,19 +739,43 @@ describe("Geographic map operations", () => {
       assert.ok(addedLayers.find((l) => l.id === "transit-train-markers-halo"));
 
       const layerCount = addedLayers.length;
-      assert.equal(layerCount, 38, "Should install exactly 38 transit layers");
-      // The commute route sits above rest alert overlays and under selected/raised alerts,
-      // wider than the alert casing so the highlight covers the whole route (as on the System Map).
+      assert.equal(layerCount, 42, "Should install exactly 42 transit layers");
+      // The commute route is an opaque cased band over every rest alert, so another line's alert
+      // on shared track is covered; the route's own alerts are drawn again over it in a keyline,
+      // under selected/raised alerts.
       const ids = addedLayers.map((l) => l.id);
       const walkLayer = addedLayers.find((l) => l.id === "transit-commute-walk");
       const commuteGlow = addedLayers.find((l) => l.id === "transit-commute-glow");
+      const commuteCasing = addedLayers.find((l) => l.id === "transit-commute-casing");
       const commuteLine = addedLayers.find((l) => l.id === "transit-commute-line");
+      const routeImpactKeyline = addedLayers.find((l) => l.id === "transit-commute-impacts-keyline");
+      const routeImpactLine = addedLayers.find((l) => l.id === "transit-commute-impacts-line");
       const impactCasing = addedLayers.find((l) => l.id === "transit-impacts-casing");
-      assert.ok(walkLayer?.paint["line-dasharray"]);
-      assert.ok(ids.indexOf("transit-impacts-line") < ids.indexOf("transit-commute-walk"));
-      assert.ok(ids.indexOf("transit-commute-walk") < ids.indexOf("transit-commute-glow"));
-      assert.ok(ids.indexOf("transit-commute-glow") < ids.indexOf("transit-commute-line"));
-      assert.ok(ids.indexOf("transit-commute-line") < ids.indexOf("transit-impacts-selection-glow"));
+      // Walking is drawn as round dots.
+      assert.deepEqual(walkLayer?.paint["line-dasharray"], [0, 1.8]);
+      assert.equal(walkLayer?.layout["line-cap"], "round");
+      assert.equal(commuteLine.paint["line-opacity"], undefined, "the route band is opaque");
+      // Each stretch is drawn in its own line's colour, as the base routes are.
+      const routeColor = addedLayers.find((l) => l.id === "transit-routes").paint["line-color"];
+      assert.deepEqual(commuteLine.paint["line-color"], routeColor);
+      assert.deepEqual(commuteGlow.paint["line-color"], routeColor);
+      assert.ok(ids.indexOf("transit-impacts-line") < ids.indexOf("transit-commute-glow"));
+      assert.ok(ids.indexOf("transit-commute-glow") < ids.indexOf("transit-commute-casing"));
+      assert.ok(ids.indexOf("transit-commute-casing") < ids.indexOf("transit-commute-line"));
+      assert.ok(ids.indexOf("transit-commute-line") < ids.indexOf("transit-commute-walk"));
+      assert.ok(ids.indexOf("transit-commute-walk") < ids.indexOf("transit-commute-impacts-keyline"));
+      assert.ok(ids.indexOf("transit-commute-impacts-keyline") < ids.indexOf("transit-commute-impacts-line"));
+      assert.ok(ids.indexOf("transit-commute-impacts-line") < ids.indexOf("transit-impacts-selection-glow"));
+      // With no route on view, no alert is copied over the band.
+      const routeFilter = featureFilter(routeImpactLine.filter, "layers[0].filter");
+      assert.equal(routeFilter.filter({ zoom: 12 }, { type: 2, properties: { segmentId: "seg-1" } }), false);
+      assert.deepEqual(routeImpactKeyline.filter, routeImpactLine.filter);
+      // Transfer markers sit over the station dots and never on the route's ends.
+      assert.ok(ids.indexOf("transit-stations-inner") < ids.indexOf("transit-commute-transfers"));
+      const transferFilter = featureFilter(addedLayers.find((l) => l.id === "transit-commute-transfers").filter, "layers[0].filter");
+      assert.equal(transferFilter.filter({ zoom: 12 }, { type: 1, properties: { isTransfer: true } }), true);
+      assert.equal(transferFilter.filter({ zoom: 12 }, { type: 1, properties: { isTransfer: true, isDestination: true } }), false);
+      assert.equal(transferFilter.filter({ zoom: 12 }, { type: 1, properties: {} }), false);
       assert.ok(ids.indexOf("transit-commute-stops") < ids.indexOf("transit-stations-outer"));
 
       // The selected alert's glow sits under its band, and both are wider than
@@ -746,7 +790,11 @@ describe("Geographic map operations", () => {
         assert.ok(widthAt(band, zoom) >= 2.5 * widthAt(line, zoom), `band at zoom ${zoom}`);
         assert.ok(widthAt(glow, zoom) > widthAt(band, zoom), `glow at zoom ${zoom}`);
         assert.ok(widthAt(commuteLine, zoom) > widthAt(impactCasing, zoom), `commute line wider than alert casing at zoom ${zoom}`);
-        assert.ok(widthAt(commuteGlow, zoom) > widthAt(commuteLine, zoom), `commute glow wider than commute line at zoom ${zoom}`);
+        assert.ok(widthAt(commuteCasing, zoom) > widthAt(commuteLine, zoom), `commute casing wider than commute line at zoom ${zoom}`);
+        assert.ok(widthAt(commuteGlow, zoom) > widthAt(commuteCasing, zoom), `commute glow wider than commute casing at zoom ${zoom}`);
+        // The route's own alert shows inside the band with blue on both sides of its keyline.
+        assert.ok(widthAt(routeImpactKeyline, zoom) > widthAt(routeImpactLine, zoom), `route alert keyline at zoom ${zoom}`);
+        assert.ok(widthAt(commuteLine, zoom) - widthAt(routeImpactKeyline, zoom) >= 4, `band edge beside the route alert at zoom ${zoom}`);
       }
       // Commute start/end markers and bold labels sit at the very top of the stack (above alert
       // overlap badges, line badges, vehicles, and regular station labels) and render only for

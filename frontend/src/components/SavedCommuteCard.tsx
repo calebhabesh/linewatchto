@@ -15,6 +15,7 @@ import {
   Route,
   SquarePen,
 } from "lucide-react";
+import { AccountNetworkBadge } from "./CommuteRouteLabel";
 import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
@@ -146,14 +147,6 @@ export function CommuteConnectingDots({ className }: { className?: string }) {
       <circle cx="2" cy="7.5" r="1.15" />
       <circle cx="2" cy="13" r="1.15" />
     </svg>
-  );
-}
-
-export function AccountNetworkBadge({ networkId }: { networkId: NetworkId }) {
-  return (
-    <span className={`account-network-badge ${networkId}`}>
-      {networkId === "regional" ? "GO & UP" : "TTC"}
-    </span>
   );
 }
 

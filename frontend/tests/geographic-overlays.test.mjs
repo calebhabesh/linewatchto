@@ -274,6 +274,11 @@ describe("geographic overlays: cross-network commute in Map View", () => {
       .filter((station) => station.properties.isOrigin || station.properties.isDestination)
       .map((station) => [station.properties.networkId, station.properties.stationId, station.properties.isOrigin ? "origin" : "destination"]);
     assert.deepEqual(ends, [["regional", "kipling", "origin"], ["ttc", "queen", "destination"]]);
+    // Both Union stations are marked as the transfer, and nothing else is.
+    const transfers = result.stations.features
+      .filter((station) => station.properties.isTransfer)
+      .map((station) => [station.properties.networkId, station.properties.stationId]);
+    assert.deepEqual(transfers, [["regional", "union"], ["ttc", "union"]]);
     // Union GO to Union subway: a short line between the two stations.
     assert.equal(result.walk.features.length, 1);
     assert.deepEqual(result.walk.features[0].geometry.coordinates, [

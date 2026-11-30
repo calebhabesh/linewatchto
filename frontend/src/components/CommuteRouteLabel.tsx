@@ -1,9 +1,21 @@
 import { Fragment } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight, Footprints } from "lucide-react";
 import type { AccountCommutePathPreview } from "../app/commute-data";
+import { formatEstimateDuration } from "../app/commute-duration";
 import type { NetworkId } from "../app/regional-data";
+import { TransitLineBadge } from "./TransitLineBadge";
 
 const PART_NETWORK_NAMES: Record<NetworkId, string> = { ttc: "TTC", regional: "GO & UP" };
+
+export function AccountNetworkBadge({ networkId }: { networkId: NetworkId }) {
+  return <span className={`account-network-badge ${networkId}`}>{PART_NETWORK_NAMES[networkId]}</span>;
+}
+
+/** "Old Elm to St Patrick" only repeats "Old Elm → St Patrick". */
+function sameRoute(name: string, routeLabel: string) {
+  const normalize = (value: string) => value.replace(/\s*(?:→|-\s*>|\bto\b)\s*/gi, " → ").trim().toLowerCase();
+  return normalize(name) === normalize(routeLabel);
+}
 
 export function CommuteRouteLabel({ label }: { label: string }) {
   const stations = label.split(/\s*(?:→|-\s*>)\s*/);
@@ -35,7 +47,7 @@ export function CommutePreviewChipText({
 }) {
   const routeLabel = wholeRoute && preview.legRouteLabel ? preview.legRouteLabel : preview.routeLabel;
   const name = preview.chipLabel ? null : preview.label.trim();
-  const showName = Boolean(name) && name !== routeLabel;
+  const showName = Boolean(name) && !sameRoute(name ?? "", routeLabel);
   return (
     <>
       <span className="commute-path-preview-chip__heading">
@@ -58,17 +70,14 @@ export function CommutePreviewChipText({
 export function CommutePreviewPartSwitch({
   preview,
   onShowPart,
-  wholeRoute = false,
 }: {
   preview: AccountCommutePathPreview;
   onShowPart: (networkId: NetworkId) => void;
-  /** Map View draws every part at once; pressing a part switches which network's lines and alerts show. */
-  wholeRoute?: boolean;
 }) {
   const parts = preview.parts ?? [];
   if (parts.length < 2) return null;
   return (
-    <span className="commute-preview-parts" role="group" aria-label={wholeRoute ? "Route networks" : "Route parts, one map each"}>
+    <span className="commute-preview-parts" role="group" aria-label="Route parts, one map each">
       {parts.map((part, index) => {
         const active = part.networkId === preview.networkId;
         const name = PART_NETWORK_NAMES[part.networkId];
@@ -79,9 +88,7 @@ export function CommutePreviewPartSwitch({
               type="button"
               className={`commute-preview-part ${part.networkId}`}
               aria-pressed={active}
-              aria-label={active
-                ? (wholeRoute ? `Showing ${name} lines and alerts` : `Showing the ${name} part`)
-                : (wholeRoute ? `Switch map to ${name} lines and alerts` : `Show the ${name} part on the ${name} map`)}
+              aria-label={active ? `Showing the ${name} part` : `Show the ${name} part on the ${name} map`}
               onClick={(event) => {
                 event.stopPropagation();
                 if (!active) onShowPart(part.networkId);
@@ -98,9 +105,80 @@ export function CommutePreviewPartSwitch({
 }
 
 /**
+ * Map View draws a cross-network commute whole, each stretch in its line's colour, so its banner
+ * lists the parts in travel order as route planners do: each part's line badges (the colours on
+ * the map) and stations, the walk between, a chevron before each step. Pressing a part frames it
+ * and shows its network's lines and alerts; the part whose network is on view is marked current.
+ */
+export function CommutePreviewItinerary({
+  preview,
+  onShowPart,
+}: {
+  preview: AccountCommutePathPreview;
+  onShowPart?: (networkId: NetworkId) => void;
+}) {
+  const parts = preview.parts ?? [];
+  if (parts.length < 2) return null;
+  const walk = preview.transferWalk;
+  const walkKind = walk?.outdoor ? "Street Walk" : "Walk";
+  const walkLabel = walk?.walkSeconds ? `${formatEstimateDuration(walk.walkSeconds)} ${walkKind}` : walkKind;
+  const chevron = <ChevronRight className="commute-preview-itinerary__chevron" size={14} strokeWidth={3} aria-hidden="true" />;
+  return (
+    <ol className="commute-preview-itinerary" aria-label="Route parts">
+      {parts.map((part, index) => {
+        const stations = part.walkOnly ? part.fromStationName : `${part.fromStationName} → ${part.toStationName}`;
+        const content = (
+          <>
+            {part.lineIds.length > 0
+              ? (
+                <span className="commute-preview-itinerary__lines">
+                  {part.lineIds.map((lineId) => <TransitLineBadge key={lineId} lineId={lineId} size={20} decorative />)}
+                </span>
+              )
+              : <AccountNetworkBadge networkId={part.networkId} />}
+            <span className="commute-preview-itinerary__stations">
+              {part.walkOnly ? stations : <CommuteRouteLabel label={stations} />}
+            </span>
+          </>
+        );
+        return (
+          <Fragment key={`${part.networkId}-${index}`}>
+            {index > 0 ? (
+              <li className="commute-preview-itinerary__walk">
+                {chevron}
+                <Footprints size={13} strokeWidth={2.5} aria-hidden="true" />
+                {walkLabel}
+              </li>
+            ) : null}
+            <li className="commute-preview-itinerary__step">
+              {index > 0 ? chevron : null}
+              {onShowPart ? (
+                <button
+                  type="button"
+                  className={`commute-preview-itinerary__part ${part.networkId}`}
+                  aria-current={part.networkId === preview.networkId ? "true" : undefined}
+                  aria-label={`Show ${PART_NETWORK_NAMES[part.networkId]}, ${stations.replace(" → ", " to ")}, on the map`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onShowPart(part.networkId);
+                  }}
+                >
+                  {content}
+                </button>
+              ) : <span className="commute-preview-itinerary__part">{content}</span>}
+            </li>
+          </Fragment>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
  * Floating map preview banner shared by the System Maps and Map View: shows the
- * previewed commute or alert route, cross-network part switcher when applicable,
- * and a Back action returning to the originating panel.
+ * previewed commute or alert route, a cross-network commute's parts (a switch on
+ * the System Map, an itinerary in Map View), and a Back action returning to the
+ * originating panel.
  */
 export function CommutePathPreviewChip({
   preview,
@@ -113,13 +191,26 @@ export function CommutePathPreviewChip({
   onShowPart?: (networkId: NetworkId) => void;
   onClear?: () => void;
 }) {
+  const itinerary = wholeRoute && (preview.parts?.length ?? 0) >= 2;
   return (
     <div
       className="commute-path-preview-chip"
       role="status" aria-live="polite" data-map-chooser-keepout>
       <span>
-        <CommutePreviewChipText preview={preview} wholeRoute={wholeRoute} />
-        {onShowPart ? <CommutePreviewPartSwitch preview={preview} onShowPart={onShowPart} wholeRoute={wholeRoute} /> : null}
+        {itinerary ? (
+          <>
+            <span className="commute-path-preview-chip__heading">
+              <span className="commute-path-preview-chip__caption">Viewing</span>{" "}
+              <span className="commute-path-preview-chip__name">{preview.label.trim() || preview.legRouteLabel}</span>
+            </span>
+            <CommutePreviewItinerary preview={preview} onShowPart={onShowPart} />
+          </>
+        ) : (
+          <>
+            <CommutePreviewChipText preview={preview} wholeRoute={wholeRoute} />
+            {onShowPart ? <CommutePreviewPartSwitch preview={preview} onShowPart={onShowPart} /> : null}
+          </>
+        )}
       </span>
       <button
         type="button"

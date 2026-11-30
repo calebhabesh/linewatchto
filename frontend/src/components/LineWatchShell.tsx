@@ -2186,6 +2186,20 @@ export function LineWatchShell({
 
   const [stationSearchQuery, setStationSearchQuery] = useState("");
 
+  // A cross-network commute's part pressed in the route banner. The System Map shows that part on
+  // its network's map; Map View, which draws the whole route, also frames the part (a new
+  // `partFocus`). The toolbar's network switch carries the preview as it is, so the camera stays.
+  const handleShowCommutePart = (network: NetworkId) => {
+    const current = commutePathPreviewRef.current;
+    if (mapViewPreference === "geographic" && current?.parts) {
+      const focused = { ...current, partFocus: (current.partFocus ?? 0) + 1 };
+      commutePathPreviewRef.current = focused;
+      // On another network, the switch carries `focused` over from the ref.
+      if (network === selectedNetwork) setCommutePathPreview(focused);
+    }
+    handleNetworkChange(network);
+  };
+
   const handleNetworkChange = (network: NetworkId) => {
     if (network === networkTransitionTargetRef.current) return;
     cancelNetworkTransition();
@@ -4438,7 +4452,7 @@ export function LineWatchShell({
                 preserveCameraOnSelectionClear
                 commutePathPreview={commutePathPreview}
                 onClearCommutePathPreview={handleClearCommutePathPreview}
-                onShowCommutePart={handleNetworkChange}
+                onShowCommutePart={handleShowCommutePart}
                 viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
                 estimatedTrainsEnabled={estimatedTrainMarkersVisible}
                 estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}
@@ -4511,7 +4525,7 @@ export function LineWatchShell({
             preserveCameraOnSelectionClear
             commutePathPreview={commutePathPreview}
             onClearCommutePathPreview={handleClearCommutePathPreview}
-            onShowCommutePart={handleNetworkChange}
+            onShowCommutePart={handleShowCommutePart}
             viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
             estimatedTrainsEnabled={estimatedTrainMarkersVisible}
             estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}

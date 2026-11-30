@@ -1,4 +1,4 @@
-import type { Map as MapLibreMap, GeoJSONSource, ExpressionSpecification } from "maplibre-gl";
+import type { Map as MapLibreMap, GeoJSONSource, ExpressionSpecification, FilterSpecification } from "maplibre-gl";
 import { createSdfImageData } from "./map-sprite-sdf.ts";
 import { drawTrainMarkerImage, readTrainMarkerPaint } from "./train-marker-art.ts";
 import {
@@ -330,6 +330,23 @@ export const GEOGRAPHIC_SELECTION_BAND_WIDTHS = [[9, 12], [14, 24], [17, 32]] as
 /** An alert's line width and station ring radius by zoom; the alert chooser keeps clear of both. */
 export const GEOGRAPHIC_IMPACT_LINE_WIDTHS = [[9, 3.2], [14, 6.5], [17, 9.5]] as const;
 export const GEOGRAPHIC_IMPACT_STATION_RADII = [[9, 7], [14, 12], [17, 18]] as const;
+/** The commute route band, wider than every line and alert line it covers (route planner style). */
+export const GEOGRAPHIC_COMMUTE_LINE_WIDTHS = [[9, 10], [14, 15], [17, 20]] as const;
+export const GEOGRAPHIC_COMMUTE_CASING_WIDTHS = [[9, 14], [14, 19], [17, 25]] as const;
+export const GEOGRAPHIC_COMMUTE_GLOW_WIDTHS = [[9, 26], [14, 36], [17, 46]] as const;
+/** The dark keyline around the route's own alerts on its band: the alert line plus a 1px edge each side. */
+export const GEOGRAPHIC_COMMUTE_IMPACT_KEYLINE_WIDTHS = GEOGRAPHIC_IMPACT_LINE_WIDTHS
+  .map(([zoom, width]) => [zoom, width + 2] as const);
+
+/** Alert segments the previewed route rides (catalog link ids), drawn again over its band. */
+function commuteRouteImpactFilter(commuteLinks: GeoJSON.FeatureCollection | undefined): FilterSpecification {
+  const ids = new Set<string>();
+  for (const feature of commuteLinks?.features ?? []) {
+    const segmentId = feature.properties?.segmentId;
+    if (typeof segmentId === "string") ids.add(segmentId);
+  }
+  return ["in", ["get", "segmentId"], ["literal", [...ids]]] as unknown as FilterSpecification;
+}
 
 /**
  * The hovered outline and the raised alert are MapLibre feature state, not
@@ -531,7 +548,13 @@ export function updateGeographicDynamicSources(
   ));
   send("transit-impact-arrows", overlayData.impactArrows);
   send("transit-train-markers", overlayData.trainMarkers);
-  send("transit-commute-links", overlayData.commuteLinks);
+  send("transit-commute-links", overlayData.commuteLinks, () => {
+    if (!map.setFilter) return;
+    const filter = commuteRouteImpactFilter(overlayData.commuteLinks);
+    for (const id of ["transit-commute-impacts-keyline", "transit-commute-impacts-line"]) {
+      if (map.getLayer?.(id)) map.setFilter(id, filter);
+    }
+  });
   send("transit-commute-stations", overlayData.commuteStations, () => {
     if (map.getLayer?.("transit-station-labels") && map.setFilter) {
       map.setFilter("transit-station-labels", stationLabelFilterForCommuteEndpoints(commuteEndpointStationIds(overlayData.commuteStations)));
@@ -1206,37 +1229,13 @@ export function installTransitLayers(
     });
   }
 
-  // --- LAYER 5: Commute route preview (above rest alerts, under selected/raised alerts, as on the System Map) ---
-  // A cross-network commute's walk between networks, dashed, in the route's royal-blue palette.
-  if (!map.getLayer("transit-commute-walk")) {
-    map.addLayer({
-      id: "transit-commute-walk",
-      type: "line",
-      source: "transit-commute-walk",
-      layout: {
-        "line-cap": "round",
-        "line-join": "round",
-      },
-      paint: {
-        "line-color": "#3b82f6",
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          2.5,
-          14,
-          4.0,
-          17,
-          6.0,
-        ],
-        "line-dasharray": [0.6, 1.6],
-        "line-opacity": 0.95,
-      },
-    });
-  }
-
-  // Soft wide royal-blue halo matching the System Map's commute preview glow.
+  // --- LAYER 5: Commute route preview ---
+  // Drawn as a route planner draws a transit trip: each stretch a wide opaque band in its own
+  // line's colour (Stouffville brown, then Line 1 yellow), in a dark casing, so the route stands
+  // out from the base lines and street grid and each part shows where it starts and ends. It
+  // covers the alert layers, so another line's alert on shared track (Lakeshore East under a
+  // Stouffville route) never reads as the route's; the route's own alerts are drawn again on top
+  // of it (LAYER 5b).
   if (!map.getLayer("transit-commute-glow")) {
     map.addLayer({
       id: "transit-commute-glow",
@@ -1247,37 +1246,32 @@ export function installTransitLayers(
         "line-join": "round",
       },
       paint: {
-        "line-color": "#2563eb",
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          12.0,
-          14,
-          20.0,
-          17,
-          28.0,
-        ],
-        "line-blur": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          4.5,
-          14,
-          7.5,
-          17,
-          10.5,
-        ],
-        "line-opacity": 0.4,
+        "line-color": routeColorExpr,
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_COMMUTE_GLOW_WIDTHS.flat()],
+        "line-blur": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 9, 17, 12],
+        "line-opacity": dark ? 0.38 : 0.28,
         "line-offset": routeOffsetExpr,
       },
     });
   }
 
-  // Semi-transparent royal-blue highlight wider than the base line and rest alert overlay so the
-  // commute trace covers the whole route while still letting underlying disruptions tint through.
+  if (!map.getLayer("transit-commute-casing")) {
+    map.addLayer({
+      id: "transit-commute-casing",
+      type: "line",
+      source: "transit-commute-links",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": dark ? "#020617" : "#1e293b",
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_COMMUTE_CASING_WIDTHS.flat()],
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
   if (!map.getLayer("transit-commute-line")) {
     map.addLayer({
       id: "transit-commute-line",
@@ -1288,19 +1282,76 @@ export function installTransitLayers(
         "line-join": "round",
       },
       paint: {
-        "line-color": "#1d4ed8",
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          9,
-          6.5,
-          14,
-          11.5,
-          17,
-          16.5,
+        "line-color": routeColorExpr,
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_COMMUTE_LINE_WIDTHS.flat()],
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
+  // A cross-network commute's walk between networks: blue round dots (as route planners draw
+  // walking), over its band.
+  if (!map.getLayer("transit-commute-walk")) {
+    map.addLayer({
+      id: "transit-commute-walk",
+      type: "line",
+      source: "transit-commute-walk",
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": dark ? "#60a5fa" : "#2563eb",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 4, 14, 6, 17, 8],
+        "line-dasharray": [0, 1.8],
+        "line-opacity": 0.95,
+      },
+    });
+  }
+
+  // --- LAYER 5b: The route's own alerts, over its band ---
+  // Copies of the alert lines on the route's segments only, each in a dark keyline so a GO delay's
+  // sky blue or an upcoming closure's blue still reads inside the blue band (white while hovered).
+  // Presses and hover still come from transit-impacts-line under the band.
+  const routeImpactFilter = commuteRouteImpactFilter(initialOverlay?.commuteLinks);
+  if (!map.getLayer("transit-commute-impacts-keyline")) {
+    map.addLayer({
+      id: "transit-commute-impacts-keyline",
+      type: "line",
+      source: "transit-impacts",
+      filter: routeImpactFilter,
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": ["case", ["boolean", ["feature-state", "hovered"], false], "#f8fafc", dark ? "#020617" : "#0f172a"],
+        "line-color-transition": { duration: 0, delay: 0 },
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_COMMUTE_IMPACT_KEYLINE_WIDTHS.flat()],
+        "line-offset": routeOffsetExpr,
+      },
+    });
+  }
+
+  if (!map.getLayer("transit-commute-impacts-line")) {
+    map.addLayer({
+      id: "transit-commute-impacts-line",
+      type: "line",
+      source: "transit-impacts",
+      filter: routeImpactFilter,
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": ["get", "impactColor"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_IMPACT_LINE_WIDTHS.flat()],
+        "line-dasharray": [
+          "case",
+          ["get", "isDashed"],
+          ["literal", [2.5, 1.8]],
+          ["literal", [1, 0]],
         ],
-        "line-opacity": 0.74,
         "line-offset": routeOffsetExpr,
       },
     });
@@ -1478,7 +1529,7 @@ export function installTransitLayers(
           15,
           6.5,
         ],
-        "circle-color": dark ? "#0f172a" : "#ffffff",
+        "circle-color": "#ffffff",
         "circle-stroke-width": [
           "interpolate",
           ["linear"],
@@ -1490,7 +1541,7 @@ export function installTransitLayers(
           17,
           3.0,
         ],
-        "circle-stroke-color": "#1d4ed8",
+        "circle-stroke-color": "#0f172a",
         "circle-opacity": 1.0,
         "circle-stroke-opacity": 0.95,
       },
@@ -1560,6 +1611,28 @@ export function installTransitLayers(
         "circle-opacity": initialData?.activeFilteredLine
           ? ["case", ["in", initialData.activeFilteredLine, ["get", "lineIds"]], 1.0, 0.25]
           : 1.0,
+      },
+    });
+  }
+
+  // --- LAYER 8a: A cross-network commute's transfer stations ---
+  // White in a dark ring, larger than a station dot, as route planners mark where to change.
+  if (!map.getLayer("transit-commute-transfers")) {
+    map.addLayer({
+      id: "transit-commute-transfers",
+      type: "circle",
+      source: "transit-commute-stations",
+      filter: [
+        "all",
+        ["==", ["get", "isTransfer"], true],
+        ["!=", ["get", "isOrigin"], true],
+        ["!=", ["get", "isDestination"], true],
+      ],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 12, 6.5, 15, 9],
+        "circle-color": "#ffffff",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 14, 3, 17, 3.5],
+        "circle-stroke-color": "#0f172a",
       },
     });
   }

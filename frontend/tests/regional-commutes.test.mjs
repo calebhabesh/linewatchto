@@ -35,7 +35,7 @@ describe("regional My Commutes UI boundary", () => {
     assert.match(shellSource, /const commuteNetwork = preview\.networkId \?\? impactNetwork/);
     assert.match(shellSource, /setSelectedNetwork\(commuteNetwork\)/);
     assert.match(shellSource, /networkTransitionTargetRef\.current = null;/);
-    assert.match(cardSource, /account-network-badge/);
+    assert.match(cardSource, /<AccountNetworkBadge networkId=/);
   });
 
   it("brings solid alert overlay to the front over commute path preview without fast/slow selection flash for both map modes", () => {

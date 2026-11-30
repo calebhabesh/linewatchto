@@ -206,7 +206,7 @@ describe("cross-network My Commutes", () => {
       ["ttc", "Union → Dundas", false],
     ]);
     assert.equal(preview.legRouteLabel, "Milton → Dundas");
-    assert.deepEqual(preview.transferWalk, { fromNetworkId: "regional", fromStationId: "union", toNetworkId: "ttc", toStationId: "union", outdoor: false });
+    assert.deepEqual(preview.transferWalk, { fromNetworkId: "regional", fromStationId: "union", toNetworkId: "ttc", toStationId: "union", outdoor: false, walkSeconds: 420 });
 
     // Switching network swaps the part drawn and keeps the same route on view.
     const onGo = commutePreviewOnNetwork(preview, "regional");
@@ -241,6 +241,11 @@ describe("cross-network My Commutes", () => {
     assert.deepEqual(onTtc.segmentIds, []);
     assert.equal(onTtc.routeLabel, "Kipling · 4 min Walk to GO & UP");
     assert.equal(preview.parts[0].walkOnly, true);
+    // Map View's itinerary names each part's ends (a walk-only part, its one station) and the walk.
+    assert.deepEqual(preview.parts.map((part) => [part.fromStationName, part.toStationName]), [["Kipling", "Kipling"], ["Kipling", "Milton"]]);
+    // Its line badges: none for the walk, the line ridden for the ride.
+    assert.deepEqual(preview.parts.map((part) => part.lineIds), [[], ["regional-mi"]]);
+    assert.equal(preview.transferWalk.walkSeconds, 240);
 
     // Ending with a street walk names the direction ("from") and outdoor walk type.
     const rideIn = { networkId: "regional", fromStationId: "milton", fromStationName: "Milton", toStationId: "bloor", toStationName: "Bloor",

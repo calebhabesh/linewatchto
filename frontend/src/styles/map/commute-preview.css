@@ -298,6 +298,142 @@
   text-transform: none;
 }
 
+/* Map View's cross-network itinerary: each part's network tag and stations, the walk between.
+   A part is a quiet button (pressing it frames that part); the part whose network is on view is
+   outlined. The border is always there, so marking a part never moves the row. The list's
+   negative margin lines the first tag up with the caption above (border plus padding). */
+.commute-preview-itinerary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  list-style: none;
+  margin: 8px 0 0 -8px;
+  padding: 0;
+}
+
+/* Each step after the first opens with a chevron, as route planners join a trip's steps. */
+.commute-preview-itinerary__step {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.commute-preview-itinerary__step + .commute-preview-itinerary__walk,
+.commute-preview-itinerary__walk + .commute-preview-itinerary__step {
+  padding-left: 6px;
+}
+
+.commute-preview-itinerary__chevron {
+  flex: 0 0 auto;
+  opacity: 0.5;
+}
+
+.commute-preview-itinerary__lines {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.commute-preview-itinerary__part,
+.commute-path-preview-chip button.commute-preview-itinerary__part,
+.dark .commute-path-preview-chip button.commute-preview-itinerary__part,
+.high-contrast .commute-path-preview-chip button.commute-preview-itinerary__part {
+  align-items: center;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  box-shadow: none;
+  color: inherit;
+  display: inline-flex;
+  font-size: inherit;
+  font-weight: inherit;
+  gap: 8px;
+  letter-spacing: normal;
+  min-height: 36px;
+  min-width: 0;
+  padding: 3px 12px 3px 6px;
+  text-transform: none;
+}
+
+.commute-path-preview-chip button.commute-preview-itinerary__part:hover {
+  background: rgba(37, 99, 235, 0.08);
+  box-shadow: none;
+}
+
+.commute-path-preview-chip button.commute-preview-itinerary__part[aria-current="true"] {
+  background: rgba(37, 99, 235, 0.07);
+  border-color: rgba(37, 99, 235, 0.5);
+}
+
+.dark .commute-path-preview-chip button.commute-preview-itinerary__part:hover {
+  background: rgba(147, 197, 253, 0.1);
+  box-shadow: none;
+}
+
+.dark .commute-path-preview-chip button.commute-preview-itinerary__part[aria-current="true"] {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(147, 197, 253, 0.55);
+}
+
+.high-contrast .commute-path-preview-chip button.commute-preview-itinerary__part:hover {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+.high-contrast .commute-path-preview-chip button.commute-preview-itinerary__part[aria-current="true"] {
+  background: transparent;
+  border-color: #ffffff;
+}
+
+.commute-path-preview-chip button.commute-preview-itinerary__part:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.dark .commute-path-preview-chip button.commute-preview-itinerary__part:focus-visible,
+.high-contrast .commute-path-preview-chip button.commute-preview-itinerary__part:focus-visible {
+  outline-color: #93c5fd;
+}
+
+.commute-preview-itinerary__stations {
+  color: #1e3a8a;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.commute-preview-itinerary__stations .commute-route-direction-arrow {
+  height: 14px;
+  vertical-align: -2px;
+  width: 14px;
+}
+
+.commute-preview-itinerary__walk {
+  align-items: center;
+  color: #475569;
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  gap: 6px;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
+.dark .commute-preview-itinerary__stations,
+.high-contrast .commute-preview-itinerary__stations {
+  color: #93c5fd;
+}
+
+.dark .commute-preview-itinerary__walk {
+  color: #cbd5e1;
+}
+
+.high-contrast .commute-preview-itinerary__walk {
+  color: #ffffff;
+}
+
 @media (max-width: 767px) {
   .commute-path-preview-chip {
     animation: commute-preview-mobile-enter 280ms cubic-bezier(0.18, 0.9, 0.26, 1) both;

@@ -287,6 +287,11 @@ export type AccountCommutePathPreview = {
   legRouteLabel?: string;
   /** The walk between networks, which Map View draws between its two stations. */
   transferWalk?: AccountCommutePreviewTransferWalk;
+  /**
+   * Counts presses of a part in Map View's route banner: each new value frames the part on
+   * `networkId`. Unset, Map View frames the whole route.
+   */
+  partFocus?: number;
 };
 
 /** One network's part of a cross-network preview. */
@@ -296,6 +301,11 @@ export type AccountCommutePathPreviewPart = {
   routeLabel: string;
   stationIds: string[];
   segmentIds: string[];
+  /** The part's ends, for Map View's itinerary; a part with no ride has the one station at both. */
+  fromStationName: string;
+  toStationName: string;
+  /** The lines ridden in order, for the itinerary's line badges (none for a part with no ride). */
+  lineIds: string[];
   /** No ride on this network: the commute's end is the transfer station, so only its station is shown. */
   walkOnly: boolean;
 };
@@ -307,6 +317,8 @@ export type AccountCommutePreviewTransferWalk = {
   toStationId: string;
   /** Outside both stations (Bloor GO to Dundas West). */
   outdoor: boolean;
+  /** The reviewed walk estimate, which Map View's itinerary shows between the parts. */
+  walkSeconds: number;
 };
 
 const PREVIEW_NETWORK_NAMES: Record<NetworkId, string> = { ttc: "TTC", regional: "GO & UP" };
@@ -540,6 +552,7 @@ export function commutePathPreviewFromCommute(
         toNetworkId: transfer.toNetworkId,
         toStationId: transfer.toStationId,
         outdoor: transfer.outdoor,
+        walkSeconds: transfer.walkSeconds,
       },
     } : {}),
   };
@@ -582,6 +595,9 @@ function crossNetworkPreviewParts(
         routeLabel: `${part.fromStationName} → ${part.toStationName}`,
         stationIds: part.path.stationIds,
         segmentIds: part.path.segmentIds,
+        fromStationName: part.fromStationName,
+        toStationName: part.toStationName,
+        lineIds: part.path.lineIds,
         walkOnly: false,
       }];
     }
@@ -594,6 +610,9 @@ function crossNetworkPreviewParts(
       routeLabel: other ? `${part.fromStationName} · ${walk} ${direction} ${PREVIEW_NETWORK_NAMES[other]}` : part.fromStationName,
       stationIds: [stationId],
       segmentIds: [],
+      fromStationName: part.fromStationName,
+      toStationName: part.fromStationName,
+      lineIds: [],
       walkOnly: true,
     }];
   });

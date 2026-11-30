@@ -1415,6 +1415,9 @@ export function GeographicNetworkMap({
   const streetcarRoutesShownRef = useRef(streetcarRoutesShown);
   const lastSelectionRef = useRef<string | null>(null);
   const lastCommutePreviewIdRef = useRef<string | null>(inheritsSelection ? null : commutePathPreview?.id ?? null);
+  // A part focused before this map mounted is not flown to again: the map opens on the whole route.
+  const lastCommutePartFocusRef = useRef<string | null>(commutePathPreview?.partFocus
+    ? `${commutePathPreview.id}:${commutePathPreview.legId}:${commutePathPreview.partFocus}` : null);
   const cameraAdjustedByUserRef = useRef(false);
 
   // A map camera is transient working context. Persist only settled mobile
@@ -3857,6 +3860,25 @@ export function GeographicNetworkMap({
     lastCommutePreviewIdRef.current = commutePathPreview.id;
     if (inheritsSelectionRef.current && !settledRef.current) map.triggerRepaint();
   }, [commutePathPreview, loadStatus, partCatalogsReady, reducedMotion]);
+
+  // A part pressed in the route banner (a new `partFocus`) is framed once its network's lines
+  // are in place, as the System Map shows that part on its own map.
+  useEffect(() => {
+    const preview = commutePathPreview;
+    if (!preview?.partFocus) {
+      lastCommutePartFocusRef.current = null;
+      return;
+    }
+    const key = `${preview.id}:${preview.legId}:${preview.partFocus}`;
+    const map = mapRef.current;
+    if (key === lastCommutePartFocusRef.current || !map || loadStatus !== "ready") return;
+    if (!catalog || catalog.network !== preview.networkId || appliedCatalogRef.current !== catalog) return;
+    const part = preview.parts?.find((candidate) => candidate.networkId === preview.networkId);
+    if (!part) return;
+    lastCommutePartFocusRef.current = key;
+    const frame = commutePreviewFrame(containerRef.current, { ...preview, parts: [part] }, catalog);
+    if (frame) applyGeographicFrame(map, containerRef.current, frame, Boolean(reducedMotion));
+  }, [catalog, commutePathPreview, loadStatus, reducedMotion, styleRevision]);
 
   // Center, as on the System Maps (usePanZoom's recenterWithFeedback): the camera
   // snaps to the fitted network and a wash in the map's colour fades off it, rather

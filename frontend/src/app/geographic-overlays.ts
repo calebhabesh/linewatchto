@@ -1659,8 +1659,8 @@ export function projectCommutePreview(
 /**
  * Every part of a cross-network commute, for Map View, which can draw both networks' routes in
  * place: each part from its own network's catalog, ends marked on the whole route (the first
- * part's start and the last part's end), and the walk between networks as a line between its
- * two stations. A part whose catalog has not loaded yet is left out until it has.
+ * part's start and the last part's end), its two transfer stations marked, and the walk between
+ * networks as a line between them. A part whose catalog has not loaded yet is left out until it has.
  */
 export function projectCommutePreviewParts(
   catalogFor: (networkId: NetworkId) => GeographicCatalog | null,
@@ -1690,8 +1690,19 @@ export function projectCommutePreviewParts(
     if (destination) destination.properties = { ...destination.properties, isDestination: true };
   }
 
-  const walkFeatures: CommuteWalkFeature[] = [];
+  // Where the route changes networks, marked as route planners mark a transfer.
   const transfer = commutePreview.transferWalk;
+  if (transfer) {
+    for (const feature of stations) {
+      const { networkId, stationId } = feature.properties;
+      if ((networkId === transfer.fromNetworkId && stationId === transfer.fromStationId)
+        || (networkId === transfer.toNetworkId && stationId === transfer.toStationId)) {
+        feature.properties = { ...feature.properties, isTransfer: true };
+      }
+    }
+  }
+
+  const walkFeatures: CommuteWalkFeature[] = [];
   const fromCatalog = transfer ? catalogFor(transfer.fromNetworkId) : null;
   const toCatalog = transfer ? catalogFor(transfer.toNetworkId) : null;
   const from = transfer && fromCatalog ? getStationCoordinates(fromCatalog, transfer.fromStationId) : null;
