@@ -152,6 +152,72 @@
   width: auto;
 }
 
+/* Quiet label-row Clear action for required pickers (Origin / Destination) once selected.
+   Trigger stays first in DOM order while Clear sits right-aligned on the label row. */
+.commute-station-picker {
+  column-gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.commute-station-picker > .commute-station-label {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.commute-station-picker > .commute-station-trigger {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.commute-station-label-clear {
+  align-self: baseline;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  color: rgb(100, 116, 139);
+  cursor: pointer;
+  font-size: 0.62rem;
+  font-weight: 700;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  letter-spacing: 0.02em;
+  line-height: inherit;
+  margin-right: 2px;
+  padding: 0;
+  position: relative;
+}
+
+.commute-station-label-clear::after {
+  content: "";
+  inset: -6px -6px;
+  position: absolute;
+}
+
+.commute-station-label-clear:hover,
+.commute-station-label-clear:focus-visible {
+  color: rgb(15, 23, 42);
+}
+
+.commute-station-label-clear:focus-visible {
+  outline: 2px solid var(--color-logo-blue, #81c9ff);
+  outline-offset: 2px;
+}
+
+.dark .commute-station-label-clear {
+  color: rgb(148, 163, 184);
+}
+
+.dark .commute-station-label-clear:hover,
+.dark .commute-station-label-clear:focus-visible {
+  color: rgb(248, 250, 252);
+}
+
+.high-contrast .commute-station-label-clear {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
 /* ============================================================
    Section 3: Popover Options, Lines & Station Option Cards
    ============================================================ */
@@ -372,18 +438,20 @@
   flex: 0 1 auto;
 }
 
+.commute-station-popover .commute-station-option-name,
 .commute-station-trigger-text {
   align-items: baseline;
   display: flex;
+  gap: 5px;
 }
 
 .commute-station-network-caption {
   color: rgb(100, 116, 139);
   flex: 0 0 auto;
-  font-size: 0.62rem;
+  font-size: 0.54rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  margin-left: 6px;
+  line-height: 1;
 }
 
 .dark .commute-station-network-caption {

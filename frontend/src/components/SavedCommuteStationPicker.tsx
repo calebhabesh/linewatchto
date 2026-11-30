@@ -35,7 +35,7 @@ type Props = {
   /** More stations to refuse, each with its reason (the via picker refuses both route ends). */
   blockedStations?: Record<string, string>;
   onChange: (stationId: string) => void;
-  /** With `clearLabel`, offers a first choice that clears the value (an optional picker). */
+  /** With `clearLabel`, offers a first popover choice (optional picker); without `clearLabel`, renders a quiet label-row Clear button once a station is chosen. */
   onClear?: () => void;
   clearLabel?: string;
   isOpen?: boolean;
@@ -151,6 +151,7 @@ export function SavedCommuteStationPicker({
 }: Props) {
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [localOpen, setLocalOpen] = useState(false);
@@ -293,6 +294,7 @@ export function SavedCommuteStationPicker({
     <div ref={rootRef} className="commute-station-picker" data-open={open ? "true" : "false"}>
       <span className="commute-station-label">{label}</span>
       <button
+        ref={triggerRef}
         type="button"
         className="site-dropdown-trigger commute-station-trigger"
         aria-haspopup="listbox"
@@ -307,6 +309,23 @@ export function SavedCommuteStationPicker({
         </span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>
+      {onClear && !clearLabel && value ? (
+        <button
+          type="button"
+          className="commute-station-label-clear"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          onClick={() => {
+            onClear();
+            setOpen(false);
+            setQuery("");
+            setExpandedLineId(null);
+            setInputFocused(false);
+            triggerRef.current?.focus({ preventScroll: true });
+          }}
+        >
+          Clear
+        </button>
+      ) : null}
 
       {open
         ? mountPopover(
@@ -360,6 +379,7 @@ export function SavedCommuteStationPicker({
                     setOpen(false);
                     setExpandedLineId(null);
                     setInputFocused(false);
+                    triggerRef.current?.focus({ preventScroll: true });
                   }}
                 >
                   <span className="commute-station-option-name">

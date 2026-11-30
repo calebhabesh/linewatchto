@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import {
   calculateCommuteStationPopoverCoords,
   isVisualKeyboardOpen,
+  untransformedPopoverRect,
   type CommuteStationPopoverCoords,
 } from "../components/commute-station-popover";
 import { MOBILE_VIEWPORT_QUERY } from "./useMobilePerformanceMode";
@@ -99,8 +100,14 @@ export function useCommutePickerPopover({
       if (!mobileViewport && !minWidthRef.current && measureRef.current) {
         minWidthRef.current = measureRef.current(popoverRef.current);
       }
+      const triggerStyle = window.getComputedStyle(trigger);
+      const triggerRect = untransformedPopoverRect(
+        trigger.getBoundingClientRect(),
+        triggerStyle.transform,
+        triggerStyle.transformOrigin,
+      );
       setCoords(calculateCommuteStationPopoverCoords({
-        trigger: trigger.getBoundingClientRect(),
+        trigger: triggerRect,
         viewport,
         container: scrollContainer ? scrollContainer.getBoundingClientRect() : null,
         mobile: mobileViewport,

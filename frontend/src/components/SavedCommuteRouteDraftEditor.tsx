@@ -140,6 +140,7 @@ export function SavedCommuteRouteDraftEditor({
           blockedStationId={destinationStationId || undefined}
           blockedLabel="Already selected as destination"
           onChange={onOriginStationIdChange}
+          onClear={originStationId ? () => onOriginStationIdChange("") : undefined}
           isOpen={activePicker === "origin"}
           onOpenChange={(open) => onActivePickerChange(open ? "origin" : null)}
         />
@@ -152,6 +153,7 @@ export function SavedCommuteRouteDraftEditor({
           blockedStationId={originStationId || undefined}
           blockedLabel="Already selected as origin"
           onChange={onDestinationStationIdChange}
+          onClear={destinationStationId ? () => onDestinationStationIdChange("") : undefined}
           isOpen={activePicker === "destination"}
           onOpenChange={(open) => onActivePickerChange(open ? "destination" : null)}
         />

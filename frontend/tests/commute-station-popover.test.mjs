@@ -5,6 +5,7 @@ import {
   calculateMobilePickerAlignmentScroll,
   calculateCommuteStationPopoverCoords,
   isVisualKeyboardOpen,
+  untransformedPopoverRect,
 } from "../src/components/commute-station-popover.ts";
 
 describe("saved commute station popover geometry", () => {
@@ -111,5 +112,54 @@ describe("saved commute station popover geometry", () => {
       alignBounds: { left: 12, right: 348 },
     });
     assert.deepEqual([coords.left, coords.width], [12, 336]);
+  });
+
+  it("restores the trigger's resting rect when measured during an active press scale", () => {
+    // A 528x40 trigger at (96, 360) scaled by 0.98 around its center measures 517.44px wide at left=101.28.
+    const scaled = {
+      top: 360.4,
+      right: 618.72,
+      bottom: 399.6,
+      left: 101.28,
+      width: 517.44,
+    };
+    const restored = untransformedPopoverRect(scaled, "matrix(0.98, 0, 0, 0.98, 0, 0)", "264px 20px");
+    assert.ok(Math.abs(restored.left - 96) < 1e-6);
+    assert.ok(Math.abs(restored.right - 624) < 1e-6);
+    assert.ok(Math.abs(restored.width - 528) < 1e-6);
+    assert.ok(Math.abs(restored.top - 360) < 1e-6);
+    assert.ok(Math.abs(restored.bottom - 400) < 1e-6);
+
+    const coords = calculateCommuteStationPopoverCoords({
+      trigger: restored,
+      viewport: { top: 0, left: 0, width: 1440, height: 900 },
+      mobile: false,
+      expanded: false,
+      mobileSearchActive: false,
+      alignBounds: { left: 96, right: 624 },
+    });
+    assert.ok(Math.abs(coords.left - 96) < 1e-6);
+    assert.ok(Math.abs(coords.width - 528) < 1e-6);
+    assert.ok(Math.abs((coords.top ?? 0) - 406) < 1e-6);
+  });
+
+  it("handles matrix3d transforms, percentage origins, identity transforms, and falls back on rotations", () => {
+    const resting = { top: 100, right: 300, bottom: 140, left: 100, width: 200 };
+    assert.deepEqual(untransformedPopoverRect(resting, "none"), resting);
+    assert.deepEqual(untransformedPopoverRect(resting, "matrix(1, 0, 0, 1, 0, 0)"), resting);
+
+    const scaled3d = { top: 100.4, right: 298, bottom: 139.6, left: 102, width: 196 };
+    const from3d = untransformedPopoverRect(
+      scaled3d,
+      "matrix3d(0.98, 0, 0, 0, 0, 0.98, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)",
+      "50% 50%",
+    );
+    assert.ok(Math.abs(from3d.left - 100) < 1e-6);
+    assert.ok(Math.abs(from3d.width - 200) < 1e-6);
+    assert.ok(Math.abs(from3d.top - 100) < 1e-6);
+    assert.ok(Math.abs(from3d.bottom - 140) < 1e-6);
+
+    // Rotated transforms cannot be undone from an axis-aligned bounding box alone.
+    assert.deepEqual(untransformedPopoverRect(resting, "matrix(0.707, 0.707, -0.707, 0.707, 0, 0)"), resting);
   });
 });

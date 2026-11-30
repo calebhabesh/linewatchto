@@ -907,6 +907,13 @@ export function SavedCommutesPanel({
                   onLabelChange={setNewLabel}
                   originStationId={draftOrigin ? crossNetworkStationKey(draftOrigin.networkId, draftOrigin.stationId) : ""}
                   onOriginStationIdChange={(id) => {
+                    if (!id) {
+                      setOriginStationId("");
+                      setOriginNetworkId(networkId);
+                      setTransferPointId("");
+                      if (!destinationStationId || destinationNetworkId !== "ttc") setViaStationId("");
+                      return;
+                    }
                     const choice = parseCrossNetworkStationKey(id);
                     if (!choice) return;
                     setOriginNetworkId(choice.networkId);
@@ -918,6 +925,13 @@ export function SavedCommutesPanel({
                     ? crossNetworkStationKey(draftDestination.networkId, draftDestination.stationId)
                     : ""}
                   onDestinationStationIdChange={(id) => {
+                    if (!id) {
+                      setDestinationStationId("");
+                      setDestinationNetworkId(networkId);
+                      setTransferPointId("");
+                      if (!originStationId || originNetworkId !== "ttc") setViaStationId("");
+                      return;
+                    }
                     const choice = parseCrossNetworkStationKey(id);
                     if (!choice) return;
                     setDestinationNetworkId(choice.networkId);
