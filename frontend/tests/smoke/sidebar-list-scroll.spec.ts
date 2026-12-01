@@ -228,7 +228,8 @@ test("station browsing, detail and saved lists reach their final content", async
   }
   const myStations = page.getByRole("region", { name: "My Stations", exact: true });
   await expect(myStations).toBeVisible();
-  await myStations.getByRole("button", { name: "Add Station", exact: true }).click();
+  // The empty list offers Add Station too; this is the toolbar's.
+  await myStations.locator(".my-stations-controls").getByRole("button", { name: "Add Station", exact: true }).click();
   const picker = myStations.locator(".my-stations-picker-list");
   await expect(picker).toBeVisible();
   await expectLastItemReachable(picker.locator("*").filter({ visible: true }).last());

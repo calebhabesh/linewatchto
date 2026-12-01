@@ -56,7 +56,6 @@ describe("surface station arrivals", () => {
     assert.match(section, /data-station-section="surface-connections"/);
     assert.match(section, /Bay and platform labels are source-published and are never inferred by proximity/);
     assert.match(section, /<Bus size=\{20\}[\s\S]*?<span[^>]*>Surface Connections<\/span>/);
-    assert.match(section, /<Bus size=\{18\}[\s\S]*?<strong[^>]*>[\s\S]*?Surface Connections/);
     assert.match(section, /ArrivalLinePinButton/);
     assert.match(section, /getSurfaceArrivalDelayMinutes/);
     assert.match(section, /<ArrivalDelayBadge delayMinutes=\{delayMinutes\}/);
@@ -335,20 +334,15 @@ describe("surface station arrivals", () => {
     assert.equal(pinned3.length, 0);
   });
 
-  it("integrates SurfaceConnectionsSection in MyStationsPanel and renders collapsed pinned routes", () => {
+  it("keeps Surface Connections in the station panel, out of My Stations cards", () => {
     const myStations = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
     const section = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
     const css = readAppStylesheet();
 
-    assert.match(myStations, /SurfaceConnectionsSection[^>]*networkId="ttc"/);
-    assert.match(myStations, /SurfaceConnectionsSection[^>]*networkId="regional"/);
+    assert.doesNotMatch(myStations, /SurfaceConnectionsSection/);
+    assert.doesNotMatch(section, /saved-station/);
     assert.match(section, /surface-connections-collapsed-pinned/);
-    assert.match(section, /saved-station-arrival-group/);
-    assert.match(section, /saved-station-arrival-direction/);
-    assert.match(section, /saved-station-arrival-source/);
-    assert.match(section, /saved-station-arrival-times/);
     assert.match(css, /\.surface-connections-details\[open\] \.surface-connections-collapsed-pinned\s*\{[^}]*display:\s*none;/s);
-    assert.match(css, /\.saved-station-rich-content \.surface-connections-details\s*\{[^}]*margin-top:\s*0;/s);
   });
 });
 

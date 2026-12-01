@@ -3,56 +3,32 @@ import { IncidentStationSpan } from "./IncidentStationSpan";
 
 import { FilterSearchRow } from "./FilterSearchRow";
 
-import { type CSSProperties, Fragment, startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, LoaderCircle, MapPin, MapPinned, Plus, Search, Train, X } from "lucide-react";
+import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, Clock3, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import type { AccountSavedStation } from "../app/saved-station-data";
 import type { AccountState } from "../app/auth-data";
 import { impactDirectionLabel } from "../app/entire-line";
 import { filterAndSortSavedStations, summarizeSavedStationStatuses } from "../app/saved-stations";
-import {
-  ARRIVAL_COUNTDOWN_TICK_MS,
-  formatArrivalClockTime,
-  formatArrivalSourceBadgeLabel,
-  formatArrivalSourceSummary,
-  formatArrivalTileLabel,
-  groupStationArrivals,
-  isArrivalDue,
-  shouldUseDetailedArrivalCountdown,
-} from "../app/station-arrivals";
-import { isLrtOnlyStation, isSubwayAndLrtStation, type StationDataResult, type StationDetail, type StationSummary } from "../app/station-data";
+import { ARRIVAL_COUNTDOWN_TICK_MS, formatArrivalSourceSummary } from "../app/station-arrivals";
+import type { StationDataResult, StationDetail, StationSummary } from "../app/station-data";
 import { stationImpactKindsByStation, stationImpactSelection, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import { DataProvider, useDashboardData, type DashboardData } from "../app/DataContext";
-import { REGIONAL_ROUTE_DEFINITIONS, type NetworkId, type RegionalRouteCode } from "../app/regional-data";
+import { REGIONAL_ROUTE_DEFINITIONS, type NetworkId } from "../app/regional-data";
 import { lineNetworkId, networkOrder } from "../app/station-search";
-import {
-  formatRegionalArrivalCoachCount,
-  formatRegionalArrivalClockTime,
-  formatRegionalDestinationName,
-  groupRegionalStationArrivals,
-  isRegionalArrivalDue,
-  isRegionalArrivalSoon,
-  regionalArrivalTimeDisplay,
-  shouldShowRegionalArrivalDelay,
-  shouldUseDetailedRegionalArrivalCountdown,
-  type RegionalArrivalDataResult,
-} from "../app/regional-arrivals";
+import type { RegionalArrivalDataResult } from "../app/regional-arrivals";
 import {
   type AccessibilityOutageDetail,
   type AccessibilityOutageResponse,
 } from "../app/accessibility-outage-data";
 import { ToolbarSelectMenu, type ToolbarSelectOption } from "./ImpactListToolbar";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
-import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
+import { TransitLineBadge } from "./TransitLineBadge";
 import { StationImpactTypeBadges } from "./StationImpactTypeBadges";
 import { StationOutageBadge } from "./StationOutageBadge";
-import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
-import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
-import { ArrivalSourceBadge, ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
-import { formatRegionalGroupSourceBadgeLabel } from "../app/regional-arrivals";
 import {
   createStationRequestSession,
   fetchSavedTtcStationDetails,
@@ -65,12 +41,17 @@ import {
   rememberTtcStationDetail,
   rememberRegionalArrivals,
 } from "../app/station-request-lifecycle";
-import { sortArrivalGroupsByPinnedLine } from "../app/arrival-pins";
+import {
+  boardHasNonLiveTile,
+  boardHeaderBadges,
+  buildRegionalBoardRows,
+  buildTtcBoardRows,
+  capBoardRows,
+  type BoardRow,
+} from "../app/saved-station-board";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
-import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
-import { RegionalArrivalDelayBadge } from "./RegionalArrivalDelayBadge";
+import { SavedStationBoardMessage, SavedStationBoardRows, SavedStationBoardSkeleton } from "./SavedStationBoardRows";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
-import { handleAnimatedDisclosureClick } from "./disclosure-motion";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { dashboardDisruptionFacts } from "../app/disruption-row-facts";
 
@@ -111,14 +92,16 @@ const ACCOUNT_NETWORK_OPTIONS: Array<{ value: AccountNetworkFilter; label: strin
 /** A clear station has nothing to list, so it shows the status alone: no count, no List View. */
 function SavedStationDisruptionsClear() {
   return (
-    <div className="saved-station-disruption-clear saved-station-section-title">
-      <CircleCheck size={18} strokeWidth={2.7} className="good-service-check-badge" aria-hidden="true" />
-      <strong>No Active Disruptions</strong>
-    </div>
+    <span className="saved-station-disruption-clear">
+      <CircleCheck size={15} strokeWidth={2.7} className="good-service-check-badge" aria-hidden="true" />
+      No Active Disruptions
+    </span>
   );
 }
-function AccountNetworkBadge({ networkId }: { networkId: NetworkId }) {
-  return <span className={`account-network-badge ${networkId}`}>{networkId === "regional" ? "GO & UP" : "TTC"}</span>;
+
+/** Quiet outlined network name: tells same-name stations apart (Union, Eglinton, Kipling...). */
+function NetworkLabel({ networkId }: { networkId: NetworkId }) {
+  return <span className="my-stations-network-label">{networkId === "regional" ? "GO & UP" : "TTC"}</span>;
 }
 
 const LINES = [
@@ -203,14 +186,14 @@ function stationImpactContext(
   return `Line ${match.lineNumber}: ${match.location}${direction ? ` (${direction})` : ""}`;
 }
 
-function StationLineBadges({ lineIds }: { lineIds: string[] }) {
+function StationLineBadges({ lineIds, size = 16, max }: { lineIds: string[]; size?: number; max?: number }) {
+  const lines = lineIds.flatMap((id) => LINES.find((candidate) => candidate.id === id) ?? []);
+  const shown = max === undefined ? lines : lines.slice(0, max);
   return (
-    <span className="my-stations-line-badges" aria-label={lineIds.map((id) => `Line ${id.replace("line-", "")}`).join(", ")}>
-      {lineIds.map((id) => {
-        const line = LINES.find((candidate) => candidate.id === id);
-        if (!line) return null;
-        return <TransitLineBadge key={id} lineId={id} lineNumber={line.number} size={28} decorative />;
-      })}
+    <span className="my-stations-line-badges">
+      {shown.map((line) => <TransitLineBadge key={line.id} lineId={line.id} lineNumber={line.number} size={size} decorative />)}
+      {lines.length > shown.length ? <span className="saved-station-board-more-lines" aria-hidden="true">+{lines.length - shown.length}</span> : null}
+      <span className="sr-only">{lines.map((line) => line.name).join(", ")}</span>
     </span>
   );
 }
@@ -248,16 +231,84 @@ function PickerStationConditions({ station, impactKinds }: { station: StationSum
   );
 }
 
-function formatCondensedArrivalDirection(directionLabel: string) {
-  const match = directionLabel.match(/^(Northbound|Southbound|Eastbound|Westbound)\s+to\s+(.+)$/i);
-  if (!match) return { direction: directionLabel, destination: null };
-  return { direction: match[1], destination: `To ${match[2]}` };
+
+function SavedStationDisruptionRows({
+  saved,
+  classifiedActiveImpacts,
+  accessOutages,
+  onOpen,
+  onSelectImpactDetails,
+  onSelectAccessibilityOutageDetails,
+}: {
+  saved: AccountSavedStation;
+  classifiedActiveImpacts: ClassifiedStationImpact[];
+  accessOutages: Array<{ id: string; assetType: "elevator" | "escalator" }>;
+  onOpen: () => void;
+  onSelectImpactDetails: (selection: NonNullable<ImpactSelection>) => void;
+  onSelectAccessibilityOutageDetails: (assetType: "elevator" | "escalator", stationId: string) => void;
+}) {
+  const dashboard = useDashboardData();
+  return (
+    <ul className="saved-commute-impact-list saved-station-disruption-list">
+      {classifiedActiveImpacts.map(({ impactId, kind, selection }) => (
+        <li key={selection ? `${selection.kind}-${selection.id}` : impactId} className={`kind-${disruptionKindClassName(kind)}`}>
+          <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={kind} size={14} /></span>
+          <div className="saved-commute-impact-copy">
+            <div className="saved-commute-impact-details">
+              <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{dashboard.delays.find(item => item.id === (selection?.id ?? impactId))?.serviceEffect === "limited-service" ? "Limited Service" : disruptionKindLabel(kind)}</span></strong></div>
+              <span><IncidentStationSpan location={stationImpactContext(selection?.id ?? impactId, saved.station.name, dashboard)} /></span>
+              <DisruptionRowFacts facts={dashboardDisruptionFacts(selection?.id ?? impactId, dashboard)} />
+            </div>
+            <div className="saved-commute-impact-action">
+              <button
+                type="button"
+                className="saved-commute-map-action saved-commute-impact-map-button"
+                onClick={() => {
+                  if (selection) onSelectImpactDetails(selection);
+                  else onOpen();
+                }}
+                aria-label={`View ${saved.station.name} alert details`}
+              >
+                <MapPinned size={12} aria-hidden="true" /> View Alert
+              </button>
+            </div>
+          </div>
+        </li>
+      ))}
+      {accessOutages.map((outage) => (
+        <li key={outage.id} className={`kind-${disruptionKindClassName(outage.assetType)}`}>
+          <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={outage.assetType} size={14} /></span>
+          <div className="saved-commute-impact-copy">
+            <div className="saved-commute-impact-details">
+              <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{disruptionKindLabel(outage.assetType)}</span></strong></div>
+            </div>
+            <div className="saved-commute-impact-action">
+              <button
+                type="button"
+                className="saved-commute-map-action saved-commute-impact-map-button"
+                onClick={() => onSelectAccessibilityOutageDetails(outage.assetType, saved.station.id)}
+                aria-label={`View ${saved.station.name} ${outage.assetType} outage details`}
+              >
+                <MapPinned size={12} aria-hidden="true" /> View Outage
+              </button>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
-function formatArrivalLineHeaderLabel(lineNumber: string, lineName?: string): string {
-  if (!lineName) return `Line ${lineNumber}`;
-  if (!isNaN(Number(lineNumber))) return `Line ${lineNumber} - ${lineName}`;
-  return lineName;
-}
+
+type ClassifiedStationImpact = {
+  impactId: string;
+  kind: SavedStationDisruptionKind;
+  selection: NonNullable<ImpactSelection> | null;
+};
+
+type SavedStationBoard =
+  | { state: "loading" }
+  | { state: "message"; message: string; tone: "unavailable" | "no-service" | "empty" }
+  | { state: "rows"; rows: BoardRow[]; hiddenCount: number; footer: string | null };
 
 function SavedStationRow({
   saved,
@@ -267,6 +318,8 @@ function SavedStationRow({
   regionalDataLoaded,
   arrivalTick,
   pending,
+  activeNetwork,
+  showNetworkLabel,
   onOpen,
   onSelectImpactDetails,
   onSelectAccessibilityOutageDetails,
@@ -282,6 +335,8 @@ function SavedStationRow({
   regionalDataLoaded: boolean;
   arrivalTick: number;
   pending: boolean;
+  activeNetwork: NetworkId;
+  showNetworkLabel: boolean;
   onOpen: () => void;
   onSelectImpactDetails: (selection: NonNullable<ImpactSelection>) => void;
   onSelectAccessibilityOutageDetails: (assetType: "elevator" | "escalator", stationId: string) => void;
@@ -292,8 +347,8 @@ function SavedStationRow({
 }) {
   const dashboard = useDashboardData();
   const regional = saved.networkId === "regional";
-  const { pinnedLineIds, togglePin } = useArrivalLinePins(saved.networkId, saved.station.id);
-  const [hoveredPinLineId, setHoveredPinLineId] = useState<string | null>(null);
+  const { pinnedLineIds } = useArrivalLinePins(saved.networkId, saved.station.id);
+  const domId = useId();
 
   const detail = detailResult?.data ?? null;
   const directlyLinkedImpacts = detail?.impacts.filter((impact) =>
@@ -303,7 +358,7 @@ function SavedStationRow({
     ...directlyLinkedImpacts.map((impact) => ({ impactId: impact.id, impact, selection: stationImpactSelection(impact.id, dashboard) })),
     ...routeImpactSelections.map((selection) => ({ impactId: selection.id, impact: null, selection })),
   ];
-  const classifiedActiveImpacts = Array.from(new Map(impactCandidates.map(({ impactId, impact, selection }) => {
+  const classifiedActiveImpacts: ClassifiedStationImpact[] = Array.from(new Map(impactCandidates.map(({ impactId, impact, selection }) => {
     const kind = (dashboard.activeAlerts.some(
       (alert) => alert.severity === "planned"
         && (alert.id === impactId || alert.relatedPlannedClosureId === impactId || alert.id === selection?.id),
@@ -311,14 +366,14 @@ function SavedStationRow({
       ? "active-closure"
       : selection?.kind
         ?? (impact?.severity === "planned" ? "planned-closure" : impact?.severity)) as SavedStationDisruptionKind;
-    return [selection ? `${selection.kind}|${selection.id}` : impactId, { impactId, kind, selection }] as const;
+    return [selection ? `${selection.kind}|${selection.id}` : impactId, { impactId, kind, selection: selection ?? null }] as const;
   })).values());
   const accessOutages = regional
     ? regionalAccessibilityOutages.filter((outage): outage is AccessibilityOutageDetail & { assetType: "elevator" | "escalator" } =>
         outage.assetType === "elevator" || outage.assetType === "escalator")
     : detail?.access.outages ?? [];
   const disruptionCount = classifiedActiveImpacts.length + accessOutages.length;
-  const displayedDisruptionCount = detail ? disruptionCount : stationState(saved.station).count;
+  const displayedDisruptionCount = detail ? disruptionCount : Math.max(disruptionCount, stationState(saved.station).count);
   const disruptionSummary = (() => {
     const counts = new Map<SavedStationDisruptionKind, number>();
     for (const { kind } of classifiedActiveImpacts) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -326,83 +381,90 @@ function SavedStationRow({
     const order: SavedStationDisruptionKind[] = ["suspension", "active-closure", "delay", "reduced-speed-zone", "planned-closure", "elevator", "escalator"];
     return order.flatMap((kind) => counts.has(kind) ? [{ kind, count: counts.get(kind) ?? 0 }] : []);
   })();
-  const linesForClassification = detail?.lines ?? saved.station.lineIds;
-  const isLrt = isLrtOnlyStation(linesForClassification);
-  const isSubwayAndLrt = isSubwayAndLrtStation(linesForClassification);
-  const arrivalHeading = isSubwayAndLrt ? "Train & LRT Arrivals" : isLrt ? "LRT Arrivals" : "Train Arrivals";
-  const hasUnavailableArrivals = detail?.arrivals.some((arrival) => arrival.status === "unavailable") ?? false;
-  const hasLiveArrivals = detail?.arrivals.some((arrival) => arrival.status === "live") ?? false;
-  const arrivalGroups = sortArrivalGroupsByPinnedLine(detail && !dashboard.snapshot && !hasUnavailableArrivals
-    ? groupStationArrivals(detail.arrivals, detail.lines, {
-        stationId: detail.id,
-        maxArrivalsPerDirection: 3,
-        includeEmptyDirections: hasLiveArrivals,
-      })
-    : [], pinnedLineIds);
-  const regionalArrivalSnapshot = dashboard.snapshot ? undefined : regionalArrivalResult?.data;
-  const regionalArrivalGroups = sortArrivalGroupsByPinnedLine(regionalArrivalSnapshot
-    ? groupRegionalStationArrivals(regionalArrivalSnapshot.arrivals, saved.station.id)
-    : [], pinnedLineIds);
-  const regionalInformationReady = regionalDataLoaded && Boolean(regionalArrivalSnapshot);
+  // A clear claim needs the station's own disruptions: TTC detail, or GO/UP accessibility.
+  const statusKnown = regional ? regionalDataLoaded : Boolean(detailResult);
+  const suspended = disruptionSummary.some(({ kind }) => kind === "suspension" || kind === "active-closure");
 
-  const arrivalLineSections: {
-    lineId: string;
-    lineNumber: string;
-    lineName?: string;
-    groups: typeof arrivalGroups;
-  }[] = [];
-  for (const group of arrivalGroups) {
-    let section = arrivalLineSections.find((s) => s.lineId === group.lineId);
-    if (!section) {
-      section = {
-        lineId: group.lineId,
-        lineNumber: group.lineNumber,
-        lineName: group.line?.name,
-        groups: [],
-      };
-      arrivalLineSections.push(section);
+  const board: SavedStationBoard = (() => {
+    if (dashboard.snapshot) return { state: "message", message: "Arrival Data Unavailable", tone: "unavailable" };
+    if (regional) {
+      const snapshot = regionalArrivalResult?.data;
+      if (!snapshot) return { state: "loading" };
+      if (snapshot.availability === "no-service") return { state: "message", message: "No Scheduled Service", tone: "no-service" };
+      if (snapshot.availability !== "available") return { state: "message", message: "Arrival Data Unavailable", tone: "unavailable" };
+      const rows = buildRegionalBoardRows(snapshot.arrivals, { stationId: saved.station.id, now: arrivalTick, pinnedLineIds });
+      if (rows.length === 0) return { state: "message", message: "No Arrivals Available", tone: "empty" };
+      const capped = capBoardRows(rows);
+      return { state: "rows", ...capped, footer: boardHasNonLiveTile(capped.rows) ? snapshot.source : null };
     }
-    section.groups.push(group);
-  }
+    if (!detailResult) return { state: "loading" };
+    if (!detail || detail.arrivals.some((arrival) => arrival.status === "unavailable")) {
+      return { state: "message", message: "Arrival Data Unavailable", tone: "unavailable" };
+    }
+    const rows = buildTtcBoardRows(detail.arrivals, detail.lines, { stationId: detail.id, now: arrivalTick, pinnedLineIds });
+    if (rows.length === 0) return { state: "message", message: "No Arrivals Available", tone: "empty" };
+    const capped = capBoardRows(rows);
+    return {
+      state: "rows",
+      ...capped,
+      footer: boardHasNonLiveTile(capped.rows) ? formatArrivalSourceSummary(detail.arrivals, detail.arrivalsSource) : null,
+    };
+  })();
+  const demoFallback = !regional && detailResult?.source === "fallback";
 
-  const regionalLineSections: {
-    lineId: string;
-    lineNumber: string;
-    lineName?: string;
-    groups: typeof regionalArrivalGroups;
-  }[] = [];
-  for (const group of regionalArrivalGroups) {
-    let section = regionalLineSections.find((s) => s.lineId === group.lineId);
-    if (!section) {
-      section = {
-        lineId: group.lineId,
-        lineNumber: group.lineNumber,
-        lineName: group.lineName,
-        groups: [],
-      };
-      regionalLineSections.push(section);
-    }
-    section.groups.push(group);
-  };
+  const badges = boardHeaderBadges(saved.station.lineIds);
+  const otherNetworkHint = saved.networkId !== activeNetwork
+    ? (regional ? "Opens the GO/UP map" : "Opens the TTC map")
+    : null;
+  const disruptionListId = `${domId}-disruptions`;
+  const otherNetworkHintId = `${domId}-network-hint`;
 
   return (
-    <article className={`my-stations-row min-w-0 max-w-full w-full rounded-lg !bg-slate-50 dark:!bg-[#12151c] p-0 saved-station-rich-row ${displayedDisruptionCount > 0 ? "is-affected" : "is-clear"}`}>
-      <div className="saved-station-rich-heading">
-        <button type="button" className="my-stations-row-main" onClick={onOpen}>
-          <span className="my-stations-row-copy">
-            <span className="my-stations-row-heading">
-              <strong>{saved.station.name}</strong>
-              <StationLineBadges lineIds={saved.station.lineIds} />
+    <article
+      className={`my-stations-row saved-station-rich-row saved-station-board min-w-0 max-w-full w-full rounded-lg !bg-slate-50 dark:!bg-[#12151c] p-0 ${displayedDisruptionCount > 0 ? "is-affected" : "is-clear"}${suspended ? " is-suspended" : ""}`}
+      data-network={saved.networkId}
+    >
+      <div className="saved-station-board-head">
+        <div className="saved-station-board-title">
+          <button
+            type="button"
+            className="saved-station-board-open"
+            onClick={onOpen}
+            title={otherNetworkHint ?? undefined}
+            aria-describedby={otherNetworkHint ? otherNetworkHintId : undefined}
+          >
+            <span className="saved-station-board-badges">
+              {badges.shown.map((lineId) => {
+                const line = LINES.find((candidate) => candidate.id === lineId);
+                return line ? <TransitLineBadge key={lineId} lineId={lineId} lineNumber={line.number} size={20} decorative /> : null;
+              })}
+              {badges.more > 0 ? <span className="saved-station-board-more-lines" aria-hidden="true">+{badges.more}</span> : null}
             </span>
-            <span className="my-stations-row-badges">
-              <AccountNetworkBadge networkId={saved.networkId} />
-            </span>
-          </span>
-          <span className="saved-station-open-action">
-            <span>Open Station</span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </span>
-        </button>
+            <strong className="saved-station-board-name">{saved.station.name}</strong>
+            {showNetworkLabel ? <NetworkLabel networkId={saved.networkId} /> : null}
+            <ChevronRight className="saved-station-board-chevron" size={16} aria-hidden="true" />
+          </button>
+          {otherNetworkHint ? <span id={otherNetworkHintId} className="sr-only">{otherNetworkHint}</span> : null}
+          {disruptionCount > 0 ? (
+            <button
+              type="button"
+              className="saved-station-board-status"
+              aria-expanded={disruptionExpanded}
+              aria-controls={disruptionListId}
+              onClick={() => onDisruptionExpandedChange(!disruptionExpanded)}
+            >
+              <span className="saved-station-disruption-chips">
+                {disruptionSummary.map(({ kind, count }) => (
+                  <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
+                    <DisruptionIcon kind={kind} size={13} />
+                    {disruptionKindCountLabel(kind, count)}
+                  </span>
+                ))}
+              </span>
+              <ChevronDown className="saved-station-board-status-chevron" size={14} aria-hidden="true" />
+            </button>
+          ) : statusKnown ? <SavedStationDisruptionsClear /> : null}
+        </div>
         <button
           type="button"
           className="my-stations-bookmark saved"
@@ -411,670 +473,54 @@ function SavedStationRow({
           aria-pressed="true"
           aria-label={`Remove ${saved.station.name} from My Stations`}
         >
-          <Bookmark size={20} fill="currentColor" aria-hidden="true" />
+          <Bookmark size={18} fill="currentColor" aria-hidden="true" />
         </button>
       </div>
 
-      {regional ? !regionalInformationReady ? (
-        <div className="saved-station-detail-loading" role="status">
-          <LoaderCircle size={15} aria-hidden="true" />
-          Loading station information...
-        </div>
-      ) : (
-        <div className="saved-station-rich-content">
-          {disruptionCount === 0 ? <SavedStationDisruptionsClear /> : (
-          <details
-            className="saved-commute-impact-disclosure saved-station-disruption-disclosure"
-            open={disruptionExpanded}
-            onClick={handleAnimatedDisclosureClick}
-            onToggle={(event) => onDisruptionExpandedChange(event.currentTarget.open)}
-          >
-            <summary className="saved-commute-impact-summary saved-station-disruption-summary">
-              <span className="saved-commute-impact-summary-heading saved-station-disruption-heading saved-station-section-title">
-                <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" />
-                <strong>Active Disruptions</strong>
-                <span className="desktop-menu-count-badge saved-commute-impact-total is-affected">{disruptionCount}</span>
-              </span>
-              <span className="saved-commute-impact-summary-chips-row">
-                  <span className="saved-commute-impact-summary-chips saved-station-disruption-chips">
-                    {disruptionSummary.map(({ kind, count }) => (
-                      <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
-                        <DisruptionIcon kind={kind} size={14} />
-                        {disruptionKindCountLabel(kind, count)}
-                      </span>
-                    ))}
-                  </span>
-              </span>
-              <span className="saved-commute-impact-summary-action">
-                <span className="saved-commute-impact-summary-action-collapsed">List View</span>
-                <span className="saved-commute-impact-summary-action-expanded">Hide List</span>
-                <ChevronDown className="saved-commute-impact-summary-chevron" size={16} aria-hidden="true" />
-              </span>
-            </summary>
-            <div className="saved-commute-impact-content-wrapper">
+      {disruptionCount > 0 ? (
+        <div
+          id={disruptionListId}
+          className={`saved-commute-impact-disclosure saved-station-disruption-disclosure${disruptionExpanded ? " is-open" : ""}`}
+          inert={!disruptionExpanded}
+        >
+          <div className="saved-commute-impact-content-wrapper">
             <div className="saved-commute-impact-content">
-              <ul className="saved-commute-impact-list saved-station-disruption-list">
-                {classifiedActiveImpacts.map(({ impactId, kind, selection }) => (
-                  <li key={selection ? `${selection.kind}-${selection.id}` : impactId} className={`kind-${disruptionKindClassName(kind)}`}>
-                    <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={kind} size={14} /></span>
-                    <div className="saved-commute-impact-copy">
-                      <div className="saved-commute-impact-details">
-                        <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{dashboard.delays.find(item => item.id === (selection?.id ?? impactId))?.serviceEffect === "limited-service" ? "Limited Service" : disruptionKindLabel(kind)}</span></strong></div>
-                        <span><IncidentStationSpan location={stationImpactContext(selection?.id ?? impactId, saved.station.name, dashboard)} /></span>
-                        <DisruptionRowFacts facts={dashboardDisruptionFacts(selection?.id ?? impactId, dashboard)} />
-                      </div>
-                      <div className="saved-commute-impact-action">
-                        <button
-                          type="button"
-                          className="saved-commute-map-action saved-commute-impact-map-button"
-                          onClick={() => selection ? onSelectImpactDetails(selection) : onOpen()}
-                          aria-label={`View ${saved.station.name} alert details`}
-                        >
-                          <MapPinned size={12} aria-hidden="true" /> View Alert
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-                {accessOutages.map((outage) => (
-                  <li key={outage.id} className={`kind-${disruptionKindClassName(outage.assetType)}`}>
-                    <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={outage.assetType} size={14} /></span>
-                    <div className="saved-commute-impact-copy">
-                      <div className="saved-commute-impact-details">
-                        <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{disruptionKindLabel(outage.assetType)}</span></strong></div>
-                      </div>
-                      <div className="saved-commute-impact-action">
-                        <button
-                          type="button"
-                          className="saved-commute-map-action saved-commute-impact-map-button"
-                          onClick={() => onSelectAccessibilityOutageDetails(outage.assetType, saved.station.id)}
-                          aria-label={`View ${saved.station.name} ${outage.assetType} outage details`}
-                        >
-                          <MapPinned size={12} aria-hidden="true" /> View Outage
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <SavedStationDisruptionRows
+                saved={saved}
+                classifiedActiveImpacts={classifiedActiveImpacts}
+                accessOutages={accessOutages}
+                onOpen={onOpen}
+                onSelectImpactDetails={onSelectImpactDetails}
+                onSelectAccessibilityOutageDetails={onSelectAccessibilityOutageDetails}
+              />
             </div>
-            </div>
-          </details>
-          )}
-
-          <section className="saved-station-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
-            <div className="station-arrival-line-divider saved-station-section-divider" aria-hidden="true" />
-            <div className="saved-station-arrivals-heading flex flex-col items-start text-left gap-0.5 min-w-0">
-              <span className="saved-station-section-title station-subsection-header flex items-center justify-start text-left gap-2 min-w-0 font-extrabold text-slate-900 dark:text-white truncate">
-                <span className="w-1 h-3.5 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
-                <Train size={18} className="shrink-0 text-slate-700 dark:text-slate-300" aria-hidden="true" />
-                <strong>Train Arrivals</strong>
-              </span>
-              <p className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">
-                {regionalArrivalSnapshot?.availability === "available"
-                  ? regionalArrivalSnapshot.source
-                  : regionalArrivalSnapshot?.availability === "no-service"
-                    ? "Published regional schedule"
-                    : "Regional arrivals unavailable"}
-              </p>
-            </div>
-            {regionalArrivalSnapshot?.availability === "no-service" ? (
-              <p className="saved-station-arrivals-empty">No Scheduled Service</p>
-            ) : regionalArrivalSnapshot?.availability !== "available" ? (
-              <p className="saved-station-arrivals-empty">Arrival Data Unavailable</p>
-            ) : regionalArrivalGroups.length === 0 ? (
-              <p className="saved-station-arrivals-empty">No Arrivals Available</p>
-            ) : (
-              <div className="saved-station-arrival-groups">
-                {regionalLineSections.map((section, sectionIndex) => {
-                  const showLineDivider = sectionIndex > 0;
-                  const isPinned = pinnedLineIds.includes(section.lineId);
-                  const isHoveredPin = hoveredPinLineId === section.lineId;
-                  const lineBadgeColors = transitLineBadgeColors(section.lineId);
-                  const lineColor = lineBadgeColors.backgroundColor;
-
-                  return (
-                    <div
-                      key={section.lineId}
-                      className={`saved-station-arrival-line-section flex flex-col gap-2 rounded-lg px-1 py-1.5 transition-colors duration-200 ${
-                        isPinned
-                          ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
-                          : isHoveredPin
-                            ? "bg-amber-500/[0.03] dark:bg-amber-400/[0.03]"
-                            : "bg-transparent"
-                      }`}
-                      data-arrival-line-section={section.lineId}
-                      data-pinned-line={isPinned ? "true" : "false"}
-                    >
-                      {showLineDivider && (
-                        <div className="station-arrival-line-divider saved-station-line-divider" aria-hidden="true" />
-                      )}
-                      <div className="saved-station-arrival-line-header relative z-10 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <TransitLineBadge
-                            lineId={section.lineId}
-                            lineNumber={section.lineNumber}
-                            lineName={section.lineName}
-                            size={32}
-                            className="shrink-0 relative z-10"
-                          />
-                          <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                            {formatArrivalLineHeaderLabel(section.lineNumber, section.lineName)}
-                          </span>
-                          {isPinned && (
-                            <span
-                              className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
-                              data-pinned-badge
-                            >
-                              Starred
-                            </span>
-                          )}
-                        </div>
-                        <ArrivalLinePinButton
-                          compact
-                          pinned={isPinned}
-                          hovered={isHoveredPin}
-                          onHoverChange={(hovered) => setHoveredPinLineId(hovered ? section.lineId : null)}
-                          lineLabel={`Line ${section.lineNumber}`}
-                          stationName={saved.station.name}
-                          onToggle={() => togglePin(section.lineId)}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-2.5">
-                        {section.groups.map((group, groupIndex) => {
-                          const isFirst = groupIndex === 0;
-                          const isLast = groupIndex === section.groups.length - 1;
-                          const arrivals = group.platforms
-                            .flatMap((platform) => platform.arrivals)
-                            .sort((left, right) => left.minutes - right.minutes)
-                            .slice(0, 3);
-                          const sourceLabel = formatRegionalGroupSourceBadgeLabel(arrivals);
-
-                          return (
-                            <article
-                              key={group.key}
-                              data-regional-arrival-direction={group.directionLabel}
-                              data-pinned-line={isPinned ? "true" : "false"}
-                              className="relative flex flex-col gap-2 pl-[32px] pt-1 pb-1"
-                            >
-                              {/* Track spine running continuously behind the platform stop node */}
-                              <div
-                                aria-hidden="true"
-                                className="station-arrival-track-spine"
-                                style={{
-                                  backgroundColor: lineColor,
-                                  left: "16px",
-                                  top: isFirst ? "-18px" : "-12px",
-                                  bottom: isLast ? "0px" : "-12px",
-                                  borderBottomLeftRadius: isLast ? "9999px" : "0",
-                                  borderBottomRightRadius: isLast ? "9999px" : "0",
-                                }}
-                              />
-
-                              <div className="relative flex min-w-0 items-center justify-between gap-3">
-                                {/* Platform stop node: absolute to outer row div (no overflow:hidden), left:-16px centers on spine at 32-16=16px from group edge, top:50% vertically centered to the text to the right */}
-                                <div
-                                  aria-hidden="true"
-                                  className="station-arrival-track-node"
-                                  style={{
-                                    left: "-16px",
-                                    top: "50%",
-                                    transform: "translate(-50%, -50%)",
-                                  }}
-                                />
-                                <div className="saved-station-arrival-direction min-w-0 flex-1 leading-tight">
-                                  <strong className="block truncate text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                                    {group.directionLabel}
-                                  </strong>
-                                  {group.destinationLabel ? (
-                                    <span className="saved-station-arrival-destination flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                      <span className="saved-station-arrival-destination-text min-w-0">{group.destinationLabel}</span>
-                                      {group.isTerminating && (
-                                        <ArrivalTerminatingBadge className="saved-station-arrival-terminating" />
-                                      )}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="ml-auto flex shrink-0 items-center gap-1.5 self-center">
-                                  <ArrivalSourceBadge
-                                    label={sourceLabel}
-                                    size="compact"
-                                    className="saved-station-arrival-source"
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="saved-station-arrival-times mt-1.5 sm:mt-2 grid w-full min-w-0 grid-cols-3 gap-1.5 sm:gap-2">
-                                {arrivals.map((arrival, index) => {
-                                  const due = isRegionalArrivalDue(arrival, arrivalTick);
-                                  const soon = !due && isRegionalArrivalSoon(arrival, arrivalTick);
-                                  const delayed = shouldShowRegionalArrivalDelay(arrival, arrivalTick);
-                                  const detailed = index === 0
-                                    && shouldUseDetailedRegionalArrivalCountdown(arrival, arrivalTick);
-                                  const timeDisplay = regionalArrivalTimeDisplay(arrival, arrivalTick, { detailedCountdown: detailed });
-                                  const scheduledClockTime = formatRegionalArrivalClockTime(
-                                    arrival.scheduledAt || arrival.predictedAt,
-                                    arrivalTick,
-                                  );
-                                  const destinationName = formatRegionalDestinationName(
-                                    arrival.direction,
-                                    group.lineNumber as RegionalRouteCode,
-                                  );
-                                  const showTileDestination = Boolean(
-                                    destinationName
-                                    && !group.isTerminating
-                                    && `To ${destinationName}`.toLowerCase() !== group.destinationLabel.trim().toLowerCase(),
-                                  );
-                                  const coachCountLabel = formatRegionalArrivalCoachCount(arrival);
-                                  // The three tiles mix platforms, so each names its own (as the station panel's headings do).
-                                  const platformLabel = arrival.platform.trim() ? `Platform ${arrival.platform.trim()}` : null;
-                                  const arrivalTileClassName = [
-                                    "relative flex flex-col items-center justify-center rounded-md border px-1.5 pt-3.5 text-center transition-colors",
-                                    coachCountLabel
-                                      ? showTileDestination
-                                        ? "min-h-[82px] sm:min-h-[88px] pb-6"
-                                        : "min-h-[78px] sm:min-h-[84px] pb-6"
-                                      : showTileDestination
-                                        ? "min-h-[66px] sm:min-h-[72px] pb-2"
-                                        : "min-h-[64px] sm:min-h-[68px] pb-2",
-                                    due
-                                      ? "border-red-400/80 bg-red-900/85 text-red-50 shadow-[0_0_0_1px_rgba(248,113,113,0.25)] is-due"
-                                      : delayed
-                                        ? "border-orange-400/60 bg-orange-500/10 text-slate-900 shadow-[0_0_0_1px_rgba(251,146,60,0.12)] dark:border-orange-400/45 dark:bg-orange-400/10 dark:text-white is-delayed"
-                                        : soon
-                                          ? "border-emerald-400/35 bg-emerald-500/10 text-slate-900 shadow-[0_0_0_1px_rgba(52,211,153,0.12)] dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-white is-soon"
-                                          : "border-transparent bg-slate-950/[0.03] text-slate-900 dark:border-transparent dark:bg-[#0a0c10] dark:text-white shadow-xs",
-                                  ].join(" ");
-
-                                  return (
-                                    <div
-                                      key={`${arrival.tripNumber}:${arrival.predictedAt}`}
-                                      data-arrival-due={due ? "true" : "false"}
-                                      className={arrivalTileClassName}
-                                    >
-                                      <ArrivalTileSourceIndicator status={arrival.status} isDue={due} isCompact />
-                                      <RegionalArrivalDelayBadge arrival={arrival} now={arrivalTick} isDue={due} isCompact />
-                                      <strong
-                                        className={detailed
-                                          ? "mt-1.5 whitespace-nowrap text-[13px] sm:text-sm font-black leading-none tracking-tight tabular-nums"
-                                          : "mt-1.5 text-sm sm:text-base font-black leading-none tracking-tight"}
-                                      >
-                                        {timeDisplay.primary}
-                                      </strong>
-                                      <span className="mt-0.5 flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-semibold tabular-nums">
-                                        {delayed && scheduledClockTime ? (
-                                          <span className={due
-                                            ? "whitespace-nowrap text-red-100/55 line-through decoration-current"
-                                            : "whitespace-nowrap text-slate-500/75 line-through decoration-current dark:text-slate-500"}
-                                          >
-                                            {scheduledClockTime}
-                                          </span>
-                                        ) : null}
-                                        <span className={[
-                                          "whitespace-nowrap",
-                                          due
-                                            ? "text-red-100/80"
-                                            : soon
-                                              ? "text-emerald-700 dark:text-emerald-300"
-                                              : "text-slate-500 dark:text-slate-400"
-                                        ].join(" ")}>
-                                          {timeDisplay.secondary}
-                                        </span>
-                                      </span>
-                                      {showTileDestination ? (
-                                        <span
-                                          className={
-                                            due
-                                              ? "mt-0.5 max-w-full whitespace-normal break-words px-0.5 leading-tight [text-wrap:balance] text-[9px] sm:text-[10px] font-bold tracking-tight text-red-100/90"
-                                              : soon
-                                                ? "mt-0.5 max-w-full whitespace-normal break-words px-0.5 leading-tight [text-wrap:balance] text-[9px] sm:text-[10px] font-bold tracking-tight text-emerald-800 dark:text-emerald-200"
-                                                : "mt-0.5 max-w-full whitespace-normal break-words px-0.5 leading-tight [text-wrap:balance] text-[9px] sm:text-[10px] font-bold tracking-tight text-slate-600 dark:text-slate-300"
-                                          }
-                                          title={`To ${destinationName}`}
-                                        >
-                                          To {destinationName}
-                                        </span>
-                                      ) : null}
-                                      {platformLabel ? (
-                                        <span
-                                          data-regional-arrival-platform
-                                          className={[
-                                            "mt-0.5 max-w-full whitespace-normal break-words px-0.5 text-[9px] sm:text-[10px] font-semibold leading-tight tracking-tight",
-                                            due ? "text-red-100/75" : "text-slate-500 dark:text-slate-400",
-                                          ].join(" ")}
-                                        >
-                                          {platformLabel}
-                                        </span>
-                                      ) : null}
-                                      {coachCountLabel ? (
-                                        <span
-                                          data-regional-arrival-coach-count
-                                          className="absolute bottom-1.5 right-1.5 whitespace-nowrap text-[8px] sm:text-[9px] font-extrabold leading-none tracking-tight opacity-75"
-                                        >
-                                          {coachCountLabel}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-          <div className="station-arrival-line-divider saved-station-section-divider saved-station-surface-divider" aria-hidden="true" />
-          <SurfaceConnectionsSection variant="saved-station" networkId="regional" stationId={saved.station.id} />
+          </div>
         </div>
-      ) : !detailResult ? (
-        <div className="saved-station-detail-loading" role="status">
-          <LoaderCircle size={15} aria-hidden="true" />
-          Loading station information...
-        </div>
-      ) : !detail ? (
-        <div className="saved-station-detail-loading">Station information is unavailable.</div>
-      ) : (
-        <div className="saved-station-rich-content">
-          {disruptionCount === 0 ? <SavedStationDisruptionsClear /> : (
-          <details
-            className="saved-commute-impact-disclosure saved-station-disruption-disclosure"
-            open={disruptionExpanded}
-            onClick={handleAnimatedDisclosureClick}
-            onToggle={(event) => onDisruptionExpandedChange(event.currentTarget.open)}
+      ) : null}
+
+      <section className="saved-station-board-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
+        {board.state === "loading" ? (
+          <SavedStationBoardSkeleton rows={Math.min(4, Math.max(2, saved.station.lineIds.length * 2))} />
+        ) : board.state === "message" ? (
+          <SavedStationBoardMessage
+            icon={board.tone === "no-service"
+              ? <Clock3 size={14} aria-hidden="true" />
+              : board.tone === "unavailable" ? <AlertCircle size={14} aria-hidden="true" /> : null}
           >
-            <summary className="saved-commute-impact-summary saved-station-disruption-summary">
-              <span className="saved-commute-impact-summary-heading saved-station-disruption-heading saved-station-section-title">
-                <AlertCircle className="saved-commute-impact-summary-icon" size={18} aria-hidden="true" />
-                <strong>Active Disruptions</strong>
-                <span className="desktop-menu-count-badge saved-commute-impact-total is-affected">{disruptionCount}</span>
-              </span>
-              <span className="saved-commute-impact-summary-chips-row">
-                  <span className="saved-commute-impact-summary-chips saved-station-disruption-chips">
-                    {disruptionSummary.map(({ kind, count }) => (
-                      <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
-                        <DisruptionIcon kind={kind} size={14} />
-                        {disruptionKindCountLabel(kind, count)}
-                      </span>
-                    ))}
-                  </span>
-              </span>
-              <span className="saved-commute-impact-summary-action">
-                <span className="saved-commute-impact-summary-action-collapsed">List View</span>
-                <span className="saved-commute-impact-summary-action-expanded">Hide List</span>
-                <ChevronDown className="saved-commute-impact-summary-chevron" size={16} aria-hidden="true" />
-              </span>
-            </summary>
-            <div className="saved-commute-impact-content-wrapper">
-            <div className="saved-commute-impact-content">
-              <ul className="saved-commute-impact-list saved-station-disruption-list">
-                {classifiedActiveImpacts.map(({ impactId, kind, selection }) => (
-                  <li key={selection ? `${selection.kind}-${selection.id}` : impactId} className={`kind-${disruptionKindClassName(kind)}`}>
-                    <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={kind} size={14} /></span>
-                    <div className="saved-commute-impact-copy">
-                      <div className="saved-commute-impact-details">
-                        <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{dashboard.delays.find(item => item.id === (selection?.id ?? impactId))?.serviceEffect === "limited-service" ? "Limited Service" : disruptionKindLabel(kind)}</span></strong></div>
-                        <span><IncidentStationSpan location={stationImpactContext(selection?.id ?? impactId, saved.station.name, dashboard)} /></span>
-                        <DisruptionRowFacts facts={dashboardDisruptionFacts(selection?.id ?? impactId, dashboard)} />
-                      </div>
-                      <div className="saved-commute-impact-action">
-                        <button
-                          type="button"
-                          className="saved-commute-map-action saved-commute-impact-map-button"
-                          onClick={() => {
-                            if (selection) onSelectImpactDetails(selection);
-                            else onOpen();
-                          }}
-                          aria-label={`View ${saved.station.name} alert details`}
-                        >
-                          <MapPinned size={12} aria-hidden="true" /> View Alert
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-                {accessOutages.map((outage) => (
-                  <li key={outage.id} className={`kind-${disruptionKindClassName(outage.assetType)}`}>
-                    <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={outage.assetType} size={14} /></span>
-                    <div className="saved-commute-impact-copy">
-                      <div className="saved-commute-impact-details">
-                        <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{disruptionKindLabel(outage.assetType)}</span></strong></div>
-                      </div>
-                      <div className="saved-commute-impact-action">
-                        <button
-                          type="button"
-                          className="saved-commute-map-action saved-commute-impact-map-button"
-                          onClick={() => onSelectAccessibilityOutageDetails(outage.assetType, saved.station.id)}
-                          aria-label={`View ${saved.station.name} ${outage.assetType} outage details`}
-                        >
-                          <MapPinned size={12} aria-hidden="true" /> View Outage
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            </div>
-          </details>
-          )}
-
-          <section className="saved-station-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
-              <div className="station-arrival-line-divider saved-station-section-divider" aria-hidden="true" />
-              <div className="saved-station-arrivals-heading flex flex-col items-start text-left gap-0.5 min-w-0">
-                <span className="saved-station-section-title station-subsection-header flex items-center justify-start text-left gap-2 min-w-0 font-extrabold text-slate-900 dark:text-white truncate">
-                  <span className="w-1 h-3.5 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
-                  <Train size={18} className="shrink-0 text-slate-700 dark:text-slate-300" aria-hidden="true" />
-                  <strong>{arrivalHeading}</strong>
-                </span>
-                <p className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">
-                  {formatArrivalSourceSummary(detail.arrivals, detail.arrivalsSource)}
-                </p>
-              </div>
-              {hasUnavailableArrivals ? (
-                <p className="saved-station-arrivals-empty">Arrival Data Unavailable</p>
-              ) : arrivalGroups.length === 0 ? (
-                <p className="saved-station-arrivals-empty">No Arrivals Available</p>
-              ) : (
-                <div className="saved-station-arrival-groups">
-                  {arrivalLineSections.map((section, sectionIndex) => {
-                    const showLineDivider = sectionIndex > 0;
-                    const isPinned = pinnedLineIds.includes(section.lineId);
-                    const isHoveredPin = hoveredPinLineId === section.lineId;
-                    const lineBadgeColors = transitLineBadgeColors(section.lineId);
-                    const lineColor = lineBadgeColors.backgroundColor;
-
-                    return (
-                      <div
-                        key={section.lineId}
-                        className={`saved-station-arrival-line-section flex flex-col gap-2 rounded-lg px-1 py-1.5 transition-colors duration-200 ${
-                          isPinned
-                            ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
-                            : isHoveredPin
-                              ? "bg-amber-500/[0.03] dark:bg-amber-400/[0.03]"
-                              : "bg-transparent"
-                        }`}
-                        data-arrival-line-section={section.lineId}
-                        data-pinned-line={isPinned ? "true" : "false"}
-                      >
-                        {showLineDivider && (
-                          <div className="station-arrival-line-divider saved-station-line-divider" aria-hidden="true" />
-                        )}
-                        <div className="saved-station-arrival-line-header relative z-10 flex items-center justify-between">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <TransitLineBadge
-                              lineId={section.lineId}
-                              lineNumber={section.lineNumber}
-                              lineName={section.lineName}
-                              size={32}
-                              className="shrink-0 relative z-10"
-                            />
-                            <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                              {formatArrivalLineHeaderLabel(section.lineNumber, section.lineName)}
-                            </span>
-                            {isPinned && (
-                              <span
-                                className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
-                                data-pinned-badge
-                              >
-                                Starred
-                              </span>
-                            )}
-                          </div>
-                          <ArrivalLinePinButton
-                            compact
-                            pinned={isPinned}
-                            hovered={isHoveredPin}
-                            onHoverChange={(hovered) => setHoveredPinLineId(hovered ? section.lineId : null)}
-                            lineLabel={`Line ${section.lineNumber}`}
-                            stationName={saved.station.name}
-                            onToggle={() => togglePin(section.lineId)}
-                          />
-                        </div>
-                        <div className="flex flex-col gap-2.5">
-                          {section.groups.map((group, groupIndex) => {
-                            const isFirst = groupIndex === 0;
-                            const isLast = groupIndex === section.groups.length - 1;
-                            const arrivals = group.arrivals.slice(0, 3);
-                            const emptyLiveDirection = hasLiveArrivals && arrivals.length === 0;
-                            const sourceLabel = formatArrivalSourceBadgeLabel(arrivals, {
-                              emptyLiveDirection,
-                            });
-                            const direction = formatCondensedArrivalDirection(group.directionLabel);
-
-                            return (
-                              <div
-                                key={group.key}
-                                data-arrival-group={group.key}
-                                data-pinned-line={isPinned ? "true" : "false"}
-                                className="relative flex flex-col gap-2 pl-[32px] pt-1 pb-1"
-                              >
-                                {/* Track spine running continuously behind the platform stop node */}
-                                <div
-                                  aria-hidden="true"
-                                  className="station-arrival-track-spine"
-                                  style={{
-                                    backgroundColor: lineColor,
-                                    left: "16px",
-                                    top: isFirst ? "-18px" : "-12px",
-                                    bottom: isLast ? "0px" : "-12px",
-                                    borderBottomLeftRadius: isLast ? "9999px" : "0",
-                                    borderBottomRightRadius: isLast ? "9999px" : "0",
-                                  }}
-                                />
-
-                                <div className="relative flex min-w-0 items-center justify-between gap-3">
-                                  {/* Platform stop node: absolute to outer row div (no overflow:hidden), left:-16px centers on spine at 32-16=16px from group edge, top:50% vertically centered to the text to the right */}
-                                  <div
-                                    aria-hidden="true"
-                                    className="station-arrival-track-node"
-                                    style={{
-                                      left: "-16px",
-                                      top: "50%",
-                                      transform: "translate(-50%, -50%)",
-                                    }}
-                                  />
-                                  <div className="saved-station-arrival-direction min-w-0 flex-1 overflow-hidden">
-                                    <div className="flex flex-col min-w-0 leading-tight">
-                                      <strong className="min-w-0 break-words font-black text-slate-900 dark:text-white">
-                                        {direction.direction}
-                                      </strong>
-                                      {direction.destination ? (
-                                        <span className="saved-station-arrival-destination flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                          <span className="min-w-0 truncate">{direction.destination}</span>
-                                          {group.isTerminating && (
-                                            <ArrivalTerminatingBadge className="saved-station-arrival-terminating" />
-                                          )}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    <span className="sr-only">
-                                      <TransitLineBadge
-                                        lineId={group.lineId}
-                                        lineNumber={group.lineNumber}
-                                        lineName={group.line?.name}
-                                        size={22}
-                                        className="saved-station-arrival-line-badge"
-                                      />
-                                    </span>
-                                  </div>
-                                  <div className="ml-auto flex shrink-0 items-center gap-1.5 self-start pt-0.5">
-                                    <ArrivalSourceBadge
-                                      label={sourceLabel}
-                                      size="compact"
-                                      className="saved-station-arrival-source"
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="saved-station-arrival-times mt-1.5 sm:mt-2 grid w-full min-w-0 grid-cols-3 gap-1.5 sm:gap-2">
-                                  {arrivals.length > 0
-                                    ? arrivals.map((arrival, index) => {
-                                        const detailed = index === 0 && shouldUseDetailedArrivalCountdown(arrival, arrivalTick);
-                                        const due = isArrivalDue(arrival, arrivalTick);
-                                        const clockTime = formatArrivalClockTime(arrival.predictedAt);
-                                        const arrivalTileClassName = [
-                                          "relative flex min-h-[64px] sm:min-h-[68px] flex-col items-center justify-center rounded-md border px-1.5 pt-3.5 pb-2 text-center transition-colors",
-                                          due
-                                            ? "border-red-400/80 bg-red-900/85 text-red-50 shadow-[0_0_0_1px_rgba(248,113,113,0.25)] is-due"
-                                            : detailed
-                                              ? "border-emerald-400/35 bg-emerald-500/10 text-slate-900 shadow-[0_0_0_1px_rgba(52,211,153,0.12)] dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-white is-soon is-detailed"
-                                              : "border-transparent bg-slate-950/[0.03] text-slate-900 dark:border-transparent dark:bg-[#0a0c10] dark:text-white shadow-xs",
-                                        ].join(" ");
-
-                                        return (
-                                          <div
-                                            key={`${arrival.predictedAt ?? arrival.label}-${index}`}
-                                            data-arrival-due={due ? "true" : "false"}
-                                            className={arrivalTileClassName}
-                                          >
-                                            <ArrivalTileSourceIndicator status={arrival.status} isDue={due} isCompact />
-                                            <strong
-                                              className={detailed && !due
-                                                ? "mt-1.5 whitespace-nowrap text-[13px] sm:text-sm font-black leading-none tracking-tight tabular-nums"
-                                                : "mt-1.5 text-sm sm:text-base font-black leading-none tracking-tight"}
-                                            >
-                                              {formatArrivalTileLabel(arrival, { detailedCountdown: detailed, now: arrivalTick })}
-                                            </strong>
-                                            {clockTime && (
-                                              <span
-                                                className={
-                                                  due
-                                                    ? "mt-0.5 text-[10px] font-semibold text-red-100/80"
-                                                    : "mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
-                                                }
-                                              >
-                                                {clockTime}
-                                              </span>
-                                            )}
-                                          </div>
-                                        );
-                                      })
-                                    : (
-                                      <div className="col-span-3 flex min-h-[56px] items-center justify-center rounded-md border border-dashed border-slate-300/40 bg-slate-950/[0.02] text-xs font-semibold text-slate-500 dark:border-white/5 dark:bg-[#0f1117]/50 dark:text-slate-400">
-                                        <em>—</em>
-                                      </div>
-                                    )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </section>
-          <div className="station-arrival-line-divider saved-station-section-divider saved-station-surface-divider" aria-hidden="true" />
-          <SurfaceConnectionsSection variant="saved-station" networkId="ttc" stationId={saved.station.id} />
-          {detailResult.source === "fallback" ? <p className="saved-station-source-note">Showing local demo station data.</p> : null}
-        </div>
-      )}
+            {board.message}
+          </SavedStationBoardMessage>
+        ) : (
+          <SavedStationBoardRows
+            rows={board.rows}
+            hiddenCount={board.hiddenCount}
+            stationName={saved.station.name}
+            showPlatform={regional}
+            onMore={onOpen}
+          />
+        )}
+        {board.state === "rows" && board.footer ? <p className="saved-station-board-footer">{board.footer}</p> : null}
+        {demoFallback ? <p className="saved-station-board-footer saved-station-source-note">Showing local demo station data.</p> : null}
+      </section>
     </article>
   );
 }
@@ -1347,6 +793,20 @@ export function MyStationsPanel({
     if (restored) setLastRemoved(null);
   }
 
+  function enterPicker() {
+    setNavDirection("forward");
+    setMode("add");
+    setQuery("");
+    setLineId("all");
+  }
+
+  /** Clears every list filter, the network included. */
+  function clearFilters() {
+    setQuery("");
+    setLineId("all");
+    setNetworkFilter("all");
+  }
+
   function leavePicker() {
     setNavDirection("back");
     setMode("list");
@@ -1355,12 +815,28 @@ export function MyStationsPanel({
     window.setTimeout(() => modeButtonRef.current?.focus(), 0);
   }
 
+  const savedNetworks = new Set(savedStations.map((saved) => saved.networkId));
   if (dashboard.snapshot) return (
     <section className="my-stations-panel panel rounded-lg" aria-label="My Stations">
       <PanelHeader title="My Stations" titleCompact onBack={onBack} onClose={onClose} />
-      <div className="p-4 space-y-3">
-        <p role="status">Current station impacts and arrivals are unavailable. Reconnect to check your stations.</p>
-        {savedStations.map((saved) => <button type="button" className="block font-semibold" key={`${saved.networkId}:${saved.station.id}`} onClick={() => onSelectStation(saved.station.id, saved.networkId)}>{saved.station.name}</button>)}
+      <div className="my-stations-offline">
+        <p className="my-stations-offline-banner" role="status">
+          <WifiOff size={16} aria-hidden="true" />
+          <span>Current station impacts and arrivals are unavailable. Reconnect to check your stations.</span>
+        </p>
+        {/* Names only: nothing here claims current status or times. */}
+        <ul className="my-stations-offline-list" aria-label="Saved stations">
+          {savedStations.map((saved) => (
+            <li key={`${saved.networkId}:${saved.station.id}`}>
+              <button type="button" className="my-stations-offline-row" onClick={() => onSelectStation(saved.station.id, saved.networkId)}>
+                <StationLineBadges lineIds={saved.station.lineIds} size={20} max={3} />
+                <strong>{saved.station.name}</strong>
+                {savedNetworks.size > 1 ? <NetworkLabel networkId={saved.networkId} /> : null}
+                <ChevronRight className="saved-station-board-chevron" size={16} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -1464,9 +940,7 @@ export function MyStationsPanel({
           <>
             <div className="my-stations-controls">
               <div className="my-stations-controls-top">
-                <FilterSearchRow active={Boolean(query || lineId !== "all" || (mode === "list" && networkFilter !== "all"))} onReset={() => {
-                  setQuery(""); setLineId("all"); setNetworkFilter("all");
-                }}>
+                <FilterSearchRow active={Boolean(query || lineId !== "all" || (mode === "list" && networkFilter !== "all"))} onReset={clearFilters}>
                 <label className={`impact-list-search my-stations-search${mode === "add" ? " picker-nudge" : ""}`}>
                   <Search size={15} aria-hidden="true" />
                   <span className="sr-only">{mode === "add" ? "Search all stations" : "Search saved stations"}</span>
@@ -1484,14 +958,8 @@ export function MyStationsPanel({
                   type="button"
                   className={`my-stations-mode-action ${mode === "list" ? "my-stations-add" : "my-stations-done"}`}
                   onClick={() => {
-                    if (mode === "add") {
-                      leavePicker();
-                    } else {
-                      setNavDirection("forward");
-                      setMode("add");
-                      setQuery("");
-                      setLineId("all");
-                    }
+                    if (mode === "add") leavePicker();
+                    else enterPicker();
                   }}
                   aria-label={mode === "list" ? "Add Station" : "Done adding stations"}
                 >
@@ -1568,26 +1036,27 @@ export function MyStationsPanel({
                   <section className="my-stations-picker-section" key={group.id} aria-labelledby={`station-group-${group.id}`}>
                     <h3
                       id={`station-group-${group.id}`}
-                      className={`my-stations-picker-section-heading${group.line ? " has-line-accent" : ""}`}
-                      style={group.line ? ({ "--edge": group.line.color } as CSSProperties) : undefined}
+                      className="my-stations-picker-heading"
+                      style={{ "--picker-heading-color": group.line?.color ?? (group.networkId === "regional" ? "#3e7d45" : "#da291c") } as CSSProperties}
                     >
                       {group.line ? (
-                        <TransitLineBadge lineId={group.line.id} lineNumber={group.line.number} lineName={group.line.name} size={28} className="my-stations-picker-line-number" />
+                        <TransitLineBadge lineId={group.line.id} lineNumber={group.line.number} lineName={group.line.name} size={20} decorative />
                       ) : null}
-                      <span>{group.label}</span>
-                      <AccountNetworkBadge networkId={group.networkId} />
+                      <span className="my-stations-picker-heading-label">{group.label}</span>
+                      <NetworkLabel networkId={group.networkId} />
                       <span className="my-stations-picker-section-count">{group.stations.length}</span>
                     </h3>
-                    <div className="my-stations-picker-section-rows">
+                    <ul className="my-stations-picker-rows">
                       {group.stations.map((station) => {
                         const saved = savedIds.has(`${group.networkId}:${station.id}`);
                         const pending = pendingStationIds.has(station.id);
+                        const otherLineIds = group.line ? station.lineIds.filter((id) => id !== group.line?.id) : station.lineIds;
                         return (
-                          <div className="my-stations-picker-row" key={`${group.id}-${station.id}`}>
-                            <span className="my-stations-row-copy">
-                              <span className="my-stations-row-heading"><strong>{station.name}</strong><StationLineBadges lineIds={station.lineIds} /></span>
-                              <PickerStationConditions station={station} impactKinds={stationImpactKinds[group.networkId].get(station.id) ?? []} />
-                            </span>
+                          <li className="my-stations-picker-item" key={`${group.id}-${station.id}`}>
+                            {group.line ? null : <StationLineBadges lineIds={otherLineIds} max={3} />}
+                            <strong className="my-stations-picker-name" title={station.name}>{station.name}</strong>
+                            {group.line && otherLineIds.length > 0 ? <StationLineBadges lineIds={otherLineIds} max={3} /> : null}
+                            <PickerStationConditions station={station} impactKinds={stationImpactKinds[group.networkId].get(station.id) ?? []} />
                             <button
                               type="button"
                               className={`my-stations-picker-action${saved ? " saved" : ""}`}
@@ -1596,12 +1065,13 @@ export function MyStationsPanel({
                               aria-pressed={saved}
                               aria-label={saved ? `Remove ${station.name} from My Stations` : `Save ${station.name} to My Stations`}
                             >
-                              <Bookmark size={28} fill={saved ? "currentColor" : "none"} />
+                              <Bookmark size={14} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+                              {saved ? "Saved" : "Save"}
                             </button>
-                          </div>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   </section>
                 ))}
                 {pickerStations.length === 0 ? <div className="my-stations-empty"><p>No Stations Match</p></div> : null}
@@ -1609,7 +1079,13 @@ export function MyStationsPanel({
             ) : savedStations.length === 0 ? (
               <>
                 <div className="my-stations-empty">
+                  <MapPin className="my-stations-empty-icon" size={22} aria-hidden="true" />
                   <p>No Saved Stations</p>
+                  <span>Save stations to see their next trains and disruptions here.</span>
+                  <button type="button" className="my-stations-empty-add" onClick={enterPicker}>
+                    <Plus size={16} aria-hidden="true" />
+                    Add Station
+                  </button>
                 </div>
                 {lastRemoved ? (
                   <div className="saved-station-inline-undo" role="status">
@@ -1622,7 +1098,7 @@ export function MyStationsPanel({
             ) : visible.length === 0 && !lastRemoved ? (
               <div className="my-stations-empty">
                 <p>No Saved Stations Match</p>
-                <button type="button" onClick={() => { setQuery(""); setLineId("all"); }}>Clear Filters</button>
+                <button type="button" onClick={clearFilters}>Clear Filters</button>
               </div>
             ) : (
               <>
@@ -1645,6 +1121,8 @@ export function MyStationsPanel({
                         routeImpactSelections={stationImpactSelections[saved.networkId].get(saved.station.id) ?? []}
                         arrivalTick={arrivalTick}
                         pending={pendingStationIds.has(saved.station.id)}
+                        activeNetwork={activeNetwork}
+                        showNetworkLabel={networkFilter === "all"}
                         onOpen={() => onSelectStation(saved.station.id, saved.networkId)}
                         onSelectImpactDetails={(selection) => onSelectImpactDetails(selection, saved.networkId)}
                         onSelectAccessibilityOutageDetails={(assetType, stationId) => onSelectAccessibilityOutageDetails(assetType, stationId, saved.networkId)}

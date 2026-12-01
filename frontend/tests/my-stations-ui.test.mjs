@@ -11,7 +11,6 @@ const stationDetailHeader = readFileSync(new URL("../src/components/StationDetai
 const stationSearch = readFileSync(new URL("../src/components/StationSearchPanel.tsx", import.meta.url), "utf8");
 const mobileMore = readFileSync(new URL("../src/components/MobileMoreSheet.tsx", import.meta.url), "utf8");
 const styles = readAppStylesheet();
-const transitLineBadge = readFileSync(new URL("../src/components/TransitLineBadge.tsx", import.meta.url), "utf8");
 const lifecycle = readFileSync(new URL("../src/app/station-request-lifecycle.ts", import.meta.url), "utf8");
 
 describe("My Stations UI", () => {
@@ -72,9 +71,17 @@ describe("My Stations UI", () => {
     assert.match(panel, /dashboards\[saved\.networkId\]/);
     assert.match(panel, /`\$\{saved\.networkId\}:\$\{saved\.station\.id\}`/);
     assert.match(panel, /onSelectStation\(saved\.station\.id, saved\.networkId\)/);
-    assert.match(panel, /account-network-badge/);
+    // The quiet network label tells same-name stations apart, only when both networks are listed.
+    assert.match(panel, /showNetworkLabel=\{networkFilter === "all"\}/);
+    assert.doesNotMatch(panel, /account-network-badge/);
     assert.match(shell, /savedStations=\{savedStations\}/);
     assert.match(shell, /savedStationCount=\{savedStations\.length\}/);
+  });
+
+  it("clears the network filter with the search and line from No Saved Stations Match", () => {
+    assert.match(panel, /function clearFilters\(\) \{\s*setQuery\(""\);\s*setLineId\("all"\);\s*setNetworkFilter\("all"\);\s*\}/);
+    assert.match(panel, /<button type="button" onClick=\{clearFilters\}>Clear Filters<\/button>/);
+    assert.match(panel, /Save stations to see their next trains and disruptions here\./);
   });
 
   it("animates add mode and nudges its shared submenu search field", () => {
@@ -91,127 +98,53 @@ describe("My Stations UI", () => {
     assert.match(styles, /\.submenu-search-input::placeholder\s*\{[^}]*font-size:\s*0\.78rem;[^}]*font-weight:\s*750;/s);
   });
 
-  it("uses prominent line headers, opaque rows, and standalone bookmark controls", () => {
-    assert.match(styles, /\.my-stations-picker-section-heading\s*\{[^}]*font-size:\s*14px;[^}]*min-height:\s*48px;/s);
-    assert.match(styles, /\.dark \.my-stations-row,[\s\S]*?background-color:\s*rgb\(21, 24, 33\) !important;/s);
-    assert.match(panel, /has-line-accent/);
-    assert.match(panel, /"--edge": group\.line\.color/);
-    assert.match(panel, /<Bookmark size=\{28\} fill=\{saved \? "currentColor" : "none"\}/);
-    assert.doesNotMatch(panel, /pending \? \(saved \? "Removing\.\.\."/);
-    assert.match(styles, /\.my-stations-picker-action\s*\{[^}]*flex:\s*0 0 44px;[^}]*height:\s*44px;[^}]*min-height:\s*44px;[^}]*width:\s*44px;/s);
-    assert.doesNotMatch(styles, /\.my-stations-picker-action\s*\{[^}]*(?:border|border-radius|background):/s);
-    assert.match(styles, /\.my-stations-picker-row\s*\{[^}]*min-height:\s*0;/s);
-    assert.match(styles, /\.my-stations-picker-section-heading\.has-line-accent\s*\{[^}]*--edge-card-dark:/s);
+  it("lists picker stations as rows with a Save or Saved text button", () => {
+    assert.match(panel, /className="my-stations-picker-heading"/);
+    assert.match(panel, /"--picker-heading-color"/);
+    assert.match(panel, /<Bookmark size=\{14\} fill=\{saved \? "currentColor" : "none"\} aria-hidden="true" \/>\s*\{saved \? "Saved" : "Save"\}/);
+    assert.match(panel, /aria-pressed=\{saved\}/);
+    assert.match(styles, /\.my-stations-picker-action\s*\{[^}]*flex:\s*0 0 80px;[^}]*width:\s*80px;/s);
+    assert.match(styles, /\.my-stations-picker-item\s*\{[^}]*height:\s*44px;/s);
   });
 
-  it("enriches saved rows with condensed disruptions and source-labeled arrivals", () => {
+  it("builds station boards from both networks' arrivals, disruptions and outages", () => {
     assert.match(panel, /fetchSavedTtcStationDetails/);
     assert.match(lifecycle, /getStationDetail/);
-    assert.doesNotMatch(panel, /StationImpactBadge/);
-    assert.doesNotMatch(styles, /\.my-stations-impact-badge/);
-    assert.match(panel, /Active Disruptions/);
-    assert.match(panel, /List View/);
-    assert.match(panel, /Hide List/);
-    assert.doesNotMatch(panel, />Condensed</);
-    assert.match(panel, /saved-commute-impact-summary/);
-    assert.match(panel, /saved-commute-impact-summary-chip/);
-    assert.match(styles, /\.saved-station-disruption-chips > span\s*\{[^}]*border-radius:\s*6px;[^}]*font-size:\s*0\.78rem;[^}]*gap:\s*0\.35rem;[^}]*line-height:\s*1;[^}]*min-height:\s*26px;[^}]*padding:\s*0\.25rem 0\.55rem;/s);
-    assert.match(panel, /SAVED_STATION_OUTAGE_ICON_SRC/);
-    assert.match(panel, /\/assets\/linewatch\/outages\/elevator\.svg/);
-    assert.match(panel, /\/assets\/linewatch\/outages\/escalator\.svg/);
-    assert.match(panel, /saved-station-outage-icon-mark">×/);
-    assert.match(styles, /\.saved-station-outage-icon-mark\s*\{[^}]*background:\s*rgb\(220, 38, 38\);[^}]*border-radius:\s*999px;[^}]*font-size:\s*8px;[^}]*height:\s*11px;[^}]*width:\s*11px;/s);
-    assert.match(panel, /saved-commute-impact-kind-label/);
-    assert.match(panel, /className=\{`kind-\$\{disruptionKindClassName/);
-    assert.match(panel, /disruptionKindCountLabel/);
-    assert.match(panel, /stationImpactContext/);
-    assert.match(panel, /Line \$\{match\.lineNumber\}: \$\{match\.location\}/);
-    assert.match(panel, /Station: \$\{stationName\}/);
-    assert.doesNotMatch(panel, /<span>\{impact\.title\}<\/span>/);
-    assert.doesNotMatch(panel, /<small>\{impact\.summary\}<\/small>/);
-    assert.doesNotMatch(panel, /<small>\{outage\.description\}<\/small>/);
-    assert.match(panel, /saved-station-arrivals/);
-    assert.match(panel, /formatArrivalSourceSummary/);
-    assert.match(panel, /groupStationArrivals/);
     assert.match(lifecycle, /getRegionalStationArrivals/);
-    assert.match(panel, /groupRegionalStationArrivals/);
-    assert.match(panel, /isRegionalArrivalDue/);
-    assert.match(panel, /isRegionalArrivalSoon/);
-    assert.match(panel, /shouldUseDetailedRegionalArrivalCountdown/);
     assert.match(panel, /fetchSavedRegionalStationDetails/);
     assert.match(lifecycle, /getAccessibilityOutages\(undefined, \{ networkId: "regional"/);
     assert.match(panel, /regionalAccessibility\?\.fresh/);
-    assert.match(panel, /regionalArrivalSnapshot\.source/);
-    assert.match(panel, /Published regional schedule/);
-    assert.doesNotMatch(panel, /unavailable in regional demo mode/);
-    assert.match(panel, /shouldUseDetailedArrivalCountdown/);
-    assert.match(panel, /detailedCountdown: detailed/);
-    assert.match(panel, /formatCondensedArrivalDirection/);
-    assert.match(panel, /saved-station-arrival-destination/);
-    assert.match(panel, /isSubwayAndLrtStation/);
-    assert.match(panel, /<strong>(Train Arrivals|\{arrivalHeading\})<\/strong>/);
-    assert.match(panel, /Train & LRT Arrivals/);
-    assert.match(panel, /isArrivalDue/);
-    assert.match(panel, /is-due/);
-    assert.match(panel, /is-soon/);
-    assert.match(styles, /\.saved-station-rich-row/);
-    assert.match(styles, /\.saved-station-rich-heading\s*\{[^}]*flex:\s*0 0 auto;[^}]*min-height:\s*68px;/s);
-    assert.match(panel, /saved-station-rich-row \$\{displayedDisruptionCount > 0 \? "is-affected" : "is-clear"\}/);
-    assert.match(styles, /\.saved-station-rich-row\s*\{[^}]*border-width:\s*2px;/s);
-    assert.match(styles, /\.saved-station-rich-row\.is-affected\s*\{[^}]*border-left:\s*2px solid var\(--warning\);/s);
-    assert.match(styles, /\.saved-station-rich-row\.is-clear\s*\{[^}]*border-left:\s*2px solid var\(--ok\);/s);
-    assert.match(styles, /\.saved-station-rich-heading \.my-stations-bookmark\s*\{[^}]*border-left-width:\s*2px;/s);
-    assert.match(styles, /\.saved-station-rich-heading \.my-stations-row-main\s*\{[^}]*padding-block:\s*8px;/s);
-    assert.match(styles, /\.saved-station-rich-heading \.my-stations-row-heading strong\s*\{[^}]*font-size:\s*25px;[^}]*font-weight:\s*750;[^}]*line-height:\s*1;/s);
-    assert.match(panel, /<TransitLineBadge key=\{id\} lineId=\{id\} lineNumber=\{line\.number\} size=\{28\}/);
-    assert.match(panel, /lineName=\{group\.line\?\.name\}[\s\S]*?size=\{22\}[\s\S]*?className="saved-station-arrival-line-badge"/);
-    assert.match(styles, /@media \(max-width:\s*30rem\)[\s\S]*?\.saved-station-rich-heading \.my-stations-row-heading strong\s*\{[^}]*font-size:\s*18px;/s);
-    assert.match(styles, /@media \(max-width:\s*30rem\)[\s\S]*?\.saved-station-rich-heading\s*\{[^}]*flex-basis:\s*auto;[^}]*height:\s*auto;/s);
-    assert.match(styles, /\.saved-station-rich-heading \.my-stations-row-heading\s*\{[^}]*align-items:\s*center;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*flex-start;/s);
-    assert.match(styles, /\.saved-station-rich-heading \.my-stations-line-badges\s*\{[^}]*align-items:\s*center;[^}]*flex:\s*0 1 auto;/s);
-    assert.doesNotMatch(styles, /\.saved-station-rich-heading \.my-stations-row-heading\s*\{[^}]*grid-template-columns:/s);
-    assert.match(transitLineBadge, /\/assets\/linewatch\/\$\{assetId\}-legend\.svg\?v=3/);
-    // Active Disruptions shares My Commutes' heading, count and List View sizing.
-    assert.doesNotMatch(styles, /\.saved-station-disruption-(total|action)\b/);
-    assert.match(panel, /<strong>Active Disruptions<\/strong>[\s\S]*?className="saved-commute-impact-summary-action">/);
-    // A clear station shows only the green check status: no count, no List View disclosure.
-    assert.equal(panel.match(/\{disruptionCount === 0 \? <SavedStationDisruptionsClear \/> : \(\s*<details/g)?.length, 2);
-    assert.match(panel, /function SavedStationDisruptionsClear\(\)[\s\S]*?good-service-check-badge[\s\S]*?<strong>No Active Disruptions<\/strong>[\s\S]*?\n\}/);
-    assert.doesNotMatch(panel.match(/function SavedStationDisruptionsClear\(\)[\s\S]*?\n\}/)[0], /desktop-menu-count-badge|List View|<details/);
-    assert.match(panel, /saved-station-arrival-line-header/);
-    assert.match(panel, /formatArrivalLineHeaderLabel/);
-    assert.match(styles, /\.saved-station-arrival-line-header\s*\{[^}]*justify-content:\s*space-between;/s);
-    assert.match(styles, /\.saved-station-arrival-line-section/);
-    assert.match(styles, /\.saved-station-arrival-groups/);
-    assert.match(panel, /station-arrival-line-divider saved-station-section-divider/);
-    assert.match(styles, /\.station-arrival-line-divider\s*\{[^}]*linear-gradient/s);
-    assert.match(styles, /\.station-arrival-line-divider\.saved-station-line-divider\s*\{[^}]*margin:\s*var\(--saved-station-section-space\) 0;/s);
-    assert.match(styles, /\.saved-commute-impact-summary\.saved-station-disruption-summary\s*\{[^}]*padding:\s*0;/s);
-    assert.match(styles, /\.saved-station-arrival-source::after\s*\{[^}]*height:\s*18px/s);
-    assert.match(styles, /\.saved-station-arrival-times strong\.is-due/);
-    assert.match(styles, /\.saved-station-arrival-times strong\.is-soon/);
-    assert.match(styles, /\.saved-station-arrival-group\s*\{[^}]*min-height:\s*44px/s);
-    assert.match(styles, /\.saved-station-arrival-line-badge\s*\{[^}]*height:\s*22px !important;[^}]*width:\s*22px !important;/s);
-    assert.match(styles, /@media \(min-width:\s*768px\)[\s\S]*?\.saved-station-arrival-group\s*\{[^}]*gap:\s*0;[^}]*min-height:\s*52px;[^}]*padding:\s*8px 10px 5px;/s);
-    assert.match(styles, /@media \(min-width:\s*768px\)[\s\S]*?\.saved-station-arrival-line-badge\s*\{[^}]*height:\s*24px !important;[^}]*width:\s*24px !important;/s);
-    assert.match(styles, /\.saved-commute-impact-disclosure\.saved-station-disruption-disclosure\s*\{[^}]*border:\s*0;[^}]*margin-top:\s*0;/s);
-    assert.match(styles, /\.saved-station-rich-content\s*\{[^}]*padding:\s*var\(--saved-station-section-space\) 12px;/s);
-    assert.match(panel, /<div className="station-arrival-line-divider saved-station-section-divider saved-station-surface-divider" aria-hidden="true" \/>\s*<SurfaceConnectionsSection variant="saved-station" networkId="regional"/);
-    assert.match(panel, /<div className="station-arrival-line-divider saved-station-section-divider saved-station-surface-divider" aria-hidden="true" \/>\s*<SurfaceConnectionsSection variant="saved-station" networkId="ttc"/);
-    assert.match(styles, /\.saved-station-disruption-list\s*\{[^}]*margin-top:\s*0;\s*padding:\s*calc\(var\(--saved-station-content-gap\) \* 2\) 0 var\(--saved-station-content-gap\);/s);
-    // The animated wrapper leaves room for icon count badges.
-    assert.match(styles, /\.saved-station-disruption-disclosure \.saved-commute-impact-content-wrapper\s*\{[^}]*margin-inline:\s*-6px;[^}]*padding-inline:\s*6px;/s);
-    assert.doesNotMatch(styles, /\.saved-station-disruption-list\s*\{[^}]*border-top:/s);
+    // One card body for both networks.
+    assert.equal(panel.match(/function SavedStationRow\(/g)?.length, 1);
+    assert.match(panel, /buildRegionalBoardRows\(/);
+    assert.match(panel, /buildTtcBoardRows\(/);
+    assert.match(panel, /capBoardRows\(rows\)/);
+    assert.match(panel, /formatArrivalSourceSummary\(detail\.arrivals, detail\.arrivalsSource\)/);
+    assert.match(panel, /Showing local demo station data\./);
+    assert.match(panel, /disruptionKindCountLabel/);
+    assert.match(panel, /stationImpactContext/);
+    assert.match(panel, /Line \$\{match\.lineNumber\}: \$\{match\.location\}/);
+    assert.match(panel, /SAVED_STATION_OUTAGE_ICON_SRC/);
+    assert.match(panel, /saved-station-outage-icon-mark">×/);
+    // Surface Connections and per-line star buttons stay in the station panel.
+    assert.doesNotMatch(panel, /SurfaceConnectionsSection/);
+    assert.doesNotMatch(panel, /ArrivalLinePinButton/);
+    // The disruption list stays on the shared My Commutes classes.
+    assert.match(panel, /saved-commute-impact-disclosure saved-station-disruption-disclosure/);
+    assert.match(panel, /saved-commute-impact-content-wrapper/);
+    assert.match(styles, /\.saved-station-disruption-disclosure\.is-open \.saved-commute-impact-content-wrapper\s*\{[^}]*grid-template-rows:\s*1fr;/s);
+    // A suspension or a closure in effect turns the rim red.
+    assert.match(styles, /\.saved-station-rich-row\.is-affected\.is-suspended\s*\{[^}]*--edge:\s*#ef4444;/s);
   });
 
   it("labels saved-station navigation and disruption actions explicitly", () => {
-    assert.match(panel, />Open Station</);
-    assert.match(panel, /saved-station-open-action/);
+    assert.doesNotMatch(panel, />Open Station</);
+    assert.match(panel, /className="saved-station-board-open"[\s\S]*?onClick=\{onOpen\}/);
+    assert.match(panel, /"Opens the GO\/UP map" : "Opens the TTC map"/);
     assert.doesNotMatch(panel, /> View on Map/);
     // My Commutes' wording: "View Alert" for alerts, "View Outage" for elevator and escalator outages.
     assert.match(panel, /<MapPinned size=\{12\} aria-hidden="true" \/> View Alert/);
     assert.match(panel, /<MapPinned size=\{12\} aria-hidden="true" \/> View Outage/);
-    assert.match(panel, /onClick=\{handleAnimatedDisclosureClick\}/);
     assert.match(panel, /stationImpactSelection/);
     assert.match(panel, /if \(selection\) onSelectImpactDetails\(selection\)/);
     assert.match(panel, /aria-label=\{`View \$\{saved\.station\.name\} alert details`\}/);
@@ -223,8 +156,9 @@ describe("My Stations UI", () => {
     assert.match(shell, /initialTarget=\{accessibilityOutageTarget\}/);
     assert.match(shell, /navigateForward\("accessibility-outages"\)/);
     assert.match(shell, /expandedDisruptionStationIds=\{expandedMyStationDisruptionIds\}/);
-    assert.match(panel, /open=\{disruptionExpanded\}/);
-    assert.match(panel, /onToggle=\{\(event\) => onDisruptionExpandedChange\(event\.currentTarget\.open\)\}/);
+    // The status chips are the disclosure's summary.
+    assert.match(panel, /aria-expanded=\{disruptionExpanded\}/);
+    assert.match(panel, /onClick=\{\(\) => onDisruptionExpandedChange\(!disruptionExpanded\)\}/);
     assert.doesNotMatch(panel, /<span>Station: \{saved\.station\.name\}<\/span>/);
   });
 

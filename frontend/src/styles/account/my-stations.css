@@ -1,30 +1,17 @@
 /**
- * Account My Stations Watchlist Styles
+ * Account My Stations Styles
  *
- * Covers account-backed station watchlist panel (.my-stations-panel, .my-stations-heading,
- * .my-stations-title, .my-stations-title-icon, .my-stations-bookmark, .my-stations-picker-action),
- * watchlist controls (.my-stations-count, .my-stations-body, .my-stations-controls,
- * .my-stations-controls-top, .my-stations-search, .my-stations-add, .my-stations-done,
- * .my-stations-mode-action, .my-stations-selects), station picker sections (.my-stations-picker-list,
- * .my-stations-picker-section, .my-stations-picker-section-heading, .my-stations-picker-line-number,
- * .my-stations-picker-section-count, .my-stations-picker-section-rows), watchlist rows
- * (.my-stations-row, .my-stations-picker-row, .my-stations-row-main, .my-stations-row-copy,
- * .my-stations-row-heading, .my-stations-row-badges, .my-stations-line-badges, .my-stations-state),
- * saved station rich card rows (.saved-station-list-slot, .saved-station-rich-row,
- * .saved-station-rich-heading, .saved-station-open-action, .saved-station-detail-loading,
- * .saved-station-rich-content), station disruption disclosures and chips (.saved-station-disruption-disclosure,
- * .saved-station-disruption-summary, .saved-station-disruption-heading, .saved-station-disruption-clear,
- * .saved-station-disruption-chips, .saved-station-disruption-list), saved station arrival
- * groups and direction cards (.saved-station-arrivals, .saved-station-section-divider,
- * .saved-station-surface-divider, .saved-station-line-divider, .saved-station-arrivals-heading,
- * .saved-station-arrival-groups, .saved-station-arrival-line-section, .saved-station-arrival-line-header,
- * .saved-station-arrival-group, .saved-station-arrival-line-badge, .saved-station-arrival-line,
- * .saved-station-arrival-direction, .saved-station-arrival-destination, .saved-station-arrival-source,
- * .saved-station-arrival-times, .saved-station-arrivals-empty, .saved-station-source-note),
- * inline undo banners and toasts (.saved-station-inline-undo, .my-stations-empty,
- * .my-stations-undo, .saved-station-global-notice, .saved-station-notice-action),
- * account network filter tabs and badges (.account-network-filter, .account-network-glider,
- * .account-network-badge), and associated keyframes (my-stations-mode-swap, my-stations-search-nudge).
+ * Covers the panel shell and header (.my-stations-panel, .my-stations-heading, .my-stations-count),
+ * list controls (.my-stations-controls, .my-stations-search, .my-stations-add, .my-stations-done,
+ * .my-stations-mode-action, .my-stations-selects), station boards (plan 19: .saved-station-board and
+ * its -head, -open, -name, -status, -rows, -line, -row, -tile, -message, -footer and -skeleton parts,
+ * .my-stations-network-label), the shared disruption disclosure tweaks (.saved-station-disruption-*),
+ * the offline name list (.my-stations-offline-*), the Add Station picker (.my-stations-picker-heading,
+ * .my-stations-picker-item, .my-stations-picker-action), undo rows and empty states
+ * (.saved-station-inline-undo, .my-stations-empty), save notices (.saved-station-global-notice,
+ * .saved-station-notice-action), account network filter tabs (.account-network-filter,
+ * .account-network-glider, .account-network-badge), and keyframes (my-stations-mode-swap,
+ * my-stations-search-nudge).
  */
 
 /* ==========================================================================
@@ -284,61 +271,13 @@
 }
 
 .my-stations-picker-list {
-  gap: 14px;
+  gap: 10px;
 }
 
 .my-stations-picker-section {
-  display: grid;
-  flex: 0 0 auto;
-  gap: 6px;
-}
-
-.my-stations-picker-section-heading {
-  align-items: center;
-  backdrop-filter: blur(10px) saturate(160%);
-  -webkit-backdrop-filter: blur(10px) saturate(160%);
-  background: rgb(241 245 249 / 0.92);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
-  color: rgb(51, 65, 85);
   display: flex;
-  font-size: 14px;
-  font-weight: 900;
-  gap: 7px;
-  min-height: 48px;
-  padding: 9px 11px;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-
-/* A line heading takes the site's rim light (card-elevation.css) in its line colour;
-   the surface stays translucent for the sticky blur. */
-.my-stations-picker-section-heading.has-line-accent {
-  --edge-card-light: rgb(241 245 249 / 0.92);
-  --edge-card-dark: rgba(18, 21, 28, 0.92);
-}
-
-.dark .my-stations-picker-section-heading {
-  background: rgba(18, 21, 28, 0.92);
-  border-color: transparent;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
-  color: rgb(226, 232, 240);
-}
-
-.my-stations-picker-line-number {
-  align-items: center;
-  border-radius: 999px;
-  display: inline-flex;
-  flex: 0 0 28px;
-  font-size: 13px;
-  height: 28px;
-  justify-content: center;
+  flex: 0 0 auto;
+  flex-direction: column;
 }
 
 .my-stations-picker-section-count {
@@ -347,13 +286,7 @@
   margin-left: auto;
 }
 
-.my-stations-picker-section-rows {
-  display: grid;
-  gap: 6px;
-}
-
-.my-stations-row,
-.my-stations-picker-row {
+.my-stations-row {
   align-items: stretch;
   background-color: rgb(255, 255, 255);
   border: 1px solid transparent;
@@ -364,91 +297,9 @@
   overflow: hidden;
 }
 
-.dark .my-stations-row,
-.dark .my-stations-picker-row {
+.dark .my-stations-row {
   background-color: rgb(21, 24, 33) !important;
   border-color: transparent;
-}
-
-.my-stations-picker-row {
-  align-items: center;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    var(--mobile-card-shadow);
-  gap: 10px;
-  min-height: 0;
-  padding: 8px 10px 8px 12px;
-  transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
-}
-
-.dark .my-stations-picker-row {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    var(--mobile-card-shadow);
-}
-
-.my-stations-picker-row:hover {
-  background-color: rgb(248, 250, 252);
-}
-
-.dark .my-stations-picker-row:hover {
-  background-color: rgb(26, 30, 42);
-}
-
-.my-stations-row-main {
-  align-items: center;
-  color: inherit;
-  display: flex;
-  flex: 1 1 auto;
-  gap: 8px;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 10px 12px;
-  text-align: left;
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms ease;
-  cursor: pointer;
-}
-
-.my-stations-row-main:hover {
-  background: rgba(14, 165, 233, 0.06);
-}
-
-.my-stations-row-main:active {
-  transform: scale(0.985);
-}
-
-.my-stations-row-copy {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.my-stations-row-heading {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-}
-
-.my-stations-row-heading strong {
-  color: rgb(30, 41, 59);
-  font-size: 14px;
-  font-weight: 900;
-}
-
-.dark .my-stations-row-heading strong {
-  color: rgb(241, 245, 249);
-}
-
-.my-stations-row-badges {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
 }
 
 .my-stations-line-badges {
@@ -457,24 +308,6 @@
   max-width: 100%;
   min-width: 0;
   gap: 4px;
-}
-
-.my-stations-line-badges > span {
-  align-items: center;
-  border-radius: 999px;
-  display: inline-flex;
-  font-size: 9px;
-  font-weight: 950;
-  height: 20px;
-  justify-content: center;
-  min-width: 20px;
-  padding: 0 6px;
-}
-
-.my-stations-line-badges > span > span {
-  display: block;
-  line-height: 1;
-  transform: translateY(0.5px);
 }
 
 .my-stations-picker-conditions {
@@ -530,29 +363,6 @@
   background: rgba(14, 165, 233, 0.1);
 }
 
-.my-stations-picker-action {
-  align-items: center;
-  color: rgb(3, 105, 161);
-  display: flex;
-  flex: 0 0 44px;
-  height: 44px;
-  min-height: 44px;
-  justify-content: center;
-  padding: 0;
-  transition: color 150ms ease, transform 150ms ease;
-  width: 44px;
-}
-
-.dark .my-stations-picker-action {
-  color: rgb(125, 211, 252);
-}
-
-.my-stations-picker-action:hover {
-  background: transparent;
-  color: rgb(2, 132, 199);
-  transform: scale(1.08);
-}
-
 .my-stations-bookmark:disabled,
 .my-stations-picker-action:disabled {
   cursor: wait;
@@ -560,7 +370,7 @@
 }
 
 /* ==========================================================================
-   Saved Station Rich Card Rows, Headings & Content
+   Station Boards (plan 19): header, disruption chips, arrival rows & tiles
    ========================================================================== */
 
 .saved-station-list-slot {
@@ -575,198 +385,172 @@
   width: 100%;
 }
 
-.saved-station-rich-row {
+/* One card per station. The card's inline size drives the narrow-card rules. */
+.saved-station-board {
   align-items: stretch;
-  border-width: 2px;
   box-sizing: border-box;
+  container: saved-station-board / inline-size;
+  display: flex;
   flex-direction: column;
-  max-width: 100%;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  width: 100%;
-}
-
-.saved-station-rich-row.is-affected {
-  border-left: 2px solid var(--warning);
-}
-
-.saved-station-rich-row.is-clear {
-  border-left: 2px solid var(--ok);
-}
-
-.saved-station-rich-heading {
-  align-items: stretch;
-  display: flex;
-  flex: 0 0 auto;
-  min-height: 68px;
-}
-
-.saved-station-rich-heading .my-stations-bookmark {
-  border-left-width: 2px;
-  min-height: 68px;
-}
-
-.saved-station-rich-heading .my-stations-row-main {
-  padding-block: 8px;
-}
-
-.saved-station-rich-heading .my-stations-row-copy {
-  gap: 6px;
-}
-
-.saved-station-rich-heading .my-stations-row-heading {
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
-
-.saved-station-rich-heading .my-stations-row-badges {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
   gap: 4px;
-  margin-top: 0;
-}
-
-.saved-station-rich-heading .my-stations-line-badges {
-  align-items: center;
-  flex: 0 1 auto;
-}
-
-.saved-station-rich-heading .my-stations-row-heading strong {
-  flex: 0 1 auto;
-  font-size: 25px;
-  font-weight: 750;
-  line-height: 1;
-  min-width: 0;
-}
-
-.saved-station-rich-heading .my-stations-line-badges > span {
-  font-size: 11px;
-  height: 26px;
-  min-width: 26px;
-  padding-inline: 7px;
-}
-
-.saved-station-open-action {
-  align-items: center;
-  color: rgb(100, 116, 139);
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 9px;
-  font-weight: 900;
-  gap: 3px;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
-}
-
-.dark .saved-station-open-action {
-  color: rgb(148, 163, 184);
-}
-
-.saved-station-detail-loading {
-  align-items: center;
-  border-top: 1px solid rgba(100, 116, 139, 0.16);
-  color: rgb(100, 116, 139);
-  display: flex;
-  font-size: 11px;
-  font-weight: 750;
-  gap: 7px;
-  min-height: 48px;
-  padding: 10px 12px;
-}
-
-.saved-station-detail-loading svg {
-  animation: saved-station-spin 0.8s linear infinite;
-}
-
-.saved-station-rich-content {
-  --saved-station-section-space: 12px;
-  --saved-station-content-gap: 8px;
-
-  border-top: 2px solid rgba(100, 116, 139, 0.2);
-  box-sizing: border-box;
-  display: grid;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr);
   max-width: 100%;
+  min-height: 0;
   min-width: 0;
-  overflow: hidden;
-  padding: var(--saved-station-section-space) 12px;
+  padding: 8px 8px 10px 12px;
   width: 100%;
 }
 
-.saved-commute-impact-disclosure.saved-station-disruption-disclosure {
-  border: 0;
-  border-radius: 0;
-  margin-top: 0;
-  overflow: visible;
+/* A suspension or a closure in effect turns the affected rim red. */
+.saved-station-rich-row.is-affected.is-suspended {
+  --edge: #ef4444;
 }
 
-/* ==========================================================================
-   Station Disruption Summaries, Chips & Disclosure
-   ========================================================================== */
-
-/* Keep the shared commute summary's padding from stacking with section spacing. */
-.saved-commute-impact-summary.saved-station-disruption-summary {
-  --impact-summary-row-gap: var(--saved-station-content-gap);
-  align-items: center;
-  cursor: pointer;
-  display: grid;
-  gap: 0 var(--saved-station-content-gap);
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 0;
-  padding: 0;
-}
-
-.saved-station-disruption-summary::-webkit-details-marker {
-  display: none;
-}
-
-.saved-station-disruption-summary::marker {
-  content: "";
-}
-
-.saved-station-disruption-heading {
-  align-items: center;
-  color: rgb(180, 83, 9);
+.saved-station-board-head {
+  align-items: flex-start;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
-.saved-station-disruption-heading strong,
-.saved-commute-impact-summary-heading.saved-station-disruption-heading strong,
-.saved-station-section-title strong {
-  color: rgb(51, 65, 85);
-  font-size: 0.98rem;
-  font-weight: 850;
-  line-height: 1.25;
+/* Name and chips share a wrapping line: chips sit right of the name when they
+   fit and drop under it on narrow cards. */
+.saved-station-board-title {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 32px;
+  min-width: 0;
 }
 
-.dark .saved-station-disruption-heading strong,
-.dark .saved-commute-impact-summary-heading.saved-station-disruption-heading strong,
-.dark .saved-station-section-title strong {
+.saved-station-board-open {
+  align-items: center;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-height: 32px;
+  min-width: 0;
+  padding: 2px 4px 2px 0;
+  text-align: left;
+}
+
+.saved-station-board-open:hover .saved-station-board-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.saved-station-board-open:focus-visible,
+.saved-station-board-status:focus-visible,
+.saved-station-board-more:focus-visible,
+.saved-station-board .my-stations-bookmark:focus-visible,
+.my-stations-offline-row:focus-visible,
+.my-stations-picker-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.saved-station-board-badges {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.saved-station-board-more-lines {
+  align-items: center;
+  background: rgba(100, 116, 139, 0.16);
+  border-radius: 4px;
+  color: rgb(71, 85, 105);
+  display: inline-flex;
+  flex: none;
+  font-size: 10px;
+  font-weight: 800;
+  height: 20px;
+  justify-content: center;
+  min-width: 20px;
+  padding: 0 4px;
+}
+
+.dark .saved-station-board-more-lines {
+  background: #1c212b;
+  color: rgb(203, 213, 225);
+}
+
+/* Never truncated: a long name wraps to a second line. */
+.saved-station-board-name {
+  color: rgb(15, 23, 42);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dark .saved-station-board-name {
   color: #ffffff;
 }
 
-.saved-station-disruption-clear {
+.saved-station-board-chevron {
+  color: rgb(148, 163, 184);
+  flex: none;
+}
+
+.my-stations-network-label {
+  border: 1px solid rgba(100, 116, 139, 0.38);
+  border-radius: 4px;
+  color: rgb(71, 85, 105);
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+
+.dark .my-stations-network-label {
+  border-color: #2a3140;
+  color: #9aa4b5;
+}
+
+.high-contrast .my-stations-network-label {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+/* The chips are the disruption list's summary: one button opens and closes it. */
+.saved-station-board-status {
   align-items: center;
-  display: flex;
-  gap: 8px;
+  border-radius: 6px;
+  color: rgb(100, 116, 139);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-height: 32px;
   min-width: 0;
 }
 
-.saved-station-disruption-clear .good-service-check-badge {
-  flex: 0 0 auto;
+.saved-station-board-status-chevron {
+  flex: none;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.saved-station-board-status[aria-expanded="true"] .saved-station-board-status-chevron {
+  transform: rotate(180deg);
 }
 
 .saved-station-disruption-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  grid-column: 1;
+  min-width: 0;
 }
 
 .saved-station-disruption-chips > span {
@@ -774,15 +558,82 @@
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid rgba(245, 158, 11, 0.3);
   border-radius: 6px;
+  box-sizing: border-box;
   color: rgb(180, 83, 9);
   display: inline-flex;
-  font-size: 0.78rem;
-  font-weight: 850;
-  gap: 0.35rem;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+  height: 24px;
   line-height: 1;
-  min-height: 26px;
-  padding: 0.25rem 0.55rem;
+  padding: 0 8px;
+  white-space: nowrap;
 }
+
+.saved-station-board-status:hover .saved-station-disruption-chips > span {
+  filter: brightness(1.08);
+}
+
+/* A clear station: a green check and plain text, no chip. */
+.saved-station-disruption-clear {
+  align-items: center;
+  color: rgb(4, 120, 87);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+  min-height: 32px;
+}
+
+.dark .saved-station-disruption-clear {
+  color: #6ee7b7;
+}
+
+.saved-station-disruption-clear .good-service-check-badge {
+  flex: 0 0 auto;
+}
+
+/* Remove: a 32px bookmark with a 44px touch target. */
+.saved-station-board .my-stations-bookmark {
+  border-left: 0;
+  border-radius: 6px;
+  flex: 0 0 32px;
+  height: 32px;
+  position: relative;
+  width: 32px;
+}
+
+.saved-station-board .my-stations-bookmark::before {
+  content: "";
+  inset: -6px;
+  position: absolute;
+}
+
+.saved-station-board .saved-station-disruption-disclosure {
+  border: 0;
+  margin: 0;
+}
+
+.saved-station-disruption-disclosure.is-open .saved-commute-impact-content-wrapper {
+  grid-template-rows: 1fr;
+}
+
+.saved-station-disruption-disclosure.is-open .saved-commute-impact-content {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.saved-station-disruption-list,
+.saved-station-disruption-disclosure .saved-commute-impact-list.saved-station-disruption-list {
+  margin-top: 0;
+  padding: 6px 0 8px;
+}
+
+/* ==========================================================================
+   Station Disruption Summaries, Chips & Disclosure
+   ========================================================================== */
 
 .saved-station-disruption-chips > span.kind-suspension {
   background: rgba(255, 69, 69, 0.1);
@@ -822,14 +673,6 @@
   color: rgb(125, 211, 252);
 }
 
-/* Room above and below the rows as My Commutes' list has (16px under the
-   summary, 8px before what follows). */
-.saved-station-disruption-list,
-.saved-station-disruption-disclosure[open] .saved-commute-impact-list.saved-station-disruption-list {
-  margin-top: 0;
-  padding: calc(var(--saved-station-content-gap) * 2) 0 var(--saved-station-content-gap);
-}
-
 /* The animated wrapper hides overflow while it opens; room on each side keeps
    the icons' count badges (accessibility outages) from being clipped. */
 .saved-station-disruption-disclosure .saved-commute-impact-content-wrapper {
@@ -856,345 +699,709 @@
 }
 
 /* ==========================================================================
-   Saved Station Arrival Line Badges, Directions & Sources
+   Station Board Arrival Rows & Fixed Tiles
    ========================================================================== */
 
-.saved-station-arrivals {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  box-sizing: border-box;
-  display: grid;
-  gap: 0;
-  margin-top: 0;
-  max-width: 100%;
+.saved-station-board-arrivals {
   min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  width: 100%;
 }
 
-.saved-station-section-divider,
-.saved-station-surface-divider,
-.saved-station-line-divider,
-.station-arrival-line-divider.saved-station-surface-divider,
-.station-arrival-line-divider.saved-station-section-divider,
-.station-arrival-line-divider.saved-station-line-divider {
-  height: 3px;
-}
-
-.saved-station-section-divider,
-.station-arrival-line-divider.saved-station-section-divider,
-.saved-station-line-divider,
-.station-arrival-line-divider.saved-station-line-divider {
-  margin: var(--saved-station-section-space) 0;
-}
-
-.saved-station-arrivals-heading {
-  align-items: flex-start;
+.saved-station-board-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  justify-content: flex-start;
   min-width: 0;
-  padding: 0;
-  text-align: left;
 }
 
-.saved-station-arrivals-heading > span,
-.saved-station-arrivals-heading .saved-station-section-title {
+/* Consecutive rows of one line share a spine in the line colour. */
+.saved-station-board-line {
+  min-width: 0;
+  padding-left: 24px;
+  position: relative;
+}
+
+.saved-station-board-line + .saved-station-board-line {
+  margin-top: 4px;
+}
+
+.saved-station-board-spine {
+  background: var(--board-line-color);
+  border-radius: 3px;
+  bottom: 15px;
+  left: 6.5px;
+  position: absolute;
+  top: 15px;
+  width: 3px;
+}
+
+.saved-station-board-row {
   align-items: center;
-  color: rgb(51, 65, 85);
-  display: inline-flex;
-  font-size: 0.98rem;
-  gap: 0.45rem;
-  justify-content: flex-start;
-  text-align: left;
-}
-
-.saved-station-arrivals-heading strong {
-  font-size: 0.98rem;
-  font-weight: 850;
-  text-align: left;
-}
-
-.saved-station-arrivals-heading svg {
-  height: 1.15rem;
-  width: 1.15rem;
-}
-
-.dark .saved-station-arrivals-heading > span {
-  color: #ffffff;
-}
-
-.saved-station-arrivals-heading small,
-.saved-station-arrivals-heading p {
-  color: rgb(100, 116, 139);
-  font-size: 8.5px;
-  font-weight: 800;
-  /* The column aligns items to the start, so cap the source line at its width for the ellipsis. */
-  max-width: 100%;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.saved-station-arrival-groups {
-  box-sizing: border-box;
-  display: grid;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 100%;
-  margin-top: var(--saved-station-section-space);
-  min-width: 0;
-  overflow: hidden;
-  width: 100%;
-}
-
-.saved-station-arrival-line-section {
-  box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  gap: 0;
-  max-width: 100%;
+  gap: 8px;
+  height: 30px;
   min-width: 0;
-  overflow: hidden;
-  padding: 0 4px;
-  width: 100%;
+  position: relative;
 }
 
-.saved-station-arrival-line-header {
+.saved-station-board-marker {
   align-items: center;
-  box-sizing: border-box;
   display: flex;
-  justify-content: space-between;
-  margin-bottom: var(--saved-station-content-gap);
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  width: 100%;
+  height: 30px;
+  justify-content: center;
+  left: -24px;
+  position: absolute;
+  top: 0;
+  width: 16px;
 }
 
-.saved-station-arrival-group {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(100, 116, 139, 0.16);
-  border-radius: 6px;
+.saved-station-board-star {
+  color: rgb(217, 119, 6);
+  left: 11px;
+  position: absolute;
+  top: 2px;
+}
+
+.dark .saved-station-board-star {
+  color: rgb(251, 191, 36);
+}
+
+.saved-station-board-node {
+  background: rgb(248, 250, 252);
+  border: 2px solid var(--board-line-color);
+  border-radius: 50%;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  max-width: 100%;
-  min-height: 44px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 8px 10px 6px;
-  transition: background-color 150ms ease, border-color 150ms ease;
-  width: 100%;
+  height: 10px;
+  width: 10px;
 }
 
-.saved-station-arrival-group.is-pinned {
-  background: rgba(245, 158, 11, 0.06);
-  border-color: rgba(245, 158, 11, 0.5);
-}
-
-.dark .saved-station-arrival-group.is-pinned {
-  background: rgba(251, 191, 36, 0.08);
-  border-color: rgba(251, 191, 36, 0.5);
-}
-
-.dark .saved-station-arrival-group {
+.dark .saved-station-board-node {
   background: #12151c;
 }
 
-.saved-station-arrival-line-badge {
-  flex-basis: 22px;
-  height: 22px !important;
-  min-width: 22px;
-  width: 22px !important;
+.high-contrast .saved-station-board-node {
+  background: #000000;
 }
 
-.saved-station-arrival-line {
+.saved-station-board-compass {
+  color: rgb(100, 116, 139);
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  width: 14px;
+}
+
+.dark .saved-station-board-compass {
+  color: #8a95a8;
+}
+
+/* The row's primary label: takes the room left and ends in an ellipsis. */
+.saved-station-board-destination {
   align-items: center;
-  border-radius: 999px;
-  display: inline-flex;
-  font-size: 10px;
-  font-weight: 950;
-  height: 24px;
-  justify-content: center;
-  width: 24px;
+  color: rgb(30, 41, 59);
+  display: flex;
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-width: 0;
 }
 
-.saved-station-arrival-direction {
+.dark .saved-station-board-destination {
+  color: #e6ebf2;
+}
+
+.saved-station-board-destination-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-station-board-terminating {
+  flex: none;
+}
+
+/* Three 52 x 26 slots at every width; nothing changes a tile's size. */
+.saved-station-board-tiles {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  grid-template-columns: repeat(3, 52px);
+}
+
+.saved-station-board-tile {
+  align-items: center;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid transparent;
+  border-radius: 5px;
   box-sizing: border-box;
   color: rgb(51, 65, 85);
-  display: flex;
-  flex: 1 1 0%;
-  flex-direction: column;
-  line-height: 1.15;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  width: 0;
-}
-
-.saved-station-arrival-direction strong,
-.saved-station-arrival-direction p,
-.saved-station-arrival-direction span {
-  display: block;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.saved-station-arrival-direction strong {
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.saved-station-arrival-destination {
-  color: rgb(100, 116, 139);
-  font-size: 10px;
+  display: inline-flex;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   font-weight: 650;
-  margin-top: 1px;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  height: 26px;
+  justify-content: center;
+  position: relative;
   white-space: nowrap;
+  width: 52px;
 }
 
-.saved-station-arrival-direction .saved-station-arrival-destination {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
+.dark .saved-station-board-tile {
+  background: #181c25;
+  color: #aab3c2;
 }
 
-/* Short-turn lines list several destinations; wrap rather than hide the far ones. */
-.saved-station-arrival-direction .saved-station-arrival-destination-text {
-  overflow: visible;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.saved-station-arrival-direction .saved-station-arrival-terminating {
+.saved-station-board-tile-label {
+  align-items: baseline;
   display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-.dark .saved-station-arrival-direction {
-  color: rgb(226, 232, 240);
-}
-
-.dark .saved-station-arrival-destination {
-  color: rgb(148, 163, 184);
-}
-
-.saved-station-arrival-source {
-  align-items: center;
-  display: inline-flex;
-  font-size: 8px;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.saved-station-arrival-source[data-arrival-source="live"] {
-  color: rgb(5, 150, 105);
-}
-
-.dark .saved-station-arrival-source[data-arrival-source="live"] {
-  color: rgb(167, 243, 208);
-}
-
-.saved-station-arrival-source[data-arrival-source="scheduled"] {
-  color: rgb(71, 85, 105);
-}
-
-.dark .saved-station-arrival-source[data-arrival-source="scheduled"] {
-  color: rgb(203, 213, 225);
-}
-
-.saved-station-arrival-source[data-arrival-source="mixed"] {
-  color: rgb(14, 116, 144);
-}
-
-.dark .saved-station-arrival-source[data-arrival-source="mixed"] {
-  color: rgb(165, 243, 252);
-}
-
-.saved-station-arrival-source::after {
-  background: rgba(51, 65, 85, 0.72);
-  content: "";
-  display: none;
-  height: 18px;
-}
-
-.dark .saved-station-arrival-source::after {
-  background: rgba(71, 85, 105, 0.68);
-}
-
-/* ==========================================================================
-   Saved Station Arrival Times, Empty States & Undo Banners
-   ========================================================================== */
-
-.saved-station-arrival-times {
-  box-sizing: border-box;
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 100%;
-  min-width: 0;
-  width: 100%;
-}
-
-.saved-station-arrival-times > div {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-width: 0;
+  max-width: 44px;
   overflow: hidden;
-  width: 100%;
 }
 
-.saved-station-arrival-times strong {
-  box-sizing: border-box;
-  display: block;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  width: 100%;
+.saved-station-board-tile-unit {
+  font-size: 9.5px;
+  font-weight: 600;
+  margin-left: 2px;
+  opacity: 0.75;
 }
 
-.saved-station-arrival-times strong.is-soon {
-  color: rgb(236, 253, 245);
-}
-
-.saved-station-arrival-times strong.is-due {
-  color: rgb(254, 242, 242);
-}
-
-.saved-station-arrivals-empty,
-.saved-station-source-note {
-  color: rgb(100, 116, 139);
-  font-size: 9px;
+.saved-station-board-tile.is-first {
+  background: rgba(15, 23, 42, 0.1);
+  color: rgb(15, 23, 42);
   font-weight: 750;
 }
 
-.saved-station-arrivals-empty {
-  padding: 5px 2px;
-  text-align: center;
+.dark .saved-station-board-tile.is-first {
+  background: #262c39;
+  color: #ffffff;
 }
 
-.saved-station-source-note {
-  margin: -3px 1px 0;
+.saved-station-board-tile.is-delayed {
+  color: rgb(194, 65, 12);
 }
+
+.dark .saved-station-board-tile.is-delayed {
+  color: #fdba74;
+}
+
+.saved-station-board-tile.is-soon {
+  background: rgba(16, 185, 129, 0.14);
+  color: rgb(4, 120, 87);
+  font-weight: 750;
+}
+
+.dark .saved-station-board-tile.is-soon {
+  background: rgba(16, 185, 129, 0.15);
+  color: #86efac;
+}
+
+.saved-station-board-tile.is-due,
+.dark .saved-station-board-tile.is-due {
+  background: #991b1b;
+  color: #fef2f2;
+  font-weight: 800;
+}
+
+.saved-station-board-tile.is-empty {
+  background: transparent;
+  border: 1px dashed rgba(100, 116, 139, 0.3);
+}
+
+.dark .saved-station-board-tile.is-empty {
+  background: transparent;
+  border-color: #232936;
+}
+
+/* Every time carries its own source mark: a filled dot for live, a ring for scheduled. */
+.saved-station-board-tile-mark {
+  background: rgb(5, 150, 105);
+  border-radius: 50%;
+  box-sizing: border-box;
+  height: 5px;
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 5px;
+}
+
+.dark .saved-station-board-tile-mark {
+  background: #34d399;
+}
+
+.saved-station-board-tile:not([data-arrival-tile-source="live"]) .saved-station-board-tile-mark {
+  background: transparent;
+  border: 1px solid rgb(100, 116, 139);
+}
+
+.dark .saved-station-board-tile:not([data-arrival-tile-source="live"]) .saved-station-board-tile-mark {
+  border-color: #8a95a8;
+}
+
+.saved-station-board-tile.is-due .saved-station-board-tile-mark {
+  background: #fecaca;
+}
+
+.saved-station-board-tile.is-due:not([data-arrival-tile-source="live"]) .saved-station-board-tile-mark {
+  background: transparent;
+  border-color: #fecaca;
+}
+
+/* A late GO/UP train: the expected time, with its delay on the tile's corner. */
+.saved-station-board-tile-delay {
+  background: #fb923c;
+  border-radius: 4px;
+  color: #1c0f02;
+  font-size: 9px;
+  font-weight: 800;
+  left: -4px;
+  line-height: 1.1;
+  padding: 1px 3px;
+  pointer-events: none;
+  position: absolute;
+  top: -6px;
+}
+
+.saved-station-board-no-trains {
+  align-items: center;
+  border: 1px dashed rgba(100, 116, 139, 0.38);
+  border-radius: 5px;
+  box-sizing: border-box;
+  color: rgb(100, 116, 139);
+  display: flex;
+  font-size: 11.5px;
+  font-weight: 600;
+  grid-column: 1 / -1;
+  height: 26px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.dark .saved-station-board-no-trains {
+  border-color: #2a3140;
+  color: #8a95a8;
+}
+
+.saved-station-board-platform {
+  color: rgb(100, 116, 139);
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  width: 28px;
+}
+
+.dark .saved-station-board-platform {
+  color: #8a95a8;
+}
+
+/* Compass letters and platforms give way on narrow cards; each row and tile
+   still names them. */
+@container saved-station-board (max-width: 399px) {
+  .saved-station-board-compass,
+  .saved-station-board-platform {
+    display: none;
+  }
+
+  .saved-station-board-skeleton-bar.is-tiles {
+    margin-right: 0;
+  }
+}
+
+.saved-station-board-more {
+  align-items: center;
+  color: rgb(3, 105, 161);
+  display: inline-flex;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 4px;
+  min-height: 30px;
+  padding-left: 24px;
+}
+
+.dark .saved-station-board-more {
+  color: #7dd3fc;
+}
+
+.saved-station-board-more:hover {
+  text-decoration: underline;
+}
+
+.saved-station-board-message {
+  align-items: center;
+  color: rgb(100, 116, 139);
+  display: flex;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 8px;
+  height: 30px;
+  margin: 0;
+  padding-left: 24px;
+}
+
+.dark .saved-station-board-message {
+  color: #8a95a8;
+}
+
+.saved-station-board-footer {
+  border-top: 1px solid rgba(100, 116, 139, 0.18);
+  color: rgb(100, 116, 139);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin: 6px 0 0;
+  padding-top: 6px;
+}
+
+.dark .saved-station-board-footer {
+  border-top-color: #1d2230;
+  color: #8a95a8;
+}
+
+.saved-station-board-footer + .saved-station-board-footer {
+  border-top: 0;
+  margin-top: 2px;
+  padding-top: 0;
+}
+
+/* Loading: skeleton bars at the final row height. */
+.saved-station-board-skeleton {
+  padding-left: 24px;
+}
+
+.saved-station-board-skeleton-bar {
+  background: rgba(100, 116, 139, 0.16);
+  border-radius: 5px;
+  flex: 0 1 auto;
+  height: 12px;
+}
+
+.dark .saved-station-board-skeleton-bar {
+  background: #1a1f29;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-station-board-skeleton-bar {
+    animation: none;
+  }
+}
+
+/* Ends where real tiles end: before the platform slot. */
+.saved-station-board-skeleton-bar.is-tiles {
+  flex: none;
+  height: 18px;
+  margin-left: auto;
+  margin-right: 36px;
+  width: 164px;
+}
+
+/* High Contrast: framed tiles, inverted Due. */
+.high-contrast .saved-station-board-tile,
+.high-contrast .saved-station-board-tile.is-first,
+.high-contrast .saved-station-board-tile.is-delayed {
+  background: #000000;
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.high-contrast .saved-station-board-tile.is-soon {
+  background: #000000;
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.high-contrast .saved-station-board-tile.is-due {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.high-contrast .saved-station-board-tile-mark {
+  background: #4ade80;
+}
+
+.high-contrast .saved-station-board-tile:not([data-arrival-tile-source="live"]) .saved-station-board-tile-mark {
+  background: transparent;
+  border-color: #ffffff;
+}
+
+.high-contrast .saved-station-board-tile.is-due .saved-station-board-tile-mark,
+.high-contrast .saved-station-board-tile.is-due:not([data-arrival-tile-source="live"]) .saved-station-board-tile-mark {
+  background: #000000;
+  border-color: #000000;
+}
+
+.high-contrast .saved-station-board-tile.is-empty,
+.high-contrast .saved-station-board-no-trains {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.high-contrast .saved-station-board-destination,
+.high-contrast .saved-station-board-compass,
+.high-contrast .saved-station-board-platform,
+.high-contrast .saved-station-board-message,
+.high-contrast .saved-station-board-footer,
+.high-contrast .saved-station-board-chevron,
+.high-contrast .saved-station-board-name {
+  color: #ffffff;
+}
+
+.high-contrast .saved-station-board-more,
+.high-contrast .saved-station-disruption-clear {
+  color: #4ade80;
+}
+
+.high-contrast .saved-station-board-more {
+  color: #7dd3fc;
+}
+
+/* ==========================================================================
+   My Stations States: Offline Names, Empty List
+   ========================================================================== */
+
+.my-stations-offline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--mobile-sheet-gutter, 16px) 16px;
+}
+
+.my-stations-offline-banner {
+  align-items: flex-start;
+  background: rgba(100, 116, 139, 0.1);
+  border-radius: 8px;
+  color: rgb(51, 65, 85);
+  display: flex;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 8px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.dark .my-stations-offline-banner {
+  background: #141821;
+  color: #cbd5e1;
+}
+
+.my-stations-offline-banner svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.my-stations-offline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.my-stations-offline-row {
+  align-items: center;
+  background: rgb(248, 250, 252);
+  border-radius: 8px;
+  box-shadow: var(--mobile-card-shadow);
+  color: inherit;
+  display: flex;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px 6px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.dark .my-stations-offline-row {
+  background: #12151c;
+}
+
+.high-contrast .my-stations-offline-row {
+  background: #000000;
+  border: 1px solid #ffffff;
+}
+
+.my-stations-offline-row strong {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.my-stations-empty > span {
+  color: rgb(100, 116, 139);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  max-width: 300px;
+}
+
+.dark .my-stations-empty > span {
+  color: #8a95a8;
+}
+
+.my-stations-empty-icon {
+  color: rgb(14, 165, 233);
+}
+
+/* ==========================================================================
+   Add Station Picker: 44px List Rows & Underlined Line Headings
+   ========================================================================== */
+
+.my-stations-picker-heading {
+  align-items: center;
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  background: rgb(255 255 255 / 0.94);
+  border-bottom: 2px solid var(--picker-heading-color);
+  box-sizing: border-box;
+  color: rgb(15, 23, 42);
+  display: flex;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.dark .my-stations-picker-heading {
+  background: rgb(18 21 28 / 0.94);
+  color: #ffffff;
+}
+
+.high-contrast .my-stations-picker-heading {
+  background: #000000;
+  color: #ffffff;
+}
+
+.my-stations-picker-heading-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-stations-picker-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+/* Every row is 44px: condition icons sit inline after the name. */
+.my-stations-picker-item {
+  align-items: center;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.16);
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  height: 44px;
+  min-width: 0;
+  padding: 0 0 0 6px;
+}
+
+.dark .my-stations-picker-item {
+  border-bottom-color: #1c212b;
+}
+
+.high-contrast .my-stations-picker-item {
+  border-bottom-color: rgba(255, 255, 255, 0.5);
+}
+
+.my-stations-picker-name {
+  color: rgb(15, 23, 42);
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dark .my-stations-picker-name {
+  color: #eef2f7;
+}
+
+.my-stations-picker-item .my-stations-line-badges {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.my-stations-picker-item .station-impact-type-badge,
+.my-stations-picker-item .station-impact-type-badges {
+  flex: none;
+}
+
+.my-stations-picker-conditions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* Save and Saved share one width, so rows never shift. */
+.my-stations-picker-action {
+  align-items: center;
+  border: 1px solid rgba(2, 132, 199, 0.35);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: rgb(3, 105, 161);
+  display: inline-flex;
+  flex: 0 0 80px;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+  height: 30px;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0 8px;
+  white-space: nowrap;
+  width: 80px;
+}
+
+.dark .my-stations-picker-action {
+  border-color: #23405a;
+  color: #7dd3fc;
+}
+
+.my-stations-picker-action.saved {
+  background: rgba(14, 165, 233, 0.12);
+  border-color: transparent;
+  color: rgb(3, 105, 161);
+}
+
+.dark .my-stations-picker-action.saved {
+  background: #0c2f45;
+  color: #bae6fd;
+}
+
+.my-stations-picker-action:hover {
+  background: rgba(14, 165, 233, 0.1);
+}
+
+.dark .my-stations-picker-action:hover {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+/* A 44px touch target around the 30px button. */
+.my-stations-picker-action {
+  position: relative;
+}
+
+.my-stations-picker-action::before {
+  content: "";
+  inset: -7px 0;
+  position: absolute;
+}
+
+/* ==========================================================================
+   Undo Rows, Empty States & Save Notices
+   ========================================================================== */
 
 .saved-station-inline-undo {
   align-items: center;
@@ -1316,8 +1523,6 @@
    ========================================================================== */
 
 .high-contrast .my-stations-row,
-.high-contrast .my-stations-picker-row,
-.high-contrast .my-stations-picker-section-heading,
 .high-contrast .my-stations-picker-action,
 .high-contrast .my-stations-bookmark {
   border-color: currentColor;
@@ -1325,89 +1530,14 @@
 
 .motion-paused .my-stations-panel,
 .motion-paused .my-stations-mode-action-content,
-.motion-paused .my-stations-search.picker-nudge {
+.motion-paused .my-stations-search.picker-nudge,
+.motion-paused .saved-station-board-skeleton-bar,
+.motion-paused .saved-station-board-status-chevron {
   animation: none;
   transition: none;
 }
 
-@media (max-width: 30rem) {
-  .saved-station-rich-heading {
-    flex-basis: auto;
-    height: auto;
-  }
-
-  .saved-station-rich-heading .my-stations-row-main {
-    min-height: 68px;
-  }
-
-  .saved-station-rich-heading .my-stations-row-heading {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    width: 100%;
-  }
-
-  .saved-station-rich-heading .my-stations-row-heading strong {
-    font-size: 18px;
-    line-height: 1.05;
-  }
-
-  .saved-station-disruption-heading strong,
-  .saved-commute-impact-summary-heading.saved-station-disruption-heading strong,
-  .saved-station-section-title strong,
-  .saved-station-arrivals-heading > span,
-  .saved-station-arrivals-heading .saved-station-section-title,
-  .saved-station-arrivals .saved-station-arrivals-heading strong,
-  .surface-connections-details.is-saved-station .saved-station-arrivals-heading strong {
-    font-size: 0.92rem;
-  }
-}
-
-@media (max-width: 23.5rem) {
-  .saved-station-disruption-heading strong,
-  .saved-commute-impact-summary-heading.saved-station-disruption-heading strong,
-  .saved-station-section-title strong,
-  .saved-station-arrivals-heading > span,
-  .saved-station-arrivals-heading .saved-station-section-title,
-  .saved-station-arrivals .saved-station-arrivals-heading strong,
-  .surface-connections-details.is-saved-station .saved-station-arrivals-heading strong {
-    font-size: 0.85rem;
-  }
-}
-
 @media (min-width: 768px) {
-  .saved-station-arrival-group {
-    gap: 0;
-    min-height: 52px;
-    padding: 8px 10px 5px;
-  }
-
-  .saved-station-arrival-line-badge {
-    flex-basis: 24px;
-    height: 24px !important;
-    min-width: 24px;
-    width: 24px !important;
-  }
-
-  .saved-station-arrival-line {
-    font-size: 11px;
-    height: 28px;
-    width: 28px;
-  }
-
-  .saved-station-arrival-direction strong {
-    font-size: 12px;
-  }
-
-  .saved-station-arrival-destination {
-    font-size: 11px;
-  }
-
-  .saved-station-arrival-source {
-    font-size: 9px;
-  }
-
   .saved-station-global-notice {
     bottom: 24px;
   }

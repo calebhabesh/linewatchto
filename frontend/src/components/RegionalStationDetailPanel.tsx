@@ -1157,11 +1157,11 @@ export function RegionalStationDetailPanel({
                                                       "station-arrival-tile relative flex flex-col items-center justify-center rounded-md border px-1.5 pt-3.5 text-center transition-colors",
                                                       coachCountLabel
                                                         ? showTileDestination
-                                                          ? "min-h-[92px] sm:min-h-[96px] pb-6"
-                                                          : "min-h-[86px] sm:min-h-[90px] pb-6"
+                                                          ? "min-h-[76px] sm:min-h-[80px] pb-5"
+                                                          : "min-h-[70px] sm:min-h-[74px] pb-5"
                                                         : showTileDestination
-                                                          ? "min-h-[78px] sm:min-h-[82px] pb-2"
-                                                          : "min-h-[74px] sm:min-h-[78px] pb-1.5",
+                                                          ? "min-h-[62px] sm:min-h-[66px] pb-2"
+                                                          : "min-h-[58px] sm:min-h-[62px] pb-1.5",
                                                       tripChange?.kind === "cancellation" || tripChange?.kind === "skipped-stop"
                                                         ? "border-red-500/70 bg-red-500/15 text-red-900 shadow-[0_0_0_1px_rgba(239,68,68,0.16)] dark:text-red-50"
                                                         : tripChange?.kind === "added-stop"
@@ -1188,7 +1188,7 @@ export function RegionalStationDetailPanel({
                                                     >
                                                       {tripChange ? regionalTripChangeLabel(tripChange.kind) : timeDisplay.primary}
                                                     </strong>
-                                                    <span className="mt-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold tabular-nums">
+                                                    <span className="mt-1 flex items-center justify-center gap-1.5 text-xs font-semibold tabular-nums">
                                                       {delayed && scheduledClockTime ? (
                                                         <span className={due
                                                           ? "whitespace-nowrap text-red-100/55 line-through decoration-current"

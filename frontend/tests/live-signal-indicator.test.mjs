@@ -6,7 +6,6 @@ import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 const liveSignalIconSource = readFileSync(new URL("../src/components/LiveSignalIcon.tsx", import.meta.url), "utf8");
 const stationPanelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
 const regionalStationPanelSource = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
-const myStationsPanelSource = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
 const surfaceConnectionsSource = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
 const badgeSource = readFileSync(new URL("../src/components/ArrivalSourceBadge.tsx", import.meta.url), "utf8");
 const globalCss = readAppStylesheet();
@@ -50,14 +49,12 @@ describe("live signal indicator and propagating wave visual effect", () => {
   it("renders LiveSignalIcon in ArrivalTileSourceIndicator for individual live arrival tiles", () => {
     assert.match(stationPanelSource, /<ArrivalTileSourceIndicator/);
     assert.match(regionalStationPanelSource, /<ArrivalTileSourceIndicator/);
-    assert.match(myStationsPanelSource, /<ArrivalTileSourceIndicator/);
     assert.match(surfaceConnectionsSource, /<ArrivalTileSourceIndicator/);
   });
 
-  it("renders ArrivalSourceBadge across StationDetailPanel, RegionalStationDetailPanel, MyStationsPanel, and SurfaceConnectionsSection", () => {
+  it("renders ArrivalSourceBadge across StationDetailPanel, RegionalStationDetailPanel, and SurfaceConnectionsSection", () => {
     assert.match(stationPanelSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
     assert.match(regionalStationPanelSource, /<ArrivalSourceBadge\s+label=\{statusLabel\}/);
-    assert.match(myStationsPanelSource, /<ArrivalSourceBadge[\s\S]*?label=\{sourceLabel\}[\s\S]*?size="compact"/);
     assert.match(surfaceConnectionsSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
   });
 });

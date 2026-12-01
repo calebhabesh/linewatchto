@@ -7,7 +7,6 @@ import { readShellSource } from "./helpers/shell-source.mjs";
 const panelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
 const regionalPanelSource = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
 const panelCloseSource = readFileSync(new URL("../src/hooks/usePanelClose.ts", import.meta.url), "utf8");
-const myStationsPanelSource = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
 const surfaceConnectionsSource = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
 const stationConnectionsSource = readFileSync(new URL("../src/components/StationConnectionBadges.tsx", import.meta.url), "utf8");
 const arrivalPinSource = readFileSync(new URL("../src/components/ArrivalLinePinButton.tsx", import.meta.url), "utf8");
@@ -24,10 +23,7 @@ describe("station detail panel layout", () => {
   it("reserves a bottom-right corner for regional arrival coach counts", () => {
     assert.match(regionalPanelSource, /data-regional-arrival-coach-count/);
     assert.match(regionalPanelSource, /absolute bottom-1\.5 right-1\.5/);
-    assert.match(myStationsPanelSource, /data-regional-arrival-coach-count/);
-    assert.match(myStationsPanelSource, /absolute bottom-1\.5 right-1\.5/);
-    assert.match(regionalPanelSource, /coachCountLabel[\s\S]*?pb-6/);
-    assert.match(myStationsPanelSource, /coachCountLabel[\s\S]*?pb-6/);
+    assert.match(regionalPanelSource, /coachCountLabel[\s\S]*?pb-5/);
   });
 
   it("only lets a delayed panel close clear the station that started closing", () => {

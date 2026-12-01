@@ -1094,7 +1094,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                         No Scheduled Service
                                       </p>
                                     ) : (
-                                      <div className="mt-3 grid grid-cols-3 gap-2">
+                                      <div className="mt-2 grid grid-cols-3 gap-2">
                                         {group.arrivals.map((arrival, index) => {
                                           const detailedCountdown = index === 0 && shouldUseDetailedArrivalCountdown(arrival, arrivalTick);
                                           const due = isArrivalDue(arrival, arrivalTick);
@@ -1103,7 +1103,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                             ? "whitespace-nowrap text-base sm:text-lg font-black leading-none tracking-tight tabular-nums"
                                             : "text-base sm:text-lg font-black leading-none";
                                           const arrivalTileClassName = [
-                                            "station-arrival-tile relative flex min-h-[74px] sm:min-h-[78px] flex-col items-center justify-center rounded-md border px-1.5 pt-3.5 pb-1.5 text-center transition-colors",
+                                            "station-arrival-tile relative flex min-h-[58px] sm:min-h-[62px] flex-col items-center justify-center rounded-md border px-1.5 pt-3 pb-1.5 text-center transition-colors",
                                             due
                                               ? "border-red-400/80 bg-red-900/85 text-red-50 shadow-[0_0_0_1px_rgba(248,113,113,0.25)]"
                                               : detailedCountdown
@@ -1123,8 +1123,8 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                               </strong>
                                               {clockTime && (
                                                 <span className={due
-                                                  ? "mt-1.5 text-xs font-semibold text-red-100/80"
-                                                  : "mt-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"}
+                                                  ? "mt-1 text-xs font-semibold text-red-100/80"
+                                                  : "mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400"}
                                                 >
                                                   {clockTime}
                                                 </span>

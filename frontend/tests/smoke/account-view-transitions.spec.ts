@@ -27,7 +27,8 @@ test("mobile add station transitions return to saved-only line options", async (
   await page.getByRole("navigation", { name: "Primary mobile navigation" }).getByRole("button", { name: "Saved", exact: true }).click();
   await page.getByRole("navigation", { name: "Saved sections" }).getByRole("button", { name: /My Stations/ }).click();
   const panel = page.getByRole("region", { name: "My Stations" });
-  await panel.getByRole("button", { name: "Add Station", exact: true }).click();
+  // The empty list offers Add Station too; this is the toolbar's.
+  await panel.locator(".my-stations-controls").getByRole("button", { name: "Add Station", exact: true }).click();
   await expect(panel.locator(".my-stations-body")).toHaveCSS("animation-name", "panel-container-forward");
   await panel.getByRole("button", { name: "Done adding stations" }).click();
   await expect(panel.locator(".my-stations-body")).toHaveCSS("animation-name", "panel-container-back");

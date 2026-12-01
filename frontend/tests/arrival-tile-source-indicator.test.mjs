@@ -9,7 +9,6 @@ import {
 
 const stationPanelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
 const regionalStationPanelSource = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
-const myStationsPanelSource = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
 const surfaceConnectionsSource = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
 const siteGuideSource = readFileSync(new URL("../src/components/SiteGuideDropdown.tsx", import.meta.url), "utf8");
 
@@ -67,17 +66,9 @@ describe("arrival tile source indicator and badge contracts", () => {
     assert.match(surfaceConnectionsSource, /import\s*\{[^}]*ArrivalTileSourceIndicator[^}]*\}\s*from\s*"\.\/ArrivalTileSourceIndicator"/);
     // In SurfaceRouteCard
     assert.match(surfaceConnectionsSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due\}\s+size=\{12\}\s*\/>/);
-    // In SurfaceCompactRouteRow
-    assert.match(surfaceConnectionsSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due\}\s+isCompact\s*\/>/);
   });
 
-  it("renders ArrivalTileSourceIndicator on all MyStations saved station arrival tiles", () => {
-    assert.match(myStationsPanelSource, /import\s*\{[^}]*ArrivalTileSourceIndicator[^}]*\}\s*from\s*"\.\/ArrivalTileSourceIndicator"/);
-    // Regional and TTC in MyStations
-    assert.match(myStationsPanelSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due\}\s+isCompact\s*\/>/);
-  });
-
-  it("integrates ArrivalSourceBadge across StationDetail, RegionalStationDetail, SurfaceConnections, and MyStations", () => {
+  it("integrates ArrivalSourceBadge across StationDetail, RegionalStationDetail, and SurfaceConnections", () => {
     // StationDetailPanel
     assert.match(stationPanelSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
 
@@ -86,9 +77,6 @@ describe("arrival tile source indicator and badge contracts", () => {
 
     // SurfaceConnectionsSection
     assert.match(surfaceConnectionsSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
-
-    // MyStationsPanel
-    assert.match(myStationsPanelSource, /<ArrivalSourceBadge[\s\S]*?label=\{sourceLabel\}[\s\S]*?size="compact"/);
   });
 
   it("uses Activity icon for Source Status under Other Controls in SiteGuideDropdown", () => {
