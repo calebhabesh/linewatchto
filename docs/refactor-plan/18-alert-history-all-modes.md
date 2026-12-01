@@ -650,12 +650,25 @@ Readings:
 **Decision: `all` stays one unpaginated response.** Pagination wouldn't fix
 search: search, counts and filters run over the whole period in the browser,
 so a paginated `all` would need server-side search and counts. Opening `all`
-costs what opening `rail` costs today. **Recommended follow-up (not done
-here):** compute the counts in one pass per render (group the filtered set by
-line or route and by type rather than refiltering per option), skip the sort
-for counts, and parse each incident's times once per response (a `WeakMap`
-like `searchIndex`) and the window bounds once per pass. Re-measure with this
-harness after.
+costs what opening `rail` costs today. **Follow-up, done 2026-12-01 (`262e1211`):**
+`countAlertHistoryOptions` computes every status, Line / Route and Type count
+in one pass (memoized in the timeline); each incident's event times are parsed
+once per response (a `WeakMap`), the window bounds once per pass, and the sort
+reads the cached times. `filterAndSortAlertHistory` keeps its results; a fast
+test checks every count against the list each option would show. Same harness
+and payloads, after:
+
+| Step (4× CPU, phone) | Tasks > 50 ms, before → after | Slowest event, before → after |
+| --- | --- | --- |
+| Type "detour", TTC `all` | 3.43–4.23 s → 333 ms | 488–592 → 304 ms |
+| Type "detour", TTC `surface` | 2.12–3.13 s → 362 ms | 320–352 → 48 ms |
+| Type "detour", TTC `rail` | 876 ms → 0 | 88 → 48 ms |
+| Type "station", GO/UP `all` / `surface` | 2.93 / 1.66 s → 659 / 565 ms | 192 / 432 → 224 / 272 ms |
+| Open 30d, TTC `all` | 1,045 → 606 ms | 72 → 72 ms |
+| Switch TTC `surface` → `all` | 1,251 → 543 ms | 72 → 80 ms |
+
+("Before" typing ranges span the profiled run and an unprofiled `MockDate`
+run.) What remains while typing is rendering the cards a new query lists.
 
 **Production** (read-only; deployed 2026-12-01 as 1.6.0, `4c58f4cc`, Deploy
 Production run 46600050357). V101 applied at 07:40:13 UTC.
