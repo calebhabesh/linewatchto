@@ -51,27 +51,7 @@ type TravelTimeHeadlineEstimate = {
   baselineSeconds: number;
   estimatedLowSeconds: number | null;
   estimatedHighSeconds: number | null;
-  confidence: string;
 };
-
-export function formatConfidenceLabel(confidence: string | null | undefined) {
-  switch (confidence) {
-    case "high":
-      return "High";
-    case "medium":
-      return "Medium";
-    case "low":
-      return "Low";
-    case "none":
-      return "None";
-    default: {
-      const normalized = confidence?.trim();
-      return normalized
-        ? normalized.charAt(0).toUpperCase() + normalized.slice(1).toLowerCase()
-        : "Unknown";
-    }
-  }
-}
 
 type RouteConditionImpact = {
   kind: string;
@@ -138,7 +118,7 @@ export function formatTravelTimeHeadline(
     case "estimated":
       return {
         value: formatEstimateRange(estimate.estimatedLowSeconds, estimate.estimatedHighSeconds),
-        context: `${formatExtraTimeRange(estimate.extraLowSeconds, estimate.extraHighSeconds)} Extra · ${formatConfidenceLabel(estimate.confidence)} Confidence`,
+        context: `${formatExtraTimeRange(estimate.extraLowSeconds, estimate.extraHighSeconds)} Extra`,
         typical,
       };
     case "standard":

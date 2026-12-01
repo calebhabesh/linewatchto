@@ -21,6 +21,7 @@
  * .commute-single-leg-container, .commute-single-leg-banner, .commute-leg-status-icon, .commute-leg-label,
  * .commute-leg-badge, .leg-btn-danger, .leg-btn-warning, .leg-btn-planned, .leg-btn-clear, .leg-btn-filtered,
  * .leg-btn-unavailable), the selected leg's trip time (.saved-commute-trip, .saved-commute-trip-time,
+ * .saved-commute-trip-time-value, .saved-commute-trip-time-separator, .saved-commute-trip-extra,
  * .saved-commute-next-trip, .saved-commute-trip-context, .saved-commute-trip-breakdown,
  * .saved-commute-trip-operator, .saved-commute-trip-route,
  * .saved-commute-timing-info-toggle, .saved-commute-timing-note, .saved-commute-time-headline-clock),
@@ -568,7 +569,8 @@
   margin-bottom: 0.25rem;
 }
 
-.commute-card .saved-commute-rule-summary {
+.commute-card .saved-commute-rule-summary,
+.commute-card .saved-commute-rule-editor {
   margin-top: 0.75rem;
 }
 
@@ -1716,22 +1718,47 @@
   text-align: center;
 }
 
+/* The time, then an estimate's extra time after a dot, on one text baseline; the extra time wraps
+   whole, and its dot hides when it does (TripTimeHeadline). */
 .commute-card .saved-commute-trip-time {
-  align-items: center;
+  align-items: baseline;
   color: var(--text);
-  display: inline-flex;
+  column-gap: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
   font-size: 1.06rem;
   font-variant-numeric: tabular-nums;
   font-weight: 850;
-  gap: 0.45rem;
+  justify-content: center;
   line-height: 1.25;
   margin: 0;
+  row-gap: 0.1rem;
+}
+
+.saved-commute-trip-time-value {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 0.45rem;
+  position: relative;
 }
 
 .saved-commute-trip-time svg {
+  align-self: center;
   flex: 0 0 auto;
   height: 1.05rem;
   width: 1.05rem;
+}
+
+.saved-commute-trip-time-separator {
+  color: var(--quiet);
+  left: calc(100% + 0.45rem);
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.saved-commute-trip-time[data-extra-wrapped="true"] .saved-commute-trip-time-separator {
+  visibility: hidden;
 }
 
 .commute-card .saved-commute-trip-context {

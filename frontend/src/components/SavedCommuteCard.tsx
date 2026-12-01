@@ -2,7 +2,7 @@
 import { IncidentStationSpan } from "./IncidentStationSpan";
 import { regionalLineLabel } from "../app/regional-data";
 
-import { useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -27,7 +27,7 @@ import {
 import { AccountNetworkBadge } from "./CommuteRouteLabel";
 import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
-import { SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
+import { NotificationEventIcon, SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
@@ -60,6 +60,7 @@ import {
 import {
   formatCompactTripTimes,
   formatEventTypeCount,
+  notificationEventOptionsForNetwork,
   ruleForCommute,
 } from "../app/commute-notification-edit-model.ts";
 import type { NetworkId } from "../app/regional-data.ts";
@@ -353,6 +354,51 @@ function nextTripVerdict(leg: AccountCommuteLeg, impactIds: readonly string[]) {
 }
 
 /**
+ * The trip time headline, with an estimate's extra time after a dot. The extra time wraps as one
+ * unit: beside the time when it fits, else on its own line, where the dot would only trail the
+ * time, so it hides. The dot sits in the gap and takes no width, so hiding it never re-wraps.
+ */
+function TripTimeHeadline({ severity, value, extra, extraTone }: {
+  severity: TravelTimeSeverity;
+  value: string;
+  extra: string | null;
+  extraTone: string;
+}) {
+  const rowRef = useRef<HTMLParagraphElement>(null);
+  const valueRef = useRef<HTMLSpanElement>(null);
+  const extraRef = useRef<HTMLSpanElement>(null);
+  const [extraWrapped, setExtraWrapped] = useState(false);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const valueElement = valueRef.current;
+    const extraElement = extraRef.current;
+    if (!row || !valueElement || !extraElement) return;
+    const measure = () => setExtraWrapped(
+      extraElement.getBoundingClientRect().top >= valueElement.getBoundingClientRect().bottom - 1,
+    );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [value, extra]);
+
+  return (
+    <p ref={rowRef} className="saved-commute-trip-time" data-extra-wrapped={extra && extraWrapped ? "true" : undefined}>
+      <span ref={valueRef} className="saved-commute-trip-time-value">
+        <Clock className={`saved-commute-time-headline-clock severity-${severity}`} aria-hidden="true" />
+        <span>{value}</span>
+        {extra ? <span className="saved-commute-trip-time-separator" aria-hidden="true">·</span> : null}
+      </span>
+      {extra ? (
+        <span ref={extraRef} className={`saved-commute-trip-context saved-commute-trip-extra tone-${extraTone}`}>{extra}</span>
+      ) : null}
+    </p>
+  );
+}
+
+/**
  * The selected leg's trip time: the time now (or what blocks the route) and what it means, the
  * typical time and how it adds up, and which route it times. What the time is worked out from
  * stays behind the info button.
@@ -367,6 +413,9 @@ function CommuteTripSummary({ commute, leg }: { commute: AccountSavedCommute; le
   const nextTrip = formatNextTrip(leg.nextTrip);
   const nextTripStatus = nextTrip && leg.nextTrip && !impactsUnknown ? nextTripVerdict(leg, leg.nextTrip.impactIds) : null;
   const tone = impactsUnknown ? "neutral" : estimate.status === "standard" ? "ok" : estimate.status === "estimated" ? "warning" : "danger";
+  // An estimate's extra time joins the headline; a typical time, what blocks the route, or
+  // unknown impacts keep their own line.
+  const extraInline = !impactsUnknown && estimate.status === "estimated";
   const parts = commuteTimingParts(networkId, leg.path);
   const note = isCrossNetworkCommute(commute)
     ? crossNetworkTimingNote(legParts, leg.crossTransfer ?? null)
@@ -385,13 +434,12 @@ function CommuteTripSummary({ commute, leg }: { commute: AccountSavedCommute; le
           ) : null}
         </p>
       ) : null}
-      <p className="saved-commute-trip-time">
-        <Clock className={`saved-commute-time-headline-clock severity-${severity}`} aria-hidden="true" />
-        <span>{headline.value}</span>
-      </p>
-      <p className={`saved-commute-trip-context tone-${tone}`}>
-        {impactsUnknown ? toTitleCase(leg.impact.statusLabel) : headline.context}
-      </p>
+      <TripTimeHeadline severity={severity} value={headline.value} extra={extraInline ? headline.context : null} extraTone={tone} />
+      {extraInline ? null : (
+        <p className={`saved-commute-trip-context tone-${tone}`}>
+          {impactsUnknown ? toTitleCase(leg.impact.statusLabel) : headline.context}
+        </p>
+      )}
       {typical ? (
         <p className="saved-commute-trip-breakdown">
           <span className="is-typical"><span>Typical</span> {typical}</span>
@@ -634,7 +682,9 @@ export function SavedCommuteCard({
   const legSchedule = selectedLeg.id === "return" ? notificationRule.returnSchedule : notificationRule.outboundSchedule;
   const legAlertsOn = notificationRule.enabled
     && (selectedLeg.id === "return" ? notificationRule.returnEnabled : notificationRule.outboundEnabled);
-  const alertEventTypes = formatEventTypeCount(notificationRule, commute.networkId ?? "ttc");
+  const alertEventTypeCount = formatEventTypeCount(notificationRule, commute.networkId ?? "ttc");
+  const alertEventTypes = notificationEventOptionsForNetwork(commute.networkId ?? "ttc")
+    .filter((eventType) => notificationRule.eventTypes[eventType.key]);
   // Each direction's own state: the tabs carry it, so the one not shown still says what is on it.
   const legStatuses = legs.map(commuteLegStatus);
   const selectedLegStatus = legStatuses.find((status) => status.legId === selectedLeg.id) ?? commuteLegStatus(selectedLeg);
@@ -957,25 +1007,54 @@ export function SavedCommuteCard({
             </p>
           )
         ) : null}
+        {/* Alerts at a glance, for the direction shown: on or off, its trip times, and the alert
+            types it sends (the editor's icons and a count). Edit Alerts has the rest. */}
         <div className="saved-commute-rule-summary" data-alerts={legAlertsOn ? "on" : "off"}>
-          <p className="saved-commute-rule-summary-copy">
+          <span className="saved-commute-rule-summary-tile" aria-hidden="true">
             {legAlertsOn ? (
-              <Bell size={14} className="saved-commute-rule-summary-icon" aria-hidden="true" />
+              <Bell size={16} className="saved-commute-rule-summary-icon" />
             ) : (
-              <BellOff size={14} className="saved-commute-rule-summary-icon" aria-hidden="true" />
+              <BellOff size={16} className="saved-commute-rule-summary-icon" />
             )}
+          </span>
+          <div className="saved-commute-rule-summary-copy">
             <strong>
               {legAlertsOn ? "Alerts On" : notificationRule.enabled ? `${selectedLeg.id === "return" ? "Return" : "Outbound"} Alerts Off` : "Alerts Off"}
             </strong>
-            {legAlertsOn ? <span>{formatCompactTripTimes(legSchedule)}</span> : null}
-            {legAlertsOn && alertEventTypes ? <span>{alertEventTypes}</span> : null}
-          </p>
+            {legAlertsOn ? (
+              <>
+                <span>{formatCompactTripTimes(legSchedule)}</span>
+                <span className="saved-commute-rule-summary-types">
+                  {alertEventTypes.length > 0 ? (
+                    <span
+                      className="saved-commute-rule-summary-type-icons"
+                      role="img"
+                      aria-label={alertEventTypes.map((eventType) => eventType.label).join(", ")}
+                    >
+                      {alertEventTypes.map((eventType) => (
+                        <span key={eventType.key} title={eventType.label}>
+                          <NotificationEventIcon eventType={eventType.key} />
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                  <span>{alertEventTypeCount}</span>
+                </span>
+              </>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => (isEditingNotificationRule ? onCloseEditingNotificationRule() : onStartEditingNotificationRule(commute))}
             aria-expanded={isEditingNotificationRule}
+            aria-label={isEditingNotificationRule ? "Close" : "Edit Alerts"}
           >
-            {isEditingNotificationRule ? "Close" : "Edit Alerts"}
+            {isEditingNotificationRule ? "Close" : (
+              <>
+                <span className="commute-action-label-full">Edit Alerts</span>
+                <span className="commute-action-label-short" aria-hidden="true">Edit</span>
+              </>
+            )}
           </button>
         </div>
 

@@ -207,11 +207,11 @@ export function formatEventTypes(rule: AccountSavedCommuteNotificationRule, netw
   return labels.join(", ");
 }
 
-/** "3 of 5 Alert Types" when the route leaves some out; null when every type alerts. */
-export function formatEventTypeCount(rule: AccountSavedCommuteNotificationRule, networkId: CommuteNetworkId): string | null {
+/** How many of the network's alert types the route sends: "All Alert Types", "3 of 5 Alert Types", "No Alert Types". */
+export function formatEventTypeCount(rule: AccountSavedCommuteNotificationRule, networkId: CommuteNetworkId): string {
   const available = notificationEventOptionsForNetwork(networkId);
   const on = available.filter((eventType) => rule.eventTypes[eventType.key]).length;
-  if (on === available.length) return null;
+  if (on === available.length) return "All Alert Types";
   return on === 0 ? "No Alert Types" : `${on} of ${available.length} Alert Types`;
 }
 

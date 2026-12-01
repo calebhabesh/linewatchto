@@ -4826,7 +4826,7 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   // The next trip, and what reaches it.
   const nextTrip = commuteCard.locator(".saved-commute-next-trip");
   await expect(nextTrip).toContainText("Next Trip");
-  await expect(nextTrip).toContainText("Tomorrow 6:30 AM");
+  await expect(nextTrip).toContainText(/Tomorrow\s6:30–\u20609:30\sAM/);
   await expect(nextTrip.locator(".saved-commute-next-trip-status")).toHaveText("Suspension");
   await expect(commuteCard.getByText("Default Scheduled Route", { exact: true })).toBeVisible();
   await expect(commuteCard.getByRole("button", { name: "View 5 stops for Morning commute" })).toBeVisible();
@@ -4837,7 +4837,7 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(page.getByText("Travel Time Unreliable", { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-travel-time-severity="severe"]')).toBeVisible();
   await expect(commuteCard.locator(".saved-commute-trip-breakdown")).toHaveText(/^Typical\s*13 min$/);
-  await expect(page.getByText("Confidence: Low", { exact: true })).toHaveCount(0);
+  await expect(commuteCard.getByText(/Confidence/)).toHaveCount(0);
   // Alerts at a glance, for the direction shown: Edit Alerts has the rest.
   const alertsRow = commuteCard.locator(".saved-commute-rule-summary");
   await expect(alertsRow.getByText("Alerts On", { exact: true })).toBeVisible();
@@ -4988,7 +4988,7 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(commuteCard.getByText("Affecting Trips to Union", { exact: true })).not.toBeVisible();
   await expect(commuteCard.locator(".commute-leg-toggle")).toHaveAttribute("data-selected-state", "clear");
   await expect(commuteCard.locator(".saved-commute-rule-summary").getByText("Weekdays · 3–7 PM", { exact: true })).toBeVisible();
-  await expect(commuteCard.locator(".saved-commute-next-trip")).toContainText("Today 3 PM");
+  await expect(commuteCard.locator(".saved-commute-next-trip")).toContainText(/Today\s3–\u20607\sPM/);
   await expect(commuteCard.locator(".saved-commute-next-trip-status")).toHaveText("Clear");
 
   // Compact list: one row per commute that opens to the card and closes again.

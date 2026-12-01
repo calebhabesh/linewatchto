@@ -44,10 +44,9 @@ describe("saved commute duration formatting", () => {
       estimatedHighSeconds: 71 * 60,
       extraLowSeconds: 4 * 60,
       extraHighSeconds: 12 * 60,
-      confidence: "low",
     }), {
       value: "1 hr 3 min\u00a0–\u00a01 hr 11 min",
-      context: "+4\u00a0–\u00a012 min Extra · Low Confidence",
+      context: "+4\u00a0–\u00a012 min Extra",
       typical: "59 min",
     });
   });
@@ -58,7 +57,6 @@ describe("saved commute duration formatting", () => {
       baselineSeconds: 59 * 60,
       estimatedLowSeconds: 59 * 60,
       estimatedHighSeconds: 59 * 60,
-      confidence: "high",
     }), {
       value: "About 59 min",
       context: "Typical Scheduled Time",
@@ -72,7 +70,6 @@ describe("saved commute duration formatting", () => {
       baselineSeconds: 10 * 60,
       estimatedLowSeconds: null,
       estimatedHighSeconds: null,
-      confidence: "low",
     };
     const impact = (overrides) => ({
       kind: "delay", status: "current", serviceEffect: null, lineNumber: "2",
@@ -111,7 +108,6 @@ describe("saved commute duration formatting", () => {
       baselineSeconds: 59 * 60,
       estimatedLowSeconds: null,
       estimatedHighSeconds: null,
-      confidence: "none",
     }), {
       value: "Service Disrupted on Route",
       context: "No Travel Time Estimate",
@@ -122,7 +118,6 @@ describe("saved commute duration formatting", () => {
       baselineSeconds: 0,
       estimatedLowSeconds: null,
       estimatedHighSeconds: null,
-      confidence: "none",
     }), {
       value: "Estimate Unavailable",
       context: "No Route Time Available",

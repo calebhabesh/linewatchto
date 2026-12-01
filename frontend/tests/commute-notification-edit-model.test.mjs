@@ -310,9 +310,9 @@ describe("commute notification edit model", () => {
       };
       assert.equal(formatEventTypes(subsetRule, "ttc"), "Suspensions, Delays");
 
-      // The card's alerts row counts the types instead, and says nothing when all are on.
-      assert.equal(formatEventTypeCount(allEventsRule, "ttc"), null);
-      assert.equal(formatEventTypeCount(allEventsRule, "cross"), null);
+      // The card's alerts row counts the types instead, beside their icons.
+      assert.equal(formatEventTypeCount(allEventsRule, "ttc"), "All Alert Types");
+      assert.equal(formatEventTypeCount(allEventsRule, "cross"), "All Alert Types");
       assert.equal(formatEventTypeCount(subsetRule, "ttc"), "2 of 5 Alert Types");
       assert.equal(formatEventTypeCount(subsetRule, "cross"), "2 of 6 Alert Types");
       assert.equal(formatEventTypeCount(noEventsRule, "regional"), "No Alert Types");

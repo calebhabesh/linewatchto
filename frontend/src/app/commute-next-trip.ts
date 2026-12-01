@@ -33,18 +33,20 @@ function clockRange(start: number, end: number) {
 }
 
 /**
- * When the leg's next trip is, in Toronto time: "Until 9:30 AM" while it is under way, else "Today 3 PM",
- * "Tomorrow 6:30 AM", "Mon 6:30 AM" within the week, or "Mon, Dec 7 · 6:30 AM". Null for trip
- * times covering whole days, or a trip already over (the response is due a refresh).
+ * When the leg's next trip is, in Toronto time, as its window (a trip is one day's window, not one
+ * train): "3–7 PM" while it is under way, else "Today 3–7 PM", "Tomorrow 6:30–9:30 AM",
+ * "Mon 6:30–9:30 AM" within the week, or "Mon, Dec 7 · 6:30–9:30 AM". Null for trip times covering
+ * whole days, or a trip already over (the response is due a refresh).
  */
 export function formatNextTrip(trip: AccountCommuteNextTrip | null | undefined, now: number = Date.now()) {
   if (!trip || trip.allDay) return null;
   const start = Date.parse(trip.startsAt);
   const end = Date.parse(trip.endsAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return null;
-  if (start <= now) return { underway: true, when: `Until ${clock(end)}` };
+  const times = clockRange(start, end);
+  if (start <= now) return { underway: true, when: times };
   const days = torontoDayNumber(start) - torontoDayNumber(now);
-  return { underway: false, when: `${tripDay(start, days)} ${clock(start)}` };
+  return { underway: false, when: `${tripDay(start, days)} ${times}` };
 }
 
 /** "Today", "Tomorrow", "Mon" within the week, else "Mon, Dec 7 ·" (a time follows). */

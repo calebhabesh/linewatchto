@@ -20,8 +20,10 @@
  * .saved-commute-customize-toggle,
  * .saved-commute-loading-icon, @keyframes saved-commute-spin), notification summary card
  * and rule editor (.saved-commute-notification-summary, .saved-commute-notification-rule,
- * .saved-commute-rule-editor, .saved-commute-rule-summary, .saved-commute-rule-summary-copy,
- * .saved-commute-rule-summary-icon, .saved-commute-rule-actions),
+ * .saved-commute-rule-editor, .saved-commute-rule-summary, .saved-commute-rule-summary-tile,
+ * .saved-commute-rule-summary-copy, .saved-commute-rule-summary-types,
+ * .saved-commute-rule-summary-type-icons, .saved-commute-rule-summary-icon,
+ * .saved-commute-rule-actions),
  * notification master toggle and schedule picker (.saved-commute-notification-master,
  * .saved-commute-notification-master-row, .saved-commute-notification-master-copy,
  * .saved-commute-schedule-list, .saved-commute-schedule, .saved-commute-schedule-header,
@@ -1261,27 +1263,80 @@
     var(--mobile-card-shadow);
   display: flex;
   flex-direction: row;
-  gap: 0.6rem;
-  justify-content: space-between;
+  gap: 0.7rem;
   margin-top: 0.65rem;
   min-width: 0;
   outline: none;
-  padding: 0.4rem 0.45rem 0.4rem 0.65rem;
+  padding: 0.65rem 0.6rem 0.65rem 0.65rem;
 }
 
-/* One line at a glance: on or off for this direction, its trip times, and any alert types left
-   out. Edit Alerts has the rest. */
-.commute-card .saved-commute-rule-summary-copy {
+/* The bell in a tile, then the row's lines stacked: on or off for this direction, its trip times,
+   and the alert types it sends (the editor's icons and a count). Edit Alerts has the rest. */
+.saved-commute-rule-summary-tile {
   align-items: center;
+  background: rgba(16, 185, 129, 0.14);
+  border-radius: 8px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 2.1rem;
+  justify-content: center;
+  width: 2.1rem;
+}
+
+.saved-commute-rule-summary[data-alerts="off"] .saved-commute-rule-summary-tile {
+  background: rgba(100, 116, 139, 0.14);
+}
+
+.saved-commute-rule-summary-copy {
+  align-items: flex-start;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.55rem;
-  margin: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.22rem;
   min-width: 0;
 }
 
-.commute-card .saved-commute-rule-summary-copy span {
-  font-size: 0.7rem;
+.saved-commute-rule-summary .saved-commute-rule-summary-copy > span {
+  font-size: 0.74rem;
+}
+
+.saved-commute-rule-summary-types {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.45rem;
+  margin-top: 0.1rem;
+}
+
+.saved-commute-rule-summary-type-icons {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.saved-commute-rule-summary-type-icons > span {
+  display: inline-flex;
+}
+
+.saved-commute-rule-summary-type-icons svg {
+  height: 14px;
+  width: 14px;
+}
+
+.saved-commute-rule-summary .commute-action-label-short {
+  display: none;
+}
+
+/* A narrow card keeps the alert types beside their icons by shortening the button to "Edit", as
+   the route actions below do. */
+@container commute-card (max-width: 380px) {
+  .saved-commute-rule-summary .commute-action-label-full {
+    display: none;
+  }
+
+  .saved-commute-rule-summary .commute-action-label-short {
+    display: inline;
+  }
 }
 
 .saved-commute-rule-summary-icon {
@@ -1301,9 +1356,30 @@
   color: #ffffff;
 }
 
+.dark .saved-commute-rule-summary-tile {
+  background: rgba(52, 211, 153, 0.14);
+}
+
+.dark .saved-commute-rule-summary[data-alerts="off"] .saved-commute-rule-summary-tile {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.high-contrast .saved-commute-rule-summary-tile,
+.high-contrast .saved-commute-rule-summary[data-alerts="off"] .saved-commute-rule-summary-tile {
+  background: transparent;
+  border: 1px solid #ffffff;
+}
+
+/* The button's labels take its own type, not the row's muted line text (themes included). */
+.saved-commute-rule-summary button span.commute-action-label-full,
+.saved-commute-rule-summary button span.commute-action-label-short {
+  color: inherit;
+  font: inherit;
+}
+
 .saved-commute-rule-summary strong {
   color: rgb(15, 23, 42);
-  font-size: 0.73rem;
+  font-size: 0.84rem;
   font-weight: 950;
   margin-top: 0;
   line-height: 1.1;
