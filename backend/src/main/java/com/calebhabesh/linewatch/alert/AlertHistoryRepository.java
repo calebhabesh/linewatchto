@@ -29,7 +29,7 @@ public class AlertHistoryRepository {
                        s.line_id,
                        l.number as line_number,
                        l.name as line_name,
-                       s.title,
+                       coalesce(s.full_title, s.title) as title,
                        s.description,
                        s.snapshot_time,
                        s.active,

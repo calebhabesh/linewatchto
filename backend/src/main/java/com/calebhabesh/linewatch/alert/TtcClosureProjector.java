@@ -4,6 +4,7 @@ import com.calebhabesh.linewatch.alert.AlertActivePeriodRepository.AlertPeriod;
 import com.calebhabesh.linewatch.alert.AlertDashboardService.ActiveAlertDto;
 import com.calebhabesh.linewatch.alert.AlertDashboardService.PlannedClosureDto;
 import com.calebhabesh.linewatch.alert.AlertDashboardService.SegmentImpact;
+import com.calebhabesh.linewatch.ingestion.TtcAlertTitles;
 import com.calebhabesh.linewatch.ingestion.TtcServiceState;
 import com.calebhabesh.linewatch.ingestion.TtcSubwayClosureParser;
 import com.calebhabesh.linewatch.station.LineSegmentEntity;
@@ -69,9 +70,6 @@ public class TtcClosureProjector {
     private static final java.time.LocalTime LATEST_WHOLE_DAY_START = java.time.LocalTime.of(6, 0);
     private static final String ALL_DAY = "All Day";
     private static final DateTimeFormatter RESUME_FORMATTER = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.ENGLISH);
-    private static final Pattern TRUNCATED_CLOSURE_START = Pattern.compile(
-        "(?i)[,\\s]+starting(?:\\s+at)?\\s+\\d{1,2}\\s*$"
-    );
     private static final String MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December";
     private static final Pattern PUBLISHED_DATE_RANGE = Pattern.compile(
         "(?i)\\b(" + MONTHS + ")\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\s+(?:to|[–—-])\\s+"
@@ -627,7 +625,7 @@ public class TtcClosureProjector {
             alert.getId(),
             line == null ? null : line.getId(),
             line == null ? null : line.getNumber(),
-            closureDisplayTitle(alert.getTitle(), ws),
+            closureDisplayTitle(alert, ws),
             displayWindow(alert, ws, evaluationTime),
             AlertDashboardService.location(alert),
             AlertDashboardService.displayDirection(alert),
@@ -650,7 +648,7 @@ public class TtcClosureProjector {
             ws.nextWindowLabel(),
             ws.windowHours(),
             ws.windowDates(),
-            closureNotificationTitle(alert.getTitle()),
+            alert.notificationTitle(),
             plannedClosureTravelDirection(alert, previewSegmentIds, segments)
         ).withServiceEffect("limited-service".equals(alert.getImpactKind()) ? "limited-service" : "suspension")
             .withPreviewStationIds(previewSegmentIds.isEmpty() ? alert.getStationIds() : List.of())
@@ -680,6 +678,7 @@ public class TtcClosureProjector {
             line == null ? closure.lineNumber() : line.getNumber(),
             closureDisplayTitle(
                 currentSourceAlert.getTitle(),
+                currentSourceAlert.getFullTitle(),
                 closure.windowHours(),
                 closure.windowDates(),
                 closure.nightly(),
@@ -710,7 +709,7 @@ public class TtcClosureProjector {
             closure.nextWindowLabel(),
             closure.windowHours(),
             closure.windowDates(),
-            closureNotificationTitle(currentSourceAlert.getTitle()),
+            currentSourceAlert.notificationTitle(),
             plannedClosureTravelDirection(currentSourceAlert, previewSegmentIds, segments)
         ).withServiceEffect("limited-service".equals(currentSourceAlert.getImpactKind()) ? "limited-service"
             : "delay".equals(currentSourceAlert.getImpactKind()) ? "delay" : "suspension")
@@ -772,14 +771,7 @@ public class TtcClosureProjector {
             .orElse("bidirectional");
     }
 
-    private String closureNotificationTitle(String title) {
-        if (AlertDashboardService.isBlank(title)) {
-            return title;
-        }
-        return TRUNCATED_CLOSURE_START.matcher(title.trim()).replaceFirst("").trim();
-    }
-
-    private String closureDisplayTitle(String title, WindowState ws) {
+    private String closureDisplayTitle(AlertEntity alert, WindowState ws) {
         OffsetDateTime windowStart = ws.activeWindowStart() == null
             ? ws.nextWindowStart()
             : ws.activeWindowStart();
@@ -787,7 +779,8 @@ public class TtcClosureProjector {
             ? ws.nextWindowEnd()
             : ws.activeWindowEnd();
         return closureDisplayTitle(
-            title,
+            alert.getTitle(),
+            alert.getFullTitle(),
             ws.windowHours(),
             ws.windowDates(),
             ws.nightly(),
@@ -795,23 +788,32 @@ public class TtcClosureProjector {
         );
     }
 
+    /**
+     * TTC's complete wording when it published one. Without it, a title cut inside its start time
+     * ("..., starting 11") is finished from the closure's own window: its dates, then its hours.
+     */
     static String closureDisplayTitle(
         String title,
+        String fullTitle,
         String windowHours,
         String windowDates,
         boolean nightly,
         boolean overnight
     ) {
+        if (!AlertDashboardService.isBlank(fullTitle)) {
+            return fullTitle;
+        }
         if (AlertDashboardService.isBlank(title)) {
             return title;
         }
         String trimmed = title.trim();
-        java.util.regex.Matcher matcher = TRUNCATED_CLOSURE_START.matcher(trimmed);
-        if (!matcher.find()) {
+        if (!TtcAlertTitles.DANGLING_START.matcher(trimmed).find()) {
             return trimmed;
         }
-
-        String baseTitle = matcher.replaceFirst("").replaceFirst("[\\s,;:.]+$", "").trim();
+        String baseTitle = TtcAlertTitles.withoutDanglingStart(trimmed).replaceFirst("[\\s,;:.]+$", "").trim();
+        if (baseTitle.isEmpty()) {
+            return trimmed;
+        }
         String hours = naturalClosureHours(windowHours);
         String dates = naturalClosureDates(windowDates);
         boolean discreteOccurrences = windowDates != null && windowDates.contains(";");

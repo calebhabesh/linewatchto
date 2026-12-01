@@ -48,7 +48,7 @@ public class StationLiveReadRepository {
                 alert.id,
                 alert.type,
                 alert.severity,
-                alert.title,
+                coalesce(alert.full_title, alert.title) as title,
                 alert.description,
                 coalesce(alert.source_updated_at, alert.updated_at) as updated_at,
                 alert.source_alert_type

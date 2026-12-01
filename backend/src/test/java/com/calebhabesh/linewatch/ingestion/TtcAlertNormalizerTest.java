@@ -341,6 +341,39 @@ class TtcAlertNormalizerTest {
         assertThat(normalizer.normalizeRoute(fetched).shouldPersist()).isFalse();
     }
 
+    // Dec 1, 2026 (alert 81224): TTC's title stops at the colon in "11:59 p.m.".
+    @Test
+    void keepsTtcTitleAndStoresTheHeaderCompleteWordingBesideIt() throws Exception {
+        var json = JsonMapper.builder().findAndAddModules().build();
+        String payload = """
+            {
+              "id": "81224", "alertType": "Planned", "route": "1", "routeType": "Subway",
+              "title": "There will be no subway service between Bloor-Yonge and Osgoode stations, starting 11",
+              "headerText": "Line 1 Yonge-University: There will be no subway service between Bloor-Yonge and Osgoode stations, starting 11:59 p.m., nightly Monday, November 30 to Thursday, December 3, due to planned track work. Shuttle buses will operate.",
+              "description": "", "effect": "NO_SERVICE", "effectDesc": "Subway Closure - Early Closure",
+              "stopStart": "Bloor-Yonge", "stopEnd": "Osgoode", "shuttleType": "Will Operate",
+              "activePeriod": {"start": "2026-11-27T11:58:06Z", "end": "2026-12-03T23:59:00Z"}
+            }
+            """;
+        TtcAlertRecord record = json.readValue(payload, TtcAlertRecord.class);
+        TtcAlertRecord withoutHeader = json.readValue(payload.replaceFirst("\"headerText\": \"[^\"]*\",", ""),
+            TtcAlertRecord.class);
+
+        NormalizedRouteAlert normalized = normalizer.normalizeRoute(fetched(record)).projection().orElseThrow();
+        NormalizedRouteAlert headerless = normalizer.normalizeRoute(fetched(withoutHeader)).projection().orElseThrow();
+
+        assertThat(normalized.title())
+            .isEqualTo("There will be no subway service between Bloor-Yonge and Osgoode stations, starting 11");
+        assertThat(normalized.fullTitle()).isEqualTo("There will be no subway service between Bloor-Yonge and "
+            + "Osgoode stations, starting 11:59 p.m., nightly Monday, November 30 to Thursday, December 3, "
+            + "due to planned track work. Shuttle buses will operate.");
+        assertThat(normalized.displayTitle()).isEqualTo(normalized.fullTitle());
+        assertThat(headerless.fullTitle()).isNull();
+        // Completing a title is not a source update: no new snapshot or history revision.
+        assertThat(normalized.fingerprint()).isEqualTo(headerless.fingerprint());
+        assertThat(normalized.withPeriods(normalized.periods()).fullTitle()).isEqualTo(normalized.fullTitle());
+    }
+
     @Test
     void keepsLiveEndedEarlyClosureIdentityForItsLinkedParent() throws Exception {
         TtcAlertRecord record = JsonMapper.builder().findAndAddModules().build().readValue("""

@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.alert;
 
+import com.calebhabesh.linewatch.ingestion.TtcAlertTitles;
 import com.calebhabesh.linewatch.station.TransitLineEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -31,6 +32,11 @@ public class AlertEntity {
     private String type;
     private String severity;
     private String title;
+
+    // TTC's complete wording when the published title is cut short; see TtcAlertTitles.
+    @Column(name = "full_title")
+    private String fullTitle;
+
     private String description;
     private boolean active;
 
@@ -116,6 +122,11 @@ public class AlertEntity {
     public String getType() { return type; }
     public String getSeverity() { return severity; }
     public String getTitle() { return title; }
+    public String getFullTitle() { return fullTitle; }
+    /** What riders read: the complete wording when TTC published one, else the title. */
+    public String displayTitle() { return TtcAlertTitles.displayTitle(title, fullTitle); }
+    /** The title's complete clauses, for push and other short summaries. */
+    public String notificationTitle() { return TtcAlertTitles.notificationTitle(title, fullTitle); }
     public String getDescription() { return description; }
     public boolean isActive() { return active; }
     public String getSourceAlertType() { return sourceAlertType; }

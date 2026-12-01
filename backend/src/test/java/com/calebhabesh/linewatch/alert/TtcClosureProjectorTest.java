@@ -283,6 +283,50 @@ class TtcClosureProjectorTest {
     }
 
     @Test
+    void activeChildWithACutTitlePresentsTtcCompleteWording() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-06-01T12:00:00Z");
+        String cutTitle = "There will be no subway service between St George and Sheppard West stations, starting 11";
+        String fullTitle = "There will be no subway service between St George and Sheppard West stations, starting "
+            + "11:59 p.m., nightly Monday, June 1 to Thursday, June 4, due to planned track work.";
+
+        AlertEntity parentClosure = withLine(alert(
+            "planned-closure-parent", "planned-closure", "planned", "Nightly closure parent",
+            "There will be no subway service nightly between St George and Sheppard West.",
+            "st-george", "sheppard-west", OffsetDateTime.parse("2026-06-01T11:45:00Z"), "shuttle-bus"
+        ), "line-1", "1");
+        ReflectionTestUtils.setField(parentClosure, "activePeriodStart", OffsetDateTime.parse("2026-06-01T04:00:00Z"));
+        ReflectionTestUtils.setField(parentClosure, "activePeriodEnd", OffsetDateTime.parse("2026-06-05T09:00:00Z"));
+        AlertEntity currentClosure = withLine(alert(
+            "planned-closure-current-window", "planned-closure", "planned", cutTitle, "",
+            "st-george", "sheppard-west", OffsetDateTime.parse("2026-06-01T11:55:00Z"), "shuttle-bus"
+        ), "line-1", "1");
+        ReflectionTestUtils.setField(currentClosure, "fullTitle", fullTitle);
+        ReflectionTestUtils.setField(currentClosure, "activePeriodStart", OffsetDateTime.parse("2026-06-01T11:00:00Z"));
+        ReflectionTestUtils.setField(currentClosure, "activePeriodEnd", OffsetDateTime.parse("2026-06-01T13:00:00Z"));
+
+        List<ClosureProjection> projections = projector.project(
+            List.of(parentClosure, currentClosure),
+            Map.of(
+                "planned-closure-parent", List.of(new AlertPeriod("planned-closure-parent",
+                    "planned-closure-current-window", OffsetDateTime.parse("2026-06-01T11:00:00Z"),
+                    OffsetDateTime.parse("2026-06-01T13:00:00Z"), 0)),
+                "planned-closure-current-window", List.of(new AlertPeriod("planned-closure-current-window",
+                    "parent", OffsetDateTime.parse("2026-06-01T11:00:00Z"),
+                    OffsetDateTime.parse("2026-06-01T13:00:00Z"), 0))
+            ),
+            List.of(segment("line-1-st-george-sheppard-west", "line-1", "st-george", "sheppard-west", 10)),
+            now
+        );
+
+        assertThat(projections).singleElement().satisfies(proj -> {
+            assertThat(proj.activePresentation().title()).isEqualTo(fullTitle);
+            assertThat(proj.activePresentation().notificationTitle())
+                .isEqualTo("There will be no subway service between St George and Sheppard West stations");
+            assertThat(proj.activeClosureAlert().title()).isEqualTo(fullTitle);
+        });
+    }
+
+    @Test
     void standaloneChildAlertWithoutParentPeriodRemainsStandaloneClosure() {
         OffsetDateTime now = OffsetDateTime.parse("2026-06-01T12:00:00Z");
 

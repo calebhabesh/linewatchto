@@ -84,7 +84,7 @@ public class TtcAlertStore {
         MapSqlParameterSource params = routeAlertParams(alert, now);
         jdbc.update("""
             insert into alerts (
-                id, source_id, line_id, type, severity, title, description, active,
+                id, source_id, line_id, type, severity, title, full_title, description, active,
                 source_alert_type, effect, effect_description, direction, cause,
                 cause_description, target_removal, impact_kind, rsz_length,
                 station_distance, track_percent, reduced_speed, average_speed,
@@ -93,7 +93,7 @@ public class TtcAlertStore {
                 shuttle_type, shuttle_start, shuttle_end, raw_payload,
                 normalized_fingerprint, missing_poll_count, updated_at
             ) values (
-                :id, :sourceId, :lineId, :type, :severity, :title, :description, true,
+                :id, :sourceId, :lineId, :type, :severity, :title, :fullTitle, :description, true,
                 :sourceAlertType, :effect, :effectDescription, :direction, :cause,
                 :causeDescription, :targetRemoval, :impactKind, :rszLength,
                 :stationDistance, :trackPercent, :reducedSpeed, :averageSpeed,
@@ -107,6 +107,7 @@ public class TtcAlertStore {
                 type = excluded.type,
                 severity = excluded.severity,
                 title = excluded.title,
+                full_title = excluded.full_title,
                 description = excluded.description,
                 active = true,
                 missing_poll_count = 0,
@@ -235,7 +236,7 @@ public class TtcAlertStore {
 
     public void deactivateMissingAlerts(Set<String> sourceIds, OffsetDateTime now) {
         List<ActiveAlert> activeAlerts = jdbc.query("""
-            select id, source_id, line_id, severity, title, description, source_alert_type,
+            select id, source_id, line_id, severity, title, full_title, description, source_alert_type,
                    impact_kind, start_station_id, end_station_id, direction, cause,
                    cause_description, source_updated_at, missing_poll_count
             from alerts
@@ -251,6 +252,7 @@ public class TtcAlertStore {
                 resultSet.getString("line_id"),
                 resultSet.getString("severity"),
                 resultSet.getString("title"),
+                resultSet.getString("full_title"),
                 resultSet.getString("description"),
                 resultSet.getString("source_alert_type"),
                 resultSet.getString("impact_kind"),
@@ -292,7 +294,7 @@ public class TtcAlertStore {
         OffsetDateTime now
     ) {
         List<ActiveAlert> activeAlerts = jdbc.query("""
-            select id, source_id, line_id, severity, title, description, source_alert_type,
+            select id, source_id, line_id, severity, title, full_title, description, source_alert_type,
                    impact_kind, start_station_id, end_station_id, direction, cause,
                    cause_description, source_updated_at
             from alerts
@@ -306,6 +308,7 @@ public class TtcAlertStore {
                 resultSet.getString("line_id"),
                 resultSet.getString("severity"),
                 resultSet.getString("title"),
+                resultSet.getString("full_title"),
                 resultSet.getString("description"),
                 resultSet.getString("source_alert_type"),
                 resultSet.getString("impact_kind"),
@@ -382,6 +385,7 @@ public class TtcAlertStore {
             .addValue("type", alert.type())
             .addValue("severity", alert.severity())
             .addValue("title", alert.title())
+            .addValue("fullTitle", alert.fullTitle())
             .addValue("description", alert.description())
             .addValue("sourceAlertType", alert.sourceAlertType())
             .addValue("effect", alert.effect())
@@ -609,6 +613,7 @@ public class TtcAlertStore {
             .addValue("sourceId", alert.sourceId())
             .addValue("lineId", alert.lineId())
             .addValue("title", alert.title())
+            .addValue("fullTitle", alert.fullTitle())
             .addValue("eventType", alert.impactKind().wireValue())
             .addValue("sourceAlertType", alert.sourceAlertType())
             .addValue("impactKind", alert.impactKind().wireValue())
@@ -627,12 +632,12 @@ public class TtcAlertStore {
         jdbc.update("""
             insert into snapshots (
                 alert_id, severity, description, snapshot_time, active,
-                source_updated_at, source_id, line_id, title, event_type,
+                source_updated_at, source_id, line_id, title, full_title, event_type,
                 source_alert_type, impact_kind, start_station_id, end_station_id,
                 direction, cause, cause_description
             ) values (
                 :alertId, :severity, :description, :now, :active,
-                :sourceUpdatedAt, :sourceId, :lineId, :title, :eventType,
+                :sourceUpdatedAt, :sourceId, :lineId, :title, :fullTitle, :eventType,
                 :sourceAlertType, :impactKind, :startStationId, :endStationId,
                 :direction, :cause, :causeDescription
             )
@@ -647,12 +652,12 @@ public class TtcAlertStore {
         jdbc.update("""
             insert into snapshots (
                 alert_id, severity, description, snapshot_time, active,
-                source_updated_at, source_id, line_id, title, event_type,
+                source_updated_at, source_id, line_id, title, full_title, event_type,
                 source_alert_type, impact_kind, start_station_id, end_station_id,
                 direction, cause, cause_description
             ) values (
                 :alertId, :severity, :description, :now, :active,
-                :sourceUpdatedAt, :sourceId, :lineId, :title, :eventType,
+                :sourceUpdatedAt, :sourceId, :lineId, :title, :fullTitle, :eventType,
                 :sourceAlertType, :impactKind, :startStationId, :endStationId,
                 :direction, :cause, :causeDescription
             )
@@ -666,6 +671,7 @@ public class TtcAlertStore {
                 .addValue("sourceId", alert.sourceId())
                 .addValue("lineId", alert.lineId())
                 .addValue("title", alert.title())
+                .addValue("fullTitle", alert.fullTitle())
                 .addValue("eventType", alert.impactKind() == null ? "service-alert" : alert.impactKind())
                 .addValue("sourceAlertType", alert.sourceAlertType())
                 .addValue("impactKind", alert.impactKind())
@@ -695,12 +701,45 @@ public class TtcAlertStore {
         }
     }
 
+    /**
+     * Active TTC Live Alerts titles cut short (TtcAlertTitles): how many show TTC's complete
+     * wording, and the source IDs of titles that still read as cut off with none to show.
+     */
+    public CutOffTitles cutOffTitles() {
+        List<String[]> rows = jdbc.query("""
+            select source_id, title, full_title
+            from alerts
+            where active = true
+              and id like 'ttc-route-%'
+              and (source_alert_type is null or source_alert_type <> :websiteSource)
+            order by source_id
+            """, new MapSqlParameterSource("websiteSource", TtcSubwayClosureParser.SOURCE_ALERT_TYPE),
+            (resultSet, rowNumber) -> new String[] {
+                resultSet.getString("source_id"),
+                resultSet.getString("title"),
+                resultSet.getString("full_title")
+            });
+        int completed = 0;
+        List<String> unresolved = new ArrayList<>();
+        for (String[] row : rows) {
+            if (row[2] != null && !row[2].isBlank()) {
+                completed++;
+            } else if (TtcAlertTitles.looksCutOff(row[1])) {
+                unresolved.add(row[0]);
+            }
+        }
+        return new CutOffTitles(completed, List.copyOf(unresolved));
+    }
+
+    public record CutOffTitles(int completed, List<String> unresolved) {}
+
     private record ActiveAlert(
         String id,
         String sourceId,
         String lineId,
         String severity,
         String title,
+        String fullTitle,
         String description,
         String sourceAlertType,
         String impactKind,

@@ -280,15 +280,18 @@ public class ReliabilityRangeRepository {
     public Map<String, List<TitleSighting>> titleSightings(String networkId, Collection<String> alertIds) {
         if (alertIds.isEmpty()) return Map.of();
         String table = "regional".equals(networkId) ? "regional_alert_snapshots" : "snapshots";
+        // TTC snapshots keep a cut-short title's complete wording beside it, as Alert History shows.
+        String title = "regional".equals(networkId) ? "title" : "coalesce(full_title, title)";
         Map<String, List<TitleSighting>> sightings = new HashMap<>();
         jdbc.query("""
-            select alert_id, btrim(title) title, min(snapshot_time) first_seen
+            select alert_id, btrim({title}) title, min(snapshot_time) first_seen
             from {table}
             where alert_id in (:alertIds)
               and title is not null and btrim(title) <> ''
-            group by alert_id, btrim(title)
+            group by alert_id, btrim({title})
             order by alert_id, first_seen
-            """.replace("{table}", table), new MapSqlParameterSource("alertIds", List.copyOf(alertIds)), rs -> {
+            """.replace("{table}", table).replace("{title}", title),
+            new MapSqlParameterSource("alertIds", List.copyOf(alertIds)), rs -> {
                 String alertId = rs.getString("alert_id");
                 sightings.computeIfAbsent(alertId, ignored -> new ArrayList<>()).add(new TitleSighting(
                     alertId, rs.getString("title"), rs.getObject("first_seen", OffsetDateTime.class)));

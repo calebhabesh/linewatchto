@@ -853,12 +853,71 @@ class AlertDashboardServiceTest {
         });
     }
 
+    // Dec 1, 2026: TTC's title stops at the colon in "11:59 p.m."; headerText has the rest.
+    @Test
+    void plannedClosureShowsTtcCompleteWordingWhenItsTitleIsCutShort() {
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        String fullTitle = "There will be no subway service between Finch and Eglinton stations, starting "
+            + "11:59 p.m., nightly Sunday, May 31 to Monday, June 1, due to planned track work. "
+            + "Shuttle buses will operate.";
+        AlertEntity alert = alert(
+            "planned-closure-full-title",
+            "planned-closure",
+            "planned",
+            "There will be no subway service between Finch and Eglinton stations, starting 11",
+            "",
+            "finch",
+            "eglinton",
+            OffsetDateTime.parse("2026-06-01T11:45:00Z"),
+            "Will Operate"
+        );
+        ReflectionTestUtils.setField(alert, "fullTitle", fullTitle);
+        ReflectionTestUtils.setField(alert, "activePeriodStart", OffsetDateTime.parse("2026-06-01T04:00:00Z"));
+        ReflectionTestUtils.setField(alert, "activePeriodEnd", OffsetDateTime.parse("2026-06-05T09:00:00Z"));
+        when(alertRepository.findByActiveTrueAndType("planned-closure")).thenReturn(List.of(alert));
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            segment("line-1-finch-eglinton", "line-1", "finch", "eglinton", 10)
+        ));
+        when(alertActivePeriodRepository.findByAlertIds(List.of("planned-closure-full-title")))
+            .thenReturn(Map.of("planned-closure-full-title", List.of(new AlertActivePeriodRepository.AlertPeriod(
+                "planned-closure-full-title", "period-1",
+                OffsetDateTime.parse("2026-06-02T03:59:00Z"), OffsetDateTime.parse("2026-06-02T07:30:00Z"), 0))));
+
+        assertThat(service.plannedClosures()).singleElement().satisfies(dto -> {
+            assertThat(dto.title()).isEqualTo(fullTitle);
+            assertThat(dto.notificationTitle())
+                .isEqualTo("There will be no subway service between Finch and Eglinton stations");
+            assertThat(dto.windowHours()).isEqualTo("11:59 PM – 3:30 AM");
+        });
+    }
+
+    @Test
+    void currentAlertShowsCompleteWordingWhilePushKeepsItsCompleteSentences() {
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(CLOCK);
+        String cutTitle = "There is no subway service between Kipling and Jane stations due to planned track work. "
+            + "Shuttle buses are running. Please note";
+        String fullTitle = cutTitle + ": On Wednesday, subway service will end at 1:00 a.m. (early Thursday morning).";
+        AlertEntity alert = alert("ttc-route-please-note", "active-alert", "suspension", cutTitle, "",
+            "kipling", "jane", now.minusMinutes(30), "Will Operate");
+        ReflectionTestUtils.setField(alert, "fullTitle", fullTitle);
+        when(alertRepository.findByActiveTrueAndType("active-alert")).thenReturn(List.of(alert));
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            segment("kipling-jane", "line-2", "kipling", "jane", 1)));
+
+        assertThat(service.activeAlerts()).singleElement().satisfies(dto -> {
+            assertThat(dto.title()).isEqualTo(fullTitle);
+            assertThat(dto.notificationTitle()).isEqualTo(
+                "There is no subway service between Kipling and Jane stations due to planned track work. "
+                    + "Shuttle buses are running.");
+        });
+    }
+
     @Test
     void recurringClosureTitleCondensesConsecutiveOccurrencesIntoDateRange() {
-        String title = ReflectionTestUtils.invokeMethod(
-            service,
-            "closureDisplayTitle",
+        String title = TtcClosureProjector.closureDisplayTitle(
             "There will be no subway service between Lawrence West and St George stations, starting 11",
+            null,
             "11:59 PM – 3:30 AM",
             "Mon, Aug 17 – Fri, Aug 21",
             true,
@@ -874,10 +933,9 @@ class AlertDashboardServiceTest {
 
     @Test
     void recurringClosureTitleNamesNonconsecutiveOccurrencesWithoutImplyingRange() {
-        String title = ReflectionTestUtils.invokeMethod(
-            service,
-            "closureDisplayTitle",
+        String title = TtcClosureProjector.closureDisplayTitle(
             "There will be no subway service between Lawrence West and St George stations, starting 11",
+            null,
             "11:59 PM – 3:30 AM",
             "Mon, Aug 10; Thu, Aug 13",
             true,
@@ -893,10 +951,9 @@ class AlertDashboardServiceTest {
 
     @Test
     void truncatedDaytimeClosureUsesNeutralSameDayScheduleLanguage() {
-        String title = ReflectionTestUtils.invokeMethod(
-            service,
-            "closureDisplayTitle",
+        String title = TtcClosureProjector.closureDisplayTitle(
             "There will be no subway service between Kennedy and Warden stations, starting 9",
+            null,
             "9:00 AM – 2:00 PM",
             "Sat, Aug 8",
             false,

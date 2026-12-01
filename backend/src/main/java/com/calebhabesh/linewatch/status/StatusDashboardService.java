@@ -170,7 +170,7 @@ public class StatusDashboardService {
                 })
                 .orElse(lineAlerts.getFirst());
 
-            summary = mostRecent.getTitle();
+            summary = mostRecent.displayTitle();
             if (summary == null || summary.isBlank()) {
                 summary = "Active service alert affecting this line.";
             }
@@ -198,7 +198,7 @@ public class StatusDashboardService {
             summary = lineClosures.stream().filter(c -> "limited-service".equals(c.serviceEffect()))
                 .map(AlertDashboardService.PlannedClosureDto::title).findFirst()
                 .orElseGet(() -> lineAlerts.stream().filter(alert -> "limited-service".equals(alert.getImpactKind()))
-                    .findFirst().orElseThrow().getTitle());
+                    .findFirst().orElseThrow().displayTitle());
         } else if (hasDelay) {
             status = "delay";
             statusLabel = "Delayed";
@@ -213,7 +213,7 @@ public class StatusDashboardService {
                 .orElse(null);
 
             summary = mostRecent == null ? lineClosures.stream()
-                .filter(c -> "delay".equals(c.serviceEffect())).findFirst().orElseThrow().title() : mostRecent.getTitle();
+                .filter(c -> "delay".equals(c.serviceEffect())).findFirst().orElseThrow().title() : mostRecent.displayTitle();
             if (summary == null || summary.isBlank()) {
                 summary = "Active service alert affecting this line.";
             }
@@ -232,7 +232,7 @@ public class StatusDashboardService {
                 })
                 .orElse(lineAlerts.getFirst());
 
-            summary = mostRecent.getTitle();
+            summary = mostRecent.displayTitle();
             if (summary == null || summary.isBlank()) {
                 summary = "Active service alert affecting this line.";
             }

@@ -532,7 +532,7 @@ public class AlertDashboardService {
                         stationId,
                         "limited-service".equals(alert.getImpactKind()) ? DELAY_KIND : alert.getImpactKind(),
                         alert.getId(),
-                        alert.getTitle(),
+                        alert.displayTitle(),
                         sourceLabel(alert, "TTC Live Alerts")
                     )));
             }
@@ -581,7 +581,7 @@ public class AlertDashboardService {
             alert.getId(),
             line == null ? null : line.getId(),
             line == null ? null : line.getNumber(),
-            alert.getTitle(),
+            alert.displayTitle(),
             isBlank(alert.getSeverity()) ? "delay" : alert.getSeverity(),
             location(alert),
             displayDirection(alert),
@@ -594,7 +594,7 @@ public class AlertDashboardService {
             cause(alert),
             resolution(alert),
             null,
-            alert.getTitle(),
+            alert.notificationTitle(),
             displayLocation(segmentMatcher, alert, segments)
         );
     }
@@ -606,7 +606,7 @@ public class AlertDashboardService {
             alert.getId(),
             line == null ? null : line.getId(),
             line == null ? null : line.getNumber(),
-            alert.getTitle(),
+            alert.displayTitle(),
             location(alert),
             displayDirection(alert),
             alert.getDescription(),
@@ -616,7 +616,7 @@ public class AlertDashboardService {
             sourceLabel(alert, "TTC Live Alerts"),
             cause(alert),
             "limited-service".equals(alert.getImpactKind()) ? "limited-service" : "delay",
-            null, null, !isBlank(alert.getShuttleType()), alert.getTitle(),
+            null, null, !isBlank(alert.getShuttleType()), alert.notificationTitle(),
             displayLocation(segmentMatcher, alert, segments)
         );
     }
@@ -953,16 +953,6 @@ public class AlertDashboardService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    static String closureDisplayTitle(
-        String title,
-        String windowHours,
-        String windowDates,
-        boolean nightly,
-        boolean overnight
-    ) {
-        return TtcClosureProjector.closureDisplayTitle(title, windowHours, windowDates, nightly, overnight);
     }
 
     private String window(OffsetDateTime startsAt, OffsetDateTime endsAt) {

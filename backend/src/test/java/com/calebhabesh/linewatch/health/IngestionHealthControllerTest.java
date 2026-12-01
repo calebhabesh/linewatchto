@@ -9,6 +9,7 @@ import com.calebhabesh.linewatch.ingestion.AlertIngestionProperties;
 import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.ingestion.IngestionRunStore;
+import com.calebhabesh.linewatch.ingestion.TtcAlertStore;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,8 +38,9 @@ class IngestionHealthControllerTest {
     private final DashboardCacheProperties cacheProperties = new DashboardCacheProperties();
     private final AlertIngestionProperties ingestionProperties = new AlertIngestionProperties();
     private final TtcFeedAvailabilityService availabilityService = mock(TtcFeedAvailabilityService.class);
+    private final TtcAlertStore alertStore = mock(TtcAlertStore.class);
     private final IngestionHealthController controller = new IngestionHealthController(
-        store, freshness, cache, cacheProperties, ingestionProperties, availabilityService
+        store, freshness, cache, cacheProperties, ingestionProperties, availabilityService, alertStore
     );
 
     @BeforeEach
@@ -51,6 +53,7 @@ class IngestionHealthControllerTest {
             30, 99.8, 98.4, 998, 2, 1000,
             java.time.LocalDate.parse("2026-05-03"), java.util.List.of()
         ));
+        when(alertStore.cutOffTitles()).thenReturn(new TtcAlertStore.CutOffTitles(2, java.util.List.of("81300")));
     }
 
     @Test
@@ -63,6 +66,8 @@ class IngestionHealthControllerTest {
         assertThat(response.dashboardLive()).isFalse();
         assertThat(response.feedAvailability().availabilityPercentage()).isEqualTo(99.8);
         assertThat(response.sourceEndpoint()).isEqualTo("https://alerts.ttc.ca/api/alerts/live-alerts");
+        assertThat(response.cutOffTitles().completed()).isEqualTo(2);
+        assertThat(response.cutOffTitles().unresolved()).containsExactly("81300");
     }
 
     @Test

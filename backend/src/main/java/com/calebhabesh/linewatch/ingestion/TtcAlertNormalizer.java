@@ -161,7 +161,8 @@ public class TtcAlertNormalizer {
             fetched.rawPayload(),
             stations.stationIds(),
             periods,
-            fingerprint
+            fingerprint,
+            TtcAlertTitles.fullTitle(title, record.headerText())
         );
 
         return stations.unresolved()

@@ -4,6 +4,7 @@ import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.ingestion.IngestionRunStore;
 import com.calebhabesh.linewatch.ingestion.AlertIngestionProperties;
+import com.calebhabesh.linewatch.ingestion.TtcAlertStore;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -23,6 +24,7 @@ public class IngestionHealthController {
     private final DashboardCacheProperties cacheProperties;
     private final AlertIngestionProperties ingestionProperties;
     private final TtcFeedAvailabilityService availabilityService;
+    private final TtcAlertStore alertStore;
 
     public IngestionHealthController(
         IngestionRunStore store,
@@ -30,7 +32,8 @@ public class IngestionHealthController {
         DashboardCacheService cache,
         DashboardCacheProperties cacheProperties,
         AlertIngestionProperties ingestionProperties,
-        TtcFeedAvailabilityService availabilityService
+        TtcFeedAvailabilityService availabilityService,
+        TtcAlertStore alertStore
     ) {
         this.store = store;
         this.ingestionFreshness = ingestionFreshness;
@@ -38,6 +41,7 @@ public class IngestionHealthController {
         this.cacheProperties = cacheProperties;
         this.ingestionProperties = ingestionProperties;
         this.availabilityService = availabilityService;
+        this.alertStore = alertStore;
     }
 
     @GetMapping
@@ -56,7 +60,7 @@ public class IngestionHealthController {
             .orElseGet(() -> new IngestionHealthResponse(
                 "not-run", false, null, null, 0, 0, 0, 0, 0, java.util.List.of(), null,
                 ingestionProperties.isSubwayClosureSupplementEnabled(), false, 0,
-                availabilityService.summarize(), publicSourceEndpoint()
+                availabilityService.summarize(), publicSourceEndpoint(), alertStore.cutOffTitles()
             ));
     }
 
@@ -77,7 +81,8 @@ public class IngestionHealthController {
             run.subwayClosureSupplementAvailable(),
             run.subwayClosureRecordsFetched(),
             availabilityService.summarize(),
-            publicSourceEndpoint()
+            publicSourceEndpoint(),
+            alertStore.cutOffTitles()
         );
     }
 
@@ -111,6 +116,8 @@ public class IngestionHealthController {
         boolean subwayClosureSupplementAvailable,
         int subwayClosureRecordsFetched,
         TtcFeedAvailabilityService.TtcFeedAvailability feedAvailability,
-        String sourceEndpoint
+        String sourceEndpoint,
+        // Active subway titles TTC cut short: completed from headerText, and source IDs still cut off.
+        TtcAlertStore.CutOffTitles cutOffTitles
     ) {}
 }
