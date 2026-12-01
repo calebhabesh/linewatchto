@@ -17,13 +17,13 @@ and [testing](../testing.md) before Playwright work.
 
 | Phase | Owns | State |
 | --- | --- | --- |
-| N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (`d6af1ae0`; not yet on `main`) |
-| N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (`5e9d1607`; dev rows checked at N7; not yet on `main`) |
-| N3 | GO/UP notice recording | Done 2026-11-30 (`24beaa5c`; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in `329f952c` (see N4 results) |
-| N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (committed, `5434bc73`; not yet on `main`) |
-| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (`3ec8b835`; not yet on `main`) |
-| N6 | View for notice records, notification taps, browser coverage | Done 2026-11-30 (`2f27ebc8`; not yet on `main`) |
-| N7 | Close: measurements, docs, claims, release | Done 2026-12-01 except the production checks, which wait for the owner's deploy (see N7 results). Release 1.6.0 |
+| N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (`d6af1ae0`) |
+| N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (`5e9d1607`; dev rows checked at N7) |
+| N3 | GO/UP notice recording | Done 2026-11-30 (`24beaa5c`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in `329f952c` (see N4 results) |
+| N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (`5434bc73`) |
+| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (`3ec8b835`) |
+| N6 | View for notice records, notification taps, browser coverage | Done 2026-11-30 (`2f27ebc8`) |
+| N7 | Close: measurements, docs, claims, release | Done 2026-12-01; deployed as 1.6.0. Events per day still to check after a few days (see N7 results) |
 
 Order: N1 → N2 → N3 → N4 → N5 → N6 → N7, one phase per session. N1 comes
 first because history would otherwise record every supplement outage as a
@@ -657,14 +657,18 @@ for counts, and parse each incident's times once per response (a `WeakMap`
 like `searchIndex`) and the window bounds once per pass. Re-measure with this
 harness after.
 
-**Production, outstanding** (read-only, after the owner deploys N1–N6; nothing
-here is deployed yet): events per day for each network (`notice_history_events`
-by `network`, `state`, day); `notice_history_events`, `notice_history_open` and
-`notice_history_networks` sizes; one cleanup run's log line
-(`surfaceNotices=… noticeHistoryEvents=…`, the first run 10 minutes after the
-deploy, then daily); `linewatch_notice_history_recorder_failures_total`; and
-`noticeHistoryStartedAt` from `/api/alert-history?network=ttc|regional&mode=all`.
-Also confirm no GO/UP `updated` churn (N4's defect ships fixed in `329f952c`).
+**Production** (read-only; deployed 2026-12-01 as 1.6.0, `4c58f4cc`, Deploy
+Production run 46600050357). V101 applied at 07:40:13 UTC.
+`noticeHistoryStartedAt`: TTC 07:40:23.70 UTC, GO/UP 07:40:27.76 UTC. First
+polls opened 15 TTC and 56 GO/UP notices as before history (TTC 16 by 07:41).
+Twelve minutes in, no `updated` or `cleared` rows on either network, so N4's GO
+GTFS-RT churn is absent. Sizes: `notice_history_events` 144 kB,
+`notice_history_open` 80 kB, `notice_history_networks` 24 kB,
+`surface_service_notices` 16 MB before cleanup. First cleanup (07:50:24):
+`alertSourceRecords=1789 surfaceNotices=3343 noticeHistoryEvents=0` (nothing
+old enough yet). `linewatch_notice_history_recorder_failures_total` 0.
+**Still to check after a few days:** events per day for each network, and the
+`surface_service_notices` size after its first cleanup.
 
 **Docs:** feature reference (Alert History modes and remembered choice, notice
 cards, View for listed and past notices, the Viewing Past Notice banner, taps
