@@ -851,20 +851,22 @@
   color: #93c5fd;
 }
 
-/* The heads-up for upcoming planned work on the selected direction's trips (UpcomingWorkNotice),
-   above the disruption list so it shows with the list closed: an amber fill with no outline, its
-   own amber shades (--warning is orange in dark and yellow in high contrast), deeper from the day
-   before (is-soon). High contrast outlines it instead of filling it. Its icon and View Alert keep
-   the planned rows' blue. */
+/* The heads-up for the soonest upcoming planned work on the selected direction's trips
+   (UpcomingWorkNotice), condensed in the disruption summary under "Affecting Trips to …" and above
+   the chips, across the full width under the heading and List View. It stays when the list opens
+   (the chips fold away), and tapping it opens the list. An amber fill with no outline, in its own
+   amber shades (--warning is orange in dark and yellow in high contrast), deeper from the day
+   before (is-soon); high contrast outlines it instead. Its icon keeps the planned rows' blue. */
 .commute-card .saved-commute-upcoming-work {
   align-items: flex-start;
   background: rgba(245, 158, 11, 0.12);
   border-radius: 8px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.65rem;
-  margin-top: 0.85rem;
-  padding: 0.7rem 0.75rem;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
   text-align: left;
 }
 
@@ -885,70 +887,42 @@
   border: 1px solid var(--warning);
 }
 
-/* The icon stays planned blue, as on the planned-closure rows. */
 .commute-card .saved-commute-upcoming-work-icon {
   color: var(--planned);
   flex-shrink: 0;
-  margin-top: 0.05rem;
 }
 
-/* The copy keeps at least 14rem; on narrower cards View Alert wraps below it, to the right. */
 .commute-card .saved-commute-upcoming-work-copy {
   display: grid;
-  flex: 1 1 14rem;
-  gap: 0.15rem;
+  gap: 0.12rem;
   min-width: 0;
 }
 
 .commute-card .saved-commute-upcoming-work-countdown {
   color: #b45309;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  line-height: 1.35;
+  line-height: 1.3;
   text-transform: uppercase;
 }
 
+/* A strong in a card takes 10px above it (.commute-card strong); this one sits under its countdown. */
 .commute-card .saved-commute-upcoming-work-headline {
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 750;
   line-height: 1.3;
+  margin-top: 0;
   text-wrap: balance;
-}
-
-.commute-card .saved-commute-upcoming-work-where,
-.commute-card .saved-commute-upcoming-work-more {
-  color: #57534e;
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.commute-card .saved-commute-upcoming-work-more {
-  font-size: 0.68rem;
-  font-weight: 550;
 }
 
 .dark .commute-card .saved-commute-upcoming-work-countdown {
   color: #fbbf24;
 }
 
-.dark .commute-card .saved-commute-upcoming-work-where,
-.dark .commute-card .saved-commute-upcoming-work-more {
-  color: #c7c2bd;
-}
-
 .high-contrast .commute-card .saved-commute-upcoming-work-countdown {
   color: var(--warning);
-}
-
-/* View Alert keeps the rows' look (saved-commute-map-action); only its place in the notice is set. */
-.commute-card .saved-commute-upcoming-work-action {
-  align-self: center;
-  flex: 0 0 auto;
-  margin-left: auto;
 }
 
 /* Upcoming work that reaches the rider's trips: the first trip it reaches, in planned blue. */

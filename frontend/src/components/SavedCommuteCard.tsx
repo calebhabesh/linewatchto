@@ -436,51 +436,27 @@ function CommuteTripSummary({ commute, leg }: { commute: AccountSavedCommute; le
 }
 
 /**
- * The heads-up for upcoming planned work on the selected direction's trips, above the disruption
- * list so it shows with the list closed: when it takes effect ("Planned Advisory in Effect in 3
- * Days"), which of the rider's trips it first reaches, and where, with the soonest leading and the
- * rest counted. Firmer from the day before.
+ * The heads-up for the soonest upcoming planned work on the selected direction's trips, condensed
+ * under "Affecting Trips to …" above the chips: when it takes effect ("Planned Advisory in Effect
+ * in 3 Days") and which of the rider's trips it first reaches. It is part of the disruption
+ * summary, so it shows with the list open or closed, and tapping it opens the list, where the
+ * work's row has its stretch, dates and View Alert (no control of its own inside the toggle).
+ * Firmer from the day before.
  */
-function UpcomingWorkNotice({
-  work,
-  onViewAlert,
-}: {
-  work: readonly UpcomingWorkOnTrip[];
-  onViewAlert: (impact: AccountMatchedImpact) => void;
-}) {
+function UpcomingWorkNotice({ work }: { work: readonly UpcomingWorkOnTrip[] }) {
   if (work.length === 0) return null;
-  const [{ impact, text }, ...later] = work;
-  const location = impact.displayLocation || impact.location;
-  const soon = text.days <= 1;
+  const [{ impact, text }] = work;
   return (
-    <div className={`saved-commute-upcoming-work${soon ? " is-soon" : ""}`}>
-      <CalendarClock className="saved-commute-upcoming-work-icon" size={18} aria-hidden="true" />
-      <div className="saved-commute-upcoming-work-copy">
+    <span className={`saved-commute-upcoming-work${text.days <= 1 ? " is-soon" : ""}`}>
+      <CalendarClock className="saved-commute-upcoming-work-icon" size={16} aria-hidden="true" />
+      <span className="saved-commute-upcoming-work-copy">
         {/* When it takes effect, after its name, so it never reads as in effect now. */}
         <span className="saved-commute-upcoming-work-countdown">
           {matchedImpactTitle(impact)} in Effect {text.countdown}
         </span>
         <strong className="saved-commute-upcoming-work-headline">{text.headline}</strong>
-        <span className="saved-commute-upcoming-work-where">
-          {toTitleCase(impactLineLabel(impact))}
-          {location ? <>: <IncidentStationSpan location={toTitleCase(location)} direction={impact.displayDirection} /></> : null}
-        </span>
-        {later.length > 0 ? (
-          <span className="saved-commute-upcoming-work-more">
-            {later.length === 1 ? "1 more planned" : `${later.length} more planned`} on later trips
-          </span>
-        ) : null}
-      </div>
-      <button
-        type="button"
-        className="saved-commute-map-action saved-commute-upcoming-work-action"
-        onClick={() => onViewAlert(impact)}
-        aria-label={`View ${matchedImpactTitle(impact)} on the map`}
-      >
-        <MapPinned size={12} aria-hidden="true" />
-        View Alert
-      </button>
-    </div>
+      </span>
+    </span>
   );
 }
 
@@ -875,11 +851,6 @@ export function SavedCommuteCard({
 
         <CommuteTripSummary commute={commute} leg={selectedLeg} />
 
-        <UpcomingWorkNotice
-          work={upcomingWork}
-          onViewAlert={(impact) => onViewImpactOnPath(commute, selectedLeg.id, impact)}
-        />
-
         {selectedLeg.impact.matchedImpacts.length > 0 ? (
           <details
             className={`saved-commute-impact-disclosure commute-disruptions${affectingImpacts.length === 0 ? " is-clear" : ""}`}
@@ -905,6 +876,7 @@ export function SavedCommuteCard({
                   <span className={`desktop-menu-count-badge saved-commute-impact-total is-affected tone-${selectedLegStatus.tone}`}>{affectingImpacts.length}</span>
                 ) : null}
               </span>
+              <UpcomingWorkNotice work={upcomingWork} />
               <span className="saved-commute-impact-summary-chips-row">
                 <span className="saved-commute-impact-summary-chips">
                   {affectingImpactSummary.map(({ key, kind, activeClosure, count }) => (
