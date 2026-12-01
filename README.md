@@ -28,7 +28,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
   </tr>
   <tr>
     <td><a href="docs/assets/ttc-mobile.png"><img src="docs/assets/ttc-mobile.png" width="260" alt="Live TTC phone dashboard showing the map, current impact categories, and bottom navigation"></a></td>
-    <td><a href="docs/assets/station-details.png"><img src="docs/assets/station-details.png" width="440" alt="Union station details with source-labeled TTC subway arrivals and surface connections"></a></td>
+    <td><a href="docs/assets/station-details.png"><img src="docs/assets/station-details.png" width="440" alt="Union station details with a disruption summary, connected GO, UP Express, and VIA Rail networks, amenities, and source-labeled TTC subway arrivals"></a></td>
   </tr>
 </table>
 
