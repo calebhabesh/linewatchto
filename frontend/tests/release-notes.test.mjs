@@ -26,10 +26,10 @@ const cardUrl = new URL("../src/components/ReleaseNoteCard.tsx", import.meta.url
 
 describe("release notes data", () => {
   it("publishes semantic-version release notes newest first", () => {
-    assert.equal(packageJson.version, "1.5.0");
-    assert.deepEqual(releaseNotes.map((note) => note.version), ["1.5.0", "1.4.0", "1.3.0", "1.1.0", "1.0.0"]);
+    assert.equal(packageJson.version, "1.6.0");
+    assert.deepEqual(releaseNotes.map((note) => note.version), ["1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.1.0", "1.0.0"]);
     assert.equal(hasReleaseNotes, true);
-    assert.equal(latestReleaseNote?.version, "1.5.0");
+    assert.equal(latestReleaseNote?.version, "1.6.0");
     assert.equal(currentReleaseNote?.version, packageJson.version);
     assert.equal(releaseNotePreviewForVersion("1.0.0")?.title, "The first LineWatchTO release");
     assert.doesNotMatch(JSON.stringify(releaseNotes), /Dev Notes/i);
@@ -39,10 +39,13 @@ describe("release notes data", () => {
     const preview = releaseNotePreviewForVersion(packageJson.version);
 
     assert.equal(preview?.version, packageJson.version);
-    assert.equal(preview?.title, "Commutes across GO/UP and the TTC");
-    assert.match(preview?.summary ?? "", /trains scheduled/);
+    assert.equal(preview?.title, "Streetcar, bus and GO Bus notices in Alert History");
+    assert.match(preview?.summary ?? "", /30 days/);
+    // A notice no longer listed is not service restored (domain invariants), and the note must not claim it.
+    assert.match(preview?.sections[0].items[2] ?? "", /never reads as restored/);
+    assert.match(preview?.sections[0].items[1] ?? "", /from this update/);
     // Cross-network walk times are reviewed estimates, not measurements, and must read that way.
-    assert.match(preview?.sections[0].items[2] ?? "", /LineWatchTO estimates/);
+    assert.match(releaseNotePreviewForVersion("1.5.0")?.sections[0].items[2] ?? "", /LineWatchTO estimates/);
   });
 
   it("shows the one-time notice only until the current app version has been seen", () => {

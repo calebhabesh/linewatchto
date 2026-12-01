@@ -20,11 +20,37 @@ export const RELEASE_NOTES_SEEN_STORAGE_KEY = "linewatch-seen-release-notes-vers
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: "1.6.0",
+    releasedAt: "2026-12-01",
+    title: "Streetcar, bus and GO Bus notices in Alert History",
+    summary: "Alert History now keeps 30 days of streetcar, bus, GO Bus and GO/UP service notices beside train alerts, and remembers which ones you want to see.",
+    announceOnLaunch: true,
+    sections: [
+      {
+        title: "Highlights",
+        items: [
+          "Choose All, trains, or streetcars and buses (GO Bus on GO/UP) at the top of Alert History. Each network remembers your choice on this device, and it opens on trains until you pick.",
+          "Notices are kept for 30 days from this update. Ones already posted when it arrived show as listed before history began, without a start time.",
+          "A notice that is no longer listed says so. That doesn't mean service is back to normal, so it never reads as restored.",
+          "View on a notice that is still listed opens its Service Notices card. On an older one, it shows the notice's stops or routes on the Map View under a Viewing Past Notice banner.",
+        ],
+      },
+      {
+        title: "Also in this release",
+        items: [
+          "My Stations shows each saved station as a compact board, with one row per direction and arrival tiles that keep their places.",
+          "In My Commutes, each direction's status now counts only what reaches its trips: what is in effect now and planned work during its trip times. The card names the next trip it checked.",
+          "GO/UP advisories in Alert History no longer read as Service Restored, and show when they were first seen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.5.0",
     releasedAt: "2026-11-30",
     title: "Commutes across GO/UP and the TTC",
     summary: "One saved commute can now start on GO or UP and finish on the TTC, or the other way round, and its travel time follows the trains scheduled when you ride.",
-    announceOnLaunch: true,
+    announceOnLaunch: false,
     sections: [
       {
         title: "Highlights",

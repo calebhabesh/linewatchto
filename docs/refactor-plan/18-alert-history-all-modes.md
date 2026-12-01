@@ -17,13 +17,13 @@ and [testing](../testing.md) before Playwright work.
 
 | Phase | Owns | State |
 | --- | --- | --- |
-| N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (committed; not yet on `main`) |
-| N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (committed; dev-database check outstanding; not yet on `main`) |
-| N3 | GO/UP notice recording | Done 2026-11-30 (committed; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in N4's tree (see N4 results) |
+| N1 | Keep notices through a GTFS-RT supplement outage; invariant and source-gate amendments | Done 2026-11-30 (`d6af1ae0`; not yet on `main`) |
+| N2 | Notice history store, TTC recorder, retention | Done 2026-11-30 (`5e9d1607`; dev rows checked at N7; not yet on `main`) |
+| N3 | GO/UP notice recording | Done 2026-11-30 (`24beaa5c`; not yet on `main`). Dev check at N4 found a GO GTFS-RT update on every poll; fixed in `329f952c` (see N4 results) |
 | N4 | History API: modes, notice incidents, GO/UP advisory fix | Done 2026-11-30 (committed, `5434bc73`; not yet on `main`) |
-| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (committed; not yet on `main`) |
-| N6 | View for notice records, notification taps, browser coverage | Done 2026-11-30 (uncommitted, for review; not yet on `main`) |
-| N7 | Close: measurements, docs, claims, release | Not started |
+| N5 | Mode selector, remembered preference, mode-aware filters, notice cards | Done 2026-11-30 (`3ec8b835`; not yet on `main`) |
+| N6 | View for notice records, notification taps, browser coverage | Done 2026-11-30 (`2f27ebc8`; not yet on `main`) |
+| N7 | Close: measurements, docs, claims, release | Done 2026-12-01 except the production checks, which wait for the owner's deploy (see N7 results). Release 1.6.0 |
 
 Order: N1 → N2 → N3 → N4 → N5 → N6 → N7, one phase per session. N1 comes
 first because history would otherwise record every supplement outage as a
@@ -560,6 +560,124 @@ N6 handoff (for N7): measure with `all` on 30 days as planned; the stop index
 now also loads in Alert History when a past surface notice is on the page, so
 include one View in the measurement. Docs to update: the feature reference
 (notice View, Past Notice chip), testing (the new spec in `test:e2e`).
+
+### N7 results (2026-12-01)
+
+Rechecked at HEAD `c5d004d9` (N6 is `2f27ebc8`, plan 19 on top; clean tree).
+The N6 results and handoff held. N1–N6 are not on `main`, so production has
+none of this yet.
+
+**Dev, now.** The dev backend runs N4+ code (it answers `mode` and
+`noticeHistoryStartedAt`: TTC 2026-11-30 21:04:59 UTC, GO/UP 21:05:04). Dev
+notice history is about 9 hours old, with a gap while the dev backend was down
+(22:xx–06:xx UTC). The GO GTFS-RT churn N4 found stopped once the backend ran
+`329f952c`: one last `updated` per GO Bus notice (20 at 06:xx, the end time
+dropping out of the fingerprint), then none. Rows: TTC 23 opened, 12 updated,
+8 cleared; GO/UP 64 opened, 1,283 updated (all but 20 from the pre-fix churn,
+removed by retention 31 days after their notices end), 8 cleared.
+`notice_history_events` 1.4 MB, `notice_history_open` 104 kB. Responses, 30
+days, uncompressed (gzip level 6):
+
+| Network | Mode | Incidents (notices) | Events | Size |
+| --- | --- | --- | --- | --- |
+| TTC | rail | 286 (0) | 643 | 540 KB (42 KB) |
+| TTC | surface | 23 (23) | 43 | 47 KB (5 KB) |
+| TTC | all | 309 (23) | 686 | 587 KB (47 KB) |
+| GO/UP | rail | 177 (36) | 322 | 337 KB (29 KB) |
+| GO/UP | surface | 28 (28) | 1,316 | 946 KB (34 KB) |
+| GO/UP | all | 205 (64) | 1,638 | 1.28 MB (64 KB) |
+
+**Projected 30 days.** Dev can't show a month of notices yet, so the browser
+measurement used built payloads at N4's projection: dev's real rail incidents,
+plus dev's real notices cloned into 806 TTC and 260 GO/UP occurrences spread
+over 30 days, each opened and 95% cleared. TTC `all` came to 1,092 incidents,
+2.31 MB (N4 projected about 2.3 MB). TTC `surface` 1.77 MB, TTC `rail` 541 KB,
+GO/UP `all` 845 KB, `rail` 613 KB, `surface` 232 KB. Clones compress better
+than real text, so the 165 KB gzip of TTC `all` is low; at dev's real ratio
+(12×) expect about 190 KB on the wire.
+
+**Method.** The production test build in an isolated copy (port 4191),
+`mobile-chromium` (Pixel 5, 393×851), CDP `Emulation.setCPUThrottlingRate` 4,
+service workers blocked, `/api/alert-history` routed to the payloads. Each step
+was traced (`devtools.timeline`); "longest task" is the longest main-thread
+`RunTask`, "slowest event" the longest Event Timing entry (16 ms threshold).
+Opening = Alert History open on Today, then the 30 days chip (fetch, parse,
+filter, render). An empty-payload control isolates the panel's own cost. The
+smoke harness's `MockDate` (`installDismissedTransientUi`) was left out: it
+didn't change totals, but CPU profiles credited the app's date parsing to it.
+
+| Step (4× CPU, phone) | Longest task | Tasks > 50 ms (total) | Slowest event |
+| --- | --- | --- | --- |
+| TTC open 30d, `rail` (1.5.0's volume) | 588 ms | 4 (811 ms) | 56 ms |
+| TTC open 30d, `surface` | 505 ms | 4 (915 ms) | 88 ms |
+| TTC open 30d, `all` | 459 ms | 4 (1,045 ms) | 72 ms |
+| GO/UP open 30d, `rail` / `surface` / `all` | 526 / 628 / 534 ms | 10 (1.15–1.32 s) | 88–104 ms |
+| Empty control, any mode | 25–46 ms | 0 | 48–64 ms |
+| Switch mode (TTC, GO/UP) | 272–573 ms | 4–15 (0.77–1.49 s) | 72–88 ms |
+| Type "detour", TTC `rail` | 536 ms | 7 (876 ms) | 88 ms |
+| Type "detour", TTC `surface` | 543 ms | 16 (3.13 s) | 352 ms |
+| Type "detour", TTC `all` | 575 ms | 16 (4.23 s) | **592 ms** |
+| Type "station", GO/UP `rail` / `surface` / `all` | 478 / 639 / 513 ms | 12–24 (1.28–2.93 s) | 80 / 432 / 192 ms |
+| View on a past TTC surface notice (System Map to Map View) | 543 ms | 10 (1.50 s) | 552 ms |
+
+(Typing rows ran with the CPU profiler on, which adds a little; an earlier run
+without it gave TTC `all` 488–592 ms for the slowest event.)
+
+Readings:
+
+- **Opening and switching don't grow with the payload.** The longest task is
+  rendering the first page of 50 cards (about 200 ms each of style and layout
+  inside it), the same at 541 KB (`rail`, as 1.5.0) and 2.3 MB (`all`). `all`
+  adds about 230 ms of long-task time over `rail` on TTC. The click's own event
+  stays under 105 ms because the render waits for the fetch.
+- **Search is the cost, and it is client-side filtering, not the payload.** A
+  CPU profile of TTC `all` typing puts it in `filterAndSortAlertHistory`
+  (`src/components/alert-history-filters.ts`): every pass re-parses each event's
+  ISO time to find the latest (`selectLatestEvent`, `eventTimestamp`), the
+  period's `since` and `until` once per event (`eventFallsWithinWindow`), and
+  both items' times in the sort comparator (`getEventTimestamp`). `AlertHistoryTimeline` runs that pass, with its sort, for the list,
+  the three status counts, the two trigger counts, and twice for every Line /
+  Route and Type option (`countHistoryOption`; the menus' children are built
+  on every render, open or not). On the projected TTC `all` that is about 95
+  full passes over 1,092 incidents per deferred keystroke. The option count
+  grows with routes, and the clones name only 31 TTC routes, so a real month
+  (more distinct routes) will be slower than measured. `rail` stays at
+  88 ms because it has 6 lines and 286 incidents.
+- **View** on a past notice: the 520 ms React commit is the System Map
+  switching to the Map View (plan 15's path). Not compared with Service
+  Notices' own View.
+
+**Decision: `all` stays one unpaginated response.** Pagination wouldn't fix
+search: search, counts and filters run over the whole period in the browser,
+so a paginated `all` would need server-side search and counts. Opening `all`
+costs what opening `rail` costs today. **Recommended follow-up (not done
+here):** compute the counts in one pass per render (group the filtered set by
+line or route and by type rather than refiltering per option), skip the sort
+for counts, and parse each incident's times once per response (a `WeakMap`
+like `searchIndex`) and the window bounds once per pass. Re-measure with this
+harness after.
+
+**Production, outstanding** (read-only, after the owner deploys N1–N6; nothing
+here is deployed yet): events per day for each network (`notice_history_events`
+by `network`, `state`, day); `notice_history_events`, `notice_history_open` and
+`notice_history_networks` sizes; one cleanup run's log line
+(`surfaceNotices=… noticeHistoryEvents=…`, the first run 10 minutes after the
+deploy, then daily); `linewatch_notice_history_recorder_failures_total`; and
+`noticeHistoryStartedAt` from `/api/alert-history?network=ttc|regional&mode=all`.
+Also confirm no GO/UP `updated` churn (N4's defect ships fixed in `329f952c`).
+
+**Docs:** feature reference (Alert History modes and remembered choice, notice
+cards, View for listed and past notices, the Viewing Past Notice banner, taps
+opening the train mode, a backend note on recording and retention), README
+(Alert History claims and the No Longer Listed boundary), operations guide
+(daily cleanup and its retention variables, including
+`LINEWATCH_MAINTENANCE_NOTICE_HISTORY_RETENTION`, default and minimum `P31D`),
+testing (`alert-history-modes.spec.ts` in `test:e2e`).
+
+**Release 1.6.0** (owner's choice, 2026-12-01), "Streetcar, bus and GO Bus
+notices in Alert History". It also covers what else ships with this branch:
+plan 19's My Stations boards and `1995dc40`'s My Commutes direction status.
+1.5.0's note stops announcing on launch.
 
 ## Decisions
 

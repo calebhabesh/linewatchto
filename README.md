@@ -19,7 +19,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
 | What is happening at my station? | Station details, source-labeled live or scheduled arrivals, surface connections, TTC bus and streetcar and GO bus stop departures (each time labeled live or scheduled), accessibility outages, and **My Stations** bookmarks. |
 | Which stop do I want? | One search box for lines, stations and notices, plus every TTC and GO route and surface stop, by stop number, route number or street names in either order. Results come from the published schedule and are not service status. Route panels list a route's notices and its stops by direction. **Stops Near Me** asks for location only when tapped and keeps the position on the device; Recent Stops stay in the browser. Stops have links (`?stop=7658`, `?network=regional&stop=00008`). |
 | What is coming up? | Planned advisories, searchable service notices with a View that shows their stops or routes on the Map View (selection only, not service status), and station-specific information. |
-| What has happened over time? | Alert lifecycle history and dedicated TTC (`/ttc/analytics`) and GO/UP (`/go-up/analytics`) Reliability Analytics pages with station-weighted disruption classes (Service Stopped, Delays, Slow Zones), interactive charts, episode drill-down, CSV export, and explicit polling and schedule coverage boundaries over any date range with history. |
+| What has happened over time? | Alert History: rail alert lifecycles, plus 30 days of TTC streetcar and bus notices and GO Bus and GO/UP service notices, recorded from release 1.6.0 on, behind an All / trains / surface selector each network remembers. Dedicated TTC (`/ttc/analytics`) and GO/UP (`/go-up/analytics`) Reliability Analytics pages with station-weighted disruption classes (Service Stopped, Delays, Slow Zones), interactive charts, episode drill-down, CSV export, and explicit polling and schedule coverage boundaries over any date range with history. |
 
 <table>
   <tr>
@@ -124,7 +124,7 @@ flowchart TD
     snapshot -->|No| fallback["Labeled fixtures /<br/>unavailable state"]
 ```
 
-Fresh alerts do not establish live arrivals or train positions. Estimated train markers are conservative schematic placements, not physical GPS tracking, in both the System Map and Map View. Surface notices and accessibility outages do not become rail disruption overlays or commute impacts. See the [domain invariants](docs/domain-invariants.md) for the exact boundaries.
+Fresh alerts do not establish live arrivals or train positions. Estimated train markers are conservative schematic placements, not physical GPS tracking, in both the System Map and Map View. Surface notices and accessibility outages do not become rail disruption overlays or commute impacts. In Alert History a notice that is no longer listed reads as No Longer Listed, never as service restored. See the [domain invariants](docs/domain-invariants.md) for the exact boundaries.
 
 ## Run locally
 
