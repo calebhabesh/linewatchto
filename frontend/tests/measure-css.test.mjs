@@ -235,7 +235,7 @@ describe("CSS measurement tool (Chunk C1)", () => {
     assert.equal(metrics.graph.fileCount, 52, "resolved graph must contain 52 modular files");
     assert.ok(metrics.graph.rules > 5000, "resolved graph must report over 5000 parsed rules");
     assert.ok(metrics.graph.decls > 15000, "resolved graph must report over 15000 declarations");
-    assert.equal(metrics.graph.importants, 431, "resolved graph !important must match baseline ceiling (431)");
+    assert.equal(metrics.graph.importants, 414, "resolved graph !important must match baseline ceiling (414)");
     assert.equal(metrics.graph.classSubstrings, 15, "resolved graph class-substrings must match ceiling (15)");
     assert.equal(metrics.graph.keyframes, 82, "resolved graph keyframes must match unique definitions (82)");
     assert.equal(metrics.graph.duplicateKeyframes.length, 0, "resolved graph must have zero duplicate keyframe names");

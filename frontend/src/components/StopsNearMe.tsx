@@ -159,8 +159,10 @@ function StatusMessage({ state }: { state: NearMeState }) {
     default:
       break;
   }
+  const lowAccuracy = state.status === "ready" && state.lowAccuracy;
+  const caution = lowAccuracy || state.status === "denied" || state.status === "no-fix" || state.status === "unsupported";
   return (
-    <p className="stops-near-me-status" role="status" data-near-me-state={state.status} data-near-me-low-accuracy={state.status === "ready" && state.lowAccuracy ? "true" : undefined}>
+    <p className={caution ? "stops-near-me-status is-caution" : "stops-near-me-status"} role="status" data-near-me-state={state.status} data-near-me-low-accuracy={lowAccuracy ? "true" : undefined}>
       {message}
     </p>
   );

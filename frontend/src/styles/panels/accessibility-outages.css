@@ -79,3 +79,12 @@
   border: 1px solid #ffffff;
   box-shadow: none;
 }
+
+/* Outage cards take the rim light (card-elevation.css) in their line's colour (--edge, set inline). */
+.accessibility-outage-card {
+  --edge-card: #ffffff;
+}
+
+.dark .accessibility-outage-card {
+  --edge-card: #161a23;
+}

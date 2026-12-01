@@ -133,9 +133,9 @@ describe("unified search alert group headings", () => {
     assert.match(globalCss, /\.dark \.station-search-input\s*\{[\s\S]*?border:\s*none\s*!important;/);
 
     assert.match(globalCss, /\.global-search-category-shortcuts button,\s*\.global-search-browse-alerts button\s*\{[\s\S]*?border:\s*none\s*!important;/);
-    assert.match(globalCss, /\.global-search-impact-result\s*\{[\s\S]*?border:\s*none\s*!important;/);
-    // The alert menus' filament: a thin tinted left edge in the alert type's colour.
-    assert.match(globalCss, /\.global-search-impact-result\s*\{[\s\S]*?border-left:\s*1\.5px solid rgba\(var\(--impact-accent-rgb\)/);
+    // The alert menus' rim light (card-elevation.css), in the alert type's colour.
+    assert.match(globalCss, /:is\([^)]*\.global-search-impact-result[^)]*\)\s*\{[^}]*--edge-background:/);
+    assert.match(globalCss, /\.global-search-impact-result\.reduced-speed-zone\s*\{[^}]*--edge:\s*#f59e0b;/);
 
     // Header container is completely opaque
     assert.match(globalCss, /\.station-search-stations-column-header\s*\{[\s\S]*?opacity:\s*1\s*!important;/);

@@ -26,7 +26,7 @@ const ENTRY_STYLESHEET_PATH = getAppStylesheetGraphFiles()[0];
  * will reduce these numbers; they may NEVER increase.
  */
 const BASELINE_CEILINGS = {
-  GRAPH_IMPORTANT_DECLARATIONS: 431,
+  GRAPH_IMPORTANT_DECLARATIONS: 414,
   GRAPH_CLASS_SUBSTRING_SELECTORS: 15,
   GLOBALS_IMPORTANT_DECLARATIONS: 0,
   GLOBALS_CLASS_SUBSTRING_SELECTORS: 0,
@@ -105,6 +105,40 @@ function findCssFilesInDirectory(dir) {
 }
 
 describe("CSS architecture guardrails", () => {
+  describe("rim light (alert-toned card edges)", () => {
+    const CARD_ELEVATION_PATH = join(STYLES_DIR, "shell", "card-elevation.css");
+
+    function rimLightLists() {
+      const css = stripCssComments(readStylesheet(CARD_ELEVATION_PATH));
+      const lists = [...css.matchAll(/(?:^|\n)(\.high-contrast )?:is\(([^)]*)\)\s*\{/g)].map((match) => ({
+        highContrast: Boolean(match[1]),
+        selectors: match[2].split(",").map((selector) => selector.trim()).filter(Boolean).sort(),
+      }));
+      return {
+        draw: lists.filter((list) => !list.highContrast && list.selectors.length > 4),
+        highContrast: lists.filter((list) => list.highContrast && list.selectors.length > 4),
+      };
+    }
+
+    it("draws the rim light from one list, and high contrast frames the same cards", () => {
+      const { draw, highContrast } = rimLightLists();
+      assert.equal(draw.length, 1, "card-elevation.css should draw the rim light from a single :is() list; theme values belong in the --rim-* tokens");
+      assert.equal(highContrast.length, 1, "card-elevation.css should hold one high-contrast :is() list for the rim light");
+      assert.deepEqual(highContrast[0].selectors, draw[0].selectors, "every rim-lit card needs a high-contrast frame, and vice versa");
+    });
+
+    it("keeps cards from redrawing the retired left-edge filament in their own stylesheets", () => {
+      const offenders = [];
+      for (const file of findCssFilesInDirectory(SRC_DIR)) {
+        const css = stripCssComments(readStylesheet(file));
+        if (/inset\s+[23]px\s+0\s+\d+px\s+-1px/.test(css)) {
+          offenders.push(relative(FRONTEND_DIR, file));
+        }
+      }
+      assert.deepEqual(offenders, [], "use the rim light in card-elevation.css (set --edge and add the card to its list) instead of an inset left glow");
+    });
+  });
+
   describe("entry manifest integrity", () => {
     it("enforces that entry stylesheet contains only approved Tailwind setup, @import directives, and comments", () => {
       const content = readStylesheet(ENTRY_STYLESHEET_PATH);

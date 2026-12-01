@@ -46,6 +46,12 @@
   --mobile-scroll-indicator-thumb: #7d828c;
   --mobile-scroll-indicator-thumb-hover: #575d68;
   --mobile-card-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  /* Rim light (card-elevation.css): the neutral rim, tint wash and edge glow of alert-toned cards. */
+  --rim-surface: #f8fafc;
+  --rim-line: rgba(15, 23, 42, 0.1);
+  --rim-wash: 7%;
+  --rim-wash-soft: 2%;
+  --rim-glow: 35%;
   /* Shared surface & elevation tokens */
   --surface-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.75);
   --surface-sheen-strong: inset 0 1px 0 rgba(255, 255, 255, 0.85);
@@ -128,6 +134,11 @@
   --mobile-scroll-indicator-thumb: #6e7789;
   --mobile-scroll-indicator-thumb-hover: #aeb8ca;
   --mobile-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --rim-surface: #12151c;
+  --rim-line: rgba(255, 255, 255, 0.08);
+  --rim-wash: 10%;
+  --rim-wash-soft: 3%;
+  --rim-glow: 70%;
   /* Shared surface & elevation tokens */
   --surface-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --surface-sheen-strong: inset 0 1px 0 rgba(255, 255, 255, 0.08);

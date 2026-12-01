@@ -137,8 +137,12 @@
 /* Rim light: the edge of alert-toned cards. A 1px rim runs all round: the card's tone
    (--edge, a colour each card type sets) on the left, wrapping both corners and fading
    into a faint neutral rim, with a tint wash inside and a soft glow off the left edge.
-   This one rule draws it for every card below; a card on another surface sets
-   --edge-card-light / --edge-card-dark. */
+   This one rule draws it for every card in the list below, in every theme: the theme's
+   values are the --rim-* tokens (themes.css). A card on another surface sets --edge-card,
+   and a floating card sets --edge-elevation for its drop shadow.
+   To give a card the rim light, add it to this list and to the high-contrast list below
+   (css-architecture-guardrails checks they match), and set its --edge; never redraw the
+   edge with a border-left and inset glow in the card's own stylesheet. */
 .alert-card.rsz-card-border,
 .station-impact-card.rsz-card-border,
 .station-impact-card[data-station-impact-tone="reduced-speed-zone"],
@@ -206,57 +210,26 @@
   .upcoming-advisory,
   .surface-notices-body .surface-notice-route-group,
   .regional-trip-change-card,
-  .notification-tap-notice
+  .notification-tap-notice,
+  .rotated-map-selection-card,
+  .overlap-chooser-choice,
+  .global-search-impact-result,
+  .accessibility-outage-card,
+  .surface-stop-notices li,
+  .stops-near-me-status.is-caution
 ) {
-  --edge-surface: var(--edge-card-light, #f8fafc);
-  --edge-rim: rgba(15, 23, 42, 0.1);
-  --edge-wash: 7%;
-  --edge-wash-soft: 2%;
-  --edge-glow: 35%;
+  --edge-surface: var(--edge-card, var(--rim-surface, #f8fafc));
+  --edge-rim: var(--rim-line, rgba(15, 23, 42, 0.1));
+  --edge-wash: var(--rim-wash, 7%);
+  --edge-wash-soft: var(--rim-wash-soft, 2%);
+  --edge-glow: var(--rim-glow, 35%);
   --edge-background:
     linear-gradient(90deg, color-mix(in srgb, var(--edge) var(--edge-wash), transparent) 0%, color-mix(in srgb, var(--edge) var(--edge-wash-soft), transparent) 16px, transparent 36px) padding-box,
     linear-gradient(var(--edge-surface), var(--edge-surface)) padding-box,
     linear-gradient(90deg, color-mix(in srgb, var(--edge) 95%, transparent) 0px, color-mix(in srgb, var(--edge) 50%, transparent) 12px, var(--edge-rim) 80px, var(--edge-rim) 100%) border-box;
   background: var(--edge-background);
   border: 1px solid transparent;
-  box-shadow: -3px 0 12px -7px color-mix(in srgb, var(--edge) var(--edge-glow), transparent), var(--mobile-card-shadow);
-}
-
-.dark :is(
-  .alert-card.rsz-card-border,
-  .station-impact-card.rsz-card-border,
-  .station-impact-card[data-station-impact-tone="reduced-speed-zone"],
-  .compact-impact-list-item.rsz-card-border,
-  .commute-card.warning,
-  .saved-station-rich-row.is-affected,
-  .alert-card.delay-card-border,
-  .station-impact-card.delay-card-border,
-  .station-impact-card[data-station-impact-tone="delay"],
-  .compact-impact-list-item.delay-card-border,
-  .alert-card.suspension-card-border,
-  .station-impact-card.suspension-card-border,
-  .station-impact-card[data-station-impact-tone="active"],
-  .compact-impact-list-item.suspension-card-border,
-  .commute-card.danger,
-  .closure-card.planned-closure-card-border,
-  .alert-card.planned-closure-card-border,
-  .station-impact-card.planned-closure-card-border,
-  .station-impact-card[data-station-impact-tone="planned"],
-  .compact-impact-list-item.planned-closure-card-border,
-  .commute-card.planned,
-  .commute-card.ok,
-  .saved-station-rich-row.is-clear,
-  .alert-history-item,
-  .upcoming-advisory,
-  .surface-notices-body .surface-notice-route-group,
-  .regional-trip-change-card,
-  .notification-tap-notice
-) {
-  --edge-surface: var(--edge-card-dark, #12151c);
-  --edge-rim: rgba(255, 255, 255, 0.08);
-  --edge-wash: 10%;
-  --edge-wash-soft: 3%;
-  --edge-glow: 70%;
+  box-shadow: -3px 0 12px -7px color-mix(in srgb, var(--edge) var(--edge-glow), transparent), var(--edge-elevation, var(--mobile-card-shadow));
 }
 
 .alert-card.is-active,
@@ -530,7 +503,13 @@
   .upcoming-advisory,
   .surface-notices-body .surface-notice-route-group,
   .regional-trip-change-card,
-  .notification-tap-notice
+  .notification-tap-notice,
+  .rotated-map-selection-card,
+  .overlap-chooser-choice,
+  .global-search-impact-result,
+  .accessibility-outage-card,
+  .surface-stop-notices li,
+  .stops-near-me-status.is-caution
 ) {
   background: #000000;
   border: 1px solid #ffffff;
@@ -746,13 +725,6 @@ button.station-detail-disruption-card:focus-visible {
 
 .station-access-outage-count.station-disruption-count {
   background: #ea580c;
-}
-
-.station-detail-panel [data-station-section="station-impacts"] .station-impact-card,
-.station-detail-panel [data-station-section="station-impacts"] .border-l-2 {
-  border-top: none;
-  border-right: none;
-  border-bottom: none;
 }
 
 /* High contrast preservation for station submenu */

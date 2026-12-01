@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import React, { useState } from "react";
+import React, { useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
 import { ImpactCardMapButton } from "./ImpactCardFields";
@@ -349,8 +349,8 @@ export function AccessibilityOutagesPanel({
                                 {station.outages.map((outage) => (
                                   <div
                                     key={outage.id}
-                                    className="p-3 rounded border border-transparent bg-white dark:bg-[#161a23] border-l-2 shadow-xs"
-                                    style={{ borderLeftColor: group.color }}
+                                    className="accessibility-outage-card p-3 rounded-lg"
+                                    style={{ "--edge": group.color } as CSSProperties}
                                   >
                                     <h4 className="text-xs font-normal text-slate-900 dark:text-white mb-1">
                                       {outage.title}

@@ -181,13 +181,6 @@
 
 .overlap-chooser-choice {
   align-items: center;
-  background: rgba(15, 23, 42, 0.04);
-  border: none !important;
-  border-left-width: 2px;
-  border-left-style: solid;
-  border-top-color: transparent;
-  border-right-color: transparent;
-  border-bottom-color: transparent;
   border-radius: 10px;
   color: inherit;
   cursor: pointer;
@@ -205,144 +198,41 @@
     transform 150ms ease;
 }
 
-.dark .overlap-chooser-choice {
-  background: #12151c;
-}
-
+/* The rim light (card-elevation.css) draws the edge, in the alert's tone. */
 .overlap-chooser-choice.rsz-card-border,
 .overlap-chooser-choice.reduced-speed-zone {
-  border-left: 2px solid rgba(245, 158, 11, 0.85) !important;
-  box-shadow: inset 2px 0 6px -1px rgba(245, 158, 11, 0.20);
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.07) 0%, rgba(245, 158, 11, 0.02) 12px, transparent 24px), #f8fafc;
-  /* rgba(245, 158, 11, 0.42) */
-}
-.dark .overlap-chooser-choice.rsz-card-border,
-.dark .overlap-chooser-choice.reduced-speed-zone {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.04) 14px, transparent 30px), #12151c;
+  --edge: #f59e0b;
 }
 
 .overlap-chooser-choice.delay-card-border,
 .overlap-chooser-choice.delay {
-  border-left: 2px solid rgba(254, 236, 65, 0.85) !important;
-  box-shadow: inset 2px 0 6px -1px rgba(254, 236, 65, 0.20);
-  background: linear-gradient(90deg, rgba(254, 236, 65, 0.07) 0%, rgba(254, 236, 65, 0.02) 12px, transparent 24px), #f8fafc;
-}
-.dark .overlap-chooser-choice.delay-card-border,
-.dark .overlap-chooser-choice.delay {
-  background: linear-gradient(90deg, rgba(254, 236, 65, 0.11) 0%, rgba(254, 236, 65, 0.035) 14px, transparent 30px), #12151c;
+  --edge: #feec41;
 }
 
 .overlap-chooser-choice.suspension-card-border,
 .overlap-chooser-choice.suspension {
-  border-left: 2px solid rgba(239, 68, 68, 0.85) !important;
-  box-shadow: inset 2px 0 6px -1px rgba(239, 68, 68, 0.20);
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.07) 0%, rgba(239, 68, 68, 0.02) 12px, transparent 24px), #f8fafc;
-}
-.dark .overlap-chooser-choice.suspension-card-border,
-.dark .overlap-chooser-choice.suspension {
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.12) 0%, rgba(239, 68, 68, 0.04) 14px, transparent 30px), #12151c;
+  --edge: #ef4444;
 }
 
 .overlap-chooser-choice.planned-closure-card-border,
 .overlap-chooser-choice.planned-closure {
-  border-left: 2px solid rgba(59, 130, 246, 0.85) !important;
-  box-shadow: inset 2px 0 6px -1px rgba(59, 130, 246, 0.20);
-  background: linear-gradient(90deg, rgba(59, 130, 246, 0.07) 0%, rgba(59, 130, 246, 0.02) 12px, transparent 24px), #f8fafc;
-}
-.dark .overlap-chooser-choice.planned-closure-card-border,
-.dark .overlap-chooser-choice.planned-closure {
-  background: linear-gradient(90deg, rgba(59, 130, 246, 0.12) 0%, rgba(59, 130, 246, 0.04) 14px, transparent 30px), #12151c;
+  --edge: #3b82f6;
 }
 
-/* Evident, prominent hover and selection highlights */
-.overlap-chooser-choice:hover,
-.overlap-chooser-choice:focus-visible,
-.overlap-chooser-choice.selected {
+/* Hover, focus and the keyboard selection shade the surface and deepen the tone's wash and glow. */
+.overlap-chooser-list .overlap-chooser-choice:is(:hover, :focus-visible, .selected) {
+  --edge-card: #e8edf4;
+  --edge-wash: 16%;
+  --edge-wash-soft: 5%;
+  --edge-glow: 70%;
   outline: none;
 }
 
-.overlap-chooser-choice.delay:hover,
-.overlap-chooser-choice.delay:focus-visible,
-.overlap-chooser-choice.delay.selected {
-  border-left-color: #fde047 !important;
-  box-shadow:
-    inset 3px 0 10px -1px rgba(254, 236, 65, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 2px 8px rgba(15, 23, 42, 0.08);
-  background: linear-gradient(90deg, rgba(254, 236, 65, 0.16) 0%, rgba(254, 236, 65, 0.04) 30px, transparent 60px), #e8edf4;
-}
-.dark .overlap-chooser-choice.delay:hover,
-.dark .overlap-chooser-choice.delay:focus-visible,
-.dark .overlap-chooser-choice.delay.selected {
-  border-left-color: #fef08a !important;
-  box-shadow:
-    inset 3px 0 12px -1px rgba(254, 236, 65, 0.50),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 12px rgba(0, 0, 0, 0.40);
-  background: linear-gradient(90deg, rgba(254, 236, 65, 0.24) 0%, rgba(254, 236, 65, 0.08) 32px, transparent 68px), #232a38;
-}
-
-.overlap-chooser-choice.planned-closure:hover,
-.overlap-chooser-choice.planned-closure:focus-visible,
-.overlap-chooser-choice.planned-closure.selected {
-  border-left-color: #3b82f6 !important;
-  box-shadow:
-    inset 3px 0 10px -1px rgba(59, 130, 246, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 2px 8px rgba(15, 23, 42, 0.08);
-  background: linear-gradient(90deg, rgba(59, 130, 246, 0.16) 0%, rgba(59, 130, 246, 0.04) 30px, transparent 60px), #e8edf4;
-}
-.dark .overlap-chooser-choice.planned-closure:hover,
-.dark .overlap-chooser-choice.planned-closure:focus-visible,
-.dark .overlap-chooser-choice.planned-closure.selected {
-  border-left-color: #60a5fa !important;
-  box-shadow:
-    inset 3px 0 12px -1px rgba(59, 130, 246, 0.50),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 12px rgba(0, 0, 0, 0.40);
-  background: linear-gradient(90deg, rgba(59, 130, 246, 0.25) 0%, rgba(59, 130, 246, 0.08) 32px, transparent 68px), #232a38;
-}
-
-.overlap-chooser-choice.suspension:hover,
-.overlap-chooser-choice.suspension:focus-visible,
-.overlap-chooser-choice.suspension.selected {
-  border-left-color: #ef4444 !important;
-  box-shadow:
-    inset 3px 0 10px -1px rgba(239, 68, 68, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 2px 8px rgba(15, 23, 42, 0.08);
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.16) 0%, rgba(239, 68, 68, 0.04) 30px, transparent 60px), #e8edf4;
-}
-.dark .overlap-chooser-choice.suspension:hover,
-.dark .overlap-chooser-choice.suspension:focus-visible,
-.dark .overlap-chooser-choice.suspension.selected {
-  border-left-color: #f87171 !important;
-  box-shadow:
-    inset 3px 0 12px -1px rgba(239, 68, 68, 0.50),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 12px rgba(0, 0, 0, 0.40);
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.25) 0%, rgba(239, 68, 68, 0.08) 32px, transparent 68px), #232a38;
-}
-
-.overlap-chooser-choice.reduced-speed-zone:hover,
-.overlap-chooser-choice.reduced-speed-zone:focus-visible,
-.overlap-chooser-choice.reduced-speed-zone.selected {
-  border-left-color: #f59e0b !important;
-  box-shadow:
-    inset 3px 0 10px -1px rgba(245, 158, 11, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 2px 8px rgba(15, 23, 42, 0.08);
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16) 0%, rgba(245, 158, 11, 0.04) 30px, transparent 60px), #e8edf4;
-}
-.dark .overlap-chooser-choice.reduced-speed-zone:hover,
-.dark .overlap-chooser-choice.reduced-speed-zone:focus-visible,
-.dark .overlap-chooser-choice.reduced-speed-zone.selected {
-  border-left-color: #fbbf24 !important;
-  box-shadow:
-    inset 3px 0 12px -1px rgba(245, 158, 11, 0.50),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 12px rgba(0, 0, 0, 0.40);
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.25) 0%, rgba(245, 158, 11, 0.08) 32px, transparent 68px), #232a38;
+.dark .overlap-chooser-list .overlap-chooser-choice:is(:hover, :focus-visible, .selected) {
+  --edge-card: #232a38;
+  --edge-wash: 24%;
+  --edge-wash-soft: 8%;
+  --edge-glow: 100%;
 }
 
 .overlap-chooser-choice:active {

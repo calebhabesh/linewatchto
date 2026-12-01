@@ -758,12 +758,12 @@ describe("asset-backed map layering", () => {
     assert.match(globalCss, /\.overlap-chooser-surface\s*\{[^}]*border:\s*none\s*!important;[^}]*height:\s*fit-content;/s);
     assert.match(globalCss, /\.overlap-chooser-portal\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*45;[^}]*height:\s*fit-content\s*!important;/s);
     assert.match(globalCss, /\.overlap-chooser-header-count/);
-    assert.match(globalCss, /\.overlap-chooser-choice\s*\{[^}]*border-left-width:\s*2px;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\s*\{[^}]*border:\s*none\s*!important;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\.delay\s*\{[^}]*border-left:\s*2px solid rgba\(254,\s*236,\s*65,\s*0\.85\)\s*!important;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\.planned-closure\s*\{[^}]*border-left:\s*2px solid rgba\(59,\s*130,\s*246,\s*0\.85\)\s*!important;/s);
+    // Choices take the alert cards' rim light (card-elevation.css), toned by alert kind.
+    assert.match(globalCss, /:is\([^)]*\.overlap-chooser-choice[^)]*\)\s*\{[^}]*--edge-background:/);
+    assert.match(globalCss, /\.overlap-chooser-choice\.delay\s*\{[^}]*--edge:\s*#feec41;/s);
+    assert.match(globalCss, /\.overlap-chooser-choice\.planned-closure\s*\{[^}]*--edge:\s*#3b82f6;/s);
+    assert.match(globalCss, /\.overlap-chooser-choice\.reduced-speed-zone\s*\{[^}]*--edge:\s*#f59e0b;/s);
     assert.match(globalCss, /\.overlap-chooser-list\s*\{[^}]*grid-auto-rows:\s*max-content;[^}]*margin-right:\s*-6px;[^}]*padding-right:\s*6px;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\.reduced-speed-zone\s*\{[^}]*rgba\(245,\s*158,\s*11,\s*0\.42\)/s);
     assert.match(globalCss, /\.motion-paused \.overlap-chooser-surface/);
     assert.match(globalCss, /@media \(max-width:\s*640px\)\s*\{[\s\S]*?\.overlap-chooser-choice-copy\s*\{[^}]*--chooser-choice-heading-size:\s*14px;/s);
     assert.match(globalCss, /@media \(max-width:\s*640px\)\s*\{[\s\S]*?\.overlap-chooser-object\.open \.overlap-chooser-surface\s*\{[^}]*animation:\s*none;/s);
