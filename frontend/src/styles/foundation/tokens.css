@@ -23,6 +23,9 @@
   --station-selection-accent-rgb: 129 201 255;
   /* Keyboard focus ring for My Stations and My Commutes controls (sky 500, legible on both themes). */
   --focus-ring: #0ea5e9;
+  /* Clear room on each side of a section seam (utilities/dividers.css), taken from My Commutes'
+     cards: 12px from the line to the nearest visible content. */
+  --divider-gap: 12px;
   --mobile-announcement-chip-height: var(--mobile-top-action-button-size);
   --mobile-regional-announcement-chip-height: var(--mobile-top-action-button-size);
   --mobile-edge-inset: clamp(10px, 4vw, 16px);

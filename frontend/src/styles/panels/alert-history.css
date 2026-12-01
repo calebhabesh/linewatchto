@@ -915,11 +915,13 @@
 }
 
 .alert-history-details {
-  border-top: 1px solid rgba(100, 116, 139, 0.18);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   color: rgb(100, 116, 139);
   font-size: 0.72rem;
-  margin-top: 0.12rem;
-  padding-top: 0.42rem;
+  /* .alert-history-content's 0.42rem gap is part of the seam's room above. */
+  margin-top: calc(var(--divider-gap) - 0.42rem);
+  padding-top: var(--divider-gap);
 }
 
 .alert-history-details summary {
@@ -1105,7 +1107,6 @@
 
 .dark .alert-history-details,
 .high-contrast .alert-history-details {
-  border-top-color: rgba(203, 213, 225, 0.16);
   color: rgb(203, 213, 225);
 }
 

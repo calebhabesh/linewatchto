@@ -555,7 +555,7 @@
   --impact-summary-row-gap: 6px;
   color: inherit;
   min-height: 32px;
-  padding: 4px 0 6px;
+  padding: 4px 0 var(--divider-gap);
   text-align: left;
   width: 100%;
 }
@@ -731,15 +731,13 @@
 }
 
 /* A divider under the alerts, as above Surface Connections, sets them apart
-   from the arrivals. */
+   from the arrivals. Under it, the board's 4px gap and the 4px each row holds
+   above its tiles make up the rest of the seam's room. */
 .saved-station-board .saved-station-disruption-disclosure {
   border: 0;
-  border-bottom: 1px solid rgba(100, 116, 139, 0.18);
-  margin: 0 0 4px;
-}
-
-.dark .saved-station-board .saved-station-disruption-disclosure {
-  border-bottom-color: #1d2230;
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  margin: 0 0 calc(var(--divider-gap) - 8px);
 }
 
 .saved-station-disruption-disclosure.is-open .saved-commute-impact-content-wrapper {
@@ -754,7 +752,7 @@
 .saved-station-disruption-list,
 .saved-station-disruption-disclosure .saved-commute-impact-list.saved-station-disruption-list {
   margin-top: 0;
-  padding: 6px 0 8px;
+  padding: 6px 0 var(--divider-gap);
 }
 
 /* ==========================================================================
@@ -1228,17 +1226,18 @@
 }
 
 .saved-station-board-footer {
-  border-top: 1px solid rgba(100, 116, 139, 0.18);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   color: rgb(100, 116, 139);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  margin: 6px 0 0;
-  padding-top: 6px;
+  /* The board's 4px gap and a row's 4px under its tiles make up the rest. */
+  margin: calc(var(--divider-gap) - 8px) 0 0;
+  padding-top: var(--divider-gap);
 }
 
 .dark .saved-station-board-footer {
-  border-top-color: #1d2230;
   color: #8a95a8;
 }
 
@@ -1283,15 +1282,14 @@
    ========================================================================== */
 
 /* Below the arrivals, behind a divider: a toggle row, starred routes while
-   collapsed, and every route once open. */
+   collapsed, and every route once open. Above the line, the board's 4px gap and
+   the 4px under the last row's tiles make up the seam's room; below it, the
+   toggle's 34px row holds 7px over its label. */
 .saved-station-surface {
-  border-top: 1px solid rgba(100, 116, 139, 0.18);
-  margin-top: 6px;
-  padding-top: 2px;
-}
-
-.dark .saved-station-surface {
-  border-top-color: #1d2230;
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  margin-top: calc(var(--divider-gap) - 8px);
+  padding-top: calc(var(--divider-gap) - 7px);
 }
 
 .saved-station-surface-toggle {

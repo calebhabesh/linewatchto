@@ -714,7 +714,7 @@ export function SurfaceNoticesPanel({
                             </div>
                           ) : null}
 
-                          <div className="surface-notice-description mx-3.5 mb-3 border-b border-black/10 pb-3 dark:border-white/10">
+                          <div className="surface-notice-description mx-3.5 mb-3 divider-seam-bottom">
                             {!regional ? <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">{notice.title}</p> : null}
                             {surfaceNoticeEmphasis(notice) === "no-service" && notice.category !== "no-service" ? <p className="mb-2 text-xs font-bold text-red-700 dark:text-red-300">Includes no-service periods</p> : null}
                             {notice.description && notice.description !== notice.title ? <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{notice.description}</p> : null}

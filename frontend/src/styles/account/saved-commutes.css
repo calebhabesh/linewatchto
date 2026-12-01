@@ -363,8 +363,9 @@
 }
 
 .saved-commute-impact-disclosure {
-  border-bottom: 1px solid rgba(100, 116, 139, 0.2);
-  border-top: 1px solid rgba(100, 116, 139, 0.2);
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  border-top: 1px solid var(--divider-color);
   margin-top: 1rem;
 }
 
@@ -555,14 +556,15 @@
   font-weight: 750;
 }
 
-/* A card's dividers (above and below its disruptions) keep 12px on each side, open or closed. */
+/* A card's dividers (above and below its disruptions) keep --divider-gap on each side, open or
+   closed. These cards set the standard every seam follows. */
 .commute-card .commute-disruptions {
-  margin-top: 0.75rem;
+  margin-top: var(--divider-gap);
 }
 
 .commute-card .commute-disruptions > .saved-commute-impact-summary {
-  padding-bottom: 0.75rem;
-  padding-top: 0.7rem;
+  padding-bottom: var(--divider-gap);
+  padding-top: var(--divider-gap);
 }
 
 .commute-card .commute-disruptions[open] .saved-commute-impact-content > :last-child {
@@ -571,18 +573,19 @@
 
 .commute-card .saved-commute-rule-summary,
 .commute-card .saved-commute-rule-editor {
-  margin-top: 0.75rem;
+  margin-top: var(--divider-gap);
 }
 
 /* A leg with nothing on its route: the disclosure's heading line, with nothing to open. */
 .commute-card .saved-commute-impact-clear {
   align-items: center;
-  border-bottom: 1px solid rgba(100, 116, 139, 0.2);
-  border-top: 1px solid rgba(100, 116, 139, 0.2);
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  border-top: 1px solid var(--divider-color);
   display: flex;
   gap: 0.45rem;
-  margin: 0.75rem 0 0;
-  padding: 0.75rem 0;
+  margin: var(--divider-gap) 0 0;
+  padding: var(--divider-gap) 0;
 }
 
 .saved-commute-impact-clear strong {

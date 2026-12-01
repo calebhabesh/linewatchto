@@ -1214,7 +1214,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               <strong className="block font-bold text-slate-900 dark:text-white">{notice.title}</strong>
                               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{notice.summary}</p>
                             </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-2 text-[11px] text-slate-500 dark:border-white/5 dark:text-slate-400">
+                            <div className="flex flex-wrap items-center justify-between gap-2 divider-seam-top mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                               <span>{notice.source}</span>
                               {verified && <span>Verified {verified}</span>}
                             </div>

@@ -12,6 +12,16 @@
   --station-band: rgba(15, 23, 42, 0.06);
   --border: rgba(15, 23, 42, 0.12);
   --border-strong: rgba(15, 23, 42, 0.22);
+  /* Section seams inside a card or panel (utilities/dividers.css): a hairline that fades out at
+     both ends, one level quieter than the arrivals rail between lines. */
+  --divider-color: rgba(71, 85, 105, 0.28);
+  --divider-seam: linear-gradient(
+    90deg,
+    transparent,
+    var(--divider-color) min(18%, 72px),
+    var(--divider-color) max(82%, calc(100% - 72px)),
+    transparent
+  );
   --text: #0f172a;
   --muted: #475569;
   --quiet: #64748b;
@@ -100,6 +110,7 @@
   --station-band: var(--panel-soft);
   --border: rgba(255, 255, 255, 0.16);
   --border-strong: rgba(255, 255, 255, 0.26);
+  --divider-color: rgba(203, 213, 225, 0.26);
   --text: #f7f8fb;
   --muted: #aab1bd;
   --quiet: #747d8c;
@@ -221,6 +232,9 @@
   --station-band: var(--panel-soft);
   --border: rgba(255, 255, 255, 0.7);
   --border-strong: rgba(255, 255, 255, 0.9);
+  /* High contrast draws seams solid and white, end to end. */
+  --divider-color: #ffffff;
+  --divider-seam: linear-gradient(var(--divider-color), var(--divider-color));
   --text: #ffffff;
   --muted: #ffffff;
   --quiet: #f0f0f0;

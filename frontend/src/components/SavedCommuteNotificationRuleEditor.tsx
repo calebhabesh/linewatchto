@@ -251,7 +251,7 @@ export function SavedCommuteNotificationRuleEditor({
       </div>
 
       <div className="saved-commute-notification-block saved-commute-event-types">
-        <div className="station-arrival-line-divider saved-commute-notification-divider" aria-hidden="true" />
+        <div className="saved-commute-notification-divider" aria-hidden="true" />
         <span className="saved-commute-notification-section-heading">
           <strong>Notify Me About</strong>
           <em>Select every event type you want to receive.</em>

@@ -1323,8 +1323,8 @@
 }
 
 /* Grey visionOS slate card, optically centred between the paragraph and the
-   divider: 14px above (8px gap + 6px) reads as ~18px from the text's
-   descenders; 18px below (14px body gap + 4px divider margin) matches it. */
+   divider: the section's 8px gap reads as ~12px from the text's descenders,
+   matching the divider's 12px below the card. */
 .site-guide-source-link {
   align-items: center;
   background: #f1f3f5;
@@ -1336,7 +1336,7 @@
   color: #0f172a;
   display: flex;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 0;
   padding: 10px 12px;
   text-decoration: none;
   transition: background 150ms ease, box-shadow 150ms ease;
@@ -1408,19 +1408,12 @@
   outline-color: #facc15;
 }
 
+/* The guide body's 14px gap on each side, less 2px, leaves the seam's 12px. */
 .site-guide-divider {
   border: 0;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-  margin: 14px 0 0;
-}
-
-.site-guide-section:has(.site-guide-source-link) + .site-guide-divider {
-  margin-top: 4px;
-}
-
-.dark .site-guide-divider,
-.high-contrast .site-guide-divider {
-  border-bottom-color: rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  margin: calc(var(--divider-gap) - 14px) 0;
 }
 
 .site-guide-note {

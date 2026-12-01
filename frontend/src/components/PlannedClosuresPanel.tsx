@@ -252,7 +252,7 @@ export function PlannedClosuresPanel({
                   )}
                 />
 
-                <div className="border-t border-black/10 dark:border-white/10 mt-3 pt-2.5 w-full min-w-0">
+                <div className="divider-seam-top mt-3 w-full min-w-0">
                   {schedule ? <PlannedAdvisorySchedule schedule={schedule} /> : null}
                   <MetadataGrid
                     className="no-border planned-closure-metadata"

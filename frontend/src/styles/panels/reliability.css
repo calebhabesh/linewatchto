@@ -407,12 +407,15 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-kpis dd strong { font-size: 18px; line-height: 1.15; }
 .reliability-kpis dd > small { min-height: 2.6em; }
 
+/* The card body's 10px gap is part of the seam's room above. */
 .reliability-insights {
-  border-top: 1px solid var(--reliability-line);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 10px;
+  margin-top: calc(var(--divider-gap) - 10px);
+  padding-top: var(--divider-gap);
 }
 
 .reliability-insight {
@@ -572,7 +575,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-cancellations-bar i[data-unmatched] { opacity: 0.4; }
 
 .reliability-official { display: flex; flex-direction: column; gap: 9px; }
-.reliability-official + .reliability-official { border-top: 1px solid var(--reliability-line); padding-top: 10px; }
+.reliability-official + .reliability-official { border-top: 1px solid var(--divider-color); border-image: var(--divider-seam) 1; margin-top: calc(var(--divider-gap) - 10px); padding-top: var(--divider-gap); }
 .reliability-official h5 { align-items: center; display: flex; gap: 7px; font-size: 13px; font-weight: 800; }
 
 .reliability-official-row {

@@ -386,7 +386,7 @@ describe("account UI source", () => {
     assert.match(globalCss, /\.saved-commute-notification-rule/);
     assert.match(globalCss, /\.saved-commute-day-button/);
     assert.match(globalCss, /\.saved-commute-notification-help-chevron/);
-    assert.match(savedCommuteEditorSource, /station-arrival-line-divider saved-commute-notification-divider/);
+    assert.match(savedCommuteEditorSource, /className="saved-commute-notification-divider"/);
     assert.match(globalCss, /\.saved-commute-event-types\s*\{[^}]*border:\s*0;/s);
     assert.ok(eventTypesIndex < masterToggleIndex);
     assert.ok(masterToggleIndex < schedulingHelpIndex);

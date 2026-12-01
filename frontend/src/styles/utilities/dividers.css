@@ -1,0 +1,39 @@
+/**
+ * Divider Utilities
+ *
+ * Breaks inside the app come in two weights, plus the fold:
+ * - Rail (.station-arrival-line-divider, station-arrivals.css): 3px, between peers, such as the
+ *   lines at a junction or the routes at a stop.
+ * - Seam (here): a 1px hairline that fades out at both ends, between sections inside one card or
+ *   panel. The --divider-color and --divider-seam theme tokens set it; high contrast draws it
+ *   solid. Stylesheet rules draw the same seam on their own edge:
+ *     border-top: 1px solid var(--divider-color);
+ *     border-image: var(--divider-seam) 1;
+ * - Fold: a 1px dashed line above a toggle that reveals quieter rows.
+ *
+ * Table rows, chart baselines, and the edges of headers, toolbars, and scroll regions stay solid
+ * lines in their own stylesheets.
+ *
+ * Spacing: a seam keeps --divider-gap (12px, as in My Commutes' cards) between the line and the
+ * nearest visible content on each side: a chip, a tile, a line of text. These utilities pad the
+ * content side. The other side comes from the parent's gap or the element's margin, so make those
+ * add up to 12px, less any room the neighbouring row already holds around its content.
+ */
+
+.divider-seam-top {
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  padding-top: var(--divider-gap);
+}
+
+.divider-seam-bottom {
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  padding-bottom: var(--divider-gap);
+}
+
+.divider-seam-y {
+  border-block: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  padding-block: var(--divider-gap);
+}

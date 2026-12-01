@@ -450,12 +450,13 @@
 }
 
 .impact-metadata-grid {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: var(--divider-gap);
+  padding-top: var(--divider-gap);
 }
 
 .impact-metadata-grid.no-border {

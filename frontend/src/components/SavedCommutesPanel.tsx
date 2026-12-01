@@ -820,7 +820,7 @@ export function SavedCommutesPanel({
                 </p>
               </div>
 
-              <div className="space-y-3 my-1 border-t border-b border-black/5 dark:border-white/5 py-3">
+              <div className="space-y-3 -my-1 divider-seam-y">
                 <div className="flex items-start gap-2.5">
                   <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
                   <div className="text-xs">

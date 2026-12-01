@@ -1533,7 +1533,7 @@ export function RegionalStationDetailPanel({
                               ) : null}
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mt-1 divider-seam-top text-[11px] text-slate-500 dark:text-slate-400">
                               {notice.updatedAt ? (
                                 <span>Updated {formatImpactTimestamp(notice.updatedAt)}</span>
                               ) : null}

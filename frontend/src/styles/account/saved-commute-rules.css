@@ -290,16 +290,13 @@
    ========================================================================== */
 
 .saved-commute-edit-danger-zone {
-  border-top: 1px solid rgba(15, 23, 42, 0.1);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-}
-
-.dark .saved-commute-edit-danger-zone {
-  border-top-color: rgba(255, 255, 255, 0.1);
+  margin-top: var(--divider-gap);
+  padding-top: var(--divider-gap);
 }
 
 .saved-commute-edit-delete-button {
@@ -911,11 +908,14 @@
   transform: rotate(180deg);
 }
 
+/* The header above keeps 0.45rem under its controls; the margin makes up the seam's room. */
 .saved-commute-schedule-controls {
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   display: grid;
   gap: 0.65rem;
-  padding: 0.65rem;
+  margin-top: calc(var(--divider-gap) - 0.45rem);
+  padding: var(--divider-gap) 0.65rem 0.65rem;
 }
 
 .saved-commute-notification-block {
@@ -1205,8 +1205,12 @@
   color: rgb(16, 185, 129);
 }
 
+/* A seam, not the arrivals rail: it splits sections of one editor, not peers. The editor's
+   0.75rem gap clears it above; .saved-commute-event-types' 0.55rem gap is part of the room below. */
 .saved-commute-notification-divider {
-  margin: 0 2px 0.1rem;
+  background: var(--divider-seam);
+  height: 1px;
+  margin: 0 2px calc(var(--divider-gap) - 0.55rem);
 }
 
 .saved-commute-notification-help {
@@ -1600,15 +1604,7 @@
     var(--mobile-card-shadow);
 }
 
-.dark .saved-commute-schedule-controls {
-  border-top-color: rgba(255, 255, 255, 0.07);
-}
-
 .high-contrast .saved-commute-schedule,
-.high-contrast .saved-commute-schedule-controls {
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
 .dark .saved-commute-time-window input {
   background: rgb(15, 23, 42);
   border: 1px solid transparent;
