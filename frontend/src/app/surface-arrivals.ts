@@ -274,7 +274,7 @@ export function parseSurfaceRouteDetails(
   if (bayLabel) {
     metaParts.push(bayLabel);
   } else {
-    metaParts.push("Bay not supplied");
+    metaParts.push("Bay Unknown");
   }
 
   return {
@@ -288,6 +288,62 @@ export function parseSurfaceRouteDetails(
   };
 }
 
+/**
+ * A surface star is one route and direction as signed ("320A ... towards
+ * Steeles"): `surface:<route>|<destination sign>`. Older stars named a whole
+ * route (`surface:<route>`, or the bare route) and still star every row of it.
+ */
+export function surfaceRowPinId(group: Pick<SurfaceArrivalGroup, "route" | "destination">): string {
+  return `surface:${group.route}|${group.destination}`;
+}
+
+function routeWidePinIds(route: string) {
+  return [`surface:${route}`, route];
+}
+
+export function isSurfaceGroupPinned(
+  group: Pick<SurfaceArrivalGroup, "route" | "destination">,
+  pinnedLineIds: Iterable<string>,
+): boolean {
+  const pinned = pinnedLineIds instanceof Set ? pinnedLineIds as Set<string> : new Set(pinnedLineIds);
+  return pinned.has(surfaceRowPinId(group)) || routeWidePinIds(group.route).some((id) => pinned.has(id));
+}
+
+/** The pin a row's star turns off or on: an older route-wide star if one stars it, else the row's own. */
+export function surfacePinToggleId(
+  group: Pick<SurfaceArrivalGroup, "route" | "destination">,
+  pinnedLineIds: Iterable<string>,
+): string {
+  const pinned = new Set(pinnedLineIds);
+  if (pinned.has(surfaceRowPinId(group))) return surfaceRowPinId(group);
+  return routeWidePinIds(group.route).find((id) => pinned.has(id)) ?? surfaceRowPinId(group);
+}
+
+/** A row star's name: "Route 320A To Steeles", so two directions of one route are told apart. */
+export function surfaceRowPinLabel(
+  group: Pick<SurfaceArrivalGroup, "mode" | "route" | "routeName" | "destination" | "bayPlatform">,
+  networkId: "ttc" | "regional" = "ttc",
+): string {
+  const details = parseSurfaceRouteDetails(group, networkId);
+  return `Route ${details.branchCode}${details.destinationTarget ? ` ${details.destinationTarget}` : ""}`;
+}
+
+/** A surface pin's route and, for a row star, its destination sign; null for a train line's pin. */
+function parseSurfacePin(pin: string): { route: string; destination: string | null } | null {
+  if (pin.startsWith("surface:")) {
+    const body = pin.slice("surface:".length);
+    const split = body.indexOf("|");
+    return split < 0 ? { route: body, destination: null } : { route: body.slice(0, split), destination: body.slice(split + 1) };
+  }
+  if (pin.startsWith("line-") || pin.startsWith("regional-")) return null;
+  return { route: pin, destination: null };
+}
+
+/**
+ * The starred rows, for a collapsed list: starred rows with times, then a
+ * placeholder for each starred row (or older route-wide star) with nothing
+ * listed now, so a star never silently disappears.
+ */
 export function buildPinnedSurfaceGroups(
   activeGroups: SurfaceArrivalGroup[],
   allSnapshotArrivals: SurfaceArrival[],
@@ -295,43 +351,33 @@ export function buildPinnedSurfaceGroups(
   networkId: "ttc" | "regional" = "ttc",
 ): SurfaceArrivalGroup[] {
   const pinnedSet = new Set(pinnedLineIds);
-  const isPinned = (route: string) => pinnedSet.has(route) || pinnedSet.has(`surface:${route}`);
+  const pinnedActive = activeGroups.filter((group) => isSurfaceGroupPinned(group, pinnedSet));
+  const activeRouteWide = new Set(pinnedActive.map((group) => group.route));
+  const activeRows = new Set(pinnedActive.map(surfaceRowPinId));
 
-  const pinnedActive = activeGroups.filter((group) => isPinned(group.route));
-  const activePinnedRoutes = new Set(pinnedActive.map((group) => group.route));
-
-  const missingPinnedRoutes: string[] = [];
+  const syntheticGroups: SurfaceArrivalGroup[] = [];
+  const seen = new Set<string>();
   for (const pin of pinnedSet) {
-    let route = "";
-    if (pin.startsWith("surface:")) {
-      route = pin.slice("surface:".length);
-    } else if (!pin.startsWith("line-") && !pin.startsWith("regional-")) {
-      route = pin;
-    }
-    if (route && !activePinnedRoutes.has(route) && !missingPinnedRoutes.includes(route)) {
-      missingPinnedRoutes.push(route);
-    }
-  }
-
-  const syntheticGroups: SurfaceArrivalGroup[] = missingPinnedRoutes.map((route) => {
-    const sample = allSnapshotArrivals.find((arrival) => arrival.route === route);
-    const mode = sample?.mode ?? (networkId === "regional" ? "bus" : (/^5[0-1][0-9]/.test(route) ? "streetcar" : "bus"));
-    const routeName = sample?.routeName ?? `Route ${route}`;
-    const destination = sample?.destination ?? "";
-    const bayPlatform = sample?.bayPlatform ?? "";
-    const stopName = sample?.stopName ?? "";
-
-    return {
-      key: `placeholder:surface:${route}`,
-      mode,
+    const parsed = parseSurfacePin(pin);
+    if (!parsed || !parsed.route) continue;
+    const { route, destination } = parsed;
+    if (destination === null ? activeRouteWide.has(route) : activeRows.has(pin)) continue;
+    const key = destination === null ? `placeholder:surface:${route}` : `placeholder:${pin}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sample = allSnapshotArrivals.find((arrival) => arrival.route === route && (destination === null || arrival.destination === destination))
+      ?? allSnapshotArrivals.find((arrival) => arrival.route === route);
+    syntheticGroups.push({
+      key,
+      mode: sample?.mode ?? (networkId === "regional" ? "bus" : (/^5[0-1][0-9]/.test(route) ? "streetcar" : "bus")),
       route,
-      routeName,
-      destination,
-      bayPlatform,
-      stopName,
+      routeName: sample?.routeName ?? `Route ${route}`,
+      destination: destination ?? sample?.destination ?? "",
+      bayPlatform: sample?.bayPlatform ?? "",
+      stopName: sample?.stopName ?? "",
       arrivals: [],
-    };
-  });
+    });
+  }
 
   return [...pinnedActive, ...syntheticGroups];
 }
@@ -351,8 +397,7 @@ export function groupSurfaceArrivalsByBay(
   pinnedRouteIds: Iterable<string> = [],
 ): SurfaceBaySection[] {
   const pinnedSet = new Set(pinnedRouteIds);
-  const isGroupPinned = (g: SurfaceArrivalGroup) =>
-    pinnedSet.has(g.route) || pinnedSet.has(`surface:${g.route}`);
+  const isGroupPinned = (g: SurfaceArrivalGroup) => isSurfaceGroupPinned(g, pinnedSet);
 
   const bayMap = new Map<string, SurfaceBaySection>();
 
@@ -365,7 +410,7 @@ export function groupSurfaceArrivalsByBay(
 
     const section = bayMap.get(bayKey) ?? {
       bayKey,
-      bayLabel: bayLabel || "Bay not supplied",
+      bayLabel: bayLabel || "Bay Unknown",
       groups: [],
     };
     section.groups.push(group);

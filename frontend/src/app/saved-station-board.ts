@@ -1,11 +1,12 @@
 /**
  * My Stations station boards (plan 19): one row per direction, three
- * fixed-size arrival tiles per row. This module turns a station's arrivals
- * into those rows so the card only lays them out.
+ * fixed-size arrival tiles per row. This module turns a station's arrivals,
+ * and its surface connections' departures, into those rows so the card only
+ * lays them out.
  *
  * Every tile keeps its own live or scheduled mark, every row always has three
  * slots (a missing arrival is an empty slot), and a label too wide for a tile
- * falls back to its clock time.
+ * falls back to its clock time, which always carries AM or PM.
  */
 import {
   formatArrivalClockTime,
@@ -26,6 +27,21 @@ import {
   type RegionalArrival,
 } from "./regional-arrivals.ts";
 import { sortArrivalGroupsByPinnedLine } from "./arrival-pins.ts";
+import {
+  formatSurfaceArrivalClockTime,
+  formatSurfaceArrivalTileLabel,
+  getSurfaceArrivalDelayMinutes,
+  groupSurfaceArrivalsByBay,
+  isSurfaceArrivalDue,
+  isSurfaceGroupPinned,
+  parseSurfaceRouteDetails,
+  shouldUseDetailedSurfaceArrivalCountdown,
+  surfacePinToggleId,
+  surfaceRowPinLabel,
+  type SurfaceArrival,
+  type SurfaceArrivalGroup,
+  type SurfaceArrivalMode,
+} from "./surface-arrivals.ts";
 import type { StationArrival, StationLine } from "./station-data";
 
 export const BOARD_TILE_SLOTS = 3;
@@ -37,7 +53,7 @@ export type BoardTile = {
   key: string;
   /** What the tile shows: "Due", "4", "<1", "12:59". */
   value: string;
-  /** A smaller unit after the value ("min"), or null. */
+  /** A smaller unit after the value: "min" after a countdown, "AM" or "PM" after a clock time. */
   unit: string | null;
   /** True when the countdown was too wide and the tile shows its clock time. */
   showsClock: boolean;
@@ -57,7 +73,9 @@ export type BoardRow = {
   lineNumber: string;
   lineName: string | null;
   directionLabel: string;
-  compass: "N" | "S" | "E" | "W" | null;
+  /** The row's first line, as in the station panel: "Northbound"; null when the label names no direction. */
+  heading: (typeof CARDINALS)[number] | null;
+  /** The second line: "To Finch". */
   destination: string;
   isTerminating: boolean;
   /** The next train's platform (GO/UP), or null. */
@@ -75,11 +93,11 @@ export type BoardRow = {
 
 const CARDINALS = ["Northbound", "Southbound", "Eastbound", "Westbound"] as const;
 
-export function compassLetter(directionLabel: string): BoardRow["compass"] {
+/** "Northbound to Finch" → "Northbound"; a label without a direction → null. */
+export function directionHeading(directionLabel: string): BoardRow["heading"] {
   const match = directionLabel.match(/^(Northbound|Southbound|Eastbound|Westbound)\b/i);
   if (!match) return null;
-  const cardinal = CARDINALS.find((value) => value.toLowerCase() === match[1].toLowerCase());
-  return cardinal ? (cardinal[0] as BoardRow["compass"]) : null;
+  return CARDINALS.find((value) => value.toLowerCase() === match[1].toLowerCase()) ?? null;
 }
 
 /** "Northbound to Finch" → "To Finch"; a label without a destination stays whole. */
@@ -96,19 +114,27 @@ export function compactClock(clock: string | null | undefined): string | null {
   return time.replace(/\s*[AP]M$/i, "").trim() || null;
 }
 
+/** "12:59 PM" → "PM"; a clock without a meridiem → null. */
+export function clockMeridiem(clock: string | null | undefined): "AM" | "PM" | null {
+  const match = clock?.match(/\b([AP])M$/i);
+  return match ? (match[1].toUpperCase() === "A" ? "AM" : "PM") : null;
+}
+
 const SHORT_LABEL = /^(<1|1–2|\d{1,2}) min$/;
 
 /**
- * Fits a tile label into a 52px tile: "Due", and minute counts under an hour
- * ("59 min", "<1 min", "1–2 min") fit; anything longer ("1 hr 5 min", a clock
- * with AM/PM) shows the clock time without the meridiem.
+ * Fits a tile label into a tile: "Due", and minute counts under an hour
+ * ("59 min", "<1 min", "1–2 min") fit; anything longer ("1 hr 5 min") shows
+ * its clock time, with AM or PM as the small unit so "5:53" before dawn is
+ * never read as evening.
  */
 export function fitTileLabel(label: string, clock: string | null): Pick<BoardTile, "value" | "unit" | "showsClock"> {
   if (/^due$/i.test(label)) return { value: "Due", unit: null, showsClock: false };
   const short = label.match(SHORT_LABEL);
   if (short) return { value: short[1], unit: "min", showsClock: false };
-  const compact = compactClock(clock) ?? compactClock(label);
-  if (compact && /^\d{1,2}:\d{2}$/.test(compact)) return { value: compact, unit: null, showsClock: true };
+  const source = compactClock(clock) ? clock : label;
+  const compact = compactClock(source);
+  if (compact && /^\d{1,2}:\d{2}$/.test(compact)) return { value: compact, unit: clockMeridiem(source), showsClock: true };
   return { value: label, unit: null, showsClock: false };
 }
 
@@ -225,7 +251,7 @@ export function buildTtcBoardRows(
       lineNumber: group.lineNumber,
       lineName,
       directionLabel: group.directionLabel,
-      compass: compassLetter(group.directionLabel),
+      heading: directionHeading(group.directionLabel),
       destination,
       isTerminating: Boolean(group.isTerminating),
       platform: null,
@@ -257,7 +283,7 @@ export function buildRegionalBoardRows(
       lineNumber: group.lineNumber,
       lineName: group.lineName || null,
       directionLabel: group.directionLabel,
-      compass: compassLetter(group.directionLabel),
+      heading: directionHeading(group.directionLabel),
       destination: group.destinationLabel,
       isTerminating: group.isTerminating,
       platform: first?.platform.trim() || null,
@@ -290,12 +316,124 @@ export function capBoardRows(rows: BoardRow[], cap = BOARD_ROW_CAP): { rows: Boa
   return { rows: rows.filter((row) => chosen.has(row.key)), hiddenCount: rows.length - cap };
 }
 
-/** The card footer appears only when some time shown is not live. */
-export function boardHasNonLiveTile(rows: BoardRow[]): boolean {
-  return rows.some((row) => row.tiles.some((tile) => tile !== null && tile.source !== "live"));
-}
-
 /** Header badges: at most three, then "+N". */
 export function boardHeaderBadges(lineIds: string[], max = 3): { shown: string[]; more: number } {
   return { shown: lineIds.slice(0, max), more: Math.max(0, lineIds.length - max) };
+}
+
+export type SurfaceBoardRow = {
+  key: string;
+  route: string;
+  /** The code on the trip's sign, for the badge: "52F" where the route is "52". */
+  badge: string;
+  mode: SurfaceArrivalMode;
+  /** The route's name: "Kipling", "Airport Express". */
+  name: string;
+  /** "To Steeles", or "" when the sign names no destination. */
+  destination: string;
+  /** "Bay 3" or "Platform" when the source publishes one; never inferred. */
+  bay: string | null;
+  /** The station panel's meta line: "TTC Bus · North · Bay 3" ("Bay Unknown" without one). */
+  meta: string;
+  /** The meta line in parts, so a narrow card can drop the mode and keep the bay. */
+  metaMode: string;
+  metaDirection: string;
+  metaBay: string;
+  /** Always BOARD_TILE_SLOTS long; null is an empty slot. */
+  tiles: (BoardTile | null)[];
+  /** A starred row with nothing listed right now. */
+  noDepartures: boolean;
+  /** Starred on its own, or by an older route-wide star. */
+  pinned: boolean;
+  /** The pin the row's star toggles (see `surfacePinToggleId`). */
+  pinToggleId: string;
+  /** The star's name: "Route 320A To Steeles". */
+  pinLabel: string;
+  accessibleName: string;
+};
+
+export function buildSurfaceTile(arrival: SurfaceArrival, index: number, now: number): BoardTile {
+  const detailed = index === 0 && shouldUseDetailedSurfaceArrivalCountdown(arrival, now);
+  const due = isSurfaceArrivalDue(arrival, now);
+  const label = formatSurfaceArrivalTileLabel(arrival, { detailedCountdown: detailed, now });
+  const clock = formatSurfaceArrivalClockTime(arrival.predictedAt || arrival.scheduledAt);
+  const fitted = fitTileLabel(label, clock);
+  const delayMinutes = getSurfaceArrivalDelayMinutes(arrival, now);
+  const scheduledClock = formatSurfaceArrivalClockTime(arrival.scheduledAt);
+  const source = sourceOf(arrival.status);
+  return {
+    key: `${arrival.tripId || arrival.predictedAt || arrival.scheduledAt}-${index}`,
+    ...fitted,
+    first: index === 0,
+    due,
+    soon: !due && detailed,
+    delayMinutes,
+    source,
+    platform: null,
+    accessibleName: tileName([
+      label,
+      clock !== label && clock,
+      delayMinutes !== null && `${delayMinutes} min late: scheduled ${scheduledClock}, expected ${clock}`,
+      SOURCE_WORD[source],
+    ]),
+  };
+}
+
+/**
+ * A published bay ("7" or "Bay 7") reads "Bay 7"; a streetcar platform reads
+ * "Platform". The API sends null for a route without a published bay.
+ */
+export function surfaceBayLabel(bayPlatform: string | null | undefined): string | null {
+  const bay = (bayPlatform ?? "").trim();
+  if (!bay) return null;
+  if (/^\d+$/.test(bay)) return `Bay ${bay}`;
+  if (/^streetcar\s+platform$/i.test(bay)) return "Platform";
+  return bay;
+}
+
+/**
+ * A station's surface routes as board rows, in the station panel's order:
+ * starred rows' bays first, then by bay, and within a bay starred rows first,
+ * then the soonest departure. Each route and direction is starred on its own.
+ */
+export function buildSurfaceBoardRows(
+  groups: SurfaceArrivalGroup[],
+  options: { networkId: "ttc" | "regional"; now: number; pinnedLineIds: string[] },
+): SurfaceBoardRow[] {
+  return groupSurfaceArrivalsByBay(groups, options.pinnedLineIds)
+    .flatMap((section) => section.groups)
+    .map((group) => surfaceBoardRow(group, options));
+}
+
+export function surfaceBoardRow(
+  group: SurfaceArrivalGroup,
+  { networkId, now, pinnedLineIds }: { networkId: "ttc" | "regional"; now: number; pinnedLineIds: string[] },
+): SurfaceBoardRow {
+  const details = parseSurfaceRouteDetails(group, networkId);
+  const tiles = group.arrivals.slice(0, BOARD_TILE_SLOTS).map((arrival, index) => buildSurfaceTile(arrival, index, now));
+  const bay = surfaceBayLabel(group.bayPlatform);
+  const modeWord = group.mode === "streetcar" ? "Streetcar" : networkId === "regional" ? "GO Bus" : "Bus";
+  return {
+    key: group.key,
+    route: group.route,
+    badge: details.branchCode,
+    mode: group.mode,
+    name: details.displayRouteName,
+    destination: details.destinationTarget,
+    bay,
+    meta: details.metaSubtitle,
+    metaMode: group.mode === "streetcar" ? "TTC Streetcar" : networkId === "regional" ? "GO Bus" : "TTC Bus",
+    metaDirection: details.direction,
+    metaBay: bay ?? "Bay Unknown",
+    tiles: padTiles(tiles),
+    noDepartures: tiles.length === 0,
+    pinned: isSurfaceGroupPinned(group, pinnedLineIds),
+    pinToggleId: surfacePinToggleId(group, pinnedLineIds),
+    pinLabel: surfaceRowPinLabel(group, networkId),
+    accessibleName: tileName([
+      `${modeWord} ${details.branchCode} ${details.displayRouteName}`,
+      details.destinationTarget,
+      bay,
+    ]),
+  };
 }

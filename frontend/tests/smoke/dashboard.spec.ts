@@ -4700,13 +4700,14 @@ test("My Stations status chips open the disruption list in place", async ({ page
   await saveNotice.getByRole("button", { name: "My Stations" }).click();
   const panel = page.getByRole("region", { name: "My Stations" });
   const chips = panel.locator(".saved-station-board-status").first();
-  const list = panel.locator(".saved-station-disruption-disclosure").first();
+  const disclosure = panel.locator(".saved-station-disruption-disclosure").first();
+  const list = disclosure.locator(".saved-commute-impact-content-wrapper");
   await expect(chips).toHaveAttribute("aria-expanded", "false");
   // Closed, the list is inert: its View Alert buttons are out of reach.
   await expect(list).toHaveAttribute("inert", "");
   await chips.click();
   await expect(chips).toHaveAttribute("aria-expanded", "true");
-  await expect(list).toHaveClass(/is-open/);
+  await expect(disclosure).toHaveClass(/is-open/);
   await expect(list).not.toHaveAttribute("inert");
   await expect(panel.getByRole("button", { name: "View Stub Station alert details" }).first()).toBeVisible();
   await chips.click();
@@ -5420,9 +5421,11 @@ test("signed-in riders save, browse, remove, undo, and reload My Stations", asyn
   await expect(savedLineOptions.locator("option[value='line-1']")).toHaveCount(1);
   await doneButton.click();
   await expect(panel.locator(".saved-station-board-name", { hasText: "Stub Station" })).toBeVisible();
-  // The status chips are the disruption list's summary.
+  // The summary's chips name each kind; its accessible name and tooltip list them too.
   const statusChips = panel.locator(".saved-station-board-status");
-  await expect(statusChips).toContainText("1 Planned Closure · In Effect");
+  await expect(statusChips).toHaveAccessibleName(/^Stub Station alerts: .*1 Planned Closure · In Effect/);
+  await expect(statusChips).toHaveAttribute("title", /1 Planned Closure · In Effect/);
+  await expect(statusChips.locator('[data-disruption-kind="active-closure"]')).toHaveText("1 Planned Closure · In Effect");
   await expect(statusChips).toHaveAttribute("aria-expanded", "false");
   await statusChips.click();
   await expect(statusChips).toHaveAttribute("aria-expanded", "true");
@@ -5481,13 +5484,13 @@ test("My Stations shows regional disruptions, accessibility outages, and arrival
   await expect(pickeringStatus).toBeVisible();
   // A late train shows its expected time with the delay on the tile's corner; its
   // name carries the platform, the timetable time and the live source.
-  const nextTrain = pickeringRow.locator(".saved-station-board-tile.is-first");
+  const nextTrain = pickeringRow.locator(".saved-station-board-arrivals .saved-station-board-tile.is-first");
   await expect(nextTrain.locator(".saved-station-board-tile-label")).toHaveText("7min");
   await expect(nextTrain.locator(".saved-station-board-tile-delay")).toHaveText("+6");
   await expect(nextTrain).toHaveAttribute("data-arrival-tile-source", "live");
   await expect(nextTrain).toHaveAttribute("title", /Platform 11, 6 min late: scheduled 12:01 PM, expected 12:07 PM, Live/);
   await expect(pickeringRow.locator(".saved-station-board-platform").first()).toHaveText("P11");
-  // Every time shown is live, so no source footer.
+  // Every time carries its own mark; the card has no source footer.
   await expect(pickeringRow.locator(".saved-station-board-footer")).toHaveCount(0);
   await pickeringStatus.click();
   await expect(pickeringRow.getByText(/Delay/).first()).toBeVisible();
@@ -5497,7 +5500,7 @@ test("My Stations shows regional disruptions, accessibility outages, and arrival
   await panel.getByRole("button", { name: "Save Eglinton to My Stations" }).click();
   await panel.getByRole("button", { name: "Done adding stations" }).click();
   const eglintonRow = panel.locator(".saved-station-board", { hasText: "Eglinton" });
-  await expect(eglintonRow.locator(".saved-station-board-status")).toContainText("1 Elevator Outage");
+  await expect(eglintonRow.locator(".saved-station-board-status")).toHaveAttribute("title", /1 Elevator Outage/);
 });
 
 test.describe("My Stations station boards", () => {
@@ -5550,7 +5553,8 @@ test.describe("My Stations station boards", () => {
     const panel = page.getByRole("region", { name: "My Stations" });
     const union = panel.locator('.saved-station-board[data-network="regional"]');
     const stub = panel.locator('.saved-station-board[data-network="ttc"]');
-    await expect(union.locator(".saved-station-board-row")).toHaveCount(4);
+    const unionTrains = union.locator(".saved-station-board-arrivals");
+    await expect(unionTrains.locator(".saved-station-board-row")).toHaveCount(4);
 
     // The network label tells the networks apart only while both are listed.
     await expect(union.locator(".my-stations-network-label")).toHaveText("GO & UP");
@@ -5565,22 +5569,71 @@ test.describe("My Stations station boards", () => {
     await expect(union.getByRole("button", { name: "More Departures at Union" })).toBeVisible();
     await expect(union.getByRole("group", { name: /UP Express/ })).toHaveCount(0);
     // Every row keeps three slots; every time shown carries its own source mark.
-    const slots = await union.locator(".saved-station-board-tiles").evaluateAll((rows) => rows.map((row) => row.children.length));
+    const slots = await unionTrains.locator(".saved-station-board-tiles").evaluateAll((rows) => rows.map((row) => row.children.length));
     expect(slots).toEqual([3, 3, 3, 3]);
-    await expect(union.locator(".saved-station-board-tile.is-empty")).toHaveCount(5);
-    const marks = await union.locator(".saved-station-board-tile:not(.is-empty)").evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("data-arrival-tile-source")));
+    await expect(unionTrains.locator(".saved-station-board-tile.is-empty")).toHaveCount(5);
+    const marks = await unionTrains.locator(".saved-station-board-tile:not(.is-empty)").evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("data-arrival-tile-source")));
     expect(marks.toSorted()).toEqual(["live", "live", "live", "live", "live", "scheduled", "scheduled"]);
     const sizes = await panel.locator(".saved-station-board-tile").evaluateAll((tiles) => [...new Set(tiles.map((tile) => {
       const box = tile.getBoundingClientRect();
       // Whole pixels: the panel's entrance transform can leave sub-pixel scale.
       return `${Math.round(box.width)}x${Math.round(box.height)}`;
     }))]);
-    expect(sizes).toEqual(["52x26"]);
-    // A scheduled time shown means a source footer.
-    await expect(union.locator(".saved-station-board-footer")).toHaveText("Metrolinx GO Next Service / Metrolinx published schedule");
-    // Surface Connections and per-line star buttons stay in the station panel.
-    await expect(panel.getByText("Surface Connections")).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: /Star/ })).toHaveCount(0);
+    expect(sizes).toEqual(["62x30"]);
+    // Tiles end at the same edge on both networks' cards (the GO/UP platform sits left of them),
+    // and the bookmark glyph stops about 2px inside it, centred in its hover and focus box.
+    for (const card of [union, stub]) {
+      const edges = await card.evaluate((element) => {
+        const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+        const glyph = box(".my-stations-bookmark svg path");
+        const button = box(".my-stations-bookmark");
+        return {
+          // The path's box leaves out its 0.83px stroke.
+          inset: box(".saved-station-board-tiles").right - (glyph.right + 0.83),
+          offCentre: Math.abs((glyph.left + glyph.right) / 2 - (button.left + button.right) / 2),
+        };
+      });
+      expect(edges.inset).toBeGreaterThan(1.5);
+      expect(edges.inset).toBeLessThan(2.5);
+      expect(edges.offCentre).toBeLessThan(0.5);
+    }
+    // Every time carries its own mark; the card has no source footer, even with scheduled times shown.
+    await expect(union.locator(".saved-station-board-footer")).toHaveCount(0);
+    // More Departures shows every direction in place.
+    const moreDepartures = union.getByRole("button", { name: "More Departures at Union" });
+    await expect(moreDepartures).toHaveAttribute("aria-expanded", "false");
+    await expect(moreDepartures.locator(".saved-station-board-count")).toHaveText("1");
+    await moreDepartures.click();
+    await expect(union.getByRole("button", { name: "Fewer Departures at Union" })).toHaveAttribute("aria-expanded", "true");
+    await expect(unionTrains.locator(".saved-station-board-row")).toHaveCount(5);
+    await expect(union.getByRole("group", { name: /UP Express/ })).toHaveCount(1);
+    // A line's star (the station panel's pin) keeps it among the four shown, first.
+    await union.getByRole("button", { name: "Pin UP arrivals at Union" }).click();
+    await expect(union.getByRole("button", { name: "Unpin UP arrivals at Union" })).toHaveAttribute("aria-pressed", "true");
+    await union.getByRole("button", { name: "Fewer Departures at Union" }).click();
+    await expect(unionTrains.locator(".saved-station-board-row")).toHaveCount(4);
+    await expect(unionTrains.locator(".saved-station-board-line").first()).toHaveAttribute("data-arrival-line-section", "regional-up");
+    await union.getByRole("button", { name: "Unpin UP arrivals at Union" }).click();
+
+    // Surface Connections: collapsed below the arrivals, opening to board rows with the same tiles.
+    const surfaceToggle = stub.getByRole("button", { name: /Surface Connections/ });
+    await expect(surfaceToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(stub.locator(".saved-station-board-count")).toHaveText("1");
+    await expect(stub.locator(".saved-station-surface-list")).toHaveAttribute("inert", "");
+    await surfaceToggle.click();
+    await expect(surfaceToggle).toHaveAttribute("aria-expanded", "true");
+    const king = stub.getByRole("group", { name: /Streetcar 504 King, To Dundas West Station, Bay 7/ });
+    await expect(king).toBeVisible();
+    await expect(king.locator(".saved-station-board-tile:not(.is-empty)")).toHaveAttribute("data-arrival-tile-source", "live");
+    // Starring a route keeps it in view once the section is collapsed again.
+    const star = king.getByRole("button", { name: "Pin Route 504 To Dundas West Station arrivals at Stub Station" });
+    await star.click();
+    await expect(king.getByRole("button", { name: "Unpin Route 504 To Dundas West Station arrivals at Stub Station" })).toHaveAttribute("aria-pressed", "true");
+    await surfaceToggle.click();
+    await expect(surfaceToggle).toHaveAttribute("aria-expanded", "false");
+    const starredKing = stub.locator('.saved-station-surface > .saved-station-surface-rows [data-surface-route="504"]');
+    await expect(starredKing).toBeVisible();
+    await expect(starredKing).toHaveAttribute("data-pinned-route", "true");
 
     // Within one network the label is redundant.
     const networkFilter = panel.getByRole("group", { name: "Filter My Stations by network" });

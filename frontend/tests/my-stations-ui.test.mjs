@@ -119,14 +119,20 @@ describe("My Stations UI", () => {
     assert.match(panel, /buildRegionalBoardRows\(/);
     assert.match(panel, /buildTtcBoardRows\(/);
     assert.match(panel, /capBoardRows\(rows\)/);
-    assert.match(panel, /formatArrivalSourceSummary\(detail\.arrivals, detail\.arrivalsSource\)/);
+    // Every tile carries its own live or scheduled mark, so no source footer under the rows.
+    assert.doesNotMatch(panel, /formatArrivalSourceSummary/);
+    assert.doesNotMatch(panel, /board\.footer/);
     assert.match(panel, /Showing local demo station data\./);
     assert.match(panel, /disruptionKindCountLabel/);
     assert.match(panel, /stationImpactContext/);
     assert.match(panel, /Line \$\{match\.lineNumber\}: \$\{match\.location\}/);
     assert.match(panel, /SAVED_STATION_OUTAGE_ICON_SRC/);
     assert.match(panel, /saved-station-outage-icon-mark">×/);
-    // Surface Connections and per-line star buttons stay in the station panel.
+    // Surface Connections is the board's own compact section. Train lines and surface rows
+    // have stars (the station panel's pins), and More Departures opens in place.
+    assert.match(panel, /<SavedStationSurfaceConnections/);
+    assert.equal(panel.match(/onTogglePin=\{togglePin\}/g)?.length, 2);
+    assert.match(panel, /onToggleExpanded=\{\(\) => setAllDepartures\(\(value\) => !value\)\}/);
     assert.doesNotMatch(panel, /SurfaceConnectionsSection/);
     assert.doesNotMatch(panel, /ArrivalLinePinButton/);
     // The disruption list stays on the shared My Commutes classes.
@@ -156,10 +162,27 @@ describe("My Stations UI", () => {
     assert.match(shell, /initialTarget=\{accessibilityOutageTarget\}/);
     assert.match(shell, /navigateForward\("accessibility-outages"\)/);
     assert.match(shell, /expandedDisruptionStationIds=\{expandedMyStationDisruptionIds\}/);
-    // The status chips are the disclosure's summary.
+    // The alerts use My Commutes' summary (heading, count, List View / Hide List) on a row of
+    // their own under the name, never beside the bookmark, where taps landed on the wrong one.
+    const head = panel.slice(panel.indexOf('<div className="saved-station-board-head">'), panel.indexOf("{disruptionCount > 0 ? ("));
+    assert.match(head, /my-stations-bookmark/);
+    assert.doesNotMatch(head, /saved-station-board-status/);
+    assert.match(panel, /className="saved-commute-impact-summary saved-station-board-status"/);
+    assert.match(panel, /saved-commute-impact-summary-action-expanded">Hide List/);
+    // Closed, only the list is inert; its summary button stays reachable.
+    assert.match(panel, /id=\{disruptionListId\} className="saved-commute-impact-content-wrapper" inert=\{!disruptionExpanded\}/);
     assert.match(panel, /aria-expanded=\{disruptionExpanded\}/);
+    assert.match(panel, /aria-label=\{`\$\{saved\.station\.name\} alerts: \$\{disruptionSummaryText\}`\}/);
+    assert.match(panel, /title=\{disruptionSummaryText\}/);
     assert.match(panel, /onClick=\{\(\) => onDisruptionExpandedChange\(!disruptionExpanded\)\}/);
     assert.doesNotMatch(panel, /<span>Station: \{saved\.station\.name\}<\/span>/);
+  });
+
+  it("defines the focus ring the board and My Commutes controls draw", () => {
+    // An undefined var() drops the whole outline, leaving keyboard focus invisible.
+    const tokens = readFileSync(new URL("../src/styles/foundation/tokens.css", import.meta.url), "utf8");
+    assert.match(tokens, /:root\s*\{[^}]*--focus-ring:\s*#[0-9a-f]{6};/s);
+    assert.match(styles, /\.saved-station-board \.my-stations-bookmark:focus-visible[\s\S]*?outline: 2px solid var\(--focus-ring\)/);
   });
 
   it("keeps removal undo feedback inline at the deleted row position", () => {

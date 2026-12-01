@@ -48,6 +48,49 @@ Left to Claude by the owner, decided 2026-11-30:
 - The header count circles and the Total / Clear / Affected pills stay as
   they are, matching My Commutes. The owner did not answer whether to trim them.
 
+Owner follow-up, 2026-12-01 (after the 1.6.0 cards shipped):
+
+- **Alerts sit on their own row under the name**, in My Commutes' alert
+  summary: "Station Alerts" and a count, worded chips while closed, and List
+  View / Hide List, with a divider below. Icon counters beside the bookmark
+  were tried first; the owner found they caused mis-taps (bookmark vs
+  alerts) and preferred the commute summary. It is sized down (14 px
+  heading) so it doesn't overpower the station name. A clear station shows
+  only a green check beside the bookmark.
+- **Surface Connections returns to the cards** (this reverses the call
+  above): a collapsed section under the rows that shows starred routes and
+  opens to board rows with the same tiles. Each row has a star, so on a long
+  list (King has 18) the few routes a rider uses stay in view while
+  collapsed. A star is one route and direction as signed: starring 320A To
+  Steeles no longer stars 320, 320S and 320B (the owner found route-wide
+  stars surprising). The station panel stars the same way; older route-wide
+  stars still work. Narrow cards show two tiles per surface row so route
+  names stay readable. The bay is a third line under each route, the station
+  panel's meta line ("TTC Bus · North · Bay 3", 52 px rows; narrow cards
+  drop the mode, and the bay never truncates). "Bay not supplied" became
+  "Bay Unknown" in both the card and the station panel.
+- **Train lines are starred from the card too**, in the same star column as
+  surface rows, and **More Departures opens in place** to every direction
+  instead of opening the station panel.
+- **No source footer.** Every tile's live or scheduled mark carries the
+  source; the owner found the grey line under the rows to be noise.
+- **Larger header and tiles.** Line badges are 24 px and the name 18 px.
+  Tiles are 62 × 30 px on cards 400 px and wider (52 × 28 px below) and end
+  at the card's right padding, where the bookmark's box ends. The bookmark
+  glyph stops 2px inside that edge, which reads as aligned beside the dim,
+  rounded last tile, and its 26 × 30 px box is centred on the glyph. GO/UP platforms sit
+  left of the tiles, so no row keeps an empty platform slot. The card's side
+  padding is equal (12 px).
+- **Rows are two lines, as in the station panel but smaller**: the
+  direction ("Northbound") over the destination ("To Vaughan Metropolitan
+  Centre"), replacing the compass letter; Terminating follows the
+  destination. Surface rows put the route's name over its destination.
+  Rows are 38 px (36 px on narrow cards), leaving 8 px between tile rows,
+  and tiles sit 8 px apart (6 px on narrow cards): the owner found the
+  tighter grid hard to parse.
+- **Clock tiles say AM or PM** as a small unit, as countdowns say "min": at
+  3:47 AM a bare "5:53" could be read as evening. Countdowns are unchanged.
+
 ## Today (measured 2026-11-30, 1440×900 and 360×780, seven saved stations)
 
 The desktop list is 8,056px tall and shows 581px at a time. A TTC

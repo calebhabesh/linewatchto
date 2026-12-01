@@ -16,7 +16,10 @@ import {
   groupSurfaceArrivals,
   groupSurfaceArrivalsByBay,
   isSurfaceArrivalDue,
+  isSurfaceGroupPinned,
   parseSurfaceRouteDetails,
+  surfacePinToggleId,
+  surfaceRowPinLabel,
   shouldUseDetailedSurfaceArrivalCountdown,
   SURFACE_ARRIVAL_COUNTDOWN_TICK_MS,
   surfaceSourceSummary,
@@ -195,7 +198,7 @@ export function SurfaceRouteCard({
               pinned={isPinned}
               hovered={isHoveredPin}
               onHoverChange={onHoverPinChange}
-              lineLabel={`Route ${group.route}`}
+              lineLabel={surfaceRowPinLabel(group, networkId)}
               stationName={stationName || "Station"}
               onToggle={onTogglePin}
             />
@@ -416,9 +419,9 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
                     group={group}
                     networkId={networkId}
                     isPinned={true}
-                    isHoveredPin={hoveredPinRoute === group.route}
-                    onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.route : null)}
-                    onTogglePin={() => togglePin(`surface:${group.route}`)}
+                    isHoveredPin={hoveredPinRoute === group.key}
+                    onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
+                    onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
                     stationName={snapshot.stationName || "Station"}
                     tick={tick}
                   />
@@ -456,8 +459,9 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
                       />
                     ) : null}
                     {baySection.groups.map((group, groupIndex) => {
-                      const isPinned = pinnedLineIds.includes(`surface:${group.route}`) || pinnedLineIds.includes(group.route);
-                      const isHoveredPin = hoveredPinRoute === group.route;
+                      // Each route and direction is starred on its own (older stars cover a whole route).
+                      const isPinned = isSurfaceGroupPinned(group, pinnedLineIds);
+                      const isHoveredPin = hoveredPinRoute === group.key;
                       const showRouteDivider = groupIndex > 0;
 
                       return (
@@ -474,8 +478,8 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
                             networkId={networkId}
                             isPinned={isPinned}
                             isHoveredPin={isHoveredPin}
-                            onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.route : null)}
-                            onTogglePin={() => togglePin(`surface:${group.route}`)}
+                            onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
+                            onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
                             stationName={snapshot.stationName || "Station"}
                             tick={tick}
                             bayShownAbove={Boolean(sectionBays[bayIndex])}

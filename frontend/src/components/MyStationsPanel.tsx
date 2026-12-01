@@ -12,7 +12,7 @@ import type { AccountSavedStation } from "../app/saved-station-data";
 import type { AccountState } from "../app/auth-data";
 import { impactDirectionLabel } from "../app/entire-line";
 import { filterAndSortSavedStations, summarizeSavedStationStatuses } from "../app/saved-stations";
-import { ARRIVAL_COUNTDOWN_TICK_MS, formatArrivalSourceSummary } from "../app/station-arrivals";
+import { ARRIVAL_COUNTDOWN_TICK_MS } from "../app/station-arrivals";
 import type { StationDataResult, StationDetail, StationSummary } from "../app/station-data";
 import { stationImpactKindsByStation, stationImpactSelection, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import { DataProvider, useDashboardData, type DashboardData } from "../app/DataContext";
@@ -42,7 +42,6 @@ import {
   rememberRegionalArrivals,
 } from "../app/station-request-lifecycle";
 import {
-  boardHasNonLiveTile,
   boardHeaderBadges,
   buildRegionalBoardRows,
   buildTtcBoardRows,
@@ -51,6 +50,7 @@ import {
 } from "../app/saved-station-board";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { SavedStationBoardMessage, SavedStationBoardRows, SavedStationBoardSkeleton } from "./SavedStationBoardRows";
+import { SavedStationSurfaceConnections } from "./SavedStationSurfaceConnections";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { dashboardDisruptionFacts } from "../app/disruption-row-facts";
@@ -89,12 +89,12 @@ const ACCOUNT_NETWORK_OPTIONS: Array<{ value: AccountNetworkFilter; label: strin
 ];
 
 
-/** A clear station has nothing to list, so it shows the status alone: no count, no List View. */
+/** A clear station has nothing to list: a check beside the bookmark, named for screen readers and on hover. */
 function SavedStationDisruptionsClear() {
   return (
-    <span className="saved-station-disruption-clear">
-      <CircleCheck size={15} strokeWidth={2.7} className="good-service-check-badge" aria-hidden="true" />
-      No Active Disruptions
+    <span className="saved-station-disruption-clear" title="No Active Disruptions">
+      <CircleCheck size={18} strokeWidth={2.6} className="good-service-check-badge" aria-hidden="true" />
+      <span className="sr-only">No Active Disruptions</span>
     </span>
   );
 }
@@ -190,7 +190,7 @@ function StationLineBadges({ lineIds, size = 16, max }: { lineIds: string[]; siz
   const lines = lineIds.flatMap((id) => LINES.find((candidate) => candidate.id === id) ?? []);
   const shown = max === undefined ? lines : lines.slice(0, max);
   return (
-    <span className="my-stations-line-badges">
+    <span className="my-stations-line-badges" style={{ "--line-badge-size": `${size}px` } as CSSProperties}>
       {shown.map((line) => <TransitLineBadge key={line.id} lineId={line.id} lineNumber={line.number} size={size} decorative />)}
       {lines.length > shown.length ? <span className="saved-station-board-more-lines" aria-hidden="true">+{lines.length - shown.length}</span> : null}
       <span className="sr-only">{lines.map((line) => line.name).join(", ")}</span>
@@ -308,7 +308,7 @@ type ClassifiedStationImpact = {
 type SavedStationBoard =
   | { state: "loading" }
   | { state: "message"; message: string; tone: "unavailable" | "no-service" | "empty" }
-  | { state: "rows"; rows: BoardRow[]; hiddenCount: number; footer: string | null };
+  | { state: "rows"; rows: BoardRow[]; extraCount: number };
 
 function SavedStationRow({
   saved,
@@ -347,8 +347,14 @@ function SavedStationRow({
 }) {
   const dashboard = useDashboardData();
   const regional = saved.networkId === "regional";
-  const { pinnedLineIds } = useArrivalLinePins(saved.networkId, saved.station.id);
+  const { pinnedLineIds, togglePin } = useArrivalLinePins(saved.networkId, saved.station.id);
   const domId = useId();
+  const [allDepartures, setAllDepartures] = useState(false);
+  // The four-row cap, or every direction once More Departures is open.
+  const shownRows = (rows: BoardRow[]): { rows: BoardRow[]; extraCount: number } => {
+    const capped = capBoardRows(rows);
+    return { rows: allDepartures ? rows : capped.rows, extraCount: capped.hiddenCount };
+  };
 
   const detail = detailResult?.data ?? null;
   const directlyLinkedImpacts = detail?.impacts.filter((impact) =>
@@ -384,6 +390,10 @@ function SavedStationRow({
   // A clear claim needs the station's own disruptions: TTC detail, or GO/UP accessibility.
   const statusKnown = regional ? regionalDataLoaded : Boolean(detailResult);
   const suspended = disruptionSummary.some(({ kind }) => kind === "suspension" || kind === "active-closure");
+  // As My Commutes' heading: red when service is blocked, blue when only planned work is listed.
+  const disruptionTone = suspended
+    ? "danger"
+    : disruptionSummary.every(({ kind }) => kind === "planned-closure") ? "planned" : "warning";
 
   const board: SavedStationBoard = (() => {
     if (dashboard.snapshot) return { state: "message", message: "Arrival Data Unavailable", tone: "unavailable" };
@@ -394,8 +404,7 @@ function SavedStationRow({
       if (snapshot.availability !== "available") return { state: "message", message: "Arrival Data Unavailable", tone: "unavailable" };
       const rows = buildRegionalBoardRows(snapshot.arrivals, { stationId: saved.station.id, now: arrivalTick, pinnedLineIds });
       if (rows.length === 0) return { state: "message", message: "No Arrivals Available", tone: "empty" };
-      const capped = capBoardRows(rows);
-      return { state: "rows", ...capped, footer: boardHasNonLiveTile(capped.rows) ? snapshot.source : null };
+      return { state: "rows", ...shownRows(rows) };
     }
     if (!detailResult) return { state: "loading" };
     if (!detail || detail.arrivals.some((arrival) => arrival.status === "unavailable")) {
@@ -403,12 +412,7 @@ function SavedStationRow({
     }
     const rows = buildTtcBoardRows(detail.arrivals, detail.lines, { stationId: detail.id, now: arrivalTick, pinnedLineIds });
     if (rows.length === 0) return { state: "message", message: "No Arrivals Available", tone: "empty" };
-    const capped = capBoardRows(rows);
-    return {
-      state: "rows",
-      ...capped,
-      footer: boardHasNonLiveTile(capped.rows) ? formatArrivalSourceSummary(detail.arrivals, detail.arrivalsSource) : null,
-    };
+    return { state: "rows", ...shownRows(rows) };
   })();
   const demoFallback = !regional && detailResult?.source === "fallback";
 
@@ -417,6 +421,7 @@ function SavedStationRow({
     ? (regional ? "Opens the GO/UP map" : "Opens the TTC map")
     : null;
   const disruptionListId = `${domId}-disruptions`;
+  const disruptionSummaryText = disruptionSummary.map(({ kind, count }) => disruptionKindCountLabel(kind, count)).join(", ");
   const otherNetworkHintId = `${domId}-network-hint`;
 
   return (
@@ -436,34 +441,16 @@ function SavedStationRow({
             <span className="saved-station-board-badges">
               {badges.shown.map((lineId) => {
                 const line = LINES.find((candidate) => candidate.id === lineId);
-                return line ? <TransitLineBadge key={lineId} lineId={lineId} lineNumber={line.number} size={20} decorative /> : null;
+                return line ? <TransitLineBadge key={lineId} lineId={lineId} lineNumber={line.number} size={24} decorative /> : null;
               })}
               {badges.more > 0 ? <span className="saved-station-board-more-lines" aria-hidden="true">+{badges.more}</span> : null}
             </span>
             <strong className="saved-station-board-name">{saved.station.name}</strong>
             {showNetworkLabel ? <NetworkLabel networkId={saved.networkId} /> : null}
-            <ChevronRight className="saved-station-board-chevron" size={16} aria-hidden="true" />
+            <ChevronRight className="saved-station-board-chevron" size={18} aria-hidden="true" />
           </button>
           {otherNetworkHint ? <span id={otherNetworkHintId} className="sr-only">{otherNetworkHint}</span> : null}
-          {disruptionCount > 0 ? (
-            <button
-              type="button"
-              className="saved-station-board-status"
-              aria-expanded={disruptionExpanded}
-              aria-controls={disruptionListId}
-              onClick={() => onDisruptionExpandedChange(!disruptionExpanded)}
-            >
-              <span className="saved-station-disruption-chips">
-                {disruptionSummary.map(({ kind, count }) => (
-                  <span key={kind} className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}>
-                    <DisruptionIcon kind={kind} size={13} />
-                    {disruptionKindCountLabel(kind, count)}
-                  </span>
-                ))}
-              </span>
-              <ChevronDown className="saved-station-board-status-chevron" size={14} aria-hidden="true" />
-            </button>
-          ) : statusKnown ? <SavedStationDisruptionsClear /> : null}
+          {disruptionCount === 0 && statusKnown ? <SavedStationDisruptionsClear /> : null}
         </div>
         <button
           type="button"
@@ -473,17 +460,50 @@ function SavedStationRow({
           aria-pressed="true"
           aria-label={`Remove ${saved.station.name} from My Stations`}
         >
-          <Bookmark size={18} fill="currentColor" aria-hidden="true" />
+          <Bookmark size={20} fill="currentColor" aria-hidden="true" />
         </button>
       </div>
 
+      {/* The station's alerts, under the name and clear of the bookmark (side by side, a tap meant
+          for one could land on the other), in My Commutes' summary: a heading and count, the kinds
+          while closed, and List View / Hide List. */}
       {disruptionCount > 0 ? (
-        <div
-          id={disruptionListId}
-          className={`saved-commute-impact-disclosure saved-station-disruption-disclosure${disruptionExpanded ? " is-open" : ""}`}
-          inert={!disruptionExpanded}
-        >
-          <div className="saved-commute-impact-content-wrapper">
+        <div className={`saved-commute-impact-disclosure saved-station-disruption-disclosure${disruptionExpanded ? " is-open" : ""}`}>
+          <button
+            type="button"
+            className="saved-commute-impact-summary saved-station-board-status"
+            aria-expanded={disruptionExpanded}
+            aria-controls={disruptionListId}
+            aria-label={`${saved.station.name} alerts: ${disruptionSummaryText}`}
+            title={disruptionSummaryText}
+            onClick={() => onDisruptionExpandedChange(!disruptionExpanded)}
+          >
+            <span className="saved-commute-impact-summary-heading">
+              <AlertCircle className={`saved-commute-impact-summary-icon tone-${disruptionTone}`} size={18} aria-hidden="true" />
+              <strong>Station Alerts</strong>
+              <span className={`desktop-menu-count-badge saved-commute-impact-total is-affected tone-${disruptionTone}`} aria-hidden="true">{disruptionCount}</span>
+            </span>
+            <span className="saved-commute-impact-summary-chips-row" aria-hidden="true">
+              <span className="saved-commute-impact-summary-chips">
+                {disruptionSummary.map(({ kind, count }) => (
+                  <span
+                    key={kind}
+                    className={`saved-commute-impact-summary-chip kind-${disruptionKindClassName(kind)}`}
+                    data-disruption-kind={kind}
+                  >
+                    <DisruptionIcon kind={kind} size={14} />
+                    {disruptionKindCountLabel(kind, count)}
+                  </span>
+                ))}
+              </span>
+            </span>
+            <span className="saved-commute-impact-summary-action" aria-hidden="true">
+              <span className="saved-commute-impact-summary-action-collapsed">List View</span>
+              <span className="saved-commute-impact-summary-action-expanded">Hide List</span>
+              <ChevronDown className="saved-commute-impact-summary-chevron" size={16} aria-hidden="true" />
+            </span>
+          </button>
+          <div id={disruptionListId} className="saved-commute-impact-content-wrapper" inert={!disruptionExpanded}>
             <div className="saved-commute-impact-content">
               <SavedStationDisruptionRows
                 saved={saved}
@@ -512,15 +532,25 @@ function SavedStationRow({
         ) : (
           <SavedStationBoardRows
             rows={board.rows}
-            hiddenCount={board.hiddenCount}
+            extraCount={board.extraCount}
+            expanded={allDepartures}
             stationName={saved.station.name}
             showPlatform={regional}
-            onMore={onOpen}
+            onToggleExpanded={() => setAllDepartures((value) => !value)}
+            onTogglePin={togglePin}
           />
         )}
-        {board.state === "rows" && board.footer ? <p className="saved-station-board-footer">{board.footer}</p> : null}
         {demoFallback ? <p className="saved-station-board-footer saved-station-source-note">Showing local demo station data.</p> : null}
       </section>
+
+      <SavedStationSurfaceConnections
+        networkId={saved.networkId}
+        stationId={saved.station.id}
+        stationName={saved.station.name}
+        now={arrivalTick}
+        pinnedLineIds={pinnedLineIds}
+        onTogglePin={togglePin}
+      />
     </article>
   );
 }

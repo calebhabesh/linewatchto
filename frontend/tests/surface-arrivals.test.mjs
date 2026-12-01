@@ -334,13 +334,23 @@ describe("surface station arrivals", () => {
     assert.equal(pinned3.length, 0);
   });
 
-  it("keeps Surface Connections in the station panel, out of My Stations cards", () => {
+  it("keeps the station panel's Surface Connections separate from the My Stations board's", () => {
     const myStations = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
     const section = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
+    const board = readFileSync(new URL("../src/components/SavedStationSurfaceConnections.tsx", import.meta.url), "utf8");
     const css = readAppStylesheet();
 
     assert.doesNotMatch(myStations, /SurfaceConnectionsSection/);
+    assert.match(myStations, /SavedStationSurfaceConnections/);
     assert.doesNotMatch(section, /saved-station/);
+    // The board's rows reuse the board's tiles, each with its own source mark.
+    assert.match(board, /<SavedStationBoardTile /);
+    assert.match(board, /aria-expanded=\{open\}/);
+    assert.match(board, /inert=\{!open\}/);
+    // Stars are the station panel's pins, so starred rows show while the section is collapsed.
+    // Each route and direction has its own star (see saved-station-board.test.mjs).
+    assert.match(board, /<SavedStationBoardStar[\s\S]*?onToggle=\{\(\) => onTogglePin\(row\.pinToggleId\)\}/);
+    assert.match(board, /!open && starredRows\.length > 0/);
     assert.match(section, /surface-connections-collapsed-pinned/);
     assert.match(css, /\.surface-connections-details\[open\] \.surface-connections-collapsed-pinned\s*\{[^}]*display:\s*none;/s);
   });

@@ -1,27 +1,35 @@
 import type { CSSProperties, ReactNode } from "react";
-import { ChevronRight, Star } from "lucide-react";
+import { ChevronDown, Star } from "lucide-react";
 import type { BoardRow, BoardTile } from "../app/saved-station-board";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 import { ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
 
 /**
  * A station board's arrival rows (plan 19): consecutive rows of a line share a
- * spine in the line colour, and each row ends in three fixed-size tiles that
- * line up across every row and card.
+ * spine in the line colour, the line's first row has its star, and each row
+ * ends in three fixed-size tiles that end flush with the card's right edge, so
+ * they line up across every row and card. Past the row cap, More Departures
+ * shows every direction in place.
  */
 export function SavedStationBoardRows({
   rows,
-  hiddenCount,
+  extraCount,
+  expanded,
   stationName,
   showPlatform,
-  onMore,
+  onToggleExpanded,
+  onTogglePin,
 }: {
   rows: BoardRow[];
-  hiddenCount: number;
+  /** Directions beyond the row cap: shown only while expanded. */
+  extraCount: number;
+  expanded: boolean;
   stationName: string;
   /** GO/UP rows end in the next train's platform. */
   showPlatform: boolean;
-  onMore: () => void;
+  onToggleExpanded: () => void;
+  /** Stars a line: the station panel's line pin. */
+  onTogglePin: (lineId: string) => void;
 }) {
   const lines: { lineId: string; rows: BoardRow[] }[] = [];
   for (const row of rows) {
@@ -49,19 +57,30 @@ export function SavedStationBoardRows({
               className="saved-station-board-row"
               data-arrival-group={row.key}
             >
+              {rowIndex === 0 ? (
+                <SavedStationBoardStar
+                  className="saved-station-board-line-star"
+                  pinned={row.pinned}
+                  label={row.lineId.startsWith("line-") ? `Line ${row.lineNumber}` : row.lineNumber}
+                  stationName={stationName}
+                  onToggle={() => onTogglePin(row.lineId)}
+                />
+              ) : null}
               <span className="saved-station-board-marker" aria-hidden="true">
-                {rowIndex === 0 ? (
-                  <>
-                    <TransitLineBadge lineId={row.lineId} lineNumber={row.lineNumber} lineName={row.lineName ?? undefined} size={16} decorative />
-                    {row.pinned ? <Star className="saved-station-board-star" size={9} fill="currentColor" strokeWidth={2.5} data-pinned-badge /> : null}
-                  </>
-                ) : <span className="saved-station-board-node" />}
+                {rowIndex === 0
+                  ? <TransitLineBadge lineId={row.lineId} lineNumber={row.lineNumber} lineName={row.lineName ?? undefined} size={16} decorative />
+                  : <span className="saved-station-board-node" />}
               </span>
-              <span className="saved-station-board-compass" aria-hidden="true">{row.compass ?? ""}</span>
-              <span className="saved-station-board-destination" title={row.destination}>
-                <span className="saved-station-board-destination-text">{row.destination}</span>
-                {row.isTerminating ? <ArrivalTerminatingBadge className="saved-station-board-terminating" /> : null}
+              {/* Two lines, as in the station panel: "Northbound" over "To Finch"; Terminating follows the destination. */}
+              <span className="saved-station-board-destination" title={[row.heading, row.destination].filter(Boolean).join(" ")}>
+                {row.heading ? <span className="saved-station-board-heading">{row.heading}</span> : null}
+                <span className="saved-station-board-towards-line">
+                  <span className={row.heading ? "saved-station-board-towards" : "saved-station-board-heading"}>{row.destination}</span>
+                  {row.isTerminating ? <ArrivalTerminatingBadge className="saved-station-board-terminating" /> : null}
+                </span>
               </span>
+              {/* GO/UP: the next train's platform, left of the tiles so every card's tiles end flush right. */}
+              {showPlatform ? <span className="saved-station-board-platform" aria-hidden="true">{row.platform ? `P${row.platform}` : ""}</span> : null}
               {row.noTrains ? (
                 <span className="saved-station-board-tiles">
                   <span className="saved-station-board-no-trains">No Trains Reported</span>
@@ -73,23 +92,55 @@ export function SavedStationBoardRows({
                     : <span key={`empty-${index}`} className="saved-station-board-tile is-empty" aria-hidden="true" />)}
                 </span>
               )}
-              {/* Every row keeps the platform slot so tiles line up across TTC and GO/UP cards. */}
-              <span className="saved-station-board-platform" aria-hidden="true">{showPlatform && row.platform ? `P${row.platform}` : ""}</span>
             </div>
           ))}
         </div>
       ))}
-      {hiddenCount > 0 ? (
-        <button type="button" className="saved-station-board-more" onClick={onMore} aria-label={`More Departures at ${stationName}`}>
-          More Departures
-          <ChevronRight size={14} aria-hidden="true" />
+      {extraCount > 0 ? (
+        <button type="button" className="saved-station-board-more" onClick={onToggleExpanded} aria-expanded={expanded}>
+          {expanded ? "Fewer Departures" : "More Departures"}
+          <span className="sr-only"> at {stationName}</span>
+          {expanded ? null : <span className="saved-station-board-count" aria-hidden="true">{extraCount}</span>}
+          <ChevronDown className="saved-station-board-more-chevron" size={14} aria-hidden="true" />
         </button>
       ) : null}
     </div>
   );
 }
 
-function SavedStationBoardTile({ tile }: { tile: BoardTile }) {
+/**
+ * A board star: a quiet slate outline until starred. It names what it stars
+ * as the station panel's pin buttons do, so both places read the same.
+ */
+export function SavedStationBoardStar({
+  pinned,
+  label,
+  stationName,
+  onToggle,
+  className = "",
+}: {
+  pinned: boolean;
+  label: string;
+  stationName: string;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`saved-station-board-star-button${pinned ? " is-starred" : ""}${className ? ` ${className}` : ""}`}
+      aria-pressed={pinned}
+      aria-label={`${pinned ? "Unpin" : "Pin"} ${label} arrivals at ${stationName}`}
+      title={`${pinned ? "Unpin" : "Pin"} ${label} arrivals`}
+      onClick={onToggle}
+      data-pinned-badge={pinned ? "" : undefined}
+    >
+      <Star size={16} fill={pinned ? "currentColor" : "none"} strokeWidth={pinned ? 0 : 1.9} aria-hidden="true" />
+    </button>
+  );
+}
+
+export function SavedStationBoardTile({ tile }: { tile: BoardTile }) {
   const className = [
     "saved-station-board-tile",
     tile.first ? "is-first" : "",
