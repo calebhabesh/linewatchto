@@ -90,6 +90,31 @@
   padding: 18px 24px 20px;
 }
 
+/* The desktop thin scrollbar (utilities/scroll.css) sits inside the panel:
+   10px in Chromium, 8px in Firefox. What's New always scrolls, so it reserves
+   that gutter and takes it out of the right padding to keep the sides equal. */
+@media (min-width: 768px) {
+  .opening-disclaimer-panel:has(.opening-release-notes) {
+    scrollbar-gutter: stable;
+  }
+
+  .opening-disclaimer-panel:has(.opening-release-notes) .opening-disclaimer-content {
+    padding-right: 14px;
+  }
+
+  @media (max-height: 560px) {
+    .opening-disclaimer-panel:has(.opening-release-notes) .opening-disclaimer-content {
+      padding-right: 8px;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    .opening-disclaimer-panel:has(.opening-release-notes) .opening-disclaimer-content {
+      padding-right: 0;
+    }
+  }
+}
+
 .opening-experience-tabs {
   border-bottom: 1px solid var(--border);
   display: flex;
