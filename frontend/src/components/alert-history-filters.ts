@@ -111,53 +111,20 @@ export function filterAndSortAlertHistory(
   controls: AlertHistoryFilterControls,
   searchIndex?: AlertHistorySearchIndex,
 ): AlertHistoryViewItem[] {
-  const query = normalizeSearchText(controls.searchQuery);
   const sortBy = controls.sortBy ?? MOST_RECENT_SORT_VALUE;
-  const typeFilter = controls.typeId ?? ALL_TYPES_VALUE;
+  const lineId = controls.lineId;
+  const typeKey = normalizeEventTypeKey(controls.typeId ?? ALL_TYPES_VALUE);
+  const allTypes = (controls.typeId ?? ALL_TYPES_VALUE) === ALL_TYPES_VALUE;
 
-  const filtered = incidents.flatMap((incident) => {
-    const latestEvent = selectLatestEvent(incident);
-    if (!latestEvent || !incidentFallsWithinWindow(incident, controls.since, controls.until)) {
-      return [];
-    }
-    const cleared = latestIncidentState(incident, latestEvent) === "cleared";
-
-    if (controls.statusFilter === "active" && cleared) {
-      return [];
-    }
-
-    if (controls.statusFilter === "cleared" && !cleared) {
-      return [];
-    }
-
-    if (
-      controls.lineId !== ALL_LINES_VALUE &&
-      !incidentLineValues(incident, controls.network).includes(controls.lineId)
-    ) {
-      return [];
-    }
-
-    if (
-      typeFilter !== ALL_TYPES_VALUE &&
-      !isSameEventType(incident.eventType || "", typeFilter)
-    ) {
-      return [];
-    }
-
-    if (query && !incidentMatchesSearch(incident, query, searchIndex)) {
-      return [];
-    }
-
-    return [{
-      incident,
-      latestEvent,
-      cleared,
-    }];
-  });
+  const filtered = scanAlertHistory(incidents, controls, searchIndex).filter((candidate) => (
+    matchesStatus(candidate, controls.statusFilter)
+    && (lineId === ALL_LINES_VALUE || candidate.lineValues.includes(lineId))
+    && (allTypes || candidate.typeKey === typeKey)
+  ));
 
   return filtered.sort((a, b) => {
-    const timeA = getEventTimestamp(a);
-    const timeB = getEventTimestamp(b);
+    const timeA = a.time;
+    const timeB = b.time;
 
     switch (sortBy) {
       case SORT_OLDEST:
@@ -288,7 +255,125 @@ export function filterAndSortAlertHistory(
         return timeB - timeA;
       }
     }
-  });
+  }).map(({ incident, latestEvent, cleared }) => ({ incident, latestEvent, cleared }));
+}
+
+/** The counts each filter menu shows: what the other filters, period and search leave for each option. */
+export type AlertHistoryOptionCounts = {
+  status: Record<AlertHistoryStatusFilter, number>;
+  line: (lineId: string) => number;
+  type: (typeId: string) => number;
+};
+
+/**
+ * Every status, Line / Route and Type count in one pass. Each option's count is
+ * what filterAndSortAlertHistory would list with that option chosen and the
+ * other filters kept, so the menus agree with the list.
+ */
+export function countAlertHistoryOptions(
+  incidents: AlertHistoryIncident[],
+  controls: AlertHistoryFilterControls,
+  searchIndex?: AlertHistorySearchIndex,
+): AlertHistoryOptionCounts {
+  const status: Record<AlertHistoryStatusFilter, number> = { all: 0, active: 0, cleared: 0 };
+  const lines = new Map<string, number>();
+  const types = new Map<string, number>();
+  let linesTotal = 0;
+  let typesTotal = 0;
+  const lineId = controls.lineId;
+  const allTypes = (controls.typeId ?? ALL_TYPES_VALUE) === ALL_TYPES_VALUE;
+  const typeKey = normalizeEventTypeKey(controls.typeId ?? ALL_TYPES_VALUE);
+
+  for (const candidate of scanAlertHistory(incidents, controls, searchIndex)) {
+    const statusOk = matchesStatus(candidate, controls.statusFilter);
+    const lineOk = lineId === ALL_LINES_VALUE || candidate.lineValues.includes(lineId);
+    const typeOk = allTypes || candidate.typeKey === typeKey;
+    if (lineOk && typeOk) {
+      status.all += 1;
+      status[candidate.cleared ? "cleared" : "active"] += 1;
+    }
+    if (statusOk && typeOk) {
+      linesTotal += 1;
+      for (const value of candidate.lineValues) lines.set(value, (lines.get(value) ?? 0) + 1);
+    }
+    if (statusOk && lineOk) {
+      typesTotal += 1;
+      types.set(candidate.typeKey, (types.get(candidate.typeKey) ?? 0) + 1);
+    }
+  }
+
+  return {
+    status,
+    line: (value) => (value === ALL_LINES_VALUE ? linesTotal : lines.get(value) ?? 0),
+    type: (value) => (value === ALL_TYPES_VALUE ? typesTotal : types.get(normalizeEventTypeKey(value)) ?? 0),
+  };
+}
+
+type AlertHistoryCandidate = AlertHistoryViewItem & {
+  /** The latest event's time, for sorting (0 when unreadable). */
+  time: number;
+  lineValues: string[];
+  typeKey: string;
+};
+
+type IncidentTimes = {
+  latestEvent: AlertHistoryEvent | null;
+  time: number;
+  /** Each event's time, NaN when unreadable. */
+  eventTimes: number[];
+};
+
+// Incidents are fresh objects per response and never mutated, so their parsed
+// times are kept for as long as the response is.
+const incidentTimesCache = new WeakMap<AlertHistoryIncident, IncidentTimes>();
+
+function incidentTimes(incident: AlertHistoryIncident): IncidentTimes {
+  const cached = incidentTimesCache.get(incident);
+  if (cached) return cached;
+  const latestEvent = selectLatestEvent(incident);
+  const times: IncidentTimes = {
+    latestEvent,
+    time: latestEvent ? getEventTimestamp({ incident, latestEvent, cleared: false }) : 0,
+    eventTimes: incident.events.map((event) => new Date(event.happenedAt).getTime()),
+  };
+  incidentTimesCache.set(incident, times);
+  return times;
+}
+
+/** The incidents the period and search leave, with what the other filters and the sort read. */
+function scanAlertHistory(
+  incidents: AlertHistoryIncident[],
+  controls: AlertHistoryFilterControls,
+  searchIndex?: AlertHistorySearchIndex,
+): AlertHistoryCandidate[] {
+  const query = normalizeSearchText(controls.searchQuery);
+  const windowStart = controls.since && controls.until ? new Date(controls.since).getTime() : Number.NaN;
+  const windowEnd = controls.since && controls.until ? new Date(controls.until).getTime() : Number.NaN;
+  // A missing or unreadable bound lists every event, as before.
+  const windowed = !Number.isNaN(windowStart) && !Number.isNaN(windowEnd);
+
+  const candidates: AlertHistoryCandidate[] = [];
+  for (const incident of incidents) {
+    const { latestEvent, time, eventTimes } = incidentTimes(incident);
+    if (!latestEvent) continue;
+    if (windowed && !eventTimes.some((at) => Number.isNaN(at) || (at >= windowStart && at < windowEnd))) continue;
+    if (query && !incidentMatchesSearch(incident, query, searchIndex)) continue;
+    candidates.push({
+      incident,
+      latestEvent,
+      cleared: latestIncidentState(incident, latestEvent) === "cleared",
+      time,
+      lineValues: incidentLineValues(incident, controls.network),
+      typeKey: normalizeEventTypeKey(incident.eventType || ""),
+    });
+  }
+  return candidates;
+}
+
+function matchesStatus(candidate: AlertHistoryCandidate, statusFilter: AlertHistoryStatusFilter) {
+  if (statusFilter === "active") return !candidate.cleared;
+  if (statusFilter === "cleared") return candidate.cleared;
+  return true;
 }
 
 export function buildAlertHistorySearchIndex(
@@ -348,14 +433,6 @@ function latestIncidentState(
   return (incident.latestState || latestEvent.state).trim().toLowerCase();
 }
 
-function incidentFallsWithinWindow(
-  incident: AlertHistoryIncident,
-  since?: string,
-  until?: string,
-) {
-  return incident.events.some((event) => eventFallsWithinWindow(event, since, until));
-}
-
 function eventTimestamp(event: AlertHistoryEvent) {
   const timestamp = new Date(event.happenedAt).getTime();
   return Number.isNaN(timestamp) ? 0 : timestamp;
@@ -363,15 +440,6 @@ function eventTimestamp(event: AlertHistoryEvent) {
 
 function getIncidentUpdateCount(incident: AlertHistoryIncident) {
   return incident.events.filter((event) => event.state === "updated").length;
-}
-
-function eventFallsWithinWindow(event: AlertHistoryEvent, since?: string, until?: string) {
-  if (!since || !until) return true;
-  const happenedAt = new Date(event.happenedAt).getTime();
-  const windowStart = new Date(since).getTime();
-  const windowEnd = new Date(until).getTime();
-  if ([happenedAt, windowStart, windowEnd].some(Number.isNaN)) return true;
-  return happenedAt >= windowStart && happenedAt < windowEnd;
 }
 
 export function buildAlertHistoryLineOptions(

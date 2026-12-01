@@ -78,6 +78,7 @@ import {
   buildAlertHistorySortGroups,
   buildAlertHistorySortOptions,
   buildAlertHistoryTypeOptions,
+  countAlertHistoryOptions,
   filterAndSortAlertHistory,
   formatAlertTypeName,
   isNoticeEventType,
@@ -424,21 +425,25 @@ export function AlertHistoryTimeline({
     network,
   }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, searchIndex, selectedLineId, selectedTypeId, selectedSortBy]);
 
-  const countHistoryOption = (lineId: string, typeId: string) => loading ? undefined : filterAndSortAlertHistory(history, {
+  // Every menu count from one pass: refiltering per option made each keystroke
+  // cost a pass for every line, route and type (plan 18 N7).
+  const optionCounts = useMemo(() => countAlertHistoryOptions(history, {
     statusFilter: filter,
-    lineId,
-    typeId,
+    lineId: selectedLineId,
+    typeId: selectedTypeId,
     searchQuery: deferredSearchQuery,
-    sortBy: selectedSortBy,
     since: historyWindow.since,
     until: historyWindow.until,
     network,
-  }, searchIndex).length;
+  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, searchIndex, selectedLineId, selectedTypeId]);
 
-  const statusOptions = FILTERS.map(option => ({ ...option, count: loading ? undefined : filterAndSortAlertHistory(history, {
-    statusFilter: option.value, lineId: selectedLineId, typeId: selectedTypeId,
-    searchQuery: deferredSearchQuery, sortBy: selectedSortBy, since: historyWindow.since, until: historyWindow.until, network,
-  }, searchIndex).length }));
+  const countHistoryOption = (lineId: string, typeId: string) => {
+    if (loading) return undefined;
+    if (lineId === selectedLineId && typeId === selectedTypeId) return visibleItems.length;
+    return lineId === selectedLineId ? optionCounts.type(typeId) : optionCounts.line(lineId);
+  };
+
+  const statusOptions = FILTERS.map(option => ({ ...option, count: loading ? undefined : optionCounts.status[option.value] }));
 
   const resultSetKey = [
     network,

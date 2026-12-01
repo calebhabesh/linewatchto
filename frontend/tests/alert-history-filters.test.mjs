@@ -661,6 +661,49 @@ describe("alert history filters by mode (plan 18)", async () => {
     assert.deepEqual(search("detour").length, 3);
   });
 
+  it("counts every menu option in one pass as the list would show it with that option chosen", () => {
+    const timed = (base, happenedAt, state = "opened") => ({ ...base, latestState: state, latestEventAt: happenedAt, events: [{ ...base.events[0], state, happenedAt }] });
+    const incidents = [
+      timed(alert(1, "line-1"), "2026-11-30T10:00:00Z"),
+      timed(alert(2, "line-1", "limited-service"), "2026-11-29T10:00:00Z", "cleared"),
+      timed(alert(3, "line-2", "closure"), "2026-11-28T10:00:00Z"),
+      timed(alert(4, "line-2", "planned-closure"), "2026-10-01T10:00:00Z"), // before the period
+      timed(notice(5, ["504", "505"]), "2026-11-30T09:00:00Z", "cleared"),
+      timed(notice(6, ["29"], { category: "no-service", title: "Detour ends" }), "2026-11-27T09:00:00Z"),
+      timed(notice(7, []), "not a time"), // unreadable times are listed, as before
+    ];
+    const since = "2026-11-01T00:00:00Z";
+    const until = "2026-12-01T00:00:00Z";
+    const lineValues = filters.buildAlertHistoryLineOptions(incidents, "ttc").map((option) => option.value);
+    const typeValues = filters.buildAlertHistoryTypeOptions(incidents, "all").map((option) => option.value);
+    const searchIndex = filters.buildAlertHistorySearchIndex(incidents);
+    const listed = (controls) => filters.filterAndSortAlertHistory(incidents, controls, searchIndex).length;
+
+    for (const statusFilter of ["all", "active", "cleared"]) {
+      for (const lineId of lineValues) {
+        for (const typeId of typeValues) {
+          for (const searchQuery of ["", "detour", "no match"]) {
+            const controls = { statusFilter, lineId, typeId, searchQuery, since, until, network: "ttc" };
+            const counts = filters.countAlertHistoryOptions(incidents, controls, searchIndex);
+            const label = JSON.stringify(controls);
+            for (const status of ["all", "active", "cleared"]) {
+              assert.equal(counts.status[status], listed({ ...controls, statusFilter: status }), `${label} status ${status}`);
+            }
+            for (const line of lineValues) assert.equal(counts.line(line), listed({ ...controls, lineId: line }), `${label} line ${line}`);
+            for (const type of typeValues) assert.equal(counts.type(type), listed({ ...controls, typeId: type }), `${label} type ${type}`);
+          }
+        }
+      }
+    }
+    // Aliases count under their canonical type, and the period leaves the October closure out.
+    const all = filters.countAlertHistoryOptions(incidents, { statusFilter: "all", lineId: ALL_LINES_VALUE, typeId: ALL_TYPES_VALUE, searchQuery: "", since, until, network: "ttc" });
+    assert.equal(all.type("delay"), 2);
+    assert.equal(all.type("planned-closure"), 1);
+    assert.equal(all.line("route:505"), 1);
+    assert.equal(all.line(filters.NO_ROUTE_VALUE), 1);
+    assert.equal(all.status.all, 6);
+  });
+
   it("names notice types by their Service Notices category", () => {
     assert.equal(filters.formatAlertTypeName("notice-detour"), "Detour");
     assert.equal(filters.formatAlertTypeName("notice-service-change"), "Service Change");

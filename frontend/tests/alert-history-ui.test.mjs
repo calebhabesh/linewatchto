@@ -8,10 +8,6 @@ const timelineSource = readFileSync(
   new URL("../src/components/AlertHistoryTimeline.tsx", import.meta.url),
   "utf8",
 );
-const filterSource = readFileSync(
-  new URL("../src/components/alert-history-filters.ts", import.meta.url),
-  "utf8",
-);
 const panelSource = readFileSync(
   new URL("../src/components/AlertHistoryPanel.tsx", import.meta.url),
   "utf8",
@@ -232,17 +228,13 @@ describe("alert history timeline UI", () => {
     assert.match(cssSource, /\.alert-history-sort-group-header/);
   });
 
-  it("qualifies occurrences by the selected period and filters whole cards by latest state", () => {
-    assert.match(filterSource, /selectLatestEvent/);
-    assert.match(filterSource, /incidentFallsWithinWindow/);
-    assert.match(filterSource, /controls\.statusFilter === "active"/);
-    assert.match(filterSource, /controls\.statusFilter === "cleared"/);
-    assert.doesNotMatch(filterSource, /selectDisplayEvent/);
-  });
-
   it("keeps 30-day search responsive with deferred, indexed, progressive rendering", () => {
     assert.match(timelineSource, /useDeferredValue\(searchQuery\)/);
     assert.match(timelineSource, /buildAlertHistorySearchIndex\(history\)/);
+    // Menu counts come from one pass, not a refilter per line, route and type option
+    // (each keystroke cost about 95 passes on 30 days of TTC All; plan 18 N7).
+    assert.match(timelineSource, /countAlertHistoryOptions\(history,/);
+    assert.equal(timelineSource.match(/filterAndSortAlertHistory\(/g)?.length, 1);
     assert.match(timelineSource, /const HISTORY_PAGE_SIZE = 50/);
     assert.match(timelineSource, /visibleItems\.slice\(0, effectiveVisibleCount\)/);
     assert.match(timelineSource, /Show \{Math\.min\(HISTORY_PAGE_SIZE/);
