@@ -1,0 +1,22 @@
+/* ==========================================================================
+   Hover Infill
+   Text links and link-styled buttons show hover as a soft tint of their own
+   colour, never an underline. The spread shadow widens the tint past the
+   glyphs without moving layout. High contrast keeps its permanent underlines.
+   ========================================================================== */
+
+.hover-infill {
+  border-radius: 4px;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.hover-infill:hover {
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-infill {
+    transition: none;
+  }
+}

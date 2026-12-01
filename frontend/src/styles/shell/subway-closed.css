@@ -363,15 +363,18 @@
 }
 
 .subway-closed-link {
+  border-radius: 3px;
+  box-decoration-break: clone;
   color: #3b82f6;
   text-decoration: none;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .subway-closed-link:hover,
 .subway-closed-link:focus-visible {
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 12%, transparent);
   color: #60a5fa;
-  text-decoration: underline;
 }
 
 .subway-closed-resume {

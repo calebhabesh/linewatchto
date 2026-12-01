@@ -115,7 +115,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose }: Props) {
                     </p>
                   ) : null}
                   {externalUrl ? (
-                    <a href={externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline dark:text-sky-300">
+                    <a href={externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover-infill dark:text-sky-300">
                       View on TTC.ca <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   ) : null}

@@ -1222,7 +1222,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               href={notice.sourceUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex w-fit items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-blue-400"
+                              className="inline-flex w-fit items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400"
                             >
                               TTC details <ExternalLink size={12} aria-hidden="true" />
                             </a>

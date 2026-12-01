@@ -2141,16 +2141,17 @@
   font-weight: 500;
   gap: 5px;
   line-height: 1.4;
-  margin: 0;
-  padding: 4px 0 0;
+  border-radius: 4px;
+  margin: 2px 0 -2px -6px;
+  padding: 2px 6px;
   text-align: left;
-  transition: color 120ms ease;
+  transition: color 120ms ease, background-color 120ms ease;
   width: fit-content;
 }
 
 .desktop-status-surface-section .current-service-all:hover {
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
   color: var(--text);
-  text-decoration: underline;
 }
 
 .dark .desktop-status-surface-section .current-service-all:hover {

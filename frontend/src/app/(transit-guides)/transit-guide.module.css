@@ -158,10 +158,10 @@
 .note,
 .directoryCount { margin: 0; color: var(--guide-quiet); font-size: 0.78rem; font-weight: 650; }
 .sectionActionLink,
-.link { color: var(--guide-accent); font-weight: 650; text-decoration: none; }
+.link { border-radius: 4px; color: var(--guide-accent); font-weight: 650; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; box-decoration-break: clone; }
 .sectionActionLink { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; }
 .sectionActionLink:hover,
-.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { background-color: color-mix(in srgb, var(--guide-accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--guide-accent) 12%, transparent); }
 .sectionActionLinkIcon { flex: none; }
 
 .routeList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -252,8 +252,8 @@
 .footerDescription { max-width: 620px; margin: 0; color: var(--guide-muted); font-size: 0.84rem; line-height: 1.55; }
 .footerAdvisory { display: flex; max-width: 620px; align-items: flex-start; gap: 8px; color: var(--guide-muted); font-size: 0.79rem; line-height: 1.5; }
 .footerAdvisoryIcon { flex: none; margin-top: 2px; color: var(--guide-warning); }
-.footerAgencyLink { display: inline-flex; align-items: center; gap: 2px; color: var(--guide-accent); font-weight: 650; text-decoration: none; }
-.footerAgencyLink:hover { text-decoration: underline; }
+.footerAgencyLink { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; color: var(--guide-accent); font-weight: 650; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; }
+.footerAgencyLink:hover { background-color: color-mix(in srgb, var(--guide-accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--guide-accent) 12%, transparent); }
 .footerNavHeader { color: var(--guide-quiet); font-size: 0.76rem; font-weight: 700; }
 .footerNavList { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .footerNavLink { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--guide-muted); font-size: 0.82rem; font-weight: 650; text-decoration: none; }

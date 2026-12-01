@@ -1079,7 +1079,7 @@ export function SavedCommutesPanel({
                       {query.trim() ? (
                         <button
                           type="button"
-                          className="px-3 py-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold rounded-md text-emerald-600 transition-colors hover:bg-emerald-500/10 dark:text-emerald-400 cursor-pointer"
                           onClick={() => setQuery("")}
                         >
                           Clear Search

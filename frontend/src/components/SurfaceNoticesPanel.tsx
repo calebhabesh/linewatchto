@@ -718,7 +718,7 @@ export function SurfaceNoticesPanel({
                             {!regional ? <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">{notice.title}</p> : null}
                             {surfaceNoticeEmphasis(notice) === "no-service" && notice.category !== "no-service" ? <p className="mb-2 text-xs font-bold text-red-700 dark:text-red-300">Includes no-service periods</p> : null}
                             {notice.description && notice.description !== notice.title ? <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{notice.description}</p> : null}
-                            {notice.url ? <a href={notice.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-blue-400">
+                            {notice.url ? <a href={notice.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400">
                               View {regional ? "Metrolinx" : "TTC"} details <ExternalLink size={11} />
                             </a> : null}
                           </div>

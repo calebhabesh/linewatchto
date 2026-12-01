@@ -1547,7 +1547,7 @@ export function RegionalStationDetailPanel({
                                 href={notice.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-blue-400"
+                                className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400"
                               >
                                 Metrolinx details <ExternalLink size={12} />
                               </a>
