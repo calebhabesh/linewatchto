@@ -48,7 +48,7 @@ async function capture(page: Page, name: string, target?: Locator, ratio?: numbe
   expect(box).not.toBeNull();
   const clip = { ...box! };
   if (ratio) clip.height = clip.width / ratio;
-  if (name === "desktop-map-guide") Object.assign(clip, { x: 440, y: 205, width: 680, height: 382.5 });
+  if (name === "desktop-map-guide") Object.assign(clip, { x: 504, y: 205, width: 680, height: 382.5 });
   if (name === "mobile-map-guide") {
     clip.x = 64;
     clip.y += 30;
@@ -71,7 +71,7 @@ for (const feature of ["map-guide", "impact-details", "my-commutes", "my-station
       await request.post("http://127.0.0.1:4194/api/auth/demo");
       await request.put("http://127.0.0.1:4194/api/account/stations/stub-station");
     }
-    if (isMobile && feature.startsWith("my-")) await page.setViewportSize({ width: 640, height: 1100 });
+    if (isMobile && feature.startsWith("my-")) await page.setViewportSize(feature === "my-stations" ? { width: 470, height: 1100 } : { width: 640, height: 1100 });
     if (!isMobile && feature.startsWith("my-")) await page.setViewportSize({ width: 1440, height: 1200 });
     await prepare(page);
     const name = `${testInfo.project.name}-${feature}${feature.startsWith("my-") ? "-v3" : ""}`;
@@ -93,7 +93,14 @@ for (const feature of ["map-guide", "impact-details", "my-commutes", "my-station
       const panel = feature === "my-commutes" ? page.locator(".commute-panel").last() : page.getByRole("region", { name: "My Stations" });
       await expect(panel).toBeVisible();
       await expect(panel.getByText(feature === "my-commutes" ? "Morning Commute" : "Eglinton", { exact: true }).first()).toBeVisible();
-      await capture(page, name, (isMobile || feature === "my-stations") ? panel.locator(feature === "my-commutes" ? ".commute-card" : ".saved-station-rich-row").first() : panel, isMobile ? 4 / 3 : 300 / 290);
+      if (feature === "my-stations") {
+        // The compact station board is shorter than the slideshow frame; open its Surface
+        // Connections so the capture shows a whole board rather than the panel below it.
+        const card = panel.locator(".saved-station-rich-row").first();
+        await card.getByRole("button", { name: /Surface Connections/ }).click();
+        await card.scrollIntoViewIfNeeded();
+      }
+      await capture(page, name, isMobile ? panel.locator(feature === "my-commutes" ? ".commute-card" : ".saved-station-rich-row").first() : panel, isMobile ? 4 / 3 : 300 / 290);
     }
   });
 }
