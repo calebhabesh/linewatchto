@@ -124,8 +124,8 @@ try {
 
     if (network === "ttc") {
       await page.setViewportSize(STATION_DETAIL_VIEWPORT);
-      await page.getByPlaceholder(/Search all stations/i).first().click();
-      await page.getByPlaceholder(/Search all stations/i).first().fill("Union");
+      await page.getByPlaceholder(/^Search (all )?stations/i).first().click();
+      await page.getByPlaceholder(/^Search (all )?stations/i).first().fill("Union");
       await page.getByRole("button", { name: /^Union TTC station search result/ }).first().click();
       const panel = page.getByRole("complementary", { name: "Union station details" });
       await panel.waitFor({ timeout: 15_000 });
