@@ -1,5 +1,6 @@
 // Types only: commute-data.ts imports this module, so a value import back would be circular.
-import type { AccountCommuteLeg, AccountCommuteLegId, AccountMatchedImpact } from "./commute-data.ts";
+import type { AccountCommuteFirstAffectedTrip, AccountCommuteLeg, AccountCommuteLegId, AccountMatchedImpact } from "./commute-data.ts";
+import { formatFirstAffectedTrip, type FirstAffectedTripText } from "./commute-next-trip.ts";
 
 /**
  * A leg's matches by whether they reach the rider's trips: `affecting` (in effect now, or
@@ -32,7 +33,10 @@ export type CommuteLegStatus = {
   legId: AccountCommuteLegId;
   toStationName: string;
   tone: CommuteLegTone;
-  /** Short Title Case state: "Suspended", "Closure in Effect", "Limited Service", "Affected", "Planned Work", "Clear". */
+  /**
+   * Short Title Case state: "Suspended", "Closure in Effect", "Limited Service", "Affected", "Planned Work"
+   * (with how soon its first trip is when known: "Planned Work Tomorrow", "Planned Work in 3 Days"), "Clear".
+   */
   label: string;
   /** Matches that reach this direction's trips: the count beside "Affecting Trips to …". */
   affectingCount: number;
@@ -76,9 +80,45 @@ export function commuteLegStatus(leg: AccountCommuteLeg): CommuteLegStatus {
   const blocking = current.filter(blocksService);
   if (blocking.length > 0) return { ...base, tone: "danger", label: blockedLabel(blocking) };
   if (current.length > 0) return { ...base, tone: "warning", label: "Affected" };
-  if (affecting.length > 0) return { ...base, tone: "planned", label: "Planned Work" };
+  if (affecting.length > 0) return { ...base, tone: "planned", label: plannedWorkLabel(upcomingWorkOnTrips(leg)[0]?.text) };
   if (ignored.some((impact) => impact.status === "current")) return { ...base, tone: "filtered", label: "Clear by Filters" };
   return { ...base, tone: "clear", label: "Clear" };
+}
+
+/** "Planned Work Today", "Planned Work Tomorrow", "Planned Work in 3 Days"; "Planned Work" when no trip is known. */
+export function plannedWorkLabel(soonest: Pick<FirstAffectedTripText, "days"> | null | undefined) {
+  if (!soonest) return "Planned Work";
+  return `Planned Work ${soonest.days === 0 ? "Today" : soonest.days === 1 ? "Tomorrow" : `in ${soonest.days} Days`}`;
+}
+
+export type UpcomingWorkOnTrip = {
+  impact: AccountMatchedImpact;
+  trip: AccountCommuteFirstAffectedTrip;
+  text: FirstAffectedTripText;
+};
+
+/**
+ * Upcoming planned work that reaches the leg's trips (listed under "Affecting Trips to …"), each
+ * with the first trip it reaches (the backend's firstAffectedTrips), soonest first. The card's
+ * Planned Work notice leads with the first; the status names how soon it is. None when the leg's
+ * impacts are unknown, and none for a trip already over (the response is due a refresh).
+ */
+export function upcomingWorkOnTrips(
+  leg: Pick<AccountCommuteLeg, "impact" | "firstAffectedTrips">,
+  now: number = Date.now(),
+): UpcomingWorkOnTrip[] {
+  if (leg.impact.status === "unavailable" || !leg.firstAffectedTrips?.length) return [];
+  const trips = new Map(leg.firstAffectedTrips.map((trip) => [trip.impactId, trip]));
+  const seen = new Set<string>();
+  const entries: UpcomingWorkOnTrip[] = [];
+  for (const impact of groupLegImpacts(leg.impact.matchedImpacts).affecting) {
+    const trip = trips.get(impact.id);
+    if (impact.status !== "planned" || !trip || seen.has(impact.id)) continue;
+    seen.add(impact.id);
+    const text = formatFirstAffectedTrip(trip, now);
+    if (text) entries.push({ impact, trip, text });
+  }
+  return entries.sort((a, b) => Date.parse(a.trip.startsAt) - Date.parse(b.trip.startsAt));
 }
 
 export function commuteLegIsFlagged(status: CommuteLegStatus) {

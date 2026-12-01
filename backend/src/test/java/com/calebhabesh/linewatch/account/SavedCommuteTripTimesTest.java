@@ -133,6 +133,63 @@ class SavedCommuteTripTimesTest {
             OffsetDateTime.parse("2026-11-19T00:00:00-05:00"), OffsetDateTime.parse("2026-11-20T00:00:00-05:00"), true)), true))).isFalse();
     }
 
+    @Test
+    void theFirstTripUpcomingWorkReachesIsNamedPerLeg() {
+        var outbound = SavedCommuteNotificationSchedule.Window.forLeg(commute, "outbound");
+        var homeward = SavedCommuteNotificationSchedule.Window.forLeg(commute, "return");
+        // Mon Nov 16, noon.
+        Instant monNoon = Instant.parse("2026-11-16T17:00:00Z");
+        CommuteResponses.MatchedImpactResponse series = planned(List.of(thuEvening, monNight, tueNightLate), true);
+        // Outbound: Wednesday's 6:30 AM trip, though Monday night's window comes first.
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, series, monNoon))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-11-18T11:30:00Z")));
+        // Return: Thursday's 3:00 PM trip home.
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(homeward, homeward, series, monNoon))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-11-19T20:00:00Z")));
+        // Weeks ahead: Mon Dec 14, 5:00 to 7:00 AM reaches that morning's trip.
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound,
+            planned(List.of(window("2026-12-14T05:00:00-05:00", "2026-12-14T07:00:00-05:00")), true), monNoon))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-12-14T11:30:00Z")));
+        // Listing no windows: the first trip that ends after it starts.
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, planned(null, false)
+            .withEventStartAt(OffsetDateTime.parse("2026-11-17T09:00:00-05:00")), monNoon))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-11-17T11:30:00Z")));
+    }
+
+    @Test
+    void theFirstTripCanBeUnderWayAndALaterPartIsJudgedOnItsOwnTimes() {
+        var outbound = SavedCommuteNotificationSchedule.Window.forLeg(commute, "outbound");
+        // Wed Nov 18, 7:00 AM: that morning's trip is under way when work starts at 8:00.
+        Instant wedMorning = Instant.parse("2026-11-18T12:00:00Z");
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound,
+            planned(List.of(window("2026-11-18T08:00:00-05:00", "2026-11-18T09:00:00-05:00")), true), wedMorning))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-11-18T11:30:00Z")));
+        // Work from 10:00 misses the 6:30 to 9:30 trip times but reaches a later part that runs an hour on;
+        // the trip named is still the rider's 6:30 AM one.
+        CommuteResponses.MatchedImpactResponse tenOClock = planned(List.of(
+            window("2026-11-19T10:00:00-05:00", "2026-11-19T11:00:00-05:00")), true);
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, tenOClock, wedMorning)).isEmpty();
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound.extendedBy(3600), tenOClock, wedMorning))
+            .hasValueSatisfying(trip -> assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-11-19T11:30:00Z")));
+    }
+
+    @Test
+    void noFirstTripIsNamedForWorkInEffectOutsideFilteredOrWithNoKnownStart() {
+        var outbound = SavedCommuteNotificationSchedule.Window.forLeg(commute, "outbound");
+        Instant monNoon = Instant.parse("2026-11-16T17:00:00Z");
+        CommuteResponses.MatchedImpactResponse current = new CommuteResponses.MatchedImpactResponse(
+            "c", "planned-closure", "current", "major", "Closure", "line-1", "1", null, null, null, "TTC", List.of(), List.of(),
+            null, null, null, "active-now", null, false);
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, current, monNoon)).isEmpty();
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound,
+            planned(List.of(monNight), true).withOutsideTripTimes(true), monNoon)).isEmpty();
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound,
+            planned(List.of(tueNightLate), true).withIgnoredByRule(true), monNoon)).isEmpty();
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, planned(null, false), monNoon)).isEmpty();
+        // A partial list whose windows miss every trip names none yet.
+        assertThat(SavedCommuteTripTimes.firstMeetingTrip(outbound, outbound, planned(List.of(monNight), false), monNoon)).isEmpty();
+    }
+
     private static CommuteResponses.ServiceWindow window(String start, String end) {
         return new CommuteResponses.ServiceWindow(OffsetDateTime.parse(start), OffsetDateTime.parse(end), false);
     }

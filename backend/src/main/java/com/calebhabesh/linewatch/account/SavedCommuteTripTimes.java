@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.account;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -155,6 +156,62 @@ public final class SavedCommuteTripTimes {
         }
         Instant end = window.endsAt() == null ? Instant.MAX : window.endsAt().toInstant();
         return window.startsAt().toInstant().isBefore(trip.endsAt()) && trip.startsAt().isBefore(end);
+    }
+
+    /** How far ahead firstMeetingTrip looks for a trip the work reaches. */
+    private static final int FIRST_TRIP_SCAN_DAYS = 400;
+
+    /**
+     * The first of the rider's trips, under way at {@code now} or later, that upcoming planned work
+     * reaches (meetsOccurrence), so My Commutes can say when the work first meets the commute.
+     * {@code legTimes} names the trip; {@code partTimes} judges it on that day (a cross-network
+     * commute's later part runs on by the time it takes to reach it, as the next trip is judged).
+     * Empty for what is in effect now, filtered types, work outside the trip times, work with no
+     * known start, and work that reaches no trip within the scan.
+     */
+    public static Optional<SavedCommuteNotificationSchedule.Occurrence> firstMeetingTrip(
+        SavedCommuteNotificationSchedule.Window legTimes,
+        SavedCommuteNotificationSchedule.Window partTimes,
+        CommuteResponses.MatchedImpactResponse match,
+        Instant now
+    ) {
+        if (match == null || now == null || legTimes == null || legTimes.dayMask() == 0
+            || !"planned".equals(match.status()) || match.ignoredByRule() || match.outsideTripTimes()) {
+            return Optional.empty();
+        }
+        Optional<OffsetDateTime> start = earliestStart(match);
+        if (start.isEmpty()) {
+            return Optional.empty();
+        }
+        LocalDate today = now.atZone(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
+        LocalDate startDay = start.get().atZoneSameInstant(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
+        // From the day before the work starts (or yesterday): an overnight trip from then can reach it.
+        LocalDate date = (startDay.isAfter(today) ? startDay : today).minusDays(1);
+        SavedCommuteNotificationSchedule.Window judgedTimes = partTimes == null ? legTimes : partTimes;
+        for (int days = 0; days < FIRST_TRIP_SCAN_DAYS; days++, date = date.plusDays(1)) {
+            Optional<SavedCommuteNotificationSchedule.Occurrence> trip =
+                SavedCommuteNotificationSchedule.occurrenceOn(legTimes, date);
+            if (trip.isEmpty() || !trip.get().endsAt().isAfter(now)) {
+                continue;
+            }
+            SavedCommuteNotificationSchedule.Occurrence judged =
+                SavedCommuteNotificationSchedule.occurrenceOn(judgedTimes, date).orElse(trip.get());
+            if (meetsOccurrence(judged, match)) {
+                return trip;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** When upcoming work first runs: its earliest listed window, else its start. */
+    private static Optional<OffsetDateTime> earliestStart(CommuteResponses.MatchedImpactResponse match) {
+        List<CommuteResponses.ServiceWindow> windows = listedWindows(match);
+        if (!windows.isEmpty()) {
+            return windows.stream()
+                .map(CommuteResponses.ServiceWindow::startsAt)
+                .min(Comparator.comparing(OffsetDateTime::toInstant));
+        }
+        return Optional.ofNullable(match.eventStartAt());
     }
 
     private static List<CommuteResponses.ServiceWindow> listedWindows(CommuteResponses.MatchedImpactResponse match) {

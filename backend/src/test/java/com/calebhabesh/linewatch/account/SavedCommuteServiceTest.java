@@ -493,6 +493,13 @@ class SavedCommuteServiceTest {
             assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-05T19:00:00Z"));
             assertThat(trip.impactIds()).containsExactly("delay-now");
         });
+        // Upcoming work names the first trip it reaches; the delay in effect and work outside the trip times do not.
+        assertThat(response.outboundLeg().firstAffectedTrips())
+            .extracting(CommuteResponses.FirstAffectedTripResponse::impactId, CommuteResponses.FirstAffectedTripResponse::startsAt)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("closure-monday", Instant.parse("2026-06-08T10:30:00Z")),
+                org.assertj.core.groups.Tuple.tuple("closure-tuesday", Instant.parse("2026-06-09T10:30:00Z")));
+        assertThat(response.returnLeg().firstAffectedTrips()).isEmpty();
     }
 
     private static CommuteResponses.MatchedImpactResponse plannedClosure(String id, String startsAt, String endsAt) {

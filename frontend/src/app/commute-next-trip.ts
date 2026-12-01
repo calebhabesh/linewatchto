@@ -1,7 +1,8 @@
-import type { AccountCommuteNextTrip } from "./commute-data.ts";
+import type { AccountCommuteFirstAffectedTrip, AccountCommuteNextTrip } from "./commute-data.ts";
 
 const TORONTO = "America/Toronto";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const NBSP = " ";
 const dayKeyFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TORONTO, year: "numeric", month: "2-digit", day: "2-digit" });
 const weekdayFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO, weekday: "short" });
 const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO, weekday: "short", month: "short", day: "numeric" });
@@ -29,6 +30,71 @@ export function formatNextTrip(trip: AccountCommuteNextTrip | null | undefined, 
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return null;
   if (start <= now) return { underway: true, when: `Until ${clock(end)}` };
   const days = torontoDayNumber(start) - torontoDayNumber(now);
-  const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 7 ? weekdayFormat.format(start) : `${dateFormat.format(start)} ·`;
-  return { underway: false, when: `${day} ${clock(start)}` };
+  return { underway: false, when: `${tripDay(start, days)} ${clock(start)}` };
+}
+
+/** "Today", "Tomorrow", "Mon" within the week, else "Mon, Dec 7 ·" (a time follows). */
+function tripDay(start: number, days: number) {
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 7 ? weekdayFormat.format(start) : `${dateFormat.format(start)} ·`;
+}
+
+export type FirstAffectedTripText = {
+  /** The row's label: "First Trip Affected", or "First Day Affected" for whole-day trip times. */
+  label: string;
+  /** The row's value: "Fri 6:30 AM · In 4 Days". */
+  when: string;
+  /** Toronto days until the trip (0 today). */
+  days: number;
+  /** How soon, after the notice's "… in Effect": "Today", "Tomorrow", "in 4 Days", "During This Trip". */
+  countdown: string;
+  /** The notice's sentence: "Your Fri 6:30 AM trip will be affected". */
+  headline: string;
+};
+
+/**
+ * When upcoming planned work first reaches the leg's trips (the backend's firstAffectedTrips), in
+ * Toronto time and as the next trip names it, with how many days off it is from two days out:
+ * "Tomorrow 6:30 AM", "Fri 6:30 AM · In 4 Days", "Mon, Dec 14 · 6:30 AM · In 14 Days", or
+ * "Current Trip" when it reaches the trip under way. Trip times covering whole days name the day
+ * ("First Day Affected": "Fri, Dec 4 · In 4 Days"). Null for a trip already over or none sent.
+ */
+export function formatFirstAffectedTrip(
+  trip: AccountCommuteFirstAffectedTrip | null | undefined,
+  now: number = Date.now(),
+): FirstAffectedTripText | null {
+  if (!trip) return null;
+  const start = Date.parse(trip.startsAt);
+  const end = Date.parse(trip.endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return null;
+  const days = Math.max(0, torontoDayNumber(start) - torontoDayNumber(now));
+  const inDays = days >= 2 ? ` · In ${days} Days` : "";
+  const countdown = days === 0 ? "Today" : days === 1 ? "Tomorrow" : `in ${days} Days`;
+  if (trip.allDay) {
+    const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : dateFormat.format(start);
+    const on = days === 0 ? "today" : days === 1 ? "tomorrow" : `on ${dateFormat.format(start)}`;
+    return { label: "First Day Affected", when: `${day}${inDays}`, days, countdown, headline: `Your trips ${on} will be affected` };
+  }
+  if (start <= now) {
+    return {
+      label: "First Trip Affected",
+      when: "Current Trip",
+      days,
+      countdown: "During This Trip",
+      headline: "Your trip under way will be affected",
+    };
+  }
+  const time = clock(start);
+  // The sentence wraps, so its time stays on one line ("6:30 AM").
+  const heldTime = time.replace(/ /g, NBSP);
+  const yourTrip = days === 0 ? `Your ${heldTime} trip today`
+    : days === 1 ? `Your ${heldTime} trip tomorrow`
+      : days < 7 ? `Your ${weekdayFormat.format(start)} ${heldTime} trip`
+        : `Your ${dateFormat.format(start)} trip at ${heldTime}`;
+  return {
+    label: "First Trip Affected",
+    when: `${tripDay(start, days)} ${time}${inDays}`,
+    days,
+    countdown,
+    headline: `${yourTrip} will be affected`,
+  };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { formatNextTrip } from "../src/app/commute-next-trip.ts";
+import { formatFirstAffectedTrip, formatNextTrip } from "../src/app/commute-next-trip.ts";
 
 // Mon Nov 30 2026, 10:00 AM in Toronto.
 const now = Date.parse("2026-11-30T15:00:00Z");
@@ -26,5 +26,63 @@ describe("My Commutes next trip", () => {
     assert.equal(formatNextTrip(trip("2026-11-30T11:30:00Z", "2026-11-30T14:30:00Z"), now), null);
     assert.equal(formatNextTrip(null, now), null);
     assert.equal(formatNextTrip(undefined, now), null);
+  });
+});
+
+describe("My Commutes first trip affected by upcoming planned work", () => {
+  const affected = (startsAt, endsAt, allDay = false) => ({ impactId: "p", startsAt, endsAt, allDay });
+  const first = (when) => ({ label: "First Trip Affected", when });
+  // The row's label and value.
+  const row = (trip, at) => {
+    const text = formatFirstAffectedTrip(trip, at);
+    return text && { label: text.label, when: text.when };
+  };
+  // The notice's countdown and sentence.
+  const notice = (trip, at) => {
+    const text = formatFirstAffectedTrip(trip, at);
+    return text && { countdown: text.countdown, headline: text.headline };
+  };
+
+  it("names the trip as the next trip does, and how many days off it is from two days out", () => {
+    assert.deepEqual(row(affected("2026-11-30T20:00:00Z", "2026-12-01T00:00:00Z"), now), first("Today 3 PM"));
+    assert.deepEqual(row(affected("2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z"), now), first("Tomorrow 6:30 AM"));
+    assert.deepEqual(row(affected("2026-12-04T11:30:00Z", "2026-12-04T14:30:00Z"), now), first("Fri 6:30 AM · In 4 Days"));
+    assert.deepEqual(
+      row(affected("2026-12-14T11:30:00Z", "2026-12-14T14:30:00Z"), now),
+      first("Mon, Dec 14 · 6:30 AM · In 14 Days"),
+    );
+  });
+
+  it("calls a trip under way the current trip", () => {
+    assert.deepEqual(row(affected("2026-11-30T14:30:00Z", "2026-11-30T16:30:00Z"), now), first("Current Trip"));
+  });
+
+  it("names the day alone for trip times covering whole days", () => {
+    const day = (when) => ({ label: "First Day Affected", when });
+    assert.deepEqual(row(affected("2026-11-30T05:00:00Z", "2026-12-01T05:00:00Z", true), now), day("Today"));
+    assert.deepEqual(row(affected("2026-12-01T05:00:00Z", "2026-12-02T05:00:00Z", true), now), day("Tomorrow"));
+    assert.deepEqual(row(affected("2026-12-05T05:00:00Z", "2026-12-06T05:00:00Z", true), now), day("Sat, Dec 5 · In 5 Days"));
+  });
+
+  // The sentence keeps its time on one line (a no-break space before AM/PM).
+  it("tells the notice how soon, and which of the rider's trips, in a sentence", () => {
+    assert.deepEqual(notice(affected("2026-11-30T20:00:00Z", "2026-12-01T00:00:00Z"), now),
+      { countdown: "Today", headline: "Your 3\u00a0PM trip today will be affected" });
+    assert.deepEqual(notice(affected("2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z"), now),
+      { countdown: "Tomorrow", headline: "Your 6:30\u00a0AM trip tomorrow will be affected" });
+    assert.deepEqual(notice(affected("2026-12-04T11:30:00Z", "2026-12-04T14:30:00Z"), now),
+      { countdown: "in 4 Days", headline: "Your Fri 6:30\u00a0AM trip will be affected" });
+    assert.deepEqual(notice(affected("2026-12-14T11:30:00Z", "2026-12-14T14:30:00Z"), now),
+      { countdown: "in 14 Days", headline: "Your Mon, Dec 14 trip at 6:30\u00a0AM will be affected" });
+    assert.deepEqual(notice(affected("2026-11-30T14:30:00Z", "2026-11-30T16:30:00Z"), now),
+      { countdown: "During This Trip", headline: "Your trip under way will be affected" });
+    assert.deepEqual(notice(affected("2026-12-05T05:00:00Z", "2026-12-06T05:00:00Z", true), now),
+      { countdown: "in 5 Days", headline: "Your trips on Sat, Dec 5 will be affected" });
+    assert.equal(formatFirstAffectedTrip(affected("2026-12-04T11:30:00Z", "2026-12-04T14:30:00Z"), now).days, 4);
+  });
+
+  it("names none for a trip already over or none sent", () => {
+    assert.equal(formatFirstAffectedTrip(affected("2026-11-30T11:30:00Z", "2026-11-30T14:30:00Z"), now), null);
+    assert.equal(formatFirstAffectedTrip(undefined, now), null);
   });
 });

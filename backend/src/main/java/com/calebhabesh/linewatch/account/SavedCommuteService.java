@@ -283,7 +283,8 @@ public class SavedCommuteService {
                 toStationName,
                 part.path(),
                 impact
-            ).withNextTrip(nextTrip(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)));
+            ).withNextTrip(nextTrip(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)))
+                .withFirstAffectedTrips(firstAffectedTrips(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)));
         }
 
         List<CommuteResponses.CommuteLegPartResponse> parts = new ArrayList<>();
@@ -331,7 +332,40 @@ public class SavedCommuteService {
                 point.source()
             )
         ).withNextTrip(nextTrip(commute, legId, leg.parts(),
-            partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()));
+            partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()))
+            .withFirstAffectedTrips(firstAffectedTrips(commute, legId, leg.parts(),
+                partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()));
+    }
+
+    /**
+     * Each upcoming planned match that reaches the leg's trips, with the first trip it reaches
+     * (SavedCommuteTripTimes.firstMeetingTrip). Each part's matches are judged on that part's own
+     * trip times, as the next trip's are; a match on more than one part keeps its earliest trip.
+     */
+    private List<CommuteResponses.FirstAffectedTripResponse> firstAffectedTrips(
+        SavedCommuteEntity commute,
+        String legId,
+        List<SavedCommuteRoutes.Part> parts,
+        List<CommuteResponses.ImpactResponse> impacts
+    ) {
+        SavedCommuteNotificationSchedule.Window legWindow = SavedCommuteNotificationSchedule.Window.forLeg(commute, legId);
+        Instant now = clock.instant();
+        Map<String, CommuteResponses.FirstAffectedTripResponse> tripsById = new java.util.LinkedHashMap<>();
+        for (int index = 0; index < parts.size() && index < impacts.size(); index++) {
+            CommuteResponses.ImpactResponse impact = impacts.get(index);
+            if (impact == null || impact.matchedImpacts() == null) {
+                continue;
+            }
+            SavedCommuteNotificationSchedule.Window partWindow = parts.get(index).tripTimes();
+            for (CommuteResponses.MatchedImpactResponse match : impact.matchedImpacts()) {
+                SavedCommuteTripTimes.firstMeetingTrip(legWindow, partWindow, match, now).ifPresent(trip -> tripsById.merge(
+                    match.id(),
+                    new CommuteResponses.FirstAffectedTripResponse(
+                        match.id(), trip.startsAt(), trip.endsAt(), legWindow.startMinute() == null),
+                    (kept, other) -> other.startsAt().isBefore(kept.startsAt()) ? other : kept));
+            }
+        }
+        return List.copyOf(tripsById.values());
     }
 
     /**

@@ -342,7 +342,8 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /: "Your Trips"/);
     // Each row says which of the commute's directions the alert is on.
     assert.match(savedCommuteCardSource, /impactDirectionScope\(impact, selectedLeg\.id, legs\)/);
-    assert.match(savedCommuteCardSource, /"This Direction Only" : "Both Directions"/);
+    // Trips, not directions: beside the source's own direction text, "Both Directions" read as the alert's.
+    assert.match(savedCommuteCardSource, /"This Trip Only" : "Both Trips"/);
     // Work outside the trip times and ignored alert types stay listed, behind More on Route.
     assert.match(savedCommuteCardSource, /Outside Trip Times/);
     assert.match(savedCommuteCardSource, /More on Route/);

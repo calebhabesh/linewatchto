@@ -8,6 +8,8 @@ import {
   commuteStatusPills,
   defaultCommuteLegId,
   impactDirectionScope,
+  plannedWorkLabel,
+  upcomingWorkOnTrips,
 } from "../src/app/commute-leg-status.ts";
 
 function match(overrides = {}) {
@@ -250,5 +252,50 @@ describe("commute-wide status from direction states", () => {
   it("gives search the Compact row's status text", () => {
     assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [match({ id: "d1" })])), "Affected to Finch");
     assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [])), "Clear for Your Trips");
+  });
+});
+
+describe("upcoming planned work on a direction's trips", () => {
+  // Mon Nov 30 2026, 10:00 AM in Toronto.
+  const now = Date.parse("2026-11-30T15:00:00Z");
+  const planned = (id, overrides = {}) => match({ id, kind: "planned-closure", status: "planned", severity: "planned", ...overrides });
+  const trip = (impactId, startsAt, endsAt) => ({ impactId, startsAt, endsAt, allDay: false });
+
+  it("lists work reaching the trips soonest first trip first, once each, with how soon it is", () => {
+    const later = planned("later");
+    const soon = planned("soon");
+    const work = upcomingWorkOnTrips(toUnion([later, soon, soon], {
+      firstAffectedTrips: [
+        trip("later", "2026-12-14T11:30:00Z", "2026-12-14T14:30:00Z"),
+        trip("soon", "2026-12-03T11:30:00Z", "2026-12-03T14:30:00Z"),
+      ],
+    }), now);
+    assert.deepEqual(work.map((entry) => [entry.impact.id, entry.text.countdown]), [["soon", "in 3 Days"], ["later", "in 14 Days"]]);
+  });
+
+  it("leaves out what is in effect, outside the trip times, filtered, past, or of unknown impacts", () => {
+    const trips = [
+      trip("now", "2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z"),
+      trip("outside", "2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z"),
+      trip("ignored", "2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z"),
+      trip("over", "2026-11-30T11:30:00Z", "2026-11-30T14:30:00Z"),
+    ];
+    const impacts = [
+      match({ id: "now", kind: "planned-closure", severity: "major" }),
+      planned("outside", { outsideTripTimes: true }),
+      planned("ignored", { ignoredByRule: true }),
+      planned("over"),
+    ];
+    assert.deepEqual(upcomingWorkOnTrips(toUnion(impacts, { firstAffectedTrips: trips }), now), []);
+    const unknown = toUnion([planned("soon")], { firstAffectedTrips: [trip("soon", "2026-12-01T11:30:00Z", "2026-12-01T14:30:00Z")] });
+    unknown.impact.status = "unavailable";
+    assert.deepEqual(upcomingWorkOnTrips(unknown, now), []);
+  });
+
+  it("names how soon in the Planned Work state, and stays plain without a known trip", () => {
+    assert.equal(plannedWorkLabel({ days: 0 }), "Planned Work Today");
+    assert.equal(plannedWorkLabel({ days: 1 }), "Planned Work Tomorrow");
+    assert.equal(plannedWorkLabel({ days: 3 }), "Planned Work in 3 Days");
+    assert.equal(plannedWorkLabel(undefined), "Planned Work");
   });
 });

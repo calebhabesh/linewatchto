@@ -141,7 +141,8 @@ public final class CommuteResponses {
         ImpactResponse impact,
         List<CommuteLegPartResponse> parts,
         CrossNetworkTransferResponse crossTransfer,
-        NextTripResponse nextTrip
+        NextTripResponse nextTrip,
+        List<FirstAffectedTripResponse> firstAffectedTrips
     ) {
         public CommuteLegResponse(
             String id,
@@ -153,7 +154,7 @@ public final class CommuteResponses {
             PathResponse path,
             ImpactResponse impact
         ) {
-            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, null, null, null);
+            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, null, null, null, null);
         }
 
         public CommuteLegResponse(
@@ -168,14 +169,26 @@ public final class CommuteResponses {
             List<CommuteLegPartResponse> parts,
             CrossNetworkTransferResponse crossTransfer
         ) {
-            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, parts, crossTransfer, null);
+            this(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact, parts, crossTransfer, null, null);
         }
 
         public CommuteLegResponse withNextTrip(NextTripResponse value) {
             return new CommuteLegResponse(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact,
-                parts, crossTransfer, value);
+                parts, crossTransfer, value, firstAffectedTrips);
+        }
+
+        public CommuteLegResponse withFirstAffectedTrips(List<FirstAffectedTripResponse> value) {
+            return new CommuteLegResponse(id, routeLabel, fromStationId, fromStationName, toStationId, toStationName, path, impact,
+                parts, crossTransfer, nextTrip, value == null ? List.of() : List.copyOf(value));
         }
     }
+
+    /**
+     * Upcoming planned work that reaches the leg's trips ({@code impactId}, a matched impact) and
+     * the first of those trips (SavedCommuteTripTimes.firstMeetingTrip), so the card can say when
+     * the work first meets the commute.
+     */
+    public record FirstAffectedTripResponse(String impactId, Instant startsAt, Instant endsAt, boolean allDay) {}
 
     /**
      * The leg's trip under way, else its next one (Toronto trip times), and the matches that reach

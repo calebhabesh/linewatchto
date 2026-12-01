@@ -173,6 +173,20 @@ export type AccountCommuteLeg = {
   crossTransfer?: AccountCrossNetworkTransfer | null;
   /** The leg's trip under way, else its next (Toronto trip times); null when it has no days. */
   nextTrip?: AccountCommuteNextTrip | null;
+  /** Upcoming planned work that reaches the leg's trips, and the first trip each reaches. */
+  firstAffectedTrips?: AccountCommuteFirstAffectedTrip[] | null;
+};
+
+/**
+ * The first of a leg's trips that upcoming planned work (`impactId`, a matched impact) reaches:
+ * the backend's SavedCommuteTripTimes.firstMeetingTrip, judged as the next trip's matches are.
+ */
+export type AccountCommuteFirstAffectedTrip = {
+  impactId: string;
+  startsAt: string;
+  endsAt: string;
+  /** The trip times cover whole days, so the day is named without a time. */
+  allDay: boolean;
 };
 
 /**

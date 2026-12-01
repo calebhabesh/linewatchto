@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
@@ -67,7 +68,9 @@ import {
   commuteOverallTone,
   commuteStatusPills,
   impactDirectionScope,
+  upcomingWorkOnTrips,
   type CommuteLegTone,
+  type UpcomingWorkOnTrip,
 } from "../app/commute-leg-status.ts";
 
 export function toTitleCase(str: string): string {
@@ -433,6 +436,55 @@ function CommuteTripSummary({ commute, leg }: { commute: AccountSavedCommute; le
 }
 
 /**
+ * The heads-up for upcoming planned work on the selected direction's trips, above the disruption
+ * list so it shows with the list closed: when it takes effect ("Planned Advisory in Effect in 3
+ * Days"), which of the rider's trips it first reaches, and where, with the soonest leading and the
+ * rest counted. Firmer from the day before.
+ */
+function UpcomingWorkNotice({
+  work,
+  onViewAlert,
+}: {
+  work: readonly UpcomingWorkOnTrip[];
+  onViewAlert: (impact: AccountMatchedImpact) => void;
+}) {
+  if (work.length === 0) return null;
+  const [{ impact, text }, ...later] = work;
+  const location = impact.displayLocation || impact.location;
+  const soon = text.days <= 1;
+  return (
+    <div className={`saved-commute-upcoming-work${soon ? " is-soon" : ""}`}>
+      <CalendarClock className="saved-commute-upcoming-work-icon" size={18} aria-hidden="true" />
+      <div className="saved-commute-upcoming-work-copy">
+        {/* When it takes effect, after its name, so it never reads as in effect now. */}
+        <span className="saved-commute-upcoming-work-countdown">
+          {matchedImpactTitle(impact)} in Effect {text.countdown}
+        </span>
+        <strong className="saved-commute-upcoming-work-headline">{text.headline}</strong>
+        <span className="saved-commute-upcoming-work-where">
+          {toTitleCase(impactLineLabel(impact))}
+          {location ? <>: <IncidentStationSpan location={toTitleCase(location)} direction={impact.displayDirection} /></> : null}
+        </span>
+        {later.length > 0 ? (
+          <span className="saved-commute-upcoming-work-more">
+            {later.length === 1 ? "1 more planned" : `${later.length} more planned`} on later trips
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="saved-commute-map-action saved-commute-upcoming-work-action"
+        onClick={() => onViewAlert(impact)}
+        aria-label={`View ${matchedImpactTitle(impact)} on the map`}
+      >
+        <MapPinned size={12} aria-hidden="true" />
+        View Alert
+      </button>
+    </div>
+  );
+}
+
+/**
  * A cross-network leg's stops, one network's part at a time, with the walk between them. Each
  * drawable part also has its own View on Map for the System Map.
  */
@@ -617,6 +669,7 @@ export function SavedCommuteCard({
   // route's filters ignore stay listed, quieter, behind "More on Route".
   const { affecting: affectingImpacts, outside: outsideImpacts, ignored: ignoredImpacts } = groupLegImpacts(selectedLeg.impact.matchedImpacts);
   const quietImpacts = [...outsideImpacts, ...ignoredImpacts];
+  const upcomingWork = upcomingWorkOnTrips(selectedLeg);
   const affectingImpactSummary = summarizeMatchedImpacts(affectingImpacts);
   const clearByFilters = affectingImpacts.length === 0 && ignoredImpacts.some((impact) => impact.status === "current");
   // With two directions, the heading names the one it covers ("Affecting Trips to Union").
@@ -629,6 +682,8 @@ export function SavedCommuteCard({
     const inEffect = impact.kind === "planned-closure" && impact.status === "current";
     const location = impact.displayLocation || impact.location;
     const directionScope = impactDirectionScope(impact, selectedLeg.id, legs);
+    // Upcoming work that reaches this direction's trips says which trip it first reaches, and how soon.
+    const firstTrip = upcomingWork.find((entry) => entry.impact.id === impact.id)?.text ?? null;
     return (
       <li key={`${impact.kind}-${impact.id}`} className={impact.ignoredByRule ? "saved-commute-impact-ignored" : undefined}>
         <span className="saved-commute-impact-icon" aria-hidden="true">
@@ -651,7 +706,9 @@ export function SavedCommuteCard({
                     ) : (
                       <ArrowLeftRight size={11} strokeWidth={2.75} aria-hidden="true" />
                     )}
-                    {directionScope === "this-direction" ? "This Direction Only" : "Both Directions"}
+                    {/* About the rider's two trips, not the alert's travel direction (the source's
+                        "(Northbound & Southbound)" follows the location), so it names trips. */}
+                    {directionScope === "this-direction" ? "This Trip Only" : "Both Trips"}
                   </em>
                 ) : null}
               </strong>
@@ -667,6 +724,12 @@ export function SavedCommuteCard({
                 return (impactDashboard ? dashboardDisruptionFacts(impact.id, impactDashboard) : null) ?? matchedImpactFacts(impact);
               })()}
             />
+            {firstTrip ? (
+              <span className="saved-commute-impact-first-trip">
+                <CalendarClock size={11} aria-hidden="true" />
+                <span>{firstTrip.label}: {firstTrip.when}</span>
+              </span>
+            ) : null}
           </div>
           <div className="saved-commute-impact-action">
             <button
@@ -811,6 +874,11 @@ export function SavedCommuteCard({
         )}
 
         <CommuteTripSummary commute={commute} leg={selectedLeg} />
+
+        <UpcomingWorkNotice
+          work={upcomingWork}
+          onViewAlert={(impact) => onViewImpactOnPath(commute, selectedLeg.id, impact)}
+        />
 
         {selectedLeg.impact.matchedImpacts.length > 0 ? (
           <details
