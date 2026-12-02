@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { LineWatchShell } from "../../components/LineWatchShell";
-import { lineWatchAppTitle } from "../app-title";
 import { loadDashboardInitialData } from "../dashboard-data";
 
 type VerifyEmailPageProps = {
@@ -13,7 +12,7 @@ export function decodeEmailVerificationTokenParam(value: string | string[] | und
 }
 
 export const metadata: Metadata = {
-  title: `Verify email | ${lineWatchAppTitle}`,
+  title: "Verify Email",
   robots: { index: false, follow: false },
 };
 

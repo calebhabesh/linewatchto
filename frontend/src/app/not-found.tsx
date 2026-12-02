@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { BrandedErrorScreen } from "../components/BrandedErrorScreen";
-import { lineWatchAppTitle } from "./app-title";
 
 export const metadata: Metadata = {
-  title: `Page not in service | ${lineWatchAppTitle}`,
+  title: "Page not in service",
   robots: { index: false, follow: false },
 };
 

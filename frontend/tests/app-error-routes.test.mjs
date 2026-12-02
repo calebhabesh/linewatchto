@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 
@@ -13,10 +13,24 @@ describe("Next.js branded error routes", () => {
   it("provides a LineWatchTO 404 page with a dashboard return action", () => {
     const source = readRequiredSource("../src/app/not-found.tsx");
 
-    assert.match(source, /lineWatchAppTitle/);
+    assert.match(source, /title: "Page not in service"/);
     assert.match(source, /Page not in service/);
     assert.match(source, /Return to Dashboard/);
     assert.match(source, /primaryActionHref="\/"/);
+  });
+
+  it("leaves the app name to the root layout's title template", () => {
+    // The root layout appends "| LineWatchTO" to every page title; a page that adds it
+    // too shows "Verify Email | LineWatchTO | LineWatchTO" in the tab. Pages that need
+    // the full title use { absolute: ... }.
+    const appDir = new URL("../src/app/", import.meta.url);
+    const pages = readdirSync(appDir, { recursive: true })
+      .filter((file) => /(^|\/)(page|not-found)\.tsx$/.test(file));
+    assert.ok(pages.length > 5, "expected to find the app's pages");
+    for (const file of pages) {
+      const source = readFileSync(new URL(file, appDir), "utf8");
+      assert.doesNotMatch(source, /title:\s*`[^`]*\$\{lineWatchAppTitle\}`/, file);
+    }
   });
 
   it("provides a route error boundary with a retry action", () => {

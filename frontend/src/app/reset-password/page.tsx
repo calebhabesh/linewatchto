@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { LineWatchShell } from "../../components/LineWatchShell";
-import { lineWatchAppTitle } from "../app-title";
 import { loadDashboardInitialData } from "../dashboard-data";
 
 type ResetPasswordPageProps = {
@@ -13,7 +12,7 @@ export function decodeResetTokenParam(value: string | string[] | undefined) {
 }
 
 export const metadata: Metadata = {
-  title: `Reset password | ${lineWatchAppTitle}`,
+  title: "Reset Password",
   robots: { index: false, follow: false },
 };
 
