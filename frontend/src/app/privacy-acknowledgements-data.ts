@@ -109,8 +109,11 @@ export const dataPracticeSections: NoticeSection[] = [
     body: "Stops Near Me asks your browser for your location only when you tap it, never when the page loads. Your position is used on your device to find nearby stops from the stop list LineWatchTO has already downloaded; it is never sent to LineWatchTO or anyone else, stored, or logged. To show next departures, LineWatchTO then requests them by stop number for up to three of the nearest stops, and for any stop you open. Those requests do not include your position, but the stops they name are near it.",
   },
   {
-    title: "Browser Storage and PWA Cache",
+    title: "Cookies, Browser Storage and PWA Cache",
     body: "LineWatchTO may keep display preferences, app update state, a random push-installation identifier, service-worker cache entries, local storage values (including the last few stops you opened, shown as Recent Stops), and other local app state in your browser so the dashboard opens quickly and keeps your chosen controls.",
+    bullets: [
+      "LineWatchTO sets only first-party cookies, and only to run the site: a session cookie that keeps you signed in, a short-lived cookie that protects Sign in with Google while it completes, and a cookie that remembers your display settings so pages open with them. It sets no advertising or tracking cookies.",
+    ],
   },
   {
     title: "Cloudflare Web Analytics",
@@ -179,7 +182,7 @@ export const termsSections: NoticeSection[] = [
   },
 ];
 
-export const legalNoticesUpdated = "November 16, 2026";
+export const legalNoticesUpdated = "December 2, 2026";
 
 export const privacyAcknowledgementLinks: NoticeLink[] = [
   {
