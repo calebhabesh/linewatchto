@@ -1,22 +1,43 @@
 /* ==========================================================================
    Hover Infill
    Text links and link-styled buttons show hover as a soft tint of their own
-   colour, never an underline. The spread shadow widens the tint past the
-   glyphs without moving layout. High contrast keeps its permanent underlines.
+   colour, never an underline. The tint is a layer just past the box, so it
+   widens past the glyphs (and the hover area with it) without moving layout,
+   and it fades by opacity alone: Chrome can't interpolate a spread shadow
+   coloured from currentColor, so a ring drawn that way popped in after the
+   fill. High contrast keeps its permanent underlines.
    ========================================================================== */
 
 .hover-infill {
   border-radius: 4px;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  isolation: isolate;
+  position: relative;
 }
 
-.hover-infill:hover {
+.hover-infill::before {
   background-color: color-mix(in srgb, currentColor 12%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 6px;
+  content: "";
+  /* The line box already leaves ~2.5px above and below the glyphs, so the tint
+     reaches further sideways than up and down; the bottom trims one more pixel
+     to sit even around the caps and baseline. */
+  inset: -2px -6px -1px;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 120ms ease;
+  z-index: -1;
+}
+
+.hover-infill:hover::before {
+  opacity: 1;
+}
+
+.high-contrast .hover-infill::before {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hover-infill {
+  .hover-infill::before {
     transition: none;
   }
 }

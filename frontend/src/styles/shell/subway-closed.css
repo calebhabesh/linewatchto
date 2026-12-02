@@ -372,8 +372,10 @@
 
 .subway-closed-link:hover,
 .subway-closed-link:focus-visible {
-  background-color: color-mix(in srgb, currentColor 12%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 12%, transparent);
+  /* A literal colour, not currentColor: Chrome can't fade a shadow coloured
+     from currentColor, so the ring would pop in after the fill. */
+  background-color: color-mix(in srgb, #60a5fa 12%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, #60a5fa 12%, transparent);
   color: #60a5fa;
 }
 

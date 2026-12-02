@@ -594,14 +594,17 @@
 
 .account-switch-button:hover .account-switch-link,
 .account-switch-button:focus-visible .account-switch-link {
-  background-color: color-mix(in srgb, currentColor 12%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
-  color: rgb(29, 78, 216);
+  /* The tint mixes the hover colour, not currentColor: Chrome can't fade a
+     shadow coloured from currentColor, so the ring would pop in after the fill. */
+  --account-switch-link-hover: rgb(29, 78, 216);
+  background-color: color-mix(in srgb, var(--account-switch-link-hover) 12%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--account-switch-link-hover) 12%, transparent);
+  color: var(--account-switch-link-hover);
 }
 
 .dark .account-switch-button:hover .account-switch-link,
 .dark .account-switch-button:focus-visible .account-switch-link {
-  color: rgb(147, 197, 253);
+  --account-switch-link-hover: rgb(147, 197, 253);
 }
 
 /* ==========================================================================
