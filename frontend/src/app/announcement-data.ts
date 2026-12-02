@@ -31,6 +31,15 @@ export const fallbackTtcAnnouncements: TtcAnnouncementResponse = {
   announcements: [],
 };
 
+/**
+ * Active TTC Live Alerts system messages (system-wide and general scopes), the
+ * count the TTC Related rail badge shows. TTC.ca Updates posts are standing
+ * news rather than current service, so they never count.
+ */
+export function countActiveTtcSystemMessages(response: TtcAnnouncementResponse): number {
+  return response.announcements.filter((announcement) => announcement.scope !== "update").length;
+}
+
 export async function getTtcAnnouncements(options: {
   fetcher?: typeof fetch;
   apiBaseUrl?: string;

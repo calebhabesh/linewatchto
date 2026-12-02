@@ -43,6 +43,8 @@ export type DesktopNavRailProps = {
   accessibilityOutageCount?: number;
   surfaceNoticeCount?: number;
   announcementCount?: number;
+  /** TTC.ca has posted Updates this browser hasn't shown; marked by a dot when there's no count. */
+  hasUnseenTtcUpdates?: boolean;
   toggleButtonRef?: RefObject<HTMLButtonElement | null>;
   selectedNetwork?: NetworkId;
   onNetworkChange?: (network: NetworkId) => void;
@@ -80,6 +82,7 @@ export function DesktopNavRail({
   accessibilityOutageCount = 0,
   surfaceNoticeCount = 0,
   announcementCount = 0,
+  hasUnseenTtcUpdates = false,
   toggleButtonRef,
   selectedNetwork = "ttc",
   authenticated = false,
@@ -96,6 +99,7 @@ export function DesktopNavRail({
       lines: ["Accessibility", "Outages"] as const,
       count: accessibilityOutageCount,
       countLabel: accessibilityOutageCount === 1 ? "accessibility outage" : "accessibility outages",
+      unread: false,
       icon: <AccessibilityMenuIcon size={21} />,
     },
     {
@@ -104,6 +108,7 @@ export function DesktopNavRail({
       lines: selectedNetwork === "regional" ? (["Service", "Notices"] as const) : (["Streetcar", "& Bus"] as const),
       count: surfaceNoticeCount,
       countLabel: surfaceNoticeCount === 1 ? "notice" : "notices",
+      unread: false,
       icon: selectedNetwork === "regional" ? <Megaphone size={21} aria-hidden="true" /> : <BusFront size={21} aria-hidden="true" />,
     },
     ...(selectedNetwork === "ttc"
@@ -113,7 +118,8 @@ export function DesktopNavRail({
             label: "TTC Related",
             lines: ["TTC", "Related"] as const,
             count: announcementCount,
-            countLabel: announcementCount === 1 ? "announcement" : "announcements",
+            countLabel: announcementCount === 1 ? "active system message" : "active system messages",
+            unread: hasUnseenTtcUpdates,
             icon: <Megaphone size={21} aria-hidden="true" />,
           },
         ]
@@ -292,8 +298,13 @@ export function DesktopNavRail({
                   data-active={isSelected ? "true" : "false"}
                   data-dest={shortcut.key}
                   data-count={shortcut.count}
+                  data-unread={shortcut.unread ? "true" : undefined}
                   aria-current={isSelected ? "page" : undefined}
-                  aria-label={shortcut.count > 0 ? `${shortcut.label}, ${shortcut.count} ${shortcut.countLabel}` : shortcut.label}
+                  aria-label={
+                    shortcut.count > 0
+                      ? `${shortcut.label}, ${shortcut.count} ${shortcut.countLabel}`
+                      : shortcut.unread ? `${shortcut.label}, new TTC.ca updates` : shortcut.label
+                  }
                   title={shortcut.label}
                   onClick={() => onSelectDestination(shortcut.key)}
                   onKeyDown={(event) => handleItemKeyDown(itemIndex, event)}
@@ -305,6 +316,8 @@ export function DesktopNavRail({
                         className={`desktop-rail-badge${shortcut.key === "accessibility-outages" ? " desktop-rail-notice-badge" : ""}`}
                         count={shortcut.count}
                       />
+                    ) : shortcut.unread ? (
+                      <span className="desktop-rail-unread-dot" aria-hidden="true" />
                     ) : null}
                   </span>
                   <span className="desktop-rail-label desktop-rail-label--multiline">

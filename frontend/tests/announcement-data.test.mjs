@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  countActiveTtcSystemMessages,
   fallbackTtcAnnouncements,
   getTtcAnnouncements,
 } from "../src/app/announcement-data.ts";
@@ -46,5 +47,21 @@ describe("TTC announcement data adapter", () => {
     assert.equal(result.source, "fallback");
     assert.equal(result.data.fresh, false);
     assert.deepEqual(result.data.announcements, []);
+  });
+
+  it("counts active system messages for the rail badge, never TTC.ca Updates posts", () => {
+    const announcement = (id, scope) => ({ id, scope, title: id, description: "", source: "test" });
+    const response = (...announcements) => ({ ...fallbackTtcAnnouncements, fresh: true, announcements });
+
+    assert.equal(countActiveTtcSystemMessages(response(
+      announcement("holiday-hub", "update"),
+      announcement("early-close", "site-wide"),
+      announcement("fare-capping", "update"),
+      announcement("elevator-notice", "general"),
+    )), 2);
+    assert.equal(countActiveTtcSystemMessages(response(
+      announcement("holiday-hub", "update"),
+      announcement("meet-the-ttc", "update"),
+    )), 0);
   });
 });

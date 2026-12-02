@@ -21,6 +21,19 @@ describe("TTC announcements navigation", () => {
     assert.match(panelSource, /Neither a fresh TTC Live Alerts run nor the official TTC\.ca Updates listing is currently available/);
   });
 
+  it("badges TTC Related with active system messages counted from the full list", () => {
+    // A limit trims entries before they are counted: limit 0 kept the badge at zero.
+    assert.match(shellSource, /setAnnouncementCount\(countActiveTtcSystemMessages\(res\.data\)\)/);
+    assert.doesNotMatch(shellSource, /getTtcAnnouncements\(\{[^}]*limit/);
+  });
+
+  it("clears the TTC.ca Updates dot with the posts the panel actually showed", () => {
+    assert.match(panelSource, /const newIds = onUpdatesShown\?\.\(ttcUpdateIds\(result\.data\)\)/);
+    assert.match(panelSource, /newUpdateIds\.has\(announcement\.id\)[\s\S]*?New\s*<\/span>/);
+    assert.match(shellSource, /onUpdatesShown=\{markTtcUpdatesSeen\}/);
+    assert.match(shellSource, /hasUnseenTtcUpdates=\{hasUnseenTtcUpdates\}/);
+  });
+
   it("keeps search local after the initial announcement read", () => {
     assert.match(panelSource, /getTtcAnnouncements\(\)/);
     assert.doesNotMatch(panelSource, /getTtcAnnouncements\(\{ query:/);

@@ -1299,6 +1299,8 @@ export function LineWatchShell({
     surfaceNoticeCount,
     regionalTripChangeCount,
     announcementCount,
+    hasUnseenTtcUpdates,
+    markTtcUpdatesSeen,
   } = useNetworkServiceFeeds({
     selectedNetwork,
     closedMapPeek,
@@ -3412,6 +3414,7 @@ export function LineWatchShell({
           <TtcAnnouncementsPanel
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
+            onUpdatesShown={markTtcUpdatesSeen}
           />
         );
       case "more":
@@ -4366,6 +4369,7 @@ export function LineWatchShell({
             }
             surfaceNoticeCount={surfaceNoticeCount ?? 0}
             announcementCount={announcementCount ?? 0}
+            hasUnseenTtcUpdates={hasUnseenTtcUpdates}
             toggleButtonRef={desktopRailToggleRef}
             selectedNetwork={selectedNetwork}
             onNetworkChange={handleNetworkChange}

@@ -6,7 +6,7 @@ import {
   type AccessibilityOutageResponse,
   getAccessibilityOutages,
 } from "../app/accessibility-outage-data";
-import { getTtcAnnouncements } from "../app/announcement-data";
+import { countActiveTtcSystemMessages, getTtcAnnouncements } from "../app/announcement-data";
 import { getRegionalTripChanges } from "../app/regional-trip-changes";
 import {
   fallbackStationSummaries,
@@ -14,13 +14,30 @@ import {
   type StationSummary,
 } from "../app/station-data";
 import { getSurfaceNotices, type SurfaceNoticeResponse } from "../app/surface-notice-data";
+import {
+  hasUnseenTtcUpdates,
+  newTtcUpdateIds,
+  readSeenTtcUpdateIds,
+  ttcUpdateIds,
+  withShownTtcUpdates,
+  writeSeenTtcUpdateIds,
+} from "../app/ttc-updates-seen";
 import { dashboardRefreshIntervalMs } from "./useDashboardSession";
 
 type OperatingStatus = "open" | "closed" | "unknown";
 
+function browserStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Per-network service feeds beside the dashboard: accessibility outages, surface
- * notices, GO trip-change and TTC announcement counts, and the TTC station list.
+ * notices, GO trip-change and TTC announcement counts, whether TTC.ca has posted
+ * Updates this browser hasn't shown yet, and the TTC station list.
  * They refresh on the dashboard cadence and pause while a closed network's
  * closed screen is showing.
  */
@@ -44,6 +61,8 @@ export function useNetworkServiceFeeds({
   const [surfaceNoticeCount, setSurfaceNoticeCount] = useState<number | null>(null);
   const [regionalTripChangeCount, setRegionalTripChangeCount] = useState<number | null>(null);
   const [announcementCount, setAnnouncementCount] = useState<number | null>(null);
+  const [currentTtcUpdateIds, setCurrentTtcUpdateIds] = useState<string[] | null>(null);
+  const [seenTtcUpdateIds, setSeenTtcUpdateIds] = useState<string[] | null>(null);
 
   const fetchAccessibilityOutages = useCallback(async () => {
     const networkId = selectedNetwork;
@@ -86,14 +105,28 @@ export function useNetworkServiceFeeds({
   const fetchAnnouncementCount = useCallback(async () => {
     if (selectedNetwork !== "ttc") {
       setAnnouncementCount(null);
+      setCurrentTtcUpdateIds(null);
       return;
     }
     try {
-      const res = await getTtcAnnouncements({ limit: 0 });
+      // The full list (the backend's cached read): a limit would cut entries before they're counted.
+      const res = await getTtcAnnouncements();
       if (res.source === "backend" && res.data.fresh) {
-        setAnnouncementCount(res.data.announcements.length);
+        setAnnouncementCount(countActiveTtcSystemMessages(res.data));
+        const updateIds = ttcUpdateIds(res.data);
+        const storage = browserStorage();
+        let seen = readSeenTtcUpdateIds(storage);
+        // First sight in this browser: today's posts are the baseline, not news. An
+        // empty listing (TTC.ca unreachable) is no baseline, or every post would dot.
+        if (seen === null && updateIds.length > 0) {
+          seen = updateIds;
+          writeSeenTtcUpdateIds(storage, seen);
+        }
+        setCurrentTtcUpdateIds(updateIds);
+        setSeenTtcUpdateIds(seen);
       } else {
         setAnnouncementCount(null);
+        setCurrentTtcUpdateIds(null);
       }
     } catch (err) {
       console.error("Failed to fetch TTC announcements count:", err);
@@ -147,6 +180,7 @@ export function useNetworkServiceFeeds({
       setSurfaceNoticeCount(null);
       setRegionalTripChangeCount(null);
       setAnnouncementCount(null);
+      setCurrentTtcUpdateIds(null);
       const timer = window.setTimeout(() => {
         if (!cancelled) {
           fetchAccessibilityOutages();
@@ -180,6 +214,19 @@ export function useNetworkServiceFeeds({
     };
   }, [selectedNetwork, fetchAccessibilityOutages, fetchSurfaceNoticesCount, fetchRegionalTripChangeCount, fetchAnnouncementCount]);
 
+  /**
+   * The TTC Related panel reports the Updates posts it showed; they stop counting
+   * as new. Returns the ones that were new until now, for the panel to label.
+   */
+  const markTtcUpdatesSeen = useCallback((shownIds: readonly string[]) => {
+    const storage = browserStorage();
+    const seenBefore = readSeenTtcUpdateIds(storage);
+    const next = withShownTtcUpdates(seenBefore ?? [], shownIds);
+    writeSeenTtcUpdateIds(storage, next);
+    setSeenTtcUpdateIds(next);
+    return newTtcUpdateIds(shownIds, seenBefore);
+  }, []);
+
   return {
     ttcStationSummaries,
     accessibilityOutageState,
@@ -187,5 +234,7 @@ export function useNetworkServiceFeeds({
     surfaceNoticeCount,
     regionalTripChangeCount,
     announcementCount,
+    hasUnseenTtcUpdates: hasUnseenTtcUpdates(currentTtcUpdateIds, seenTtcUpdateIds),
+    markTtcUpdatesSeen,
   };
 }

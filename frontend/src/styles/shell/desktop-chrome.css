@@ -653,6 +653,33 @@
   width: 21px;
 }
 
+/* Something new without a count (TTC.ca Updates posts not yet shown): a small
+   dot in the TTC Related panel's sky blue, ringed in the rail colour so it reads
+   as separate from the icon it sits on. */
+.desktop-rail-unread-dot {
+  --rail-unread-base: #f8fafc;
+  background: #0284c7;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px var(--rail-unread-base);
+  height: 8px;
+  left: 16px;
+  pointer-events: none;
+  position: absolute;
+  top: -1px;
+  width: 8px;
+  z-index: 5;
+}
+
+.dark .desktop-rail-unread-dot {
+  --rail-unread-base: #040507;
+  background: #38bdf8;
+}
+
+.high-contrast .desktop-rail-unread-dot {
+  --rail-unread-base: #000000;
+  background: #ffffff;
+}
+
 .network-selector--compact-vertical {
   --compact-network-option-height: 42px;
   --compact-network-glider-height: 42px;

@@ -13,10 +13,17 @@ import {
   type TtcAnnouncementResponse,
 } from "../app/announcement-data";
 import { formatImpactTimestamp, formatOperationalDateTime } from "../app/impact-time";
+import { ttcUpdateIds } from "../app/ttc-updates-seen";
 
 type Props = {
   onBack: () => void;
   onClose: () => void;
+  /**
+   * Called once the list loads with the TTC.ca Updates posts it shows; returns the
+   * ones that are new to this browser, labelled New for this visit. Keep it stable:
+   * a new function reloads the list.
+   */
+  onUpdatesShown?: (ids: string[]) => readonly string[];
 };
 
 function safeExternalUrl(value: string | null | undefined) {
@@ -29,9 +36,10 @@ function safeExternalUrl(value: string | null | undefined) {
   }
 }
 
-export function TtcAnnouncementsPanel({ onBack, onClose }: Props) {
+export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props) {
   const [query, setQuery] = useState("");
   const [data, setData] = useState<TtcAnnouncementResponse | null>(null);
+  const [newUpdateIds, setNewUpdateIds] = useState<ReadonlySet<string>>(() => new Set());
   const loading = data === null;
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visibleAnnouncements = useMemo(() => {
@@ -47,9 +55,13 @@ export function TtcAnnouncementsPanel({ onBack, onClose }: Props) {
     void getTtcAnnouncements().then((result) => {
       if (!active) return;
       setData(result.data);
+      if (result.source === "backend" && result.data.fresh) {
+        const newIds = onUpdatesShown?.(ttcUpdateIds(result.data)) ?? [];
+        if (newIds.length > 0) setNewUpdateIds(new Set(newIds));
+      }
     });
     return () => { active = false; };
-  }, []);
+  }, [onUpdatesShown]);
 
   return (
     <section className="ttc-announcements-panel panel flex h-full flex-col min-w-0" aria-label="TTC announcements">
@@ -96,11 +108,17 @@ export function TtcAnnouncementsPanel({ onBack, onClose }: Props) {
             {visibleAnnouncements.map((announcement) => {
               const externalUrl = safeExternalUrl(announcement.url);
               return (
-                <article key={announcement.id} className="rounded-xl border border-transparent bg-slate-50 p-3 dark:border-transparent dark:bg-[#12151c] shadow-sm">
+                <article key={announcement.id} data-new={newUpdateIds.has(announcement.id) ? "true" : undefined} className="rounded-xl border border-transparent bg-slate-50 p-3 dark:border-transparent dark:bg-[#12151c] shadow-sm">
                   <div className="mb-2 flex items-start justify-between gap-3">
                     <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-sky-700 dark:text-sky-300">
                       {announcement.scope === "site-wide" ? "System-wide" : announcement.scope === "update" ? "TTC Update" : "General"}
                     </span>
+                    {newUpdateIds.has(announcement.id) ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 self-center text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-sky-600 dark:bg-sky-400" aria-hidden="true" />
+                        New
+                      </span>
+                    ) : null}
                     {announcement.updatedAt ? (
                       <span className="shrink-0 text-[10px] font-semibold text-slate-500" title={formatOperationalDateTime(announcement.updatedAt)}>
                         Updated {formatImpactTimestamp(announcement.updatedAt)}
