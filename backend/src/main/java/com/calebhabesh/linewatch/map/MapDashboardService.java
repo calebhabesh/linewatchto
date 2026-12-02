@@ -72,6 +72,8 @@ public class MapDashboardService {
         List<MapResponses.StationDto> stations = stationRepository.findAllByOrderBySortOrderAscNameAsc().stream()
                 .map(s -> new MapResponses.StationDto(s.getId(), s.getName(), s.getMapX(), s.getMapY(), s.isInterchange()))
                 .collect(Collectors.toList());
+        Map<String, String> stationNames = stations.stream()
+                .collect(Collectors.toMap(MapResponses.StationDto::id, MapResponses.StationDto::name, (first, second) -> first));
 
         Map<String, List<AlertDashboardService.SegmentImpact>> impacts = readModel != null
                 ? readModel.segmentImpacts()
@@ -91,7 +93,7 @@ public class MapDashboardService {
                     return new MapResponses.NetworkSegmentDto(
                         s.getId(),
                         s.getLineId(),
-                        "Segment " + s.getId(),
+                        segmentLabel(s, stationNames),
                         s.getStationAId(),
                         s.getStationBId(),
                         s.getStationAAnchorId(),
@@ -124,6 +126,17 @@ public class MapDashboardService {
                 .toList();
 
         return new MapResponses.MapResponse(stations, segments, stationNodeImpacts);
+    }
+
+    /**
+     * A segment's rider-facing name, "Sheppard West to Wilson": the map shows it in alert
+     * badge tooltips and joins runs of segments by their ends. A station the table lacks
+     * keeps its ID rather than failing the map.
+     */
+    static String segmentLabel(LineSegmentEntity segment, Map<String, String> stationNames) {
+        return stationNames.getOrDefault(segment.getStationAId(), segment.getStationAId())
+            + " to "
+            + stationNames.getOrDefault(segment.getStationBId(), segment.getStationBId());
     }
 
     private AlertDashboardService.SegmentImpact primaryImpact(

@@ -126,6 +126,33 @@ class MapDashboardServiceTest {
     }
 
     @Test
+    void labelsSegmentsByStationNamesForBadgeTooltips() {
+        when(stationRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(
+            new StationEntity("sheppard-west", "Sheppard West", 100, 200, false, 1, null),
+            new StationEntity("wilson", "Wilson", 100, 240, false, 2, null)
+        ));
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            segment("line-1-sheppard-west-wilson", "sheppard-west", "wilson", 10),
+            segment("line-1-wilson-yorkdale", "wilson", "yorkdale", 11)
+        ));
+        when(dashboardService.activeSegmentImpacts()).thenReturn(Map.of());
+        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+
+        MapResponses.MapResponse response = service.getMap();
+
+        assertThat(response.segments())
+            .extracting(MapResponses.NetworkSegmentDto::label)
+            .containsExactly("Sheppard West to Wilson", "Wilson to yorkdale");
+    }
+
+    private static LineSegmentEntity segment(String id, String stationAId, String stationBId, int sortOrder) {
+        return new LineSegmentEntity(
+            id, "line-1", stationAId, stationBId, null, "M 0 0 L 1 1", sortOrder,
+            "southbound", null, false, "station-" + stationAId, "station-" + stationBId
+        );
+    }
+
+    @Test
     void cachesMapPayloadWithFreshnessBoundedTtl() {
         OffsetDateTime completedAt = OffsetDateTime.parse("2026-06-01T11:50:15Z");
         when(ingestionRunStore.findLatestSuccessful()).thenReturn(Optional.of(new IngestionRunSnapshot(
