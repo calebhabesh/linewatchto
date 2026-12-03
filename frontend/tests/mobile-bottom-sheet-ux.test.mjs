@@ -38,6 +38,9 @@ describe("mobile bottom sheet UX", () => {
     assert.match(bottomNavSource, /Saved/);
     assert.doesNotMatch(bottomNavSource, /key: "search"/);
     assert.match(shellSource, /aria-label="Saved sections"/);
+    // My Commutes is the primary saved section: first in the switcher, and where Saved first opens.
+    assert.match(shellSource, /aria-label="Saved sections">[\s\S]*?<span>My Commutes<\/span>[\s\S]*?<span>My Stations<\/span>[\s\S]*?<\/nav>/);
+    assert.match(shellSource, /lastSavedViewRef = useRef<"my-stations" \| "commutes">\("commutes"\)/);
     assert.match(bottomNavSource, /More/);
   });
 

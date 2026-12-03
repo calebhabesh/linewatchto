@@ -32,7 +32,7 @@ test("mobile search, service shortcuts and Saved share the app shell", async ({ 
   await page.getByRole("button", { name: "Close search", exact: true }).click();
   await nav.getByRole("button", { name: "Saved", exact: true }).click();
   const saved = page.getByRole("navigation", { name: "Saved sections" });
-  await expect(saved.getByRole("button", { name: "My Stations" })).toHaveAttribute("aria-current", "page");
+  await expect(saved.getByRole("button", { name: "My Commutes" })).toHaveAttribute("aria-current", "page");
   const panel = page.locator(".floating-panel-scroll");
   const navBox = (await nav.boundingBox())!;
   await expect.poll(async () => (await panel.boundingBox())!.x).toBe(0);
@@ -41,8 +41,8 @@ test("mobile search, service shortcuts and Saved share the app shell", async ({ 
     const box = (await panel.boundingBox())!;
     return Math.abs(box.y + box.height - navBox.y);
   }).toBeLessThan(2);
-  await saved.getByRole("button", { name: "My Commutes" }).click();
-  await expect(saved.getByRole("button", { name: "My Commutes" })).toHaveAttribute("aria-current", "page");
+  await saved.getByRole("button", { name: "My Stations" }).click();
+  await expect(saved.getByRole("button", { name: "My Stations" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("button", { name: "Saved", exact: true })).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: "/tmp/linewatch-app-saved.png" });
   await nav.getByRole("button", { name: "Map", exact: true }).click();
@@ -98,9 +98,9 @@ test("Saved remembers the last section across navigation and reloads", async ({ 
   const nav = page.getByRole("navigation", { name: "Primary mobile navigation" });
   const saved = page.getByRole("navigation", { name: "Saved sections" });
   await nav.getByRole("button", { name: "Saved", exact: true }).click();
-  await expect(saved.getByRole("button", { name: "My Stations" })).toHaveAttribute("aria-current", "page");
+  await expect(saved.getByRole("button", { name: "My Commutes" })).toHaveAttribute("aria-current", "page");
 
-  for (const section of ["My Commutes", "My Stations"]) {
+  for (const section of ["My Stations", "My Commutes"]) {
     await saved.getByRole("button", { name: section }).click();
     await nav.getByRole("button", { name: "Map", exact: true }).click();
     await nav.getByRole("button", { name: "Saved", exact: true }).click();

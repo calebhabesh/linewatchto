@@ -391,7 +391,8 @@ export function LineWatchShell({
     }
     cancelNetworkTransition();
   }, [mapViewPreference, isDark, highContrast, reducedMotion, cancelNetworkTransition]);
-  const lastSavedViewRef = useRef<"my-stations" | "commutes">("my-stations");
+  // Saved opens the section used last; My Commutes, the primary one, until there is one.
+  const lastSavedViewRef = useRef<"my-stations" | "commutes">("commutes");
 
   const [initialMapReady, setInitialMapReady] = useState(false);
   // The schedule manifest names the Map View's route and search files (plan 16); read it at once,
@@ -3874,24 +3875,6 @@ export function LineWatchShell({
           <nav className="mobile-saved-sections" aria-label="Saved sections">
             <button
               type="button"
-              aria-current={activeView === "my-stations" ? "page" : undefined}
-              onClick={() => navigateRoot("my-stations")}
-            >
-              <MapPin size={17} aria-hidden="true" />
-              <span>My Stations</span>
-              {savedStationsAffectedCount > 0 ? (
-                <span
-                  className="mobile-saved-section-badge"
-                  data-count="positive"
-                  data-single-digit={savedStationsAffectedCount < 10 ? "true" : "false"}
-                  aria-label={`${savedStationsAffectedCount} saved station alerts`}
-                >
-                  {savedStationsAffectedCount}
-                </span>
-              ) : null}
-            </button>
-            <button
-              type="button"
               aria-current={activeView === "commutes" ? "page" : undefined}
               onClick={() => navigateRoot("commutes")}
             >
@@ -3905,6 +3888,24 @@ export function LineWatchShell({
                   aria-label={`${commuteAffectedCount} commute alerts`}
                 >
                   {commuteAffectedCount}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              aria-current={activeView === "my-stations" ? "page" : undefined}
+              onClick={() => navigateRoot("my-stations")}
+            >
+              <MapPin size={17} aria-hidden="true" />
+              <span>My Stations</span>
+              {savedStationsAffectedCount > 0 ? (
+                <span
+                  className="mobile-saved-section-badge"
+                  data-count="positive"
+                  data-single-digit={savedStationsAffectedCount < 10 ? "true" : "false"}
+                  aria-label={`${savedStationsAffectedCount} saved station alerts`}
+                >
+                  {savedStationsAffectedCount}
                 </span>
               ) : null}
             </button>

@@ -61,8 +61,8 @@ type RailItemDef = {
 const RAIL_ITEMS: readonly RailItemDef[] = [
   { key: "status", label: "Status", Icon: AlertTriangle },
   { key: "sign-in", label: "Sign In", Icon: UserRound },
-  { key: "stations", label: "My Stations", Icon: MapPin },
   { key: "commutes", label: "My Commutes", Icon: Navigation },
+  { key: "stations", label: "My Stations", Icon: MapPin },
   { key: "alert-history", label: "Alert History", Icon: History },
 ];
 

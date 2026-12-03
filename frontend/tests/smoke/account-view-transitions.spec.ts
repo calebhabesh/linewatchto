@@ -95,7 +95,9 @@ test("unauthenticated My Stations view scrolls to reveal Sign In and Create Acco
   });
   await page.goto("/");
   if (isMobile) {
+    // Saved opens on My Commutes until another section has been used.
     await page.getByRole("navigation", { name: "Primary mobile navigation" }).getByRole("button", { name: "Saved", exact: true }).click();
+    await page.getByRole("navigation", { name: "Saved sections" }).getByRole("button", { name: /My Stations/ }).click();
   } else {
     await page.locator('.desktop-rail-item[data-dest="stations"]').click();
   }

@@ -9,10 +9,12 @@ import { readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mj
 const railSource = readFileSync(new URL("../src/components/DesktopNavRail.tsx", import.meta.url), "utf8");
 
 describe("desktop navigation destinations", () => {
-  const RAIL_DESTINATIONS = ["status", "stations", "commutes", "alert-history", "more", "alerts", "delays", "reduced-speed-zones", "closures", "trip-changes", "feedback", "analytics", "source-status"];
+  const RAIL_DESTINATIONS = ["status", "commutes", "stations", "alert-history", "more", "alerts", "delays", "reduced-speed-zones", "closures", "trip-changes", "feedback", "analytics", "source-status"];
 
   it("defines the agreed desktop rail destinations in order", () => {
-    assert.deepEqual(RAIL_DESTINATIONS, ["status", "stations", "commutes", "alert-history", "more", "alerts", "delays", "reduced-speed-zones", "closures", "trip-changes", "feedback", "analytics", "source-status"]);
+    assert.deepEqual(RAIL_DESTINATIONS, ["status", "commutes", "stations", "alert-history", "more", "alerts", "delays", "reduced-speed-zones", "closures", "trip-changes", "feedback", "analytics", "source-status"]);
+    // My Commutes, the primary saved section, comes before My Stations.
+    assert.match(railSource, /\{ key: "sign-in"[^\n]*\n\s*\{ key: "commutes"[^\n]*\n\s*\{ key: "stations"/);
   });
 
   it("maps views to top-level desktop destinations", () => {
