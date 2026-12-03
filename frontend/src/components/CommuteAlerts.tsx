@@ -101,11 +101,11 @@ function AlertRow({ row, quiet, commute, leg, legs, onView }: {
     const named = text.match(/^(Started|Starts|Until|Ends|Through|Nights|Dates)\s(.+)$/);
     return named ? { label: named[1], text: named[2] } : { label: note === text ? null : "When", text };
   };
-  const details: Array<{ key: string; icon?: ReactNode; label: string | null; text: string }> = [
+  const details: Array<{ key: string; icon?: ReactNode; label: ReactNode; text: string }> = [
     ...(onNowForLater ? [note, when] : [when, note])
       .filter((text) => text !== null)
       .map((text, index) => ({ key: text, icon: index === 0 ? <Clock size={12} aria-hidden="true" /> : undefined, ...timing(text) })),
-    ...(facts?.reducedSpeed ? [{ key: "speed", label: "Reduced Speed", text: facts.reducedSpeed }] : []),
+    ...(facts?.reducedSpeed ? [{ key: "speed", label: <><span className="commute-alert-fact-extra">Reduced </span>Speed</>, text: facts.reducedSpeed }] : []),
     // "Planned" is in the title.
     ...(cause ? [{ key: "cause", label: "Cause", text: title.startsWith("Planned") ? cause.replace(/^Planned\s+/i, "") : cause }] : []),
     ...(facts?.shuttle ? [{ key: "shuttle", icon: <Bus size={12} aria-hidden="true" />, label: null, text: "Shuttle Buses" }] : []),

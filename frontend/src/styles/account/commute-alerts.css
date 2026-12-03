@@ -5,9 +5,10 @@
  * one box per way its alerts stand against the rider's trips (.commute-alert-group, tone-danger,
  * tone-warning, tone-maybe, tone-quiet), its rows (.commute-alert-rows,
  * .commute-alert-row, .commute-alert-icon, .commute-alert-text, .commute-alert-title,
- * .commute-alert-scope, .commute-alert-place, .commute-alert-view, .commute-alert-facts), the lines
- * that open what is folded away (.commute-alert-fold, .commute-alert-fold-label), and the line shown
- * with no box (.commute-alerts-clear).
+ * .commute-alert-scope, .commute-alert-place, .commute-alert-view, .commute-alert-facts,
+ * .commute-alert-fact-extra for a word narrow cards drop), the lines that open what is folded away
+ * (.commute-alert-fold, .commute-alert-fold-label), and the line shown with no box
+ * (.commute-alerts-clear).
  */
 
 /* The seam under it, and over it when there is no box, keeps --divider-gap on each side. */
@@ -462,6 +463,50 @@
 
   .commute-alert-fold.is-clear .commute-alert-fold-label {
     margin-left: 25px;
+  }
+}
+
+/* Phone-width cards: the tag and the button hold the right corners, the tag on the title's line and the
+   button level with the last fact. A tag with no room goes under the title, on the left. */
+@container commute-card (max-width: 420px) {
+  .commute-alert-text {
+    display: contents;
+  }
+
+  .commute-card .commute-alert-title {
+    grid-column: 2 / -1;
+    justify-content: space-between;
+  }
+
+  .commute-card .commute-alert-place {
+    grid-column: 2;
+    margin-top: 1px;
+  }
+
+  .commute-card .commute-alert-facts {
+    grid-column: 2;
+  }
+
+  .commute-alert-view {
+    align-self: end;
+    grid-column: 3;
+    grid-row: 2 / span 2;
+  }
+
+  /* With no tag, or no facts to put room between the tag and the button, the button uses the title's
+     line too and the tag stays beside the title. */
+  .commute-alert-row:not(:has(.commute-alert-scope):has(.commute-alert-facts)) .commute-alert-title {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .commute-alert-row:not(:has(.commute-alert-scope):has(.commute-alert-facts)) .commute-alert-view {
+    grid-row: 1 / span 3;
+  }
+
+  /* "Speed": the title already says it is reduced. */
+  .commute-alert-fact-extra {
+    display: none;
   }
 }
 
