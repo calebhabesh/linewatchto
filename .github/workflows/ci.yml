@@ -9,8 +9,48 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A merged pull request already ran Backend and Frontend on the same files, so main only builds its
+  # images. A direct push, a difference or a failed lookup leaves `run` empty and runs both here.
+  # It never fails the run: a failed CI run on main would block the deploy.
+  tested:
+    name: Already tested
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Look for the pull request's CI run
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/ci-already-tested.sh "$GITHUB_SHA" "$BEFORE" | tee "$RUNNER_TEMP/tested"
+          cat "$RUNNER_TEMP/tested" >> "$GITHUB_OUTPUT"
+          run="$(sed -n 's/^run=//p' "$RUNNER_TEMP/tested")"
+          reason="$(sed -n 's/^reason=//p' "$RUNNER_TEMP/tested")"
+          if [[ -n "$run" ]]; then
+            echo "Tests skipped: $reason ([run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run))." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Tests run on main: $reason." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # `tested` is skipped on pull requests and manual runs, so both jobs always run there.
   backend:
     name: Backend
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -42,6 +82,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -137,8 +179,11 @@ jobs:
 
   publish:
     name: Publish production images
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend, frontend]
+    needs: [tested, backend, frontend]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && ((needs.backend.result == 'success' && needs.frontend.result == 'success')
+      || (needs.tested.outputs.run != '' && needs.backend.result == 'skipped' && needs.frontend.result == 'skipped')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     concurrency:
