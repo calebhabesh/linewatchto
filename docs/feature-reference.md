@@ -17,7 +17,7 @@ The project is early but no longer an empty scaffold.
 - `frontend/tests/linewatch-data.test.mjs` verifies the fixture layer with Node's built-in test runner.
 - `backend/` contains a Spring Boot app with seeded dashboard APIs, TTC alert ingestion services, health endpoints, and backend tests.
 - `docker-compose.yml` provides local PostgreSQL/PostGIS and Redis; `docker-compose.prod.yml` self-hosts Caddy, frontend, backend, PostgreSQL/PostGIS, and Redis on the Oracle ARM64 VPS.
-- `docker-compose.staging.yml` provides an on-demand staging stack for the development server. It builds local images from the current checkout, uses isolated staging volumes and `.env.staging`, routes through `Caddyfile.staging`, and can optionally expose the stack through Cloudflare Tunnel with Cloudflare Access configured outside the repo.
+- Staging runs CI's published images on the production VPS (`docker-compose.staging.yml` plus `docker-compose.staging-vps.yml`, `scripts/staging-vps.sh`), and each release starts there before it is deployed. The same base file can build the current checkout on the development server. Both use isolated volumes and `.env.staging`; see [staging](staging.md).
 - Production application images are built as ARM64 artifacts on the development server, published to public GHCR packages, and selected on the VPS through `.env.release`; the VPS pulls images and does not build them.
 - `infra/postgres/Dockerfile` builds the production PostGIS image from the official multi-architecture PostgreSQL 17 image because the selected official `postgis/postgis` tag is AMD64-only.
 - The project includes seeded PostGIS migrations for stations and transit lines.

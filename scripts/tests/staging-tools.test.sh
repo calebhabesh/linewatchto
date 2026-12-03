@@ -373,6 +373,7 @@ make_vps_checkout() {
 set -euo pipefail
 printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
 case " $* " in
+  *pg_database_size*) printf '%s\n' "${FAKE_DATABASE_MB:-1700}" ;;
   *' exec '*) cat > /dev/null; exit "${FAKE_SMOKE_STATUS:-0}" ;;
   *' ps --status running '*) printf '%s' "${FAKE_RUNNING_BACKEND:-}" ;;
   *' pull '*) exit "${FAKE_PULL_STATUS:-0}" ;;
@@ -416,7 +417,7 @@ test_vps_deploy_runs_pinned_images_without_building() {
   assert_contains "$log" "-f $root/docker-compose.staging.yml -f $root/docker-compose.staging-vps.yml"
   assert_contains "$log" "up -d --no-build --remove-orphans --wait"
   assert_contains "$log" "LINEWATCH_DEPLOY_EXPECTED_SHA=$VPS_SHA"
-  assert_not_contains "$log" " stop"
+  assert_not_contains "$log" " down"
   assert_contains "$(cat "$root/.env.staging-release")" "LINEWATCH_BACKEND_IMAGE=$(vps_image backend)"
 }
 
@@ -426,14 +427,14 @@ test_vps_rehearse_stops_staging_pass_or_fail() {
 
   make_vps_checkout "$root"
   run_vps "$root" rehearse "$VPS_SHA" >/dev/null
-  assert_contains "$(tail -n 1 "$root/docker.log")" " stop"
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
 
   set +e
   FAKE_SMOKE_STATUS=1 run_vps "$root" rehearse "$VPS_SHA" >/dev/null
   status=$?
   set -e
   assert_equals "$status" "1"
-  assert_contains "$(tail -n 1 "$root/docker.log")" " stop"
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
 }
 
 test_vps_failed_download_keeps_the_recorded_release() {
@@ -454,7 +455,7 @@ test_vps_failed_download_keeps_the_recorded_release() {
   assert_equals "$status" "1"
   assert_contains "$(cat "$root/.env.staging-release")" "LINEWATCH_IMAGE_TAG=$VPS_SHA"
   assert_not_contains "$(cat "$root/docker.log")" " up -d"
-  assert_contains "$(tail -n 1 "$root/docker.log")" " stop"
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
 }
 
 test_vps_rehearse_leaves_a_running_staging_up() {
@@ -463,7 +464,24 @@ test_vps_rehearse_leaves_a_running_staging_up() {
   make_vps_checkout "$root"
   run_vps "$root" deploy "$VPS_SHA" >/dev/null
   FAKE_RUNNING_BACKEND=abc123 run_vps "$root" rehearse "$VPS_SHA" >/dev/null
-  assert_not_contains "$(cat "$root/docker.log")" " stop"
+  assert_not_contains "$(cat "$root/docker.log")" " down"
+}
+
+test_vps_stop_deletes_data_only_past_the_size_limit() {
+  local root="$TEST_TMP/vps-size-limit"
+
+  make_vps_checkout "$root"
+  run_vps "$root" deploy "$VPS_SHA" >/dev/null
+  FAKE_DATABASE_MB=5000 run_vps "$root" stop >/dev/null
+  assert_not_contains "$(cat "$root/docker.log")" "--volumes"
+
+  # An unreadable size keeps the data.
+  FAKE_DATABASE_MB=unknown run_vps "$root" stop >/dev/null
+  assert_not_contains "$(cat "$root/docker.log")" "--volumes"
+
+  assert_contains "$(FAKE_DATABASE_MB=5001 run_vps "$root" stop)" "deleting staging data"
+  assert_contains "$(tail -n 1 "$root/docker.log")" "--project-name linewatch-staging-vps"
+  assert_contains "$(tail -n 1 "$root/docker.log")" "down --remove-orphans --volumes"
 }
 
 test_vps_refuses_unsafe_setups() {
@@ -505,6 +523,7 @@ run_test "VPS staging runs pinned images without building" test_vps_deploy_runs_
 run_test "VPS staging rehearsal stops staging, pass or fail" test_vps_rehearse_stops_staging_pass_or_fail
 run_test "VPS staging keeps the recorded release when a download fails" test_vps_failed_download_keeps_the_recorded_release
 run_test "VPS staging rehearsal leaves a running staging up" test_vps_rehearse_leaves_a_running_staging_up
+run_test "VPS staging deletes its data only past the size limit" test_vps_stop_deletes_data_only_past_the_size_limit
 run_test "VPS staging refuses unsafe setups" test_vps_refuses_unsafe_setups
 
 printf '%s tests passed\n' "$TEST_COUNT"

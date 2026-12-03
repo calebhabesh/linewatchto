@@ -19,6 +19,8 @@ TUNNEL_TOKEN="$ROOT_DIR/secrets/cloudflared-staging-tunnel-token"
 WAIT_SECONDS="${LINEWATCH_STAGING_WAIT_SECONDS:-600}"
 SMOKE_ATTEMPTS="${LINEWATCH_STAGING_SMOKE_ATTEMPTS:-12}"
 SMOKE_DELAY_SECONDS="${LINEWATCH_STAGING_SMOKE_DELAY_SECONDS:-15}"
+# The volume is about 1.7 GB with both schedules imported. The data is disposable, so past this limit it starts again empty.
+MAX_DATABASE_MB="${LINEWATCH_STAGING_MAX_DATABASE_MB:-5000}"
 
 usage() {
   cat <<'EOF'
@@ -29,9 +31,9 @@ Usage: scripts/staging-vps.sh <command>
                       The images are digest references; without them the SHA tags are used.
   rehearse <sha> [...]  The same, then stop staging again unless it was already running.
   start               Start the last release that was deployed here.
-  stop                Stop staging and keep its data.
+  stop                Remove the containers and keep the data, unless the database has outgrown its limit.
   smoke               Smoke-check the running release.
-  status              Show the containers and the recorded release.
+  status              Show the containers, the recorded release and the disk used.
 EOF
 }
 
@@ -109,6 +111,25 @@ smoke() {
   return 1
 }
 
+database_mb() {
+  compose exec -T postgres sh -c \
+    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select pg_database_size(current_database()) / 1048576"' \
+    2>/dev/null < /dev/null || true
+}
+
+# Leaves no containers or logs behind. The images are production's once the release ships, and
+# production's deploy prunes any that are not.
+shut_down() {
+  local size
+  size="$(database_mb)"
+  if [[ "$size" =~ ^[0-9]+$ ]] && ((size > MAX_DATABASE_MB)); then
+    printf 'Staging database is %s MB (limit %s): deleting staging data.\n' "$size" "$MAX_DATABASE_MB"
+    compose down --remove-orphans --volumes
+  else
+    compose down --remove-orphans
+  fi
+}
+
 deploy() {
   local sha="${1:-}" frontend backend postgres schedule_assets recorded="$RELEASE_ENV"
   linewatch_validate_image_tag "$sha" || exit 1
@@ -173,7 +194,7 @@ case "$command" in
   rehearse)
     require_limits
     if ! is_running; then
-      trap 'compose stop || true' EXIT
+      trap 'shut_down || true' EXIT
     fi
     deploy "$@"
     printf 'Staging rehearsal passed for release %s.\n' "$1"
@@ -185,7 +206,7 @@ case "$command" in
     ;;
   stop)
     require_release
-    compose stop
+    shut_down
     ;;
   smoke)
     require_release
@@ -195,5 +216,6 @@ case "$command" in
     require_release
     printf 'Recorded release: %s\n' "$(recorded_sha)"
     compose ps --all
+    "$DOCKER_BIN" system df -v | grep "^${PROJECT}_" || true
     ;;
 esac
