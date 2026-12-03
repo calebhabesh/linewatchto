@@ -45,6 +45,27 @@ git fetch --no-tags origin main
 git cat-file -e "$SHA^{commit}"
 git merge-base --is-ancestor "$SHA" FETCH_HEAD || { echo 'Release is not on main.' >&2; exit 1; }
 
+# Run a new release on this server's staging first (docs/staging.md, "Staging on the VPS"). A failure
+# stops here, before the backup and before anything in production changes.
+STAGING_DIR="$ROOT_DIR-staging"
+if [[ ! -f "$STAGING_DIR/.env.staging" || -z "$SCHEDULE_ASSETS_IMAGE" ]] || \
+  ! git cat-file -e "$SHA:scripts/staging-vps.sh" 2>/dev/null; then
+  echo 'Staging rehearsal skipped: staging is not set up for this release.'
+elif [[ -e "$STAGING_DIR/.skip-rehearsal" ]]; then
+  echo "Staging rehearsal skipped: $STAGING_DIR/.skip-rehearsal exists."
+elif git merge-base --is-ancestor "$SHA" HEAD; then
+  echo 'Staging rehearsal skipped: this is the live release or an earlier one.'
+else
+  git -C "$STAGING_DIR" fetch --no-tags origin main
+  # Forced: the staging checkout holds no edits worth keeping, only ignored env and secret files.
+  git -C "$STAGING_DIR" checkout --force --detach "$SHA"
+  "$STAGING_DIR/scripts/staging-vps.sh" rehearse "$SHA" \
+    "$FRONTEND_IMAGE" "$BACKEND_IMAGE" "$POSTGRES_IMAGE" "$SCHEDULE_ASSETS_IMAGE" || {
+    echo 'Staging rehearsal failed; production was not changed.' >&2
+    exit 1
+  }
+fi
+
 scripts/prod-backup-postgres.sh
 git checkout --detach "$SHA"
 scripts/prod-deploy.sh "$SHA"

@@ -94,3 +94,6 @@ __pycache__/
 
 # Production secrets read from files (e.g. the Cloudflare Tunnel token)
 secrets/
+
+# Pauses the staging rehearsal before production deploys (docs/staging.md)
+.skip-rehearsal

@@ -1,0 +1,13 @@
+# Total CPU and memory for the staging stack on the production VPS (docker-compose.staging-vps.yml).
+# Install: sudo install -m 644 infra/systemd/linewatch-staging.slice /etc/systemd/system/ && sudo systemctl daemon-reload
+[Unit]
+Description=LineWatchTO staging containers
+
+[Slice]
+CPUAccounting=yes
+CPUQuota=150%
+CPUWeight=20
+MemoryAccounting=yes
+MemoryMax=6G
+IOAccounting=yes
+IOWeight=20

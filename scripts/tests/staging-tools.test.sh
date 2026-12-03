@@ -358,6 +358,155 @@ test_build_label_prefers_shell_override() {
     "staging-pinned"
 }
 
+# A copy of the VPS script's inputs, so a test cannot touch this checkout's env or release files.
+make_vps_checkout() {
+  local root="$1"
+
+  mkdir -p "$root/scripts/lib" "$root/bin"
+  cp "$ROOT_DIR/scripts/staging-vps.sh" "$ROOT_DIR/scripts/smoke-deploy.mjs" "$root/scripts/"
+  cp "$ROOT_DIR/scripts/lib/prod-release.sh" "$root/scripts/lib/"
+  write_env_file "$root/.env.staging"
+  printf '%s\n' 'LINEWATCH_ENVIRONMENT=staging' >> "$root/.env.staging"
+
+  cat > "$root/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
+case " $* " in
+  *pg_database_size*) printf '%s\n' "${FAKE_DATABASE_MB:-1700}" ;;
+  *' exec '*) cat > /dev/null; exit "${FAKE_SMOKE_STATUS:-0}" ;;
+  *' ps --status running '*) printf '%s' "${FAKE_RUNNING_BACKEND:-}" ;;
+  *' pull '*) exit "${FAKE_PULL_STATUS:-0}" ;;
+esac
+EOF
+  cat > "$root/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${FAKE_MEMORY_MAX:-6442450944}"
+EOF
+  chmod +x "$root/bin/docker" "$root/bin/systemctl"
+}
+
+run_vps() {
+  local root="$1"
+  shift
+
+  FAKE_DOCKER_LOG="$root/docker.log" \
+  DOCKER_BIN="$root/bin/docker" \
+  SYSTEMCTL_BIN="$root/bin/systemctl" \
+  LINEWATCH_STAGING_SMOKE_ATTEMPTS=2 \
+  LINEWATCH_STAGING_SMOKE_DELAY_SECONDS=0 \
+    "$root/scripts/staging-vps.sh" "$@" 2>&1
+}
+
+VPS_SHA="$(printf 'b%.0s' {1..40})"
+
+vps_image() {
+  printf 'ghcr.io/calebhabesh/linewatch-%s@sha256:%s' "$1" "$(printf 'a%.0s' {1..64})"
+}
+
+test_vps_deploy_runs_pinned_images_without_building() {
+  local root="$TEST_TMP/vps-deploy"
+  local log
+
+  make_vps_checkout "$root"
+  run_vps "$root" deploy "$VPS_SHA" "$(vps_image frontend)" "$(vps_image backend)" \
+    "$(vps_image postgres)" "$(vps_image schedule-assets)" >/dev/null
+  log="$(cat "$root/docker.log")"
+
+  assert_contains "$log" "compose --project-name linewatch-staging-vps --env-file $root/.env.staging --env-file $root/.env.staging-release"
+  assert_contains "$log" "-f $root/docker-compose.staging.yml -f $root/docker-compose.staging-vps.yml"
+  assert_contains "$log" "up -d --no-build --remove-orphans --wait"
+  assert_contains "$log" "LINEWATCH_DEPLOY_EXPECTED_SHA=$VPS_SHA"
+  assert_not_contains "$log" " down"
+  assert_contains "$(cat "$root/.env.staging-release")" "LINEWATCH_BACKEND_IMAGE=$(vps_image backend)"
+}
+
+test_vps_rehearse_stops_staging_pass_or_fail() {
+  local root="$TEST_TMP/vps-rehearse"
+  local status
+
+  make_vps_checkout "$root"
+  run_vps "$root" rehearse "$VPS_SHA" >/dev/null
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
+
+  set +e
+  FAKE_SMOKE_STATUS=1 run_vps "$root" rehearse "$VPS_SHA" >/dev/null
+  status=$?
+  set -e
+  assert_equals "$status" "1"
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
+}
+
+test_vps_failed_download_keeps_the_recorded_release() {
+  local root="$TEST_TMP/vps-pull-fails"
+  local other_sha
+  local status
+
+  other_sha="$(printf 'c%.0s' {1..40})"
+  make_vps_checkout "$root"
+  run_vps "$root" deploy "$VPS_SHA" >/dev/null
+  : > "$root/docker.log"
+
+  set +e
+  FAKE_PULL_STATUS=1 run_vps "$root" rehearse "$other_sha" >/dev/null
+  status=$?
+  set -e
+
+  assert_equals "$status" "1"
+  assert_contains "$(cat "$root/.env.staging-release")" "LINEWATCH_IMAGE_TAG=$VPS_SHA"
+  assert_not_contains "$(cat "$root/docker.log")" " up -d"
+  assert_equals "$(tail -n 1 "$root/docker.log" | grep -o " down.*")" " down --remove-orphans"
+}
+
+test_vps_rehearse_leaves_a_running_staging_up() {
+  local root="$TEST_TMP/vps-rehearse-running"
+
+  make_vps_checkout "$root"
+  run_vps "$root" deploy "$VPS_SHA" >/dev/null
+  FAKE_RUNNING_BACKEND=abc123 run_vps "$root" rehearse "$VPS_SHA" >/dev/null
+  assert_not_contains "$(cat "$root/docker.log")" " down"
+}
+
+test_vps_stop_deletes_data_only_past_the_size_limit() {
+  local root="$TEST_TMP/vps-size-limit"
+
+  make_vps_checkout "$root"
+  run_vps "$root" deploy "$VPS_SHA" >/dev/null
+  FAKE_DATABASE_MB=5000 run_vps "$root" stop >/dev/null
+  assert_not_contains "$(cat "$root/docker.log")" "--volumes"
+
+  # An unreadable size keeps the data.
+  FAKE_DATABASE_MB=unknown run_vps "$root" stop >/dev/null
+  assert_not_contains "$(cat "$root/docker.log")" "--volumes"
+
+  assert_contains "$(FAKE_DATABASE_MB=5001 run_vps "$root" stop)" "deleting staging data"
+  assert_contains "$(tail -n 1 "$root/docker.log")" "--project-name linewatch-staging-vps"
+  assert_contains "$(tail -n 1 "$root/docker.log")" "down --remove-orphans --volumes"
+}
+
+test_vps_refuses_unsafe_setups() {
+  local root="$TEST_TMP/vps-refuse"
+  local output
+
+  make_vps_checkout "$root"
+  output="$(FAKE_MEMORY_MAX=infinity run_vps "$root" deploy "$VPS_SHA" || true)"
+  assert_contains "$output" "has no memory limit"
+
+  output="$(run_vps "$root" deploy "$VPS_SHA" evil/frontend:latest b c d || true)"
+  assert_contains "$output" "invalid pinned frontend image"
+
+  touch "$root/.env.production"
+  output="$(run_vps "$root" deploy "$VPS_SHA" || true)"
+  assert_contains "$output" "this is the production checkout"
+  rm "$root/.env.production"
+
+  sed -i 's/^LINEWATCH_ENVIRONMENT=.*/LINEWATCH_ENVIRONMENT=production/' "$root/.env.staging"
+  output="$(run_vps "$root" deploy "$VPS_SHA" || true)"
+  assert_contains "$output" "must set LINEWATCH_ENVIRONMENT=staging"
+
+  [[ ! -f "$root/docker.log" ]] || fail "a refused command should not call docker"
+}
+
 run_test "staging build label names a clean commit" test_build_label_names_clean_commit
 run_test "staging build label marks uncommitted changes" test_build_label_marks_uncommitted_changes
 run_test "staging build label marks untracked files" test_build_label_marks_untracked_files
@@ -370,5 +519,11 @@ run_test "staging up omits tunnel profile when skipped" test_up_omits_tunnel_pro
 run_test "staging reset refuses without confirmation" test_reset_refuses_without_confirmation
 run_test "staging reset deletes volumes only after confirmation" test_reset_deletes_only_after_confirmation
 run_test "staging smoke defaults to local origin" test_smoke_defaults_to_local_origin
+run_test "VPS staging runs pinned images without building" test_vps_deploy_runs_pinned_images_without_building
+run_test "VPS staging rehearsal stops staging, pass or fail" test_vps_rehearse_stops_staging_pass_or_fail
+run_test "VPS staging keeps the recorded release when a download fails" test_vps_failed_download_keeps_the_recorded_release
+run_test "VPS staging rehearsal leaves a running staging up" test_vps_rehearse_leaves_a_running_staging_up
+run_test "VPS staging deletes its data only past the size limit" test_vps_stop_deletes_data_only_past_the_size_limit
+run_test "VPS staging refuses unsafe setups" test_vps_refuses_unsafe_setups
 
 printf '%s tests passed\n' "$TEST_COUNT"

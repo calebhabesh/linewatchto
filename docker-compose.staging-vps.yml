@@ -1,0 +1,59 @@
+# Staging on the production VPS: docker-compose.staging.yml running the images CI published.
+# Always applied on top of that file by scripts/staging-vps.sh, never on its own:
+#   docker compose -f docker-compose.staging.yml -f docker-compose.staging-vps.yml ...
+#
+# Every container runs in linewatch-staging.slice (infra/systemd/), which caps the whole stack's
+# CPU and memory so production keeps its share of the server. The mem_limits below are per service.
+
+services:
+  postgres:
+    build: !reset null
+    image: ${LINEWATCH_POSTGRES_IMAGE:?Run scripts/staging-vps.sh}
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 2g
+
+  redis:
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 256m
+
+  backend:
+    build: !reset null
+    image: ${LINEWATCH_BACKEND_IMAGE:?Run scripts/staging-vps.sh}
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 2g
+    environment:
+      # Raw provider records stay off: this hostname is on the internet.
+      LINEWATCH_DIAGNOSTICS_RAW_ALERTS_ENABLED: "false"
+    healthcheck:
+      # Startup and migrations share the slice's capped CPU.
+      start_period: 180s
+
+  frontend:
+    build: !reset null
+    image: ${LINEWATCH_FRONTEND_IMAGE:?Run scripts/staging-vps.sh}
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 512m
+
+  schedule-assets:
+    build: !reset null
+    image: ${LINEWATCH_SCHEDULE_ASSETS_IMAGE:?Run scripts/staging-vps.sh}
+    cgroup_parent: linewatch-staging.slice
+    # The TTC bus generator peaks near 1.5 GB.
+    mem_limit: 2g
+
+  caddy:
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 128m
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.7.3
+    cgroup_parent: linewatch-staging.slice
+    mem_limit: 128m
+    # As in production: the token comes from a file (chown 65532:65532, mode 400), not the command line.
+    command: !override ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/cloudflared-tunnel-token"]
+    secrets:
+      - cloudflared-tunnel-token
+
+secrets:
+  cloudflared-tunnel-token:
+    file: ./secrets/cloudflared-staging-tunnel-token

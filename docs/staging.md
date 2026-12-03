@@ -1,185 +1,106 @@
-# On-Demand Staging
+# Staging
 
-This document describes the owner-only staging environment for LineWatchTO.
+Staging runs on the production VPS, on the ARM64 images CI published for a commit on `main`. Each release starts there before it reaches production. It is at `https://staging.linewatchto.ca`, behind Cloudflare Access (owner only).
 
-Staging is intended to be production-functional for owner testing, while remaining isolated from production:
+To try uncommitted work in a production-like build, use the [local build](#local-build) instead. It runs only on the development server and has no public address.
 
-- It builds images from the current checkout on the development server.
-- It uses a separate Compose project name.
-- It uses separate Postgres, Redis, and Caddy volumes.
-- It uses a separate `.env.staging` file.
-- It can be exposed through Cloudflare Tunnel.
-- It should be protected with Cloudflare Access before sharing beyond the owner.
+Do not copy production secrets or production database dumps into either one.
 
-Do not copy production secrets or production database dumps into staging.
+## What happens on each deploy
 
-## First-Time Setup
+`scripts/prod-remote-release.sh` checks out the release in the staging checkout, `/home/ubuntu/apps/linewatchto-staging`, and runs `scripts/staging-vps.sh rehearse`: start the same image digests production will get, let Flyway migrate the staging database, wait for health, run the smoke check through Caddy, then remove the containers. If it fails, the deploy stops before the production backup and nothing in production changes. From stopped, a rehearsal takes about a minute.
 
-Create the staging env file:
+It is skipped, with a line in the deploy log, when:
 
-```bash
-cp .env.staging.example .env.staging
-chmod 600 .env.staging
-```
+- the release is the live one or an earlier one, so a rollback is never held up;
+- `/home/ubuntu/apps/linewatchto-staging/.skip-rehearsal` exists (create it when staging itself is broken, and delete it afterwards);
+- staging is not set up, or the release predates `scripts/staging-vps.sh`.
 
-Edit `.env.staging`:
+The staging database keeps its data between runs, so each release's migrations run on what the previous release left. It holds no production data, so a migration that depends on production's rows or size is not proven by a rehearsal.
 
-- Replace `POSTGRES_PASSWORD`.
-- Set `LINEWATCH_STAGING_HOSTNAME` to the staging hostname.
-- Set `LINEWATCH_STAGING_PUBLIC_ORIGIN` to `https://<staging-hostname>`.
-- Update `LINEWATCH_AUTH_ALLOWED_ORIGINS` to the same public origin.
-- Update `LINEWATCH_PASSWORD_RESET_FRONTEND_BASE_URL` to the same public origin.
-- Configure staging-owned SMTP credentials so mandatory registration verification and password-reset email can be exercised.
-- Configure staging-owned VAPID keys if Web Push should be exercised.
-- Leave Grafana and Cloudflare Web Analytics values blank unless observability or analytics are under test.
+## Use it by hand
 
-## Functional Parity Boundary
-
-Staging should match production for app behavior: auth rate limits, mandatory email verification, password-reset mode, alert ingestion polling and freshness, scheduled-arrival refresh, TTC performance refresh, dashboard cache TTLs, and Web Push enablement/timing.
-
-Staging may differ for environment identity and isolation: database name/user/password, hostname/origin, local port, Compose project, build label, Cloudflare tunnel token, `LINEWATCH_ENVIRONMENT`, observability host/project labels, SMTP secret, VAPID secrets, Grafana credentials, and Cloudflare Web Analytics token.
-
-Check tracked env examples with:
+On the VPS, in `/home/ubuntu/apps/linewatchto-staging`:
 
 ```bash
-scripts/check-env-functional-parity.sh
+scripts/staging-vps.sh start    # the last release, to open in a browser or on a phone
+scripts/staging-vps.sh status   # containers, release and disk used
+scripts/staging-vps.sh stop
+scripts/staging-vps.sh deploy <full-sha>   # another published commit; check it out first
 ```
 
-Check the local staging env against the production example with:
+While staging is stopped, the address shows a Cloudflare error after the login. A staging that is already running when a deploy starts is moved to the new release and left running. Stop it when you are done: it polls the same feeds as production from the same address.
+
+## Disk and load limits
+
+- Every container runs in `linewatch-staging.slice` (`infra/systemd/linewatch-staging.slice`): 1.5 cores, 6 GB and low CPU and disk priority for the whole stack. The script refuses to start without it.
+- `stop` and the end of a rehearsal remove the containers and their logs. The images are the ones production runs after the deploy; production's deploy prunes any others.
+- The data volumes stay, at about 2 GB. When the database passes 5 GB (`LINEWATCH_STAGING_MAX_DATABASE_MB`), the next `stop` or rehearsal deletes the staging volumes, accounts included, and the following start is a fresh one. Keep nothing in staging that you need.
+- Schedule imports wait 5 minutes after startup, so a rehearsal never starts one and cuts it off. After a new TTC or GO schedule, staging shows the old one until it has been left running for about 10 minutes.
+
+## Differences from production
+
+- `.env.staging` on the VPS has its own database password, keys and origin. Model extraction, the station-notice monitor and observability are off, and the subway feed is polled every 15 seconds instead of every second.
+- `X-Robots-Tag: noindex` on every response.
+- The page title has no "Staging" label: the label is built into the image, and this is production's image.
+
+Raw alert diagnostics stay off there (`docker-compose.staging-vps.yml`); the local build has them.
+
+## Set it up again
+
+1. `git clone https://github.com/calebhabesh/linewatchto.git /home/ubuntu/apps/linewatchto-staging`.
+2. Install the slice: `sudo install -m 644 infra/systemd/linewatch-staging.slice /etc/systemd/system/ && sudo systemctl daemon-reload`. Reinstall it when the file changes.
+3. Create `.env.staging` (mode 600) from `.env.staging.example`, with a new `POSTGRES_PASSWORD`, staging-owned SMTP, VAPID, Metrolinx and Google credentials, the differences above, and:
+
+   ```text
+   LINEWATCH_STAGING_HTTP_PORT=8190
+   JAVA_TOOL_OPTIONS=-Xmx1400m
+   LINEWATCH_ARRIVALS_LIVE_GTFS_RT_FIXED_DELAY=PT15S
+   LINEWATCH_ARRIVALS_GTFS_REFRESH_INITIAL_DELAY=PT5M
+   LINEWATCH_REGIONAL_ARRIVALS_SCHEDULE_REFRESH_INITIAL_DELAY=PT5M
+   LINEWATCH_STATION_NOTICES_MONITOR_ENABLED=false
+   ```
+
+4. In Cloudflare, create the Access application for the hostname **before** its DNS record, then a tunnel that routes the hostname to `http://caddy:8080`.
+5. Put the tunnel token in `secrets/cloudflared-staging-tunnel-token` (`sudo chown 65532:65532`, `chmod 400`).
+6. `git checkout --detach <live full SHA>`, then `scripts/staging-vps.sh deploy <live full SHA>`.
+
+## Local build
+
+`docker-compose.staging.yml` can also build the current checkout, committed or not, on the development server. It uses its own Compose project (`linewatch-staging`), volumes and `.env.staging`.
 
 ```bash
-scripts/check-env-functional-parity.sh .env.production.example .env.staging
-```
-
-## Cloudflare Tunnel
-
-Recommended hostname:
-
-```text
-staging.linewatchto.ca
-```
-
-Create a named Cloudflare Tunnel and route the staging hostname to it using the Cloudflare dashboard or `cloudflared`.
-
-The tunnel service inside Compose forwards to Caddy inside the staging Compose network:
-
-```text
-cloudflared -> caddy:8080 -> frontend:3000
-                         -> backend:8080 for /api/*
-```
-
-Add the tunnel token to `.env.staging`:
-
-```bash
-LINEWATCH_CLOUDFLARED_TUNNEL_TOKEN=replace_with_cloudflare_tunnel_token
-```
-
-Protect the hostname with Cloudflare Access before sharing it with testers. A simple owner-only policy is enough for routine testing.
-
-If Cloudflare Access blocks unauthenticated Node smoke checks, use the default local smoke check instead of the public hostname. The default smoke origin is:
-
-```text
-http://127.0.0.1:8090
-```
-
-## Start Staging
-
-Run:
-
-```bash
-scripts/staging-up.sh
-```
-
-This command:
-
-- validates Compose configuration;
-- builds local backend, frontend, and PostGIS images;
-- derives the frontend app version from `frontend/package.json` unless `NEXT_PUBLIC_LINEWATCH_APP_VERSION` is explicitly set in the shell;
-- derives the staging build label from the current Git SHA unless `LINEWATCH_STAGING_BUILD_LABEL` is explicitly set in the shell; when the checkout has uncommitted or untracked changes the label reads `staging-<sha>-dirty-<UTC time>`, because the images include those changes;
-- starts Postgres, Redis, backend, frontend, Caddy, and optionally cloudflared;
-- waits for health checks;
-- prints local and public URLs.
-
-If `.env.staging` has no tunnel token, staging still starts locally at:
-
-```text
-http://127.0.0.1:8090
-```
-
-To force local-only staging even when a tunnel token exists:
-
-```bash
-LINEWATCH_STAGING_SKIP_TUNNEL=true scripts/staging-up.sh
-```
-
-## Smoke Check
-
-Run:
-
-```bash
+cp .env.staging.example .env.staging && chmod 600 .env.staging   # once; set POSTGRES_PASSWORD
+scripts/staging-up.sh      # build, start, wait for health: http://127.0.0.1:8090
 scripts/staging-smoke.sh
-```
-
-By default this checks the local Caddy port so it works even when the public staging hostname is protected by Cloudflare Access.
-
-To smoke-check the public hostname:
-
-```bash
-LINEWATCH_STAGING_SMOKE_ORIGIN=https://staging.linewatchto.ca scripts/staging-smoke.sh
-```
-
-## Routine Operations
-
-Check containers:
-
-```bash
-scripts/staging-compose.sh ps
-```
-
-Read logs:
-
-```bash
 scripts/staging-compose.sh logs -f caddy frontend backend
 ```
 
-Stop staging without deleting data:
+Remove all of it when you are done; it restarts with the machine otherwise:
 
 ```bash
-scripts/staging-down.sh
+LINEWATCH_STAGING_RESET_CONFIRM=reset-staging scripts/staging-reset.sh   # containers and data
+docker image prune -a --filter label=com.docker.compose.project=linewatch-staging
 ```
 
-Reset staging data and volumes:
+`scripts/staging-down.sh` removes only the containers and keeps the data.
+
+- The build label is `staging-<sha>`, or `staging-<sha>-dirty-<UTC time>` when the checkout has uncommitted or untracked changes, because the images include them.
+- Leave `LINEWATCH_CLOUDFLARED_TUNNEL_TOKEN` blank. The VPS staging's token would make Cloudflare split its traffic between the two machines.
+- Metrics are optional: set the Grafana Cloud variables, then `scripts/staging-observability-up.sh`; stop with `scripts/staging-compose.sh stop alloy`.
+
+## Settings parity
+
+Staging should match production for app behavior: auth rate limits, mandatory email verification, password-reset mode, alert ingestion polling and freshness, TTC performance refresh, dashboard cache TTLs, and Web Push enablement and timing. It may differ in identity, credentials, hostnames, ports, observability labels, and the limits listed above.
 
 ```bash
-LINEWATCH_STAGING_RESET_CONFIRM=reset-staging scripts/staging-reset.sh
+scripts/check-env-functional-parity.sh                                        # the tracked examples
+scripts/check-env-functional-parity.sh .env.production.example .env.staging   # a real staging env
 ```
 
-The reset command deletes only volumes under the staging Compose project. It does not target the production Compose project or production volumes.
+## Manual checklist
 
-## Staging Monitoring
-
-Observability is optional in staging and uses a separate compose profile `observability`.
-
-To run observability in staging:
-1. Populate Grafana Cloud variables in `.env.staging`.
-2. Start the staging Alloy collector:
-   ```bash
-   scripts/staging-observability-up.sh
-   ```
-3. Stop the collector:
-   ```bash
-   scripts/staging-compose.sh stop alloy
-   ```
-
-Actuator endpoints run on private port `9090` and are blocked publicly at the edge. Verify public blocking:
-```bash
-curl -i http://127.0.0.1:8090/actuator/prometheus
-# Expected: HTTP 404
-```
-
-## Validation Checklist Before Production Deployment
-
-Use staging to verify:
+The smoke check covers health and the main API responses. For risky changes, start staging and also check:
 
 - `/api/health` returns `status: ok`.
 - `/api/health/ingestion` reports whether dashboard data is fresh.
@@ -191,7 +112,7 @@ Use staging to verify:
 - Email-only registration requires and completes email verification.
 - Password reset email flow works when staging SMTP credentials are configured.
 - My Commutes creation and impact matching works.
-- PWA install/update behavior works on a real phone when testing through HTTPS tunnel.
+- PWA install/update behavior works on a real phone.
 - Web Push works when staging VAPID keys are configured, browser permission is granted, and fresh dashboard-visible impacts exist.
 
 Do not describe staging data as production data or official TTC/Metrolinx data. LineWatchTO remains an unofficial dashboard using source-linked data. Keep any staging Metrolinx developer key only in ignored `.env.staging` configuration, never in the example file or frontend variables.

@@ -105,4 +105,4 @@ Never add the operator token to frontend variables, browser code, checked-in env
 
 The shared desktop/mobile source-status panel discovers the non-production viewer through `/api/diagnostics/capabilities`. The retained-record tab is absent unless the backend reports `rawAlertsEnabled: true`.
 
-`application-dev-live.yml` enables the viewer for local live and alert-scenario profiles. `docker-compose.staging.yml` enables it for the isolated staging stack. Production must keep `LINEWATCH_DIAGNOSTICS_RAW_ALERTS_ENABLED=false`; the production edge block is an independent safeguard and must not be removed when changing frontend visibility.
+`application-dev-live.yml` enables the viewer for local live and alert-scenario profiles. `docker-compose.staging.yml` enables it for the local staging build, and `docker-compose.staging-vps.yml` turns it off for staging on the VPS. Production must keep `LINEWATCH_DIAGNOSTICS_RAW_ALERTS_ENABLED=false`; the production edge block is an independent safeguard and must not be removed when changing frontend visibility.
