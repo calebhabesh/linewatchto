@@ -1,6 +1,9 @@
 package com.calebhabesh.linewatch.health;
 
 import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryRecorder;
+import com.calebhabesh.linewatch.noticehistory.RegionalNoticeHistory;
+import com.calebhabesh.linewatch.noticehistory.RepeatedNotice;
 import com.calebhabesh.linewatch.regional.MetrolinxAlertNormalizer;
 import com.calebhabesh.linewatch.regional.MetrolinxProperties;
 import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
@@ -35,6 +38,7 @@ public class RegionalIngestionHealthController {
     private final MetrolinxAlertNormalizer normalizer;
     private final RegionalAlertStore alertStore;
     private final RegionalAlertExtractionService extractionService;
+    private final NoticeHistoryRecorder noticeHistory;
 
     public RegionalIngestionHealthController(
         MetrolinxProperties properties,
@@ -54,7 +58,7 @@ public class RegionalIngestionHealthController {
         MetrolinxAlertNormalizer normalizer,
         RegionalAlertStore alertStore
     ) {
-        this(properties, runStore, freshness, availabilityService, normalizer, alertStore, null);
+        this(properties, runStore, freshness, availabilityService, normalizer, alertStore, null, null);
     }
 
     @Autowired
@@ -65,9 +69,11 @@ public class RegionalIngestionHealthController {
         RegionalFeedAvailabilityService availabilityService,
         MetrolinxAlertNormalizer normalizer,
         RegionalAlertStore alertStore,
-        RegionalAlertExtractionService extractionService
+        RegionalAlertExtractionService extractionService,
+        NoticeHistoryRecorder noticeHistory
     ) {
         this.extractionService = extractionService;
+        this.noticeHistory = noticeHistory;
         this.properties = properties;
         this.runStore = runStore;
         this.freshness = freshness;
@@ -110,7 +116,8 @@ public class RegionalIngestionHealthController {
             alertStore == null || !freshness.isFresh() ? List.of()
                 : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts()),
             extractionService == null ? List.of() : extractionService.overruledReadings(),
-            extractionService == null ? null : extractionService.readingSummary()
+            extractionService == null ? null : extractionService.readingSummary(),
+            noticeHistory == null ? List.of() : noticeHistory.repeatedNotices(RegionalNoticeHistory.NETWORK)
         );
     }
 
@@ -175,7 +182,9 @@ public class RegionalIngestionHealthController {
         /** High-confidence model readings the latest poll set aside by rule; for review. */
         List<RegionalAlertExtractionService.OverruledReading> overruledReadings,
         /** How the latest poll used model readings, and every reading-vs-classifier disagreement; for review. */
-        RegionalAlertExtractionService.ReadingSummary modelReadings
+        RegionalAlertExtractionService.ReadingSummary modelReadings,
+        /** Notices the GO/UP panel listed more than once in the latest poll; for review. */
+        List<RepeatedNotice> repeatedNotices
     ) {}
 
     public record CollectionHealth(

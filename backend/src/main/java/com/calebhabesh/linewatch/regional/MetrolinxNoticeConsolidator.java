@@ -43,6 +43,8 @@ final class MetrolinxNoticeConsolidator {
         REPUBLISHED,
         /** A later line notice restating the same event with a sentence added or changed. */
         RESTATED,
+        /** The same title and body posted twice under different Metrolinx categories. */
+        SAME_TEXT,
         /** Station-information list of stops inside the line notice's span. */
         STATION_LIST,
         /** Top Red Banner restating the line notice. */
@@ -71,28 +73,135 @@ final class MetrolinxNoticeConsolidator {
     ) {
         List<Merge> merges = new ArrayList<>();
         List<RegionalAlertClassification> consolidated = mergeRepublishedEvents(events, reclassify, merges);
+        Map<String, NoticeRole> roles = roles(consolidated, bannerEventIds);
+        consolidated = foldSameText(consolidated, roles, merges);
+        // Restatements fold first, so a station list describing a restated notice has one lead.
+        consolidated = foldRestatements(consolidated, roles, merges, (detail, lead) -> true);
+        consolidated = foldStationLists(consolidated, roles, merges, (detail, lead) -> true);
+        // Notices on several lines, or on lines other than their tags, fold line by line; a banner left
+        // on one line then folds like any other banner.
+        consolidated = foldAcrossLines(consolidated, roles, merges);
+        consolidated = foldBanners(consolidated, roles, merges, (detail, lead) -> true);
+        return new Result(consolidated, List.copyOf(merges), nearDuplicates(consolidated));
+    }
+
+    /**
+     * Folds events that model readings made alike. The rules above compare each notice as the
+     * classifier read it, and a reading can then give two notices the effect and place they differed
+     * in. Only pairs with a reading are compared again: the rules already kept the others apart.
+     */
+    static Result consolidateRead(List<RegionalAlertClassification> events, Set<String> bannerEventIds) {
+        List<Merge> merges = new ArrayList<>();
+        Map<String, NoticeRole> roles = roles(events, bannerEventIds);
+        BiPredicate<RegionalAlertClassification, RegionalAlertClassification> read =
+            (detail, lead) -> modelRead(detail) || modelRead(lead);
+        List<RegionalAlertClassification> consolidated = foldRestatements(events, roles, merges, read);
+        consolidated = foldStationLists(consolidated, roles, merges, read);
+        consolidated = foldBanners(consolidated, roles, merges, read);
+        return new Result(consolidated, List.copyOf(merges), nearDuplicates(consolidated));
+    }
+
+    private static boolean modelRead(RegionalAlertClassification event) {
+        return event.fieldSources() != null
+            && event.fieldSources().containsKey(RegionalAlertExtractionPolicy.MODEL_READING_FIELD);
+    }
+
+    private static Map<String, NoticeRole> roles(List<RegionalAlertClassification> events, Set<String> bannerEventIds) {
         Map<String, NoticeRole> roles = new LinkedHashMap<>();
-        for (RegionalAlertClassification event : consolidated) {
+        for (RegionalAlertClassification event : events) {
             roles.put(event.canonicalEventId(), event.crossPost() ? NoticeRole.CROSS_POST
                 : bannerEventIds.contains(event.canonicalEventId()) ? NoticeRole.BANNER
                 : "listed-stations".equals(event.scope()) ? NoticeRole.STATION_LIST
                 : NoticeRole.LINE_NOTICE);
         }
-        // Restatements fold first, so a station list describing a restated notice has one lead.
-        consolidated = foldRestatements(consolidated, roles, merges);
-        consolidated = foldInto(consolidated, MergeReason.STATION_LIST, merges, (detail, lead) ->
+        return roles;
+    }
+
+    private static List<RegionalAlertClassification> foldStationLists(
+        List<RegionalAlertClassification> events, Map<String, NoticeRole> roles, List<Merge> merges,
+        BiPredicate<RegionalAlertClassification, RegionalAlertClassification> eligible
+    ) {
+        return foldInto(events, MergeReason.STATION_LIST, merges, (detail, lead) ->
             roles.get(detail.canonicalEventId()) == NoticeRole.STATION_LIST
                 && roles.get(lead.canonicalEventId()) == NoticeRole.LINE_NOTICE
+                && eligible.test(detail, lead)
                 && stationListFoldsInto(detail, lead));
-        // Notices on several lines, or on lines other than their tags, fold line by line; a banner left
-        // on one line then folds like any other banner.
-        consolidated = foldAcrossLines(consolidated, roles, merges);
-        consolidated = foldInto(consolidated, MergeReason.BANNER, merges, (detail, lead) ->
+    }
+
+    private static List<RegionalAlertClassification> foldBanners(
+        List<RegionalAlertClassification> events, Map<String, NoticeRole> roles, List<Merge> merges,
+        BiPredicate<RegionalAlertClassification, RegionalAlertClassification> eligible
+    ) {
+        return foldInto(events, MergeReason.BANNER, merges, (detail, lead) ->
             roles.get(detail.canonicalEventId()) == NoticeRole.BANNER
                 && roles.get(lead.canonicalEventId()) == NoticeRole.LINE_NOTICE
+                && eligible.test(detail, lead)
                 && bannerFoldsInto(detail, lead)
                 && bannerAddsNoFacts(detail, lead));
-        return new Result(consolidated, List.copyOf(merges), nearDuplicates(consolidated));
+    }
+
+    /**
+     * Metrolinx posts one notice as "Train Delay" and again as station information listing every
+     * stop. The words are the same, but the category gives each copy its own effect, scope and start
+     * minute, so {@link #mergeRepublishedEvents} keeps them apart and a model reading, which follows
+     * the words, then makes both a delay (UP Express, Nov. 13 and Dec. 3: "You may have a longer than
+     * usual wait between UP Express trains due to an equipment issue."). One text on the same lines and
+     * trips at one time is one event whatever its category.
+     *
+     * <p>The most severe copy leads, so a fold never hides a closure or delay; then a line notice before
+     * a station list or banner, then the earliest. Copies that list different stops stay separate
+     * unless one of them lists none, and so do copies whose windows do not overlap. Cross-posts
+     * fold line by line instead.
+     */
+    private static List<RegionalAlertClassification> foldSameText(
+        List<RegionalAlertClassification> events, Map<String, NoticeRole> roles, List<Merge> merges
+    ) {
+        Map<TextKey, List<RegionalAlertClassification>> copies = new LinkedHashMap<>();
+        for (RegionalAlertClassification event : events) {
+            TextKey key = TextKey.of(event);
+            if (key == null || roles.get(event.canonicalEventId()) == NoticeRole.CROSS_POST) continue;
+            copies.computeIfAbsent(key, ignored -> new ArrayList<>()).add(event);
+        }
+        Map<String, String> leadByDetail = new LinkedHashMap<>();
+        for (List<RegionalAlertClassification> sameText : copies.values()) {
+            if (sameText.size() < 2) continue;
+            List<RegionalAlertClassification> leads = new ArrayList<>();
+            sameText.stream()
+                .sorted(Comparator.comparingInt((RegionalAlertClassification event) -> severity(event.serviceEffect()))
+                    .thenComparing(event -> roles.get(event.canonicalEventId()))
+                    .thenComparing(event -> noticeNumber(event.canonicalEventId()))
+                    .thenComparing(RegionalAlertClassification::canonicalEventId))
+                .forEach(event -> leads.stream()
+                    .filter(lead -> !windowsApart(event, lead) && compatibleStops(event.stationIds(), lead.stationIds()))
+                    .findFirst()
+                    .ifPresentOrElse(lead -> leadByDetail.put(event.canonicalEventId(), lead.canonicalEventId()),
+                        () -> leads.add(event)));
+        }
+        return absorb(events, leadByDetail, MergeReason.SAME_TEXT, merges);
+    }
+
+    private static int severity(String serviceEffect) {
+        return "no-service".equals(serviceEffect) ? 0 : "delay".equals(serviceEffect) ? 1 : 2;
+    }
+
+    /** Both windows are known well enough to say one ends before the other starts. */
+    private static boolean windowsApart(RegionalAlertClassification left, RegionalAlertClassification right) {
+        return endsBefore(left, right) || endsBefore(right, left);
+    }
+
+    private static boolean endsBefore(RegionalAlertClassification earlier, RegionalAlertClassification later) {
+        return earlier.activePeriodEnd() != null && later.activePeriodStart() != null
+            && !earlier.activePeriodEnd().isAfter(later.activePeriodStart());
+    }
+
+    /** What a rider reads, and where it applies; null when the notice has no body to compare. */
+    private record TextKey(List<String> lineIds, List<String> tripNumbers, String title, String body) {
+        static TextKey of(RegionalAlertClassification event) {
+            String body = RepublicationKey.comparableBody(event.title(), event.description(), event.lineIds());
+            return body.isBlank() ? null : new TextKey(event.lineIds(), event.tripNumbers(),
+                RepublicationKey.comparableText(event.title()).toLowerCase(Locale.CANADA),
+                body.toLowerCase(Locale.CANADA));
+        }
     }
 
     /**
@@ -169,7 +278,8 @@ final class MetrolinxNoticeConsolidator {
     private static List<RegionalAlertClassification> foldRestatements(
         List<RegionalAlertClassification> events,
         Map<String, NoticeRole> roles,
-        List<Merge> merges
+        List<Merge> merges,
+        BiPredicate<RegionalAlertClassification, RegionalAlertClassification> eligible
     ) {
         List<List<RegionalAlertClassification>> clusters = new ArrayList<>();
         // Cross-posts restate each other too ("Oct. 17-18: Service adjustments on Lakeshore West" was
@@ -181,6 +291,7 @@ final class MetrolinxNoticeConsolidator {
                 .thenComparing(RegionalAlertClassification::canonicalEventId))
             .forEach(event -> clusters.stream()
                 .filter(cluster -> roles.get(cluster.getFirst().canonicalEventId()) == roles.get(event.canonicalEventId())
+                    && eligible.test(event, cluster.getFirst())
                     && restates(event, cluster.getFirst()))
                 .findFirst()
                 .ifPresentOrElse(cluster -> cluster.add(event),

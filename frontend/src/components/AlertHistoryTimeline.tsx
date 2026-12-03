@@ -821,9 +821,7 @@ export function AlertHistoryTimeline({
                   cleared={item.cleared}
                   regional={network === "regional"}
                   highlighted={key === focusIncidentKey}
-                  mapAction={mapTargets ? target && target.type !== "none" ? "available" : "unavailable" : null}
-                  mapUnavailableLabel={target?.type === "none" ? target.label : undefined}
-                  mapUnavailableReason={target?.type === "none" ? target.reason : undefined}
+                  mapAction={mapTargets && target?.type !== "none" ? target ? "available" : "pending" : null}
                   viewing={viewedPreviewId !== null && viewedPreviewId === alertHistoryPreviewId(item.incident)}
                   onView={viewIncident}
                   onClearView={clearView}
@@ -858,8 +856,6 @@ const HistoryIncident = memo(function HistoryIncident({
   regional = false,
   highlighted = false,
   mapAction = null,
-  mapUnavailableLabel,
-  mapUnavailableReason,
   viewing = false,
   onView,
   onClearView,
@@ -867,11 +863,11 @@ const HistoryIncident = memo(function HistoryIncident({
   /** GO/UP: notice routes read as GO/UP lines and GO Bus badges. */
   regional?: boolean;
   highlighted?: boolean;
-  /** Whether View can show this alert on the map; no button without a map. */
-  mapAction?: "available" | "unavailable" | null;
-  /** An unavailable notice's label and why ("No Map Location", "Not on Map"), as in Service Notices. */
-  mapUnavailableLabel?: string;
-  mapUnavailableReason?: string;
+  /**
+   * Whether View can show this alert on the map, or waits (disabled) for a notice's stop index.
+   * No button without a map, or with nothing on it to show.
+   */
+  mapAction?: "available" | "pending" | null;
   /** This card's past location is drawn on the map now: View reads Back and takes it off. */
   viewing?: boolean;
   onView?: (incident: AlertHistoryIncident) => void;
@@ -947,14 +943,13 @@ const HistoryIncident = memo(function HistoryIncident({
           {/* View sits beside the stations and badges, top-aligned with the stations label. */}
           {mapAction ? (
             <ImpactCardMapButton
-              className={`alert-history-map-btn${!viewing && mapAction === "unavailable" && mapUnavailableLabel ? " alert-history-map-btn--no-map" : ""}`}
+              className="alert-history-map-btn"
               title={notice
                 ? incident.title
                 : `${lineLabel(incident)} ${formatAlertTypeName(incident.eventType.trim().toLowerCase())}${incident.location ? `, ${incident.location}` : ""}`}
-              disabled={!viewing && mapAction === "unavailable"}
-              disabledReason={mapUnavailableReason}
+              disabled={!viewing && mapAction === "pending"}
               onClick={() => (viewing ? onClearView?.() : onView?.(incident))}
-              actionLabel={viewing ? "Back" : mapAction === "unavailable" ? mapUnavailableLabel : undefined}
+              actionLabel={viewing ? "Back" : undefined}
               backLabel="Hide from Map"
             />
           ) : null}

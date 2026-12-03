@@ -1,7 +1,10 @@
 package com.calebhabesh.linewatch.noticehistory;
 
 import com.calebhabesh.linewatch.ingestion.IngestionSavepoints;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore.LastEvent;
 import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore.OpenOccurrence;
+import com.calebhabesh.linewatch.surface.SurfaceRouteCopies;
+import com.calebhabesh.linewatch.surface.TtcAdvisoryIds;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -10,7 +13,9 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -26,7 +31,8 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>A notice with no open occurrence opens one. On a network's first poll, every opening is
  *       marked as listed before history began.</li>
- *   <li>A changed notice appends an update. An unchanged one writes nothing.</li>
+ *   <li>A changed notice appends an update. An unchanged one, or one that only lists fewer of its
+ *       routes, appends nothing.</li>
  *   <li>An open occurrence whose notice is absent clears only after two consecutive polls in which
  *       its source was complete and it was absent, dated to the first. An incomplete source never
  *       counts as a miss.</li>
@@ -40,6 +46,7 @@ public class NoticeHistoryRecorder {
     private final NoticeHistoryStore store;
     private final IngestionSavepoints savepoints;
     private final AtomicLong failures = new AtomicLong();
+    private final Map<String, List<RepeatedNotice>> repeats = new ConcurrentHashMap<>();
 
     public NoticeHistoryRecorder(NoticeHistoryStore store, IngestionSavepoints savepoints) {
         this.store = store;
@@ -57,13 +64,38 @@ public class NoticeHistoryRecorder {
         OffsetDateTime now
     ) {
         try {
-            savepoints.run(() -> record(network, currentNotices.get(), completeSourceSystems, now));
+            savepoints.run(() -> {
+                List<NoticeHistorySnapshot> notices = currentNotices.get();
+                reviewRepeats(network, notices);
+                record(network, notices, completeSourceSystems, now);
+            });
             return true;
         } catch (RuntimeException exception) {
             failures.incrementAndGet();
             log.warn("Notice history recording failed for network={}; the {} ingestion run still applies: {}",
                 network, network, exception.toString(), exception);
             return false;
+        }
+    }
+
+    /**
+     * Notices the network's panel listed more than once in the latest poll, for the health endpoints.
+     * Each network folds the repeats it knows; a new kind shows up here, and once in the log, before a
+     * rider reports it.
+     */
+    public List<RepeatedNotice> repeatedNotices(String network) {
+        return repeats.getOrDefault(network, List.of());
+    }
+
+    private void reviewRepeats(String network, List<NoticeHistorySnapshot> notices) {
+        List<RepeatedNotice> found = RepeatedNotice.find(notices);
+        List<RepeatedNotice> before = repeats.put(network, found);
+        Set<String> known = new HashSet<>();
+        if (before != null) before.forEach(repeat -> known.addAll(repeat.noticeIds()));
+        for (RepeatedNotice repeat : found) {
+            if (known.containsAll(repeat.noticeIds())) continue;
+            log.warn("The {} notice panel lists one text {} times ({}, routes {}): \"{}\"",
+                network, repeat.noticeIds().size(), repeat.noticeIds(), repeat.routeIds(), repeat.title());
         }
     }
 
@@ -95,7 +127,11 @@ public class NoticeHistoryRecorder {
             }
             claimed.add(occurrence.occurrenceId());
             if (!notice.fingerprint().equals(occurrence.fingerprint())) {
-                store.update(network, occurrence, notice, now);
+                if (addsNothing(notice, occurrence.lastEvent())) {
+                    store.follow(occurrence, notice);
+                } else {
+                    store.update(network, occurrence, notice, now);
+                }
             } else if (occurrence.missedPolls() > 0
                 || !notice.key().equals(occurrence.noticeKey())
                 || !notice.memberKeys().equals(occurrence.memberKeys())
@@ -118,8 +154,22 @@ public class NoticeHistoryRecorder {
     }
 
     /**
+     * The notice is as history last recorded it, or only lists fewer of its routes. Providers end one
+     * incident's copies route by route: recording each would add an update per route in the minute an
+     * incident clears, and leave an entry that names only the last route to clear.
+     */
+    private static boolean addsNothing(NoticeHistorySnapshot notice, LastEvent last) {
+        if (notice.fingerprint().equals(last.fingerprint())) return true;
+        return notice.routeIds().size() < last.routeIds().size()
+            && last.routeIds().containsAll(notice.routeIds())
+            && Objects.equals(notice.category(), last.category())
+            && notice.description().strip().equals(last.description().strip())
+            && SurfaceRouteCopies.comparableTitle(notice.title()).equals(SurfaceRouteCopies.comparableTitle(last.title()));
+    }
+
+    /**
      * Pairs listed notices with open occurrences: first by the panel's notice ID, then by any
-     * shared member ID (the oldest occurrence wins). Each side is paired at most once, so an
+     * shared member ID or a planned change's ttc.ca page (the oldest occurrence wins). Each side is paired at most once, so an
      * occurrence whose notice was merged into another one reads as no longer listed.
      */
     private static Map<NoticeHistorySnapshot, OpenOccurrence> claim(
@@ -146,7 +196,8 @@ public class NoticeHistoryRecorder {
             for (OpenOccurrence occurrence : open) {
                 if (taken.contains(occurrence.occurrenceId())) continue;
                 boolean shared = !Collections.disjoint(notice.memberKeys(), occurrence.memberKeys())
-                    || notice.memberKeys().contains(occurrence.noticeKey());
+                    || notice.memberKeys().contains(occurrence.noticeKey())
+                    || sameAdvisoryPage(notice.url(), occurrence.lastEvent().url());
                 if (shared) {
                     claims.put(notice, occurrence);
                     taken.add(occurrence.occurrenceId());
@@ -155,5 +206,10 @@ public class NoticeHistoryRecorder {
             }
         }
         return claims;
+    }
+
+    private static boolean sameAdvisoryPage(String first, String second) {
+        String page = TtcAdvisoryIds.advisoryPage(first);
+        return page != null && page.equals(TtcAdvisoryIds.advisoryPage(second));
     }
 }

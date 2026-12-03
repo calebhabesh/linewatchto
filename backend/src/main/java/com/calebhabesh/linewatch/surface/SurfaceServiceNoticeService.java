@@ -348,9 +348,8 @@ public class SurfaceServiceNoticeService {
         for (List<SurfaceServiceNotice> group : grouped.values()) {
             synthesized.addAll(mergeStopIdAndNameVariants(group, absorbedIds));
         }
-        return synthesized.stream()
-            .map(this::withPreciseRouteIds)
-            .toList();
+        // Branches come from each copy's own text, so they are read before the copies fold.
+        return SurfaceRouteCopies.fold(synthesized.stream().map(this::withPreciseRouteIds).toList(), absorbedIds);
     }
 
     private SurfaceServiceNotice withPreciseRouteIds(SurfaceServiceNotice notice) {

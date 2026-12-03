@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { formatCompactDuration, formatPublicationTimestamp, formatImpactTimestamp, formatOperationalDateTime, formatRelativeImpactTime } from "../src/app/impact-time.ts";
+import { formatCompactDuration, formatPublicationTimestamp, formatImpactTimestamp, formatNoticeStart, formatNoticeWindow, formatOperationalDateTime, formatRelativeImpactTime } from "../src/app/impact-time.ts";
 
 describe("impact timestamp formatting", () => {
   it("formats card timestamp fields with an absolute anchor and compact age", () => {
@@ -139,4 +139,24 @@ it("compact durations show at most two units", () => {
   assert.equal(formatCompactDuration(130 * minute), "2h 10m");
   assert.equal(formatCompactDuration(27 * 60 * minute + 59 * minute), "1d 3h");
   assert.equal(formatCompactDuration(48 * 60 * minute), "2d");
+});
+
+it("a notice bound at midnight is a day, not a time", () => {
+  const now = new Date("2026-12-03T12:00:00-05:00");
+  const window = (start, end) => formatNoticeWindow(start, end, { now });
+  assert.equal(formatNoticeStart("2026-12-05T00:00:00-05:00", { now }), "Dec 5");
+  assert.equal(formatNoticeStart("2027-01-04T05:00:00Z", { now }), "Jan 4, 2027");
+  assert.equal(formatNoticeStart("2026-12-05T08:55:00-05:00", { now }), "Dec 5, 8:55 AM");
+  assert.equal(window("2026-12-05T00:00:00-05:00", "2026-12-06T00:00:00-05:00"), "Dec 5");
+  assert.equal(window("2026-12-05T00:00:00-05:00", "2026-12-07T00:00:00-05:00"), "Dec 5 to Dec 6");
+  assert.equal(window("2026-12-31T00:00:00-05:00", "2027-01-02T00:00:00-05:00"), "Dec 31 to Jan 1, 2027");
+  assert.equal(window("2026-12-02T08:30:00-05:00", "2026-12-20T00:00:00-05:00"), "Dec 2, 8:30 AM to Dec 19");
+  assert.equal(window("2026-12-04T23:00:00-05:00", "2026-12-05T05:00:00-05:00"), "Dec 4, 11:00 PM to Dec 5, 5:00 AM");
+});
+
+it("a notice window inside one day gives both times", () => {
+  const now = new Date("2026-12-03T12:00:00-05:00");
+  const window = (start, end) => formatNoticeWindow(start, end, { now });
+  assert.equal(window("2026-12-05T00:00:00-05:00", "2026-12-05T05:00:00-05:00"), "Dec 5, 12:00 AM to Dec 5, 5:00 AM");
+  assert.equal(window("2026-12-05T20:00:00-05:00", "2026-12-06T00:00:00-05:00"), "Dec 5, 8:00 PM to Dec 6, 12:00 AM");
 });

@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
-import { Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
+import { unverifiedNoticeLabel } from "../app/line-advisories";
 import { transitLineBadgeColors } from "./TransitLineBadge";
 
 function LineAdvisoryCount({ count }: { count: number }) {
@@ -54,6 +55,34 @@ export function LineAdvisorySummary({ count }: { count: number }) {
       <span data-trunk-end="">Other Advisories</span>
       {count > 0 && <LineAdvisoryCount count={count} />}
     </div>
+  );
+}
+
+/**
+ * A GO/UP line's advisories (Unverified Notices: line-advisories.ts), as a pill under its Other
+ * Advisories heading beside any Reduced Speed Zones. Opens the line's panel on those notices.
+ */
+export function LineServiceNoticesButton({ lineName, count, className, onOpen }: {
+  lineName: string;
+  count: number;
+  /** The panel's pill button reset: desktop-status- or current-service-badge-incident-button. */
+  className: string;
+  onOpen: () => void;
+}) {
+  const label = unverifiedNoticeLabel(count);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={onOpen}
+      title={`View ${lineName} Unverified Notices`}
+      aria-label={`${lineName}: ${label}`}
+    >
+      <span className="line-service-notice-pill">
+        <Info size={11} strokeWidth={2.5} aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+    </button>
   );
 }
 

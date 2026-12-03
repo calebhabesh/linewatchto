@@ -421,9 +421,8 @@ export interface ImpactCardMapButtonProps {
   backLabel?: string;
   variant?: "icon-only" | "labeled";
   className?: string;
+  /** Waiting for what it frames to load (a card with nothing to frame has no View). */
   disabled?: boolean;
-  /** Why a disabled action has nothing to show, for its tooltip and accessible name. */
-  disabledReason?: string;
 }
 
 export function ImpactCardMapButton({
@@ -434,12 +433,11 @@ export function ImpactCardMapButton({
   variant = "labeled",
   className = "",
   disabled = false,
-  disabledReason,
 }: ImpactCardMapButtonProps) {
   const labelText = actionLabel ?? "View";
   const isBack = labelText.toLowerCase().includes("back") || labelText.toLowerCase().includes("unfocus");
   const ariaText = disabled
-    ? `${title}: ${disabledReason ?? "location unavailable on map"}`
+    ? `${title}: loading map location`
     : isBack ? `${backLabel}: ${title}` : `View ${title} on map`;
   const tooltipText = isBack ? backLabel : "View on Map";
 
@@ -452,7 +450,7 @@ export function ImpactCardMapButton({
       }}
       className={`impact-card-map-btn ${variant === "icon-only" ? "impact-card-map-btn--icon-only" : "impact-card-map-btn--labeled"} ${className}`.trim()}
       aria-label={ariaText}
-      title={disabled ? (disabledReason ? disabledReason.charAt(0).toUpperCase() + disabledReason.slice(1) : "Location unavailable on map") : tooltipText}
+      title={disabled ? "Loading map location" : tooltipText}
       disabled={disabled}
       data-variant={variant}
     >
@@ -518,15 +516,17 @@ export function ImpactCardShell({
     <>
       <div className="impact-card-utility-row">
         <LineBadge lineId={lineId} lineNumber={lineNumber} size={lineBadgeSize} />
-        <ImpactCardMapButton
-          onClick={isMapActive && onReturnToMap ? onReturnToMap : onMapAction}
-          onFocusMap={onFocusMap}
-          title={title}
-          variant={mapActionVariant}
-          actionLabel={isMapActive && onReturnToMap ? "Back" : mapActionLabel}
-          backLabel={mapBackLabel}
-          disabled={mapUnavailable}
-        />
+        {/* Nothing to frame: no View. */}
+        {mapUnavailable ? null : (
+          <ImpactCardMapButton
+            onClick={isMapActive && onReturnToMap ? onReturnToMap : onMapAction}
+            onFocusMap={onFocusMap}
+            title={title}
+            variant={mapActionVariant}
+            actionLabel={isMapActive && onReturnToMap ? "Back" : mapActionLabel}
+            backLabel={mapBackLabel}
+          />
+        )}
       </div>
 
       <ImpactRouteHeader location={location} direction={direction} />

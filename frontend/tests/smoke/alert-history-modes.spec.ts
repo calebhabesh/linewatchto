@@ -223,13 +223,12 @@ test.describe("Alert History modes", () => {
     expect(await depth()).toBe(historyDepth);
   });
 
-  test("GO/UP train notices have No Map Location", async ({ page, isMobile }) => {
+  test("GO/UP train notices have no View", async ({ page, isMobile }) => {
     await start(page, { network: "regional" });
     await page.goto("/");
     await openHistory(page, isMobile);
-    const view = cardView(page, "Barrie station construction notice");
-    await expect(view).toHaveText("No Map Location");
-    await expect(view).toBeDisabled();
+    await expect(card(page, "Barrie station construction notice")).toBeVisible();
+    await expect(cardView(page, "Barrie station construction notice")).toHaveCount(0);
   });
 
   test("no page overflow in any mode", async ({ page, isMobile }) => {

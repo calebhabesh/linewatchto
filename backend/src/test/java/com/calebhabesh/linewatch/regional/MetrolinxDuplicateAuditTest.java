@@ -43,7 +43,8 @@ class MetrolinxDuplicateAuditTest {
         for (var merge : result.merges()) {
             report.append("  ").append(merge.absorbedEventId()).append(" -> ").append(merge.leadEventId())
                 .append(" (").append(merge.reason()).append(")  ")
-                .append(events.get(merge.leadEventId()).title()).append('\n');
+                .append(events.containsKey(merge.leadEventId()) ? events.get(merge.leadEventId()).title() : "(then folded itself)")
+                .append('\n');
         }
         if (!result.nearDuplicates().isEmpty()) report.append("\nNear duplicates (still separate):\n");
         for (var pair : result.nearDuplicates()) {

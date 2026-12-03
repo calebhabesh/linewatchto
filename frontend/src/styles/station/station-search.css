@@ -455,17 +455,6 @@
   flex-shrink: 0;
 }
 
-/* Two lines, so a row's title keeps its room on a phone. */
-.global-search-notice-row > .impact-card-map-btn--labeled:disabled {
-  width: 108px;
-}
-
-.global-search-notice-row > .impact-card-map-btn--labeled:disabled .impact-card-map-btn__label {
-  line-height: 1.1;
-  text-align: center;
-  white-space: normal;
-}
-
 .global-search-resource-result {
   display: grid;
   width: 100%;
@@ -1529,8 +1518,10 @@
 .station-search-return-icon--release-notes { color: #f59e0b; }
 .station-search-return-icon--feedback,
 .station-search-return-icon--privacy-acknowledgements { color: #3b82f6; }
-.station-search-return-icon--surface-notices { color: #059669; }
-.dark .station-search-return-icon--surface-notices { color: #34d399; }
+.station-search-return-icon--surface-notices,
+.station-search-return-icon--go-bus-notices { color: #059669; }
+.dark .station-search-return-icon--surface-notices,
+.dark .station-search-return-icon--go-bus-notices { color: #34d399; }
 .dark .station-search-return-icon--analytics { color: #a855f7; }
 .dark .station-search-return-icon--release-notes { color: #f59e0b; }
 .dark .station-search-return-icon--feedback,

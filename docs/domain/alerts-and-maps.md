@@ -3,8 +3,8 @@
 How alerts become impacts, map marks, and rider-facing text, and which notices
 never become impacts. Reading GO/UP notices: [GO/UP notices](go-up-notices.md).
 
-Code: `TtcAlertNormalizer`, `TtcClosureProjector`, `TtcAlertTitles`, `AlertSegmentMatcher`, `StationSpanFormatter`, `station-span.ts`, `entire-line.ts`, `station-dots.ts`, `current-service.ts`, `NoticeHistoryRecorder`
-Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest`, `TtcGtfsRtSupplementOutageIntegrationTest`, `RegionalNoticeHistoryTest`, `station-span.test.mjs`, `entire-line.test.mjs`, `overlap-badges.test.mjs`, `current-service.test.mjs`
+Code: `TtcAlertNormalizer`, `TtcClosureProjector`, `TtcAlertTitles`, `AlertSegmentMatcher`, `StationSpanFormatter`, `station-span.ts`, `entire-line.ts`, `station-dots.ts`, `current-service.ts`, `NoticeHistoryRecorder`, `SurfaceRouteCopies`, `TtcAdvisoryIds`
+Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest`, `TtcGtfsRtSupplementOutageIntegrationTest`, `RegionalNoticeHistoryTest`, `NoticeHistoryRecorderIntegrationTest`, `SurfaceRouteCopiesTest`, `TtcAdvisoryIdsTest`, `station-span.test.mjs`, `entire-line.test.mjs`, `overlap-badges.test.mjs`, `current-service.test.mjs`
 
 ## Impacts and map marks
 
@@ -24,8 +24,9 @@ Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest
 
 ## Status and Current Service
 
-- Display buckets are Suspensions, Delays, Planned Advisories, and Reduced Speed Zones. Effect stays separate from timing: limited service is a delay-bucket restriction with no implied delay minutes, frequency reduction, single tracking, shuttle, or shutdown. Generic source causes are labelled source details, not effect evidence; contradictory structured effects stay unclassified.
+- Display buckets are Suspensions, Delays, Planned Advisories, and Reduced Speed Zones. Effect stays separate from timing: limited service is a delay-bucket restriction with no implied delay minutes, frequency reduction, single tracking, shuttle, or shutdown. Generic source causes are labelled source details, not effect evidence, nor is a GO/UP "Train Delay" category on added trains; contradictory structured effects stay unclassified.
 - Current Service lists lines most pressing first on both networks (order in `currentServiceLineGroups`). Signed in, lines and cards affecting a saved commute during its trip times, or involving a saved station, rise to the top of their section with severity and date order kept inside each tier; work only outside trip times rises only through a saved station.
+- A GO/UP advisory never sets line status: the line lists it (`advisories`) as TTC lists Reduced Speed Zones, as Unverified Notices (pill, panel filter, legend). Never an all-clear; incomplete coverage still shows.
 
 ## TTC advisories and titles
 
@@ -37,5 +38,8 @@ Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest
 
 - Accessibility outages, surface notices, and reviewed station-page notices never drive service status, overlays, commute matching, reliability incidents, or push. Station-page notices show in station details only, and detection only stages review candidates: it never publishes or deactivates a rider notice. My Stations sends no push.
 - Alert History records TTC surface notices and GO/UP Service Notices as notices: posted, updated, and no longer listed. No longer listed is never service restored. A GO/UP advisory there is listed from when first seen, its snapshots stay inactive for reliability, and its end is dated from deactivation.
+- TTC posts one bus or streetcar incident once per route. Copies with the same category, words after the route name, and direction are one notice naming every route (`SurfaceRouteCopies`), if the words name a place or the copies share a stop or link. Bus and streetcar copies stay apart unless they share a link.
+- TTC renumbers planned route changes (1-3 digit GTFS-RT IDs) as others end, so they are identified by their ttc.ca advisory page (`TtcAdvisoryIds`). Alert IDs stay as sent: they pair with Live Alerts.
+- In notice history, a route leaving an otherwise unchanged notice is not an update. Text a panel still lists twice is reported as `repeatedNotices` in both ingestion health endpoints and logged once, never merged.
 - TTC GTFS-RT service-alert supplementation is bus and streetcar only; it never drives rapid-transit maps, status, commutes, or push. A supplement that failed or was partly read keeps its notices listed as last-good, and a Live Alerts record merged with a kept GTFS-RT copy stays merged; turning the supplement off ends them.
 - Regional accessibility records omit restoration notices and unmapped or bus-only facilities: claim no complete facility coverage, stable asset identity, platform matching, or guaranteed restoration.

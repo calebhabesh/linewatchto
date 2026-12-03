@@ -33,6 +33,21 @@ class MetrolinxTimetableAnnouncementTest {
         + "Additional schedule adjustments for planned construction on your line will take place in September. Learn "
         + "more. Plan ahead and check schedules at gotransit.com.";
 
+    private static final String NEW_YEARS_TITLE = "Ride into the new year with FREE service and special train service";
+    private static final String NEW_YEARS_FARES = " Plan ahead and check schedules before travelling. GO Transit wants to "
+        + "encourage customers to enjoy New Year's Eve safely. Taking GO Transit is a safer alternative to drinking and "
+        + "driving. Metrolinx has partnered with Cineplex, The Rec Room, and Playdium to provide free train and bus "
+        + "rides from 19:00 on Dec. 31, 2026, until 08:00 on Jan. 1, 2027. Please tap on and off as you normally "
+        + "would. You will not be charged a fare between 19:00 on Dec. 31 and 08:00 on Jan. 1.";
+    private static final String NEW_YEARS_LAKESHORE_EAST = "We’ve added special late-night train service to help you "
+        + "get to and from your celebrations safely. There will be eight trains leaving Union Station after midnight on "
+        + "New Year’s Eve. The 07:50 train will be the last Lakeshore East train to depart Union Station." + NEW_YEARS_FARES;
+    private static final String NEW_YEARS_STOUFFVILLE = "We’ve added special late-night train service to help you get "
+        + "to and from your celebrations safely. There will be two trains leaving Union Station after midnight on New "
+        + "Year’s Eve. · 01:00 train departing Union Station, making all stops to Mount Joy GO, arriving at 01:56. · "
+        + "03:01 trains departing Union Station, making all stops to Old Elm GO, arriving at 04:14. The 03:01 train "
+        + "will be the last Stouffville line train to depart Union Station." + NEW_YEARS_FARES;
+
     private final ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
     private final MetrolinxAlertNormalizer normalizer = new MetrolinxAlertNormalizer(objectMapper, NOV_28);
 
@@ -97,6 +112,43 @@ class MetrolinxTimetableAnnouncementTest {
             .satisfies(event -> assertThat(event.serviceEffect()).isEqualTo("delay"));
         assertThat(normalizer.classify(runningLate)).singleElement()
             .satisfies(event -> assertThat(event.fieldSources()).doesNotContainKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD));
+    }
+
+    /**
+     * Dec. 1-3, 2026: Metrolinx filed the Lakeshore East and Stouffville copies of its New Year's Eve notice
+     * as "Train Delay" and the other lines' as "Information". Read as delays with no single window, the two
+     * showed an undated advisory on their lines from Dec. 3, four weeks early; the others showed none.
+     */
+    @Test
+    void addedTrainsFiledAsATrainDelayAreAServiceAdjustmentLikeTheirInformationCopies() throws Exception {
+        Clock dec3 = Clock.fixed(Instant.parse("2026-12-03T22:00:00Z"), ZoneOffset.UTC);
+        var feed = feed(
+            notice("M0000535473", "Train Delay", "2026-12-03 08:45:56", NEW_YEARS_TITLE, NEW_YEARS_LAKESHORE_EAST, "LE"),
+            notice("M0000535223", "Train Delay", "2026-12-01 13:41:22", NEW_YEARS_TITLE, NEW_YEARS_STOUFFVILLE, "ST"));
+        var normalizer = new MetrolinxAlertNormalizer(objectMapper, dec3);
+
+        var events = normalizer.classify(feed);
+
+        assertThat(events).hasSize(2).allSatisfy(event -> {
+            assertThat(event.serviceEffect()).isEqualTo("service-adjustment");
+            assertThat(event.impacts()).noneMatch(impact -> impact.start() == null);
+            assertThat(event.fieldSources()).doesNotContainKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD);
+        });
+        assertThat(normalizer.normalize(feed, events)).as("no advisory on either line").isEmpty();
+    }
+
+    @Test
+    void addedTrainsBesideADisruptionKeepTheDisruption() throws Exception {
+        var delayed = feed(notice("M0000530003", "Train Delay", "2026-11-28 12:00:00", "Lakeshore East - Signal issue",
+            "We’ve added extra trains from Oshawa GO. Trains are delayed up to 15 minutes.", "LE"));
+        var replaced = feed(notice("M0000530004", "Train Delay", "2026-11-28 12:00:00", "Lakeshore East - Signal issue",
+            "We’ve added extra trains between Union Station and Pickering GO. GO buses replace trains between "
+                + "Pickering GO and Oshawa GO.", "LE"));
+
+        assertThat(normalizer.classify(delayed)).singleElement()
+            .satisfies(event -> assertThat(event.serviceEffect()).isEqualTo("delay"));
+        assertThat(normalizer.classify(replaced)).singleElement()
+            .satisfies(event -> assertThat(event.serviceEffect()).isNotEqualTo("service-adjustment"));
     }
 
     @Test

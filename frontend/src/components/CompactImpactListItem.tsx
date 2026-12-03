@@ -70,7 +70,7 @@ export function CompactImpactListItem({
   const renderedFacts: CompactImpactFact[] = direction
     ? [{ label: "Direction", value: direction }, ...facts]
     : facts;
-  const effectiveMapActionLabel = mapUnavailable ? "No Map Location" : mapActionLabel ?? "View";
+  const effectiveMapActionLabel = mapActionLabel ?? "View";
   const mapActionIsBack = effectiveMapActionLabel === "Back";
 
   const content = (
@@ -95,16 +95,19 @@ export function CompactImpactListItem({
           {routeFirst ? title : <CompactImpactLocation location={location} direction={direction} />}
         </span> : null}
       </span>
-      <span className="compact-impact-list-item__map-action" aria-hidden="true">
-        {mapUnavailable ? null : mapActionIsBack ? (
-          <ArrowLeft className="compact-impact-list-item__map-action-icon" size={16} />
-        ) : (
-          <MapPinned size={16} className="compact-impact-list-item__map-action-icon map-pinned-icon" />
-        )}
-        <span className="compact-impact-list-item__map-action-label">
-          {effectiveMapActionLabel}
+      {/* Nothing to frame: no View, and the row itself is disabled. */}
+      {mapUnavailable ? null : (
+        <span className="compact-impact-list-item__map-action" aria-hidden="true">
+          {mapActionIsBack ? (
+            <ArrowLeft className="compact-impact-list-item__map-action-icon" size={16} />
+          ) : (
+            <MapPinned size={16} className="compact-impact-list-item__map-action-icon map-pinned-icon" />
+          )}
+          <span className="compact-impact-list-item__map-action-label">
+            {effectiveMapActionLabel}
+          </span>
         </span>
-      </span>
+      )}
       {renderedFacts.length > 0 ? (
         <span className="compact-impact-list-item__detail">
           <span className="compact-impact-list-item__facts">

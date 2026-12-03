@@ -14,6 +14,7 @@ import {
   surfaceNoticeTiming,
 } from "../src/app/surface-route-stops.ts";
 import { surfaceRouteLayer, surfaceRouteSelection } from "../src/app/surface-map-selection.ts";
+import { routeAndStopNotices } from "../src/app/surface-notice-data.ts";
 import { prepareSurfaceSearchIndex } from "../src/app/surface-search.ts";
 
 const asset = (url) => JSON.parse(readFileSync(new URL(`../public${url}`, import.meta.url), "utf8"));
@@ -149,6 +150,25 @@ describe("surfaceNoticesForRoute", () => {
     updatedAt: "2026-11-01T00:00:00Z",
     source: "TTC",
     ...fields,
+  });
+
+  it("lists a GO Bus post of a rail alert on its routes, opening that alert, though Service Notices leaves it out", () => {
+    // Metrolinx posted the Dec. 5-6 Lakeshore West closure again for routes 12, 15 and 18.
+    const copy = notice("regional-notice-533641", { routeType: "GO Bus", routeIds: ["12", "15", "18"] });
+    const data = {
+      generatedAt: "2026-11-04T15:00:00Z", fresh: true, source: "Metrolinx GO service notices", categories: [],
+      notices: [notice("regional-notice-534504", { routeType: "GO Bus", routeIds: ["12"] })],
+      railAlertCopies: [{ notice: copy, railAlertId: "regional-go-533640-lw" }],
+    };
+
+    const listed = surfaceNoticesForRoute(routeAndStopNotices(data), { network: "regional", route: "12" }, now);
+
+    assert.deepEqual(listed.map((n) => [n.id, n.railAlertId]), [
+      ["regional-notice-534504", undefined],
+      ["regional-notice-533641", "regional-go-533640-lw"],
+    ]);
+    // A saved list from before the field existed has no copies.
+    assert.deepEqual(routeAndStopNotices({ ...data, railAlertCopies: undefined }), data.notices);
   });
 
   it("matches branch ids to their route number and never a longer number", () => {

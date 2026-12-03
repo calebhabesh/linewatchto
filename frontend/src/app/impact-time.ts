@@ -175,6 +175,37 @@ export function formatOperationalDateTime(
   return `${dateAnchor}, ${formatClockTime(date, timeZone)}`;
 }
 
+function startsDay(date: Date, timeZone: string): boolean {
+  return formatClockTime(date, timeZone) === "12:00 AM";
+}
+
+/**
+ * When a notice starts: a bound at midnight is a day the notice states ("Dec 5"), not a time.
+ */
+export function formatNoticeStart(startAt: string, options: ImpactTimestampOptions = {}): string {
+  const start = parseImpactDate(startAt);
+  if (!start || !startsDay(start, options.timeZone ?? DEFAULT_TIME_ZONE)) return formatOperationalDateTime(startAt, options);
+  return formatDateAnchor(start, options.now ?? new Date(), options.timeZone ?? DEFAULT_TIME_ZONE);
+}
+
+/** A notice's dates: "Dec 5", "Dec 5 to Dec 6", "Dec 4, 11:00 PM to Dec 5, 5:00 AM". An end at midnight is the day before. */
+export function formatNoticeWindow(startAt: string, endAt: string, options: ImpactTimestampOptions = {}): string {
+  const now = options.now ?? new Date();
+  const timeZone = options.timeZone ?? DEFAULT_TIME_ZONE;
+  const start = parseImpactDate(startAt);
+  const end = parseImpactDate(endAt);
+  const from = formatNoticeStart(startAt, options);
+  if (!start || !end) return `${from} to ${formatOperationalDateTime(endAt, options)}`;
+  const lastMoment = new Date(end.getTime() - MINUTE_MS);
+  const endsDay = startsDay(end, timeZone);
+  if (isSameZonedDay(start, lastMoment, timeZone)) {
+    // Part of one day needs both times: "Dec 5, 12:00 AM to Dec 5, 5:00 AM".
+    return endsDay && startsDay(start, timeZone)
+      ? from : `${formatOperationalDateTime(startAt, options)} to ${formatOperationalDateTime(endAt, options)}`;
+  }
+  return `${from} to ${endsDay ? formatDateAnchor(lastMoment, now, timeZone) : formatOperationalDateTime(endAt, options)}`;
+}
+
 export function formatFullImpactTimestamp(
   timestamp: string,
   options: ImpactTimestampOptions = {},

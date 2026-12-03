@@ -34,11 +34,19 @@ public class NoticeHistoryStore {
 
     List<OpenOccurrence> findOpen(String network) {
         return jdbc.query("""
-            select occurrence_id, notice_key, member_keys::text as member_keys, fingerprint, source_system,
-                   first_missed_at, missed_polls
-            from notice_history_open
-            where network = :network
-            order by occurrence_id
+            select listed.occurrence_id, listed.notice_key, listed.member_keys::text as member_keys, listed.fingerprint,
+                   listed.source_system, listed.first_missed_at, listed.missed_polls, latest.category, latest.title,
+                   latest.description, latest.route_ids::text as route_ids, latest.url, latest.fingerprint as last_fingerprint
+            from notice_history_open listed
+            join lateral (
+                select category, title, description, route_ids, url, fingerprint
+                from notice_history_events event
+                where event.occurrence_id = listed.occurrence_id
+                order by event.id desc
+                limit 1
+            ) latest on true
+            where listed.network = :network
+            order by listed.occurrence_id
             """, new MapSqlParameterSource("network", network), (resultSet, rowNumber) -> new OpenOccurrence(
                 resultSet.getLong("occurrence_id"),
                 resultSet.getString("notice_key"),
@@ -46,7 +54,15 @@ public class NoticeHistoryStore {
                 resultSet.getString("fingerprint"),
                 resultSet.getString("source_system"),
                 resultSet.getObject("first_missed_at", OffsetDateTime.class),
-                resultSet.getInt("missed_polls")
+                resultSet.getInt("missed_polls"),
+                new LastEvent(
+                    resultSet.getString("category"),
+                    resultSet.getString("title"),
+                    resultSet.getString("description"),
+                    Set.copyOf(objectMapper.readValue(resultSet.getString("route_ids"), new TypeReference<List<String>>() {})),
+                    resultSet.getString("url"),
+                    resultSet.getString("last_fingerprint")
+                )
             ));
     }
 
@@ -178,6 +194,12 @@ public class NoticeHistoryStore {
         String fingerprint,
         String sourceSystem,
         OffsetDateTime firstMissedAt,
-        int missedPolls
+        int missedPolls,
+        LastEvent lastEvent
+    ) {}
+
+    /** What history last recorded for an open occurrence; the open row may follow the notice past it. */
+    record LastEvent(
+        String category, String title, String description, Set<String> routeIds, String url, String fingerprint
     ) {}
 }

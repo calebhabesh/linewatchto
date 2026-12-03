@@ -30,7 +30,7 @@ class RegionalSurfaceServiceNoticeServiceTest {
         when(properties.getMaxDashboardAge()).thenReturn(java.time.Duration.ofMinutes(10));
         when(repository.findActiveRecords(any())).thenReturn(java.util.stream.IntStream.range(0, 120)
             .mapToObj(index -> record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "notice-" + index,
-                "{\"Code\":\"notice-" + index + "\",\"SubjectEnglish\":\"Station information\",\"Lines\":[{\"Code\":\"BR\"}]}"))
+                "{\"Code\":\"notice-" + index + "\",\"SubjectEnglish\":\"Station information " + index + "\",\"Lines\":[{\"Code\":\"BR\"}]}"))
             .toList());
         assertThat(service().getSurfaceNotices(null, null, null).notices()).hasSize(120);
         assertThat(service().getSurfaceNotices(null, null, 10).notices()).hasSize(10);
@@ -188,8 +188,12 @@ class RegionalSurfaceServiceNoticeServiceTest {
     }
 
     private RegionalSurfaceServiceNoticeService service() {
+        return service(CLOCK);
+    }
+
+    private RegionalSurfaceServiceNoticeService service(Clock clock) {
         return new RegionalSurfaceServiceNoticeService(repository, freshness,
-            JsonMapper.builder().findAndAddModules().build(), CLOCK, properties);
+            JsonMapper.builder().findAndAddModules().build(), clock, properties);
     }
 
     @Test
@@ -330,7 +334,30 @@ class RegionalSurfaceServiceNoticeServiceTest {
     }
 
     @Test
-    void exposesLinkedTimetableAndUncertainStartAsNotices() throws Exception {
+    void aClosureOnTheDashboardTellsItsTimetableAndUncertainClausesSoNoneIsListed() throws Exception {
+        // The planned advisory card shows the notice's whole text, the Monday timetable included.
+        stubRecords(upClosure());
+
+        var response = service().getSurfaceNotices(null, null, null);
+
+        assertThat(response.notices()).isEmpty();
+        assertThat(response.railAlertCopies()).isEmpty();
+        assertThat(response.categories()).allSatisfy(summary -> assertThat(summary.count()).isZero());
+    }
+
+    @Test
+    void aTimetableClauseOutlastingItsClosureIsListedOnceTheClosureHasEnded() throws Exception {
+        var record = upClosure();
+
+        assertThat(service(Clock.fixed(Instant.parse("2026-09-21T12:00:00Z"), ZoneOffset.UTC))
+            .displayNotices(List.of(record), OffsetDateTime.parse("2026-09-21T12:00:00Z")))
+            .extracting(notice -> notice.detail().title())
+            .contains("Timetable adjustment — UP Express closure September 19–20");
+    }
+
+    private static final OffsetDateTime UP_CLOSURE_SEEN = OffsetDateTime.parse("2026-09-18T14:00:00Z");
+
+    private RegionalSurfaceServiceNoticeReadRepository.SourceRecord upClosure() throws Exception {
         String payload = """
             {"Code":"M0000528001","PostedDateTime":"2026-09-18 09:00:00",
              "SubjectEnglish":"UP Express closure September 19–20",
@@ -340,21 +367,15 @@ class RegionalSurfaceServiceNoticeServiceTest {
         MetrolinxFetchedRecord record = new MetrolinxFetchedRecord(
             MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000528001", payload);
         var classification = new MetrolinxAlertNormalizer(CLOCK).classify(new MetrolinxFeed(
-            OffsetDateTime.parse("2026-09-18T14:00:00Z"), List.of(record), java.util.Map.of())).getFirst();
-        String json = JsonMapper.builder().findAndAddModules().build()
-            .writeValueAsString(classification);
+            UP_CLOSURE_SEEN, List.of(record), java.util.Map.of())).getFirst();
+        return new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(record.sourceSystem(), record.sourceId(),
+            payload, UP_CLOSURE_SEEN, JsonMapper.builder().findAndAddModules().build().writeValueAsString(classification));
+    }
+
+    private void stubRecords(RegionalSurfaceServiceNoticeReadRepository.SourceRecord... records) {
         when(freshness.isFresh()).thenReturn(true);
         when(properties.getMaxDashboardAge()).thenReturn(java.time.Duration.ofMinutes(10));
-        when(repository.findActiveRecords(any())).thenReturn(List.of(
-            new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
-                record.sourceSystem(), record.sourceId(), payload,
-                OffsetDateTime.parse("2026-09-18T14:00:00Z"), json)));
-
-        var notices = service().getSurfaceNotices(null, null, null).notices();
-        assertThat(notices).extracting(notice -> notice.title())
-            .anySatisfy(title -> assertThat(title).startsWith("Advisory"))
-            .anySatisfy(title -> assertThat(title).startsWith("Timetable adjustment"));
-        assertThat(notices).allSatisfy(notice -> assertThat(notice.routeIds()).contains("UP"));
+        when(repository.findActiveRecords(any())).thenReturn(List.of(records));
     }
 
     @Test
@@ -377,10 +398,208 @@ class RegionalSurfaceServiceNoticeServiceTest {
                 record.sourceSystem(), record.sourceId(), payload,
                 OffsetDateTime.parse("2026-09-18T14:00:00Z"), json)));
 
-        var notices = service().getSurfaceNotices(null, null, null).notices();
+        // While the closure is ahead its card tells the notice; after it, the timetable clause stays.
+        assertThat(service().getSurfaceNotices(null, null, null).notices()).isEmpty();
+        var notices = service(Clock.fixed(Instant.parse("2026-09-21T12:00:00Z"), ZoneOffset.UTC))
+            .getSurfaceNotices(null, null, null).notices();
 
         assertThat(classification.lineIds()).containsExactly("regional-lw");
         assertThat(notices).isNotEmpty().allSatisfy(notice -> assertThat(notice.routeIds()).containsExactly("LW"));
+    }
+
+    @Test
+    void aPlannedClosureIsNotRepeatedAsServiceNoticesUnderAnyOfItsNumbers() {
+        // Metrolinx published the Dec. 5-6, 2026 closure under four numbers, and again as 533641 for
+        // the GO buses that replace the trains. The panel listed a "Timetable adjustment — Dec. 5-6"
+        // card for its Dec. 4 clause beside the planned advisory, and the GO Bus post as well.
+        String body = "There will be no GO train service between Aldershot GO and Union Station due to planned construction."
+            + "%sGO trains will run between Niagara Falls and Aldershot GO."
+            + "There will also be some late-evening service adjustments on Friday, Dec. 4.";
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        var records = new java.util.ArrayList<>(java.util.stream.Stream.of("M0000534262", "M0000533642", "M0000533640", "M0000534261")
+            .map(id -> classified(id, "2026-12-01 09:00:00", "Dec. 5-6: Service adjustments",
+                body.formatted(id.endsWith("2") ? " " : ""), "LW", seen))
+            .toList());
+        records.add(gtfsNotice("533641", "Dec. 5-6: Service adjustments",
+            body.formatted("") + " Sign up for On the GO alerts.", seen, "12", "15", "18"));
+
+        var list = service().noticeList(records, seen);
+
+        assertThat(list.listed()).isEmpty();
+        assertThat(list.railAlertCopies()).singleElement().satisfies(copy -> {
+            assertThat(copy.detail().routeType()).isEqualTo("GO Bus");
+            assertThat(copy.detail().routeIds()).containsExactly("12", "15", "18");
+            assertThat(list.railAlertIds()).containsEntry(copy.detail().id(), "regional-go-533640-lw");
+        });
+    }
+
+    @Test
+    void theServiceNoticesListLeavesRailAlertCopiesToBusPanels() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        String body = "On Saturday, Dec. 12 and Sunday, Dec. 13, planned construction is taking place on the Kitchener line. "
+            + "GO trains will run between Georgetown GO and Union Station. There will be select GO buses running "
+            + "between Stratford or Kitchener GO to Georgetown GO.";
+        stubRecords(classified("M0000534521", "2026-12-01 09:00:00", "Dec. 12-13: Service adjustments", body, "KI", seen),
+            gtfsNotice("534523", "Dec. 12-13: Service adjustments", body, seen, "30", "31"));
+
+        var response = service().getSurfaceNotices(null, null, null);
+
+        assertThat(response.notices()).isEmpty();
+        assertThat(response.categories()).allSatisfy(summary -> assertThat(summary.count()).isZero());
+        assertThat(response.railAlertCopies()).singleElement().satisfies(copy -> {
+            assertThat(copy.railAlertId()).isEqualTo("regional-go-534521-ki");
+            assertThat(copy.notice().id()).isEqualTo("regional-notice-534523");
+        });
+        // Search and category filters apply to the copies as they do to the list.
+        assertThat(service().getSurfaceNotices(null, "georgetown", null).railAlertCopies()).hasSize(1);
+        assertThat(service().getSurfaceNotices("detour", null, null).railAlertCopies()).isEmpty();
+    }
+
+    @Test
+    void aNoticeWithAClosuresTextStaysListedOnlyForLinesTheClosureIsNotOn() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        String title = "Dec. 5-6: Service adjustments";
+        String body = "There will be no GO train service between Aldershot GO and Union Station due to planned construction.";
+        String copy = """
+            {"Code":"%s","SubjectEnglish":"%s","BodyEnglish":"%s","Lines":[{"Code":"%s"}],"Stops":[]}
+            """;
+
+        var notices = displayed(List.of(
+            classified("M0000533640", "2026-12-01 09:00:00", title, body, "LW", seen),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533650", copy.formatted("M0000533650", title, body, "LW")),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533651", copy.formatted("M0000533651", title, body, "MI"))
+        ), seen);
+
+        assertThat(notices).extracting(notice -> notice.detail().id()).containsExactly("regional-notice-M0000533651");
+    }
+
+    @Test
+    void copiesOfANoticeNoAlertTellsAreListedOnceUnderTheLowestNumber() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        String body = "On Dec. 31, we've added one southbound train departing Allandale Waterfront.%s"
+            + "You will not be charged a fare between 19:00 on Dec. 31 and 08:00 on Jan. 1.";
+        var records = java.util.stream.Stream.of("M0000535230", "M0000535222")
+            .map(id -> classified(id, "2026-12-02 09:00:00", "Ride into the new year with FREE service",
+                body.formatted(id.endsWith("0") ? " " : ""), "BR", seen))
+            .toList();
+
+        assertThat(displayed(records, seen)).singleElement().satisfies(notice -> {
+            assertThat(notice.sourceId()).isEqualTo("M0000535222");
+            assertThat(notice.detail().title()).startsWith("Advisory — Ride into the new year");
+            assertThat(notice.absorbedIds()).anyMatch(id -> id.startsWith("regional-notice-535230-"));
+        });
+    }
+
+    @Test
+    void oneNoticeNamingSeveralDatesIsListedOnceAcrossThoseDates() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        var record = classified("M0000535222", "2026-12-02 09:00:00",
+            "Ride into the new year with FREE service and special train service",
+            "On Dec. 31, we've added one southbound train departing Allandale Waterfront. "
+                + "Metrolinx has partnered with Cineplex to provide free train and bus rides from 19:00 on Dec. 31, 2026, "
+                + "until 08:00 on Jan. 1, 2027. Please tap on and off as you normally would. "
+                + "You will not be charged a fare between 19:00 on Dec. 31 and 08:00 on Jan. 1.", "BR", seen);
+
+        assertThat(displayed(List.of(record), seen)).singleElement().satisfies(notice -> {
+            assertThat(notice.detail().title()).startsWith("Advisory — Ride into the new year");
+            assertThat(notice.detail().description()).containsOnlyOnce("Scope and effect uncertain");
+            assertThat(notice.detail().startAt()).isEqualTo("2026-12-31T05:00:00Z");
+            assertThat(notice.detail().endAt()).isEqualTo("2027-01-02T05:00:00Z");
+            assertThat(notice.absorbedIds()).isNotEmpty();
+        });
+    }
+
+    @Test
+    void aNoticeListedInFullIsNotRepeatedByItsOwnClauses() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        var listed = classified(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533882", "2026-11-19 19:32:00",
+            "Washroom modernization project begins Nov. 23",
+            "The washrooms close for upgrades. Temporary washrooms are available until Dec. 15.", "LW", seen);
+
+        assertThat(displayed(List.of(listed), seen)).extracting(notice -> notice.detail().id())
+            .containsExactly("regional-notice-M0000533882");
+    }
+
+    @Test
+    void copiesForSeveralLinesListEveryLineButOtherStationsAndBusNoticesStayApart() {
+        String retiming = """
+            {"Code":"%s","PostedDateTime":"2026-07-28 %s","SubjectEnglish":"Nov. 30 – Dec. 13: Service Adjustment",
+             "BodyEnglish":"Trains will arrive and depart up to two minutes earlier or later than regularly scheduled.",
+             "Lines":[%s],"Stops":[]}
+            """;
+        String parking = """
+            {"Code":"%s","SubjectEnglish":"Parking system under repair",
+             "BodyEnglish":"The system that counts the available parking spaces is being repaired.",
+             "Lines":[{"Code":"%s"}],"Stops":[{"Name":"%s","Code":"%s"}]}
+            """;
+        String washroom = """
+            {"Code":"%s","SubjectEnglish":"Washroom modernization project begins Nov. 23",
+             "BodyEnglish":"Temporary washrooms are available.","Lines":[{"Code":"%s"}],"Stops":[]}
+            """;
+        var notices = displayed(List.of(
+            record(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000534408",
+                retiming.formatted("M0000534408", "09:30:00", "{\"Code\":\"ST\"}")),
+            record(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000534406",
+                retiming.formatted("M0000534406", "09:00:00", "{\"Code\":\"LE\"}")),
+            record(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000534407",
+                retiming.formatted("M0000534407", "09:10:00", "{\"Code\":\"88\"},{\"Code\":\"90\"}")),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000534349",
+                parking.formatted("M0000534349", "BR", "Aurora GO", "AU")),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000534346",
+                parking.formatted("M0000534346", "LE", "Ajax GO", "AJ")),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533882", washroom.formatted("M0000533882", "LW")),
+            record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533880", washroom.formatted("M0000533880", "16"))
+        ), OffsetDateTime.now(CLOCK));
+
+        assertThat(notices).extracting(notice -> notice.detail().id()).containsExactlyInAnyOrder(
+            "regional-notice-534406", "regional-notice-M0000534349", "regional-notice-M0000534346",
+            "regional-notice-M0000533882", "regional-notice-M0000533880");
+        assertThat(notices).filteredOn(notice -> notice.detail().id().equals("regional-notice-534406"))
+            .singleElement().satisfies(notice -> {
+                assertThat(notice.detail().routeIds()).containsExactly("LE", "88", "90", "ST");
+                assertThat(notice.detail().updatedAt()).isEqualTo("2026-07-28T13:30:00Z");
+                assertThat(notice.absorbedIds()).containsExactly("regional-notice-534407", "regional-notice-534408");
+            });
+    }
+
+    private List<RegionalSurfaceServiceNoticeService.DisplayNotice> displayed(
+        List<RegionalSurfaceServiceNoticeReadRepository.SourceRecord> records, OffsetDateTime now
+    ) {
+        return service().displayNotices(records, now);
+    }
+
+    private RegionalSurfaceServiceNoticeReadRepository.SourceRecord classified(
+        String id, String posted, String title, String body, String line, OffsetDateTime seen
+    ) {
+        return classified(MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, posted, title, body, line, seen);
+    }
+
+    private RegionalSurfaceServiceNoticeReadRepository.SourceRecord classified(
+        String source, String id, String posted, String title, String body, String line, OffsetDateTime seen
+    ) {
+        JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
+        String payload = mapper.writeValueAsString(java.util.Map.of(
+            "Code", id, "PostedDateTime", posted, "SubjectEnglish", title, "BodyEnglish", body,
+            "Lines", List.of(java.util.Map.of("Code", line)), "Stops", List.of()));
+        var classification = new MetrolinxAlertNormalizer(Clock.fixed(seen.toInstant(), ZoneOffset.UTC)).classify(
+            new MetrolinxFeed(seen, List.of(new MetrolinxFetchedRecord(source, id, payload)), java.util.Map.of())).getFirst();
+        return new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
+            source, id, payload, seen, mapper.writeValueAsString(classification));
+    }
+
+    /** A GO GTFS-RT notice for GO bus routes, unclassified as such posts are. */
+    private RegionalSurfaceServiceNoticeReadRepository.SourceRecord gtfsNotice(
+        String id, String title, String body, OffsetDateTime seen, String... routes
+    ) {
+        JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
+        String payload = mapper.writeValueAsString(java.util.Map.of("id", id, "alert", java.util.Map.of(
+            "effect", "MODIFIED_SERVICE",
+            "header_text", java.util.Map.of("translation", List.of(java.util.Map.of("language", "en", "text", title))),
+            "description_text", java.util.Map.of("translation", List.of(java.util.Map.of("language", "en", "text", body))),
+            "informed_entity", java.util.Arrays.stream(routes)
+                .map(route -> java.util.Map.of("route_id", "11260127-" + route)).toList())));
+        return new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
+            MetrolinxSourceSystem.GO_GTFS_ALERTS, id, payload, seen);
     }
 
     private RegionalSurfaceServiceNoticeReadRepository.SourceRecord record(String source, String id, String payload) {

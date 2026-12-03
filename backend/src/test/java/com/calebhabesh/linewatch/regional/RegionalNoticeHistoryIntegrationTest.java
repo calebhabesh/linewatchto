@@ -216,7 +216,33 @@ class RegionalNoticeHistoryIntegrationTest {
     }
 
     @Test
-    void aLaterReadingChangesTheClausesButNotTheOrdinaryNoticeUntilItBecomesARailAlert() {
+    void aCopyLeavingTheFeedContinuesTheNoticeUnderTheRemainingCopy() {
+        inRolledBackTransaction(() -> {
+            apply(complete(), retiming("M0000534406", "LE"), retiming("M0000534408", "LE"));
+            assertThat(listed()).containsExactly("regional-notice-534406");
+
+            for (int poll = 0; poll < 3; poll++) {
+                later(Duration.ofMinutes(1));
+                apply(complete(), retiming("M0000534408", "LE"));
+            }
+
+            assertThat(listed()).containsExactly("regional-notice-534408");
+            assertThat(events()).containsExactly(
+                "opened regional-notice-534406 metrolinx-go-service-alerts rail true");
+        });
+    }
+
+    private static MetrolinxFetchedRecord retiming(String id, String line) {
+        return new MetrolinxFetchedRecord(MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, """
+            {"Code":"%s","PostedDateTime":"2026-09-18 09:00:00",
+             "SubjectEnglish":"Sept. 20 – 30: Service Adjustment",
+             "BodyEnglish":"Trains will arrive and depart up to two minutes earlier or later than regularly scheduled.",
+             "Lines":[{"Code":"%s"}],"Stops":[]}
+            """.formatted(id, line));
+    }
+
+    @Test
+    void aLaterReadingLeavesTheOrdinaryNoticeAloneUntilItBecomesARailAlert() {
         inRolledBackTransaction(() -> {
             RegionalAlertClassification railAlert = new MetrolinxAlertNormalizer(clock)
                 .classify(feed(complete(), UP_CLOSURE)).getFirst();
@@ -225,23 +251,22 @@ class RegionalNoticeHistoryIntegrationTest {
             RegionalAlertClassification reread = withUncertainty(railAlert, "Line unverified");
 
             apply(List.of(unverified), complete(), UP_CLOSURE);
-            assertThat(listed()).contains("regional-notice-M0000528001")
-                .anyMatch(id -> id.startsWith("regional-notice-528001-"));
+            // Its clauses would repeat its text, so they aren't listed beside it.
+            assertThat(listed()).containsExactly("regional-notice-M0000528001");
 
             later(Duration.ofMinutes(1));
             apply(List.of(reread), complete(), UP_CLOSURE);
             later(Duration.ofMinutes(1));
             apply(List.of(reread), complete(), UP_CLOSURE);
-            assertThat(events()).filteredOn(event -> event.contains("regional-notice-528001-"))
-                .anyMatch(event -> event.startsWith("updated "));
-            assertThat(events()).filteredOn(event -> event.contains(" regional-notice-M0000528001 "))
+            assertThat(events())
                 .containsExactly("opened regional-notice-M0000528001 metrolinx-go-information-alerts rail true");
 
             // The reading that makes it a rail alert drops the notice from the panel: No Longer Listed.
+            // The closure's card shows its timetable clause too, so no notice stands for that either.
             later(Duration.ofMinutes(1));
             OffsetDateTime becameRailAlert = clock.now();
             apply(List.of(railAlert), complete(), UP_CLOSURE);
-            assertThat(listed()).doesNotContain("regional-notice-M0000528001");
+            assertThat(listed()).noneMatch(id -> id.contains("528001"));
             later(Duration.ofMinutes(1));
             apply(List.of(railAlert), complete(), UP_CLOSURE);
 

@@ -1,6 +1,7 @@
 package com.calebhabesh.linewatch.ingestion;
 
 import com.calebhabesh.linewatch.surface.GtfsRtServiceAlertTextParser;
+import com.calebhabesh.linewatch.surface.TtcAdvisoryIds;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.net.URI;
@@ -209,7 +210,7 @@ public class TtcAlertClient {
                 records.addAll(fetched);
             }
         }
-        return new GtfsRtSupplement(List.copyOf(records), complete);
+        return new GtfsRtSupplement(TtcAdvisoryIds.stable(List.copyOf(records)), complete);
     }
 
     /** The feed's surface records, or null when it could not be read. */

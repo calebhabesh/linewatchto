@@ -42,6 +42,8 @@ describe("transient 'View on map' collapse contract", () => {
 
     let isCollapsed = false;
     const mockOverlayPanel = {
+      classList: { contains: (name) => isCollapsed && name === "desktop-sidebar-container--collapsed" },
+      style: { getPropertyValue: () => "" },
       getAttribute(attr) {
         if (attr === "aria-hidden") return isCollapsed ? "true" : null;
         return null;
@@ -53,7 +55,7 @@ describe("transient 'View on map' collapse contract", () => {
 
     const mockShell = {
       querySelector(selector) {
-        if (selector.includes(".desktop-sidebar-container") && !isCollapsed) {
+        if (selector.includes(".desktop-sidebar-container")) {
           return mockOverlayPanel;
         }
         return null;
@@ -62,7 +64,7 @@ describe("transient 'View on map' collapse contract", () => {
 
     // Global mock window for Node test
     const prevWindow = globalThis.window;
-    globalThis.window = { innerWidth: 1024 };
+    globalThis.window = { innerWidth: 1024, getComputedStyle: () => ({ display: "block", transform: "none" }) };
 
     try {
       // 1. When sidebar is open in overlay mode: overlay inset is measured (680px)

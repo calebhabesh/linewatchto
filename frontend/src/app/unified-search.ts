@@ -1,3 +1,4 @@
+import type { NetworkId } from "./dashboard-contract.ts";
 import type { SurfaceNoticeDetail } from "./surface-notice-data.ts";
 import {
   ALL_STATION_SEARCH_LINES,
@@ -14,6 +15,7 @@ export type GlobalDestinationView =
   | "accessibility-outages"
   | "commutes"
   | "my-stations"
+  | "go-bus-notices"
   | "surface-notices";
 
 type GlobalDestination = {
@@ -21,6 +23,8 @@ type GlobalDestination = {
   label: string;
   description: string;
   aliases: string[];
+  /** Offered on this network only. */
+  network?: NetworkId;
 };
 
 type TransitLineSearchResult = {
@@ -73,6 +77,21 @@ const GLOBAL_SEARCH_DESTINATIONS: GlobalDestination[] = [
     label: "Streetcar & Bus Notices",
     description: "Search route, stop, detour, and bypass notices",
     aliases: ["streetcar", "bus", "surface", "surface notice", "service notice", "detour", "bypass", "route notice"],
+    network: "ttc",
+  },
+  {
+    view: "go-bus-notices",
+    label: "GO Bus Notices",
+    description: "Delays, cancelled trips, detours, and stop changes",
+    aliases: ["go bus", "bus", "bus notice", "bus delay", "surface notice", "service notice", "detour", "cancelled trip", "route notice"],
+    network: "regional",
+  },
+  {
+    view: "surface-notices",
+    label: "Service Notices",
+    description: "Train, station, and GO Bus notices",
+    aliases: ["train notice", "station notice", "service notice", "schedule", "construction"],
+    network: "regional",
   },
 ];
 
@@ -109,11 +128,12 @@ export function searchTransitLines(
     .slice(0, limit);
 }
 
-export function matchGlobalDestinations(query: string, limit = 4) {
+export function matchGlobalDestinations(query: string, network: NetworkId, limit = 4) {
   const normalizedQuery = normalizeStationQuery(query);
   if (!normalizedQuery) return [];
 
   return GLOBAL_SEARCH_DESTINATIONS
+    .filter((destination) => !destination.network || destination.network === network)
     .map((destination) => {
       const scores = destination.aliases
         .map((alias) => scoreText(alias, normalizedQuery))
@@ -122,7 +142,7 @@ export function matchGlobalDestinations(query: string, limit = 4) {
       return { ...destination, score: Math.min(...scores) };
     })
     .filter((result): result is GlobalDestination & { score: number } => result !== null)
-    .sort((a, b) => a.score - b.score || GLOBAL_SEARCH_DESTINATIONS.findIndex((item) => item.view === a.view) - GLOBAL_SEARCH_DESTINATIONS.findIndex((item) => item.view === b.view))
+    .sort((a, b) => a.score - b.score)
     .slice(0, limit);
 }
 

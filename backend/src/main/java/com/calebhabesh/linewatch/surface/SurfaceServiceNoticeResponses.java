@@ -5,13 +5,35 @@ import java.util.List;
 
 public class SurfaceServiceNoticeResponses {
 
+    /**
+     * @param railAlertCopies GO/UP only: GO Bus notices whose text a GO/UP rail alert already tells
+     *     (Metrolinx posts a weekend closure again for the buses that replace its trains). The
+     *     Service Notices list leaves them out, as the rail alert tells them; GO bus route and stop
+     *     panels, which show no rail alert, read them here.
+     */
     public record SurfaceServiceNoticesResponse(
         OffsetDateTime generatedAt,
         boolean fresh,
         String source,
         List<CategorySummary> categories,
-        List<NoticeDetail> notices
-    ) {}
+        List<NoticeDetail> notices,
+        List<RailAlertCopy> railAlertCopies
+    ) {
+        public SurfaceServiceNoticesResponse {
+            // A response cached before the field existed reads it as null.
+            railAlertCopies = railAlertCopies == null ? List.of() : railAlertCopies;
+        }
+
+        public SurfaceServiceNoticesResponse(
+            OffsetDateTime generatedAt, boolean fresh, String source,
+            List<CategorySummary> categories, List<NoticeDetail> notices
+        ) {
+            this(generatedAt, fresh, source, categories, notices, List.of());
+        }
+    }
+
+    /** A GO Bus notice and the GO/UP rail alert that tells its text, which opening it shows. */
+    public record RailAlertCopy(NoticeDetail notice, String railAlertId) {}
 
     public record CategorySummary(
         String category,

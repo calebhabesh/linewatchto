@@ -19,7 +19,7 @@ import {
 } from "../app/current-service";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineServiceNoticesButton, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
 import { CardDetailsCue } from "./CardDetailsCue";
@@ -36,7 +36,7 @@ type Props = {
   onNotice: (notice: SurfaceNoticeDetail) => void;
   onImpact: (selection: NonNullable<ImpactSelection>) => void;
   onStatus: () => void;
-  onCategory: (view: "closures" | "reduced-speed-zones", lineId?: string) => void;
+  onCategory: (view: "closures" | "reduced-speed-zones" | "line-advisories", lineId?: string) => void;
   onNotices: () => void;
   /** Saved commutes each impact lies on, by impact id; their cards are tagged and promoted. */
   commutesByImpact?: Map<string, ImpactCommute[]>;
@@ -49,6 +49,8 @@ const noticeLabels: Record<string, string> = {
   detour: "Detour",
   bypass: "Bypass",
   "service-change": "Service Change",
+  delay: "Delay",
+  "trip-cancelled": "Cancelled Trip",
 };
 
 function ServiceList({ children, rail = false }: { children: ReactNode; rail?: boolean }) {
@@ -215,7 +217,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
   const selectUpcoming = (closureId: string) => onImpact({ kind: "planned-closure", id: closureId });
   const activeCount = summary.rows.length;
   const surfaceRows = notices?.fresh && now > 0
-    ? currentSurfaceNotices(notices.notices, now, data.networkId === "ttc")
+    ? currentSurfaceNotices(notices.notices, now, data.networkId ?? "ttc")
     : [];
   const visibleNoticeCount = Math.min(surfaceRows.length, 3);
 
@@ -329,9 +331,9 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   savedStationImpactIds={savedStationImpactIds}
                   onSelect={selectUpcoming}
                 />
-                {item.rszCount > 0 && (
+                {(item.rszCount > 0 || item.noticeCount > 0) && (
                   <div className="current-service-sub-badges">
-                    <LineAdvisorySummary count={item.rszCount} />
+                    <LineAdvisorySummary count={item.rszCount + item.noticeCount} />
                     {item.rszCount > 0 && (
                       <button
                         type="button"
@@ -348,6 +350,14 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                         </span>
                       </button>
                     )}
+                    {item.noticeCount > 0 && (
+                      <LineServiceNoticesButton
+                        lineName={item.line.name}
+                        count={item.noticeCount}
+                        className="current-service-badge-incident-button"
+                        onOpen={() => onCategory("line-advisories", item.line.id)}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -358,10 +368,10 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
             <div
               key={line.id}
               className={`current-service-line current-service-line--${presentation.state}`}
-              data-has-spine={upcoming.length > 0 || presentation.hasRsz}
+              data-has-spine={upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)}
               {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
             >
-              {(upcoming.length > 0 || presentation.hasRsz) && <AdvisorySpine lineId={line.id} />}
+              {(upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)) && <AdvisorySpine lineId={line.id} />}
               <div className="current-service-line-badge-wrap" data-spine-start="">
                 <LineBadge lineId={line.id} lineNumber={line.number} size={32} />
               </div>
@@ -408,9 +418,9 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                     />
                   </div>
                 )}
-                {presentation.hasRsz && (
+                {(presentation.hasRsz || Boolean(presentation.noticeCount)) && (
                   <div className="current-service-sub-badges current-service-remaining-sub-badges">
-                    <LineAdvisorySummary count={presentation.rszCount ?? 0} />
+                    <LineAdvisorySummary count={(presentation.rszCount ?? 0) + (presentation.noticeCount ?? 0)} />
                     {presentation.hasRsz && (
                       <button
                         type="button"
@@ -426,6 +436,14 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                           </span>
                         </span>
                       </button>
+                    )}
+                    {Boolean(presentation.noticeCount) && (
+                      <LineServiceNoticesButton
+                        lineName={line.name}
+                        count={presentation.noticeCount ?? 0}
+                        className="current-service-badge-incident-button"
+                        onOpen={() => onCategory("line-advisories", line.id)}
+                      />
                     )}
                   </div>
                 )}
@@ -445,7 +463,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
         <h3 className="current-service-section-heading">
           <span className="current-service-section-bar" aria-hidden="true" />
           <BusFront size={13} aria-hidden="true" />
-          {data.networkId === "ttc" ? "Streetcar / Bus Alerts" : "Service Notices"}
+          {data.networkId === "ttc" ? "Streetcar / Bus Alerts" : "GO Bus Alerts"}
           {notices?.fresh && now > 0 && (
             <span
               className="current-service-active-count"
@@ -466,14 +484,14 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   <SurfaceCategoryIcon category={notice.category} size={12} className="shrink-0" />
                   {noticeLabels[notice.category] || "Notice"}
                 </strong>
-                {surfaceNoticeServiceLabel(notice) && <span className="current-service-notice-service">{surfaceNoticeServiceLabel(notice)}</span>}
+                {data.networkId === "ttc" && surfaceNoticeServiceLabel(notice) && <span className="current-service-notice-service">{surfaceNoticeServiceLabel(notice)}</span>}
               </span>
               <span className="current-service-notice-text">{surfaceNoticePreviewLocation(notice, data.networkId === "ttc")}</span>
             </span>
           </button>)}
           {!surfaceRows.length && <p className="current-service-empty">{!notices || notices.fresh && now === 0 ? "Loading notices…" : notices.fresh ? "No current notices reported" : "Current notices unavailable"}</p>}
         </ServiceList>
-        <button type="button" className="current-service-all" onClick={onNotices}>{surfaceRows.length > visibleNoticeCount ? `${surfaceRows.length - visibleNoticeCount} more · ` : ""}All {data.networkId === "ttc" ? "streetcar and bus notices" : "service notices"}<ArrowRight size={12} aria-hidden="true" /></button>
+        <button type="button" className="current-service-all" onClick={onNotices}>{surfaceRows.length > visibleNoticeCount ? `${surfaceRows.length - visibleNoticeCount} more · ` : ""}All {data.networkId === "ttc" ? "streetcar and bus notices" : "GO Bus notices"}<ArrowRight size={12} aria-hidden="true" /></button>
       </section>
     </div>
   </section>;

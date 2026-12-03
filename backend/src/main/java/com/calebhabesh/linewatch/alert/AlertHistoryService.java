@@ -158,7 +158,7 @@ public class AlertHistoryService {
             .map(incidentRows -> {
                 AlertHistoryIncidentDto incident = incident(incidentRows, network);
                 OffsetDateTime start = incidentRows.getLast().snapshotTime();
-                return new Listed(incident, start, metrolinxNumbers(List.of(incident.sourceId())), false);
+                return new Listed(incident, start, metrolinxNumbers(List.of(incident.sourceId())), texts(incident));
             })
             .toList();
     }
@@ -169,35 +169,40 @@ public class AlertHistoryService {
             byOccurrence.computeIfAbsent(row.occurrenceId(), ignored -> new ArrayList<>()).add(row);
         }
         return byOccurrence.values().stream()
-            .map(occurrence -> new Listed(
-                noticeIncident(occurrence),
-                occurrence.getLast().happenedAt(),
-                metrolinxNumbers(occurrence.stream().map(NoticeHistoryRow::sourceId).toList()),
-                occurrence.stream().anyMatch(row -> "regional".equals(row.network())
-                    && RegionalSurfaceServiceNoticeService.recordNoticeIds(row.sourceId()).contains(row.noticeKey()))
-            ))
+            .map(occurrence -> {
+                AlertHistoryIncidentDto incident = noticeIncident(occurrence);
+                return new Listed(incident, occurrence.getLast().happenedAt(),
+                    metrolinxNumbers(occurrence.stream().map(NoticeHistoryRow::sourceId).toList()), texts(incident));
+            })
             .toList();
     }
 
+    /** Every title and text the incident has had, as copies compare them. */
+    private static Set<String> texts(AlertHistoryIncidentDto incident) {
+        return incident.events().stream()
+            .map(event -> RegionalSurfaceServiceNoticeService.textKey(event.title(), event.description()))
+            .filter(text -> !text.isBlank())
+            .collect(java.util.stream.Collectors.toSet());
+    }
+
     /**
-     * A GO/UP notice from the same Metrolinx notice as a listed rail alert can be that alert told
-     * twice, and goes when the two overlap or the alert opened within {@link #FOLD_GAP} of the
-     * notice's end. JSON and GTFS-RT posts of one notice share its number ({@code M0000534503},
-     * {@code 534503}).
+     * A GO/UP notice that a listed rail alert tells is that alert told twice, and goes when the two
+     * overlap or the alert opened within {@link #FOLD_GAP} of the notice's end:
      * <ul>
-     *   <li>The record's own notice always folds. The panel drops it once the record's reading
-     *       yields a rail impact, and a late reading can do that after it was recorded. It keeps it
-     *       beside an advisory, which says the same thing.</li>
-     *   <li>A timetable or unverified-scope notice (keyed by the reading's clause) folds only into
-     *       an advisory. Beside a closure or delay the panel lists it as separate news ("Timetable
-     *       adjustment — Dec. 5-6"), so history keeps it.</li>
+     *   <li>Any notice from the alert's Metrolinx notice: the record's own, which the panel drops once
+     *       a (possibly late) reading yields a rail impact, and the ones for its timetable and
+     *       unverified clauses ("Timetable adjustment — Dec. 5-6"), whose text the alert shows in
+     *       full. JSON and GTFS-RT posts of one notice share its number ({@code M0000534503},
+     *       {@code 534503}).</li>
+     *   <li>A notice with the alert's title and text under another number, such as the GO Bus post
+     *       of a weekend closure. Bus panels list it, so it stays where no alerts are listed.</li>
      * </ul>
      */
     private List<Listed> withoutFolded(List<Listed> recordedNotices, List<Listed> alerts, OffsetDateTime until) {
         return recordedNotices.stream()
             .filter(notice -> alerts.stream().noneMatch(alert ->
-                (notice.recordNotice() || "advisory".equals(alert.incident().eventType()))
-                    && alert.metrolinxNumbers().stream().anyMatch(notice.metrolinxNumbers()::contains)
+                (alert.metrolinxNumbers().stream().anyMatch(notice.metrolinxNumbers()::contains)
+                    || alert.texts().stream().anyMatch(notice.texts()::contains))
                     && !notice.start().isAfter(alert.end(until))
                     && !alert.start().isAfter(notice.end(until).plus(FOLD_GAP))))
             .toList();
@@ -528,13 +533,13 @@ public class AlertHistoryService {
 
     /**
      * A listed incident with what the GO/UP fold compares: when it began and ended, its Metrolinx
-     * notice numbers, and (notices) whether it was its record's own notice rather than a clause's.
+     * notice numbers, and its titles and texts ({@link RegionalSurfaceServiceNoticeService#textKey}).
      */
     private record Listed(
         AlertHistoryIncidentDto incident,
         OffsetDateTime start,
         Set<String> metrolinxNumbers,
-        boolean recordNotice
+        Set<String> texts
     ) {
         OffsetDateTime end(OffsetDateTime until) {
             return incident.clearedAt() != null && "cleared".equals(incident.status()) ? incident.clearedAt() : until;

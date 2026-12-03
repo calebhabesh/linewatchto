@@ -61,9 +61,15 @@ test("mobile network switch exposes regional shortcuts without overflow", async 
   await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", "regional");
   const shortcuts = page.getByRole("navigation", { name: "Dashboard shortcuts" });
   await expect(shortcuts.getByRole("button", { name: "Service Notices", exact: true })).toBeAttached();
+  await expect(shortcuts.getByRole("button", { name: /^(GO Bus|Train & Station)$/ })).toHaveCount(0);
   await expect(shortcuts.getByRole("button", { name: "TTC Announcements", exact: true })).toHaveCount(0);
   await shortcuts.getByRole("button", { name: "Service Notices", exact: true }).click();
   await expect(page.locator(".mobile-view-content-wrapper")).toHaveAttribute("data-active-view", "surface-notices");
+  const tabs = page.getByRole("group", { name: "GO / UP notice content" });
+  await expect(tabs.getByRole("button", { name: /^Train & Station/ })).toHaveAttribute("aria-pressed", "true");
+  // Both sides, names and counts, share a 360 px phone without cutting a label off.
+  expect(await tabs.getByRole("button").evaluateAll((buttons) => buttons
+    .filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent))).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.screenshot({ path: "/tmp/linewatch-app-regional.png" });
 });

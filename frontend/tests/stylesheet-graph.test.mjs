@@ -880,7 +880,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.regional-notices-filter/);
     assert.match(content, /\.regional-notices-glider/);
     assert.match(content, /\.regional-notices-filter\[data-content="notices"\] \.regional-notices-glider/);
-    assert.match(content, /\.regional-notices-filter\[data-content="trip-changes"\] \.regional-notices-glider/);
+    assert.match(content, /\.regional-notices-filter\[data-content="bus"\] \.regional-notices-glider/);
     assert.match(content, /\.trip-change-tone/);
     assert.match(content, /\.dark \.trip-change-tone/);
     assert.match(content, /\.trip-change-count-badge/);

@@ -10,6 +10,8 @@ import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.ingestion.IngestionRunStore;
 import com.calebhabesh.linewatch.ingestion.TtcAlertStore;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryRecorder;
+import com.calebhabesh.linewatch.noticehistory.RepeatedNotice;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,8 +41,9 @@ class IngestionHealthControllerTest {
     private final AlertIngestionProperties ingestionProperties = new AlertIngestionProperties();
     private final TtcFeedAvailabilityService availabilityService = mock(TtcFeedAvailabilityService.class);
     private final TtcAlertStore alertStore = mock(TtcAlertStore.class);
+    private final NoticeHistoryRecorder noticeHistory = mock(NoticeHistoryRecorder.class);
     private final IngestionHealthController controller = new IngestionHealthController(
-        store, freshness, cache, cacheProperties, ingestionProperties, availabilityService, alertStore
+        store, freshness, cache, cacheProperties, ingestionProperties, availabilityService, alertStore, noticeHistory
     );
 
     @BeforeEach
@@ -59,6 +62,8 @@ class IngestionHealthControllerTest {
     @Test
     void returnsNotRunStateBeforeFirstPoll() {
         when(store.findLatest()).thenReturn(Optional.empty());
+        RepeatedNotice repeat = new RepeatedNotice(java.util.List.of("a", "b"), java.util.List.of("29"), "Detour");
+        when(noticeHistory.repeatedNotices("ttc")).thenReturn(java.util.List.of(repeat));
 
         IngestionHealthController.IngestionHealthResponse response = controller.ingestion();
 
@@ -68,6 +73,7 @@ class IngestionHealthControllerTest {
         assertThat(response.sourceEndpoint()).isEqualTo("https://alerts.ttc.ca/api/alerts/live-alerts");
         assertThat(response.cutOffTitles().completed()).isEqualTo(2);
         assertThat(response.cutOffTitles().unresolved()).containsExactly("81300");
+        assertThat(response.repeatedNotices()).containsExactly(repeat);
     }
 
     @Test

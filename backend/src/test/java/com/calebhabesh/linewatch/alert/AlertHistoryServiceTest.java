@@ -175,7 +175,7 @@ class AlertHistoryServiceTest {
     }
 
     @Test
-    void aTimetableNoticeBesideAClosureStaysButOneBesideAnAdvisoryFolds() {
+    void everyNoticeOfARailAlertsMetrolinxNoticeFoldsItsClausesIncluded() {
         when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
             regionalRow(1L, "regional-go-533640-lw", "M0000533640", "planned-closure", "opened", "2026-06-23T09:00:00-04:00"),
             regionalRow(2L, "regional-go-534503-lw", "M0000534503", "advisory", "opened", "2026-06-23T09:00:00-04:00")
@@ -186,9 +186,34 @@ class AlertHistoryServiceTest {
             regionalNotice(92, 92, "regional-notice-M0000534503", "opened", "2026-06-23T09:10:00-04:00", "M0000534503")
         ));
 
+        // The planned advisory shows the Dec. 4 timetable clause in its text: it is not news of its own.
         assertThat(service.history("regional", "today", "rail", 300).incidents())
             .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
-            .containsExactly("regional-notice-533640-timetable-1", "regional-go-533640-lw", "regional-go-534503-lw");
+            .containsExactly("regional-go-533640-lw", "regional-go-534503-lw");
+    }
+
+    @Test
+    void aGoBusPostOfARailAlertsTextFoldsBesideTheAlertButStaysAmongGoBusNotices() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(1L, "regional-go-533640-lw", "M0000533640", "planned-closure", "opened", "2026-06-23T09:00:00-04:00")
+        ));
+        // Recorded under its own number, 533641, with the alert's title and text (spacing aside).
+        NoticeHistoryRow busPost = regionalNotice(95, 95, "regional-notice-533641", "opened", "2026-06-23T09:05:00-04:00",
+            "533641", "surface", "GO Bus", "Lakeshore  West", "Body Sign up for On the GO alerts.");
+        NoticeHistoryRow otherBusNotice = regionalNotice(96, 96, "regional-notice-533700", "opened", "2026-06-23T09:05:00-04:00",
+            "533700", "surface", "GO Bus", "Route 12 detour", "Body");
+        when(notices.findOccurrenceRows("regional", Set.of("rail", "surface"), TODAY, NOW, 300))
+            .thenReturn(List.of(busPost, otherBusNotice));
+        when(notices.findOccurrenceRows("regional", Set.of("surface"), TODAY, NOW, 300))
+            .thenReturn(List.of(busPost, otherBusNotice));
+
+        assertThat(service.history("regional", "today", "all", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-notice-533700", "regional-go-533640-lw");
+        // GO bus panels list the post, as no rail alert shows there; so does the GO Bus history.
+        assertThat(service.history("regional", "today", "surface", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-notice-533641", "regional-notice-533700");
     }
 
     @Test
@@ -226,9 +251,16 @@ class AlertHistoryServiceTest {
     private static NoticeHistoryRow regionalNotice(
         long id, long occurrenceId, String key, String state, String at, String sourceId
     ) {
+        return regionalNotice(id, occurrenceId, key, state, at, sourceId, "rail", "GO / UP", "Notice", "Body");
+    }
+
+    private static NoticeHistoryRow regionalNotice(
+        long id, long occurrenceId, String key, String state, String at, String sourceId,
+        String mode, String routeType, String title, String description
+    ) {
         return new NoticeHistoryRow(id, "regional", key, occurrenceId, state,
-            OffsetDateTime.parse(at), "metrolinx-go-service-alerts", sourceId, "rail", "GO / UP", "notice", null,
-            "Notice", "Body", "", null, "Timetable", null, List.of("LW"), List.of(), null, null, null, null, false);
+            OffsetDateTime.parse(at), "metrolinx-go-service-alerts", sourceId, mode, routeType, "notice", null,
+            title, description, "", null, "Timetable", null, List.of("LW"), List.of(), null, null, null, null, false);
     }
 
     private static AlertHistoryRepository.AlertHistoryRow regionalRow(

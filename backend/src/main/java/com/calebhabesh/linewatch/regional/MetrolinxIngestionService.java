@@ -49,7 +49,7 @@ public class MetrolinxIngestionService {
             // first stored version and any push use it; otherwise the deterministic result stands.
             extractionService.observe(classifications);
             extractionService.readNew(classifications);
-            classifications = extractionService.refine(classifications);
+            classifications = normalizer.settle(feed, extractionService.refine(classifications));
             List<RegionalNormalizedAlert> alerts = normalizer.normalize(feed, classifications);
             FeedApplicationCounts counts = applicationService.apply(feed, alerts, classifications);
             tripChangeService.recordCurrentCancellations();

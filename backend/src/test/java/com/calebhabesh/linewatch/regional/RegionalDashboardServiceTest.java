@@ -472,14 +472,64 @@ class RegionalDashboardServiceTest {
         )));
 
         var dashboard = service.dashboard();
+        // Running with an advisory counted, as a TTC line with Reduced Speed Zones: the count keeps
+        // clients from showing it as an all-clear.
         assertThat(dashboard.status().lines()).filteredOn(line -> line.id().equals("regional-br"))
             .singleElement().satisfies(line -> {
-                assertThat(line.statusLabel()).contains("Advisory");
-                assertThat(line.summary()).contains("not verified");
+                assertThat(line.status()).isEqualTo("normal");
+                assertThat(line.advisories()).singleElement().satisfies(advisory -> {
+                    assertThat(advisory.id()).isEqualTo("regional-go-uncertain-br");
+                    assertThat(advisory.title()).isEqualTo("Barrie service notice");
+                    assertThat(advisory.description()).isEqualTo("Timing not verified. Possible closure.");
+                });
+                assertThat(line.summary()).isEqualTo("Barrie service notice — service impact not verified; see Service Notices.");
             });
+        assertThat(dashboard.status().lines()).filteredOn(line -> !line.id().equals("regional-br"))
+            .allSatisfy(line -> assertThat(line.advisories()).isEmpty());
         assertThat(dashboard.map().segments()).allSatisfy(segment -> assertThat(segment.impacts()).isEmpty());
         assertThat(dashboard.activeAlerts()).isEmpty();
         assertThat(dashboard.plannedClosures()).isEmpty();
+    }
+
+    @Test
+    void advisoriesAreCountedBesideImpactsAndNeverHideIncompleteCoverage() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        when(runStore.findSourceStatuses(successfulRun().id())).thenReturn(List.of(
+            new RegionalIngestionRunStore.SourceStatus(
+                MetrolinxSourceSystem.GO_GTFS_ALERTS, false, 0, null)));
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            advisory("regional-go-u1-br", "U1", "regional-br", "Barrie service notice"),
+            advisory("regional-go-u2-ki", "U2", "regional-ki", "Kitchener service notice"),
+            advisory("regional-go-u3-ki", "U3", "regional-ki", "Kitchener timetable notice"),
+            new RegionalNormalizedAlert(
+                "regional-go-M1-ki", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M1", "regional-ki", "delay",
+                "Kitchener line service adjustment", "Trips are operating later than usual.", "Modified Trip",
+                OffsetDateTime.parse("2026-07-28T09:01:00-04:00"), null,
+                OffsetDateTime.parse("2026-07-28T14:12:32-04:00"),
+                List.of("bloor", "weston"), List.of("segment-ki-bloor-mount-dennis"), ""
+            )
+        ));
+
+        var lines = service.dashboard().status().lines();
+        assertThat(lines).filteredOn(line -> line.id().equals("regional-br")).singleElement().satisfies(line -> {
+            assertThat(line.status()).isEqualTo("ready");
+            assertThat(line.statusLabel()).isEqualTo("Alert coverage incomplete");
+            assertThat(line.advisories()).hasSize(1);
+        });
+        assertThat(lines).filteredOn(line -> line.id().equals("regional-ki")).singleElement().satisfies(line -> {
+            assertThat(line.status()).isEqualTo("delay");
+            assertThat(line.summary()).isEqualTo("Kitchener line service adjustment");
+            assertThat(line.advisories()).extracting(advisory -> advisory.id())
+                .containsExactly("regional-go-u2-ki", "regional-go-u3-ki");
+        });
+    }
+
+    private static RegionalNormalizedAlert advisory(String id, String sourceId, String lineId, String title) {
+        return new RegionalNormalizedAlert(
+            id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, sourceId, lineId, "advisory", title,
+            "Timing not verified. Possible closure.", "Construction", null, null,
+            OffsetDateTime.parse("2026-07-29T14:00:00-04:00"), List.of(), List.of(), "unknown", ""
+        );
     }
 
     @Test

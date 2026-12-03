@@ -2,7 +2,50 @@ import { apiUrl } from "./api-client.ts";
 import type { NetworkId } from "./regional-data.ts";
 import { SNAPSHOT_RETENTION_MS } from "./dashboard-snapshot.ts";
 
-export type SurfaceNoticeCategory = "service-change" | "bypass" | "detour" | "no-service" | "notice";
+export type SurfaceNoticeCategory = "service-change" | "bypass" | "detour" | "no-service" | "notice"
+  // GO Bus only.
+  | "delay" | "trip-cancelled";
+
+/**
+ * What the GO/UP notices panel shows: Service Notices' Train & Station or GO Bus list (one entry,
+ * a slider between them), or Trip Changes (its own entry, no slider).
+ */
+export type RegionalNoticeContent = "bus" | "notices" | "trip-changes";
+
+/** Each view is titled as the entry that opens it. */
+export const REGIONAL_NOTICE_TITLES: Record<RegionalNoticeContent, string> = {
+  bus: "Service Notices",
+  notices: "Service Notices",
+  "trip-changes": "Trip Changes",
+};
+
+/** A side of the Service Notices slider. */
+export type ServiceNoticesList = Exclude<RegionalNoticeContent, "trip-changes">;
+
+export const SERVICE_NOTICES_LIST_STORAGE_KEY = "linewatch-service-notices-list-v1";
+
+type ListStorage = Pick<Storage, "getItem" | "setItem">;
+
+/**
+ * The side Service Notices opens on from its own entry: the one last picked on this device, as
+ * Alert History keeps its mode; Train & Station until one is. Links to a GO Bus notice ignore it.
+ */
+export function readServiceNoticesList(storage: () => ListStorage = () => window.localStorage): ServiceNoticesList {
+  try {
+    return storage().getItem(SERVICE_NOTICES_LIST_STORAGE_KEY) === "bus" ? "bus" : "notices";
+  } catch {
+    return "notices";
+  }
+}
+
+/** Saves a side the rider picked. Storage failures are ignored: the open panel keeps the choice. */
+export function saveServiceNoticesList(list: ServiceNoticesList, storage: () => ListStorage = () => window.localStorage) {
+  try {
+    storage().setItem(SERVICE_NOTICES_LIST_STORAGE_KEY, list);
+  } catch {
+    // Unavailable storage: nothing to remember.
+  }
+}
 
 export type SurfaceNoticeCategorySummary = {
   category: string;
@@ -29,6 +72,8 @@ export type SurfaceNoticeDetail = {
   stops?: SurfaceNoticeStopDetail[];
   scheduleAnnouncement?: boolean;
   alertClass?: "service-alert" | "service-advisory" | null;
+  /** A rail alert copy's GO/UP rail alert (railAlertCopies): opening the notice shows that alert. */
+  railAlertId?: string;
 };
 
 export function surfaceNoticeServiceLabel(notice: SurfaceNoticeDetail) {
@@ -36,6 +81,37 @@ export function surfaceNoticeServiceLabel(notice: SurfaceNoticeDetail) {
   if (notice.routeType === "Streetcar") return "Streetcar";
   if (notice.routeType === "GO / UP") return "GO / UP";
   return null;
+}
+
+/**
+ * A GO/UP notice about buses: typed GO Bus, or naming only numbered routes. Alert History's GO Bus
+ * mode splits notices the same way (`RegionalSurfaceServiceNoticeService.isBusNotice`).
+ */
+export function isGoBusNotice(notice: Pick<SurfaceNoticeDetail, "routeType" | "routeIds">): boolean {
+  return notice.routeType === "GO Bus"
+    || notice.routeType === "GO / UP" && notice.routeIds.length > 0
+      && notice.routeIds.every(isGoBusRoute);
+}
+
+function isGoBusRoute(route: string) {
+  return /^\d{1,3}[A-Za-z]?$/.test(route);
+}
+
+/**
+ * A schedule announcement's corridor tags, split for its card. Metrolinx posts a line's retimed
+ * timetable again for that corridor's buses (Dec. 2026: Stouffville for 70 and 71, Lakeshore East for
+ * 88-96), and the copies fold into one train notice: the lines are what it announces, the bus routes
+ * only who else it was posted for. With no line, the bus routes are what it was published for.
+ */
+export function scheduleAnnouncementRoutes(routeIds: readonly string[]): { published: string[]; alsoForGoBus: string[] } {
+  const lines = routeIds.filter((route) => !isGoBusRoute(route));
+  return lines.length
+    ? { published: lines, alsoForGoBus: routeIds.filter(isGoBusRoute) }
+    : { published: [...routeIds], alsoForGoBus: [] };
+}
+
+export function regionalNoticeContent(notice: Pick<SurfaceNoticeDetail, "routeType" | "routeIds">): RegionalNoticeContent {
+  return isGoBusNotice(notice) ? "bus" : "notices";
 }
 
 export type SurfaceNoticeStopDetail = {
@@ -50,7 +126,24 @@ export type SurfaceNoticeResponse = {
   source: string;
   categories: SurfaceNoticeCategorySummary[];
   notices: SurfaceNoticeDetail[];
+  /**
+   * GO/UP: GO Bus notices whose text a GO/UP rail alert already tells (a weekend
+   * closure posted again for the buses that replace its trains). Left out of
+   * `notices`, so the Service Notices list and search tell them once, as the
+   * alert; route and stop panels, which show no rail alert, add them back
+   * (routeAndStopNotices).
+   */
+  railAlertCopies?: Array<{ notice: SurfaceNoticeDetail; railAlertId: string }>;
 };
+
+/**
+ * The notices route and stop panels match against: the list and the rail alert
+ * copies, each naming the alert that opening it shows.
+ */
+export function routeAndStopNotices(data: SurfaceNoticeResponse): SurfaceNoticeDetail[] {
+  if (!Array.isArray(data.railAlertCopies)) return data.notices;
+  return [...data.notices, ...data.railAlertCopies.map(({ notice, railAlertId }) => ({ ...notice, railAlertId }))];
+}
 
 type SurfaceNoticeResult = {
   source: "backend" | "fallback";

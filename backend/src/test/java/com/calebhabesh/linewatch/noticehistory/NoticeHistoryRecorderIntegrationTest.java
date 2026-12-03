@@ -129,6 +129,90 @@ class NoticeHistoryRecorderIntegrationTest {
     }
 
     @Test
+    void routesLeavingAnIncidentAreNotUpdatesAndItsEntryKeepsThemAll() {
+        inRolledBackTransaction(() -> {
+            String words = "Buses are not stopping near Wilson Station.";
+            poll(0);
+            poll(1, incident("ttc-surface-1", "29 Dufferin: " + words, "29"));
+            poll(2, incident("ttc-surface-1", words, "29", "96", "101"));
+            // TTC ends the copies one by one, the first posted among them, and one briefly returns.
+            poll(3, incident("ttc-surface-2", words, "96", "101"));
+            poll(4, incident("ttc-surface-3", "101 Downsview Park: " + words, "101"));
+            poll(5, incident("ttc-surface-2", words, "96", "101"));
+            poll(6);
+            poll(7);
+
+            assertThat(events()).containsExactly(
+                "opened ttc-surface-1 t1 29 Dufferin: " + words,
+                "updated ttc-surface-1 t2 " + words,
+                "cleared ttc-surface-2 t6 " + words
+            );
+            assertThat(jdbc.queryForObject("select route_ids::text from notice_history_events where state = 'cleared'",
+                Map.of(), String.class)).isEqualTo("[\"29\", \"96\", \"101\"]");
+        });
+    }
+
+    @Test
+    void changedWordsAreStillAnUpdateWhenARouteLeavesToo() {
+        inRolledBackTransaction(() -> {
+            poll(0);
+            poll(1, incident("ttc-surface-1", "Detour via Keele St.", "29", "96"));
+            poll(2, incident("ttc-surface-1", "Detour via Jane St.", "29"));
+
+            assertThat(events()).last().isEqualTo("updated ttc-surface-1 t2 Detour via Jane St.");
+        });
+    }
+
+    /** Open entries from before planned changes had IDs of their own carry on under the new ones. */
+    @Test
+    void aPlannedChangeContinuesUnderItsNewIdByItsPage() {
+        inRolledBackTransaction(() -> {
+            String rosedale = "https://www.ttc.ca/service-advisories/Service-Changes/82-Temporary-route-change";
+            String kipling = "https://www.ttc.ca/service-advisories/Service-Changes/44-Temporary-route-change";
+            poll(0);
+            poll(1, linked("ttc-surface-gtfsrt-105", "Kipling", kipling), linked("ttc-surface-gtfsrt-107", "Rosedale", rosedale));
+            poll(2, linked("ttc-surface-gtfsrt-advisory-b", "Rosedale", rosedale), linked("ttc-surface-gtfsrt-advisory-a", "Kipling", kipling));
+            poll(3, linked("ttc-surface-gtfsrt-advisory-b", "Rosedale", rosedale), linked("ttc-surface-gtfsrt-advisory-a", "Kipling", kipling));
+            assertThat(events()).hasSize(2).allMatch(event -> event.startsWith("opened "));
+
+            // Any other shared link is not an identity: one map image can serve two detours.
+            String image = "https://files.ttc.ca/public-images/king.gif";
+            poll(4, linked("ttc-surface-1", "King", image));
+            poll(5, linked("ttc-surface-2", "King", image));
+            assertThat(events()).filteredOn(event -> event.startsWith("opened ttc-surface-")).hasSize(4);
+        });
+    }
+
+    @Test
+    void reportsTextThePanelListsMoreThanOnce() {
+        inRolledBackTransaction(() -> {
+            String words = "Buses are not stopping near Wilson Station.";
+            assertThat(recorder.repeatedNotices("ttc")).isEmpty();
+            recorder.recordWithinRun("ttc", () -> List.of(
+                incident("ttc-surface-1", "29 Dufferin: " + words, "29"),
+                incident("ttc-surface-2", "96 Wilson: " + words, "96"),
+                incident("ttc-surface-3", "Detour via Keele St.", "29")), Set.of(LIVE, GTFS_RT), at(1));
+            assertThat(recorder.repeatedNotices("ttc")).containsExactly(new RepeatedNotice(
+                List.of("ttc-surface-1", "ttc-surface-2"), List.of("29", "96"), "29 Dufferin: " + words));
+            assertThat(recorder.repeatedNotices("regional")).isEmpty();
+
+            recorder.recordWithinRun("ttc", () -> List.of(incident("ttc-surface-1", words, "29", "96")), Set.of(LIVE), at(2));
+            assertThat(recorder.repeatedNotices("ttc")).isEmpty();
+        });
+    }
+
+    private static NoticeHistorySnapshot incident(String key, String title, String... routes) {
+        return new NoticeHistorySnapshot(key, Set.of("ttc-surface-1", "ttc-surface-2", "ttc-surface-3"), LIVE, key, "surface",
+            "Bus", "bypass", "live", title, "", "Wilson Station", "NO_SERVICE", "Security incident", "Both ways",
+            List.of(routes), List.of(), T0, null, T0, null);
+    }
+
+    private static NoticeHistorySnapshot linked(String key, String title, String url) {
+        return new NoticeHistorySnapshot(key, Set.of(key), LIVE, key, "surface", "Bus", "service-change", "planned",
+            title, "", "", null, null, null, List.of("82"), List.of(), T0, null, T0, url);
+    }
+
+    @Test
     void theFirstPollMarksItsNoticesAsListedBeforeHistoryBegan() {
         inRolledBackTransaction(() -> {
             poll(1, notice("ttc-surface-1", LIVE, "Detour"), notice("ttc-surface-2", LIVE, "Bypass"));

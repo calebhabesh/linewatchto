@@ -15,6 +15,7 @@ const RETURN_PAGE_ICONS: Record<string, ComponentType<{ size?: number; className
   closures: PlannedClosureIcon,
   "trip-changes": TrainFront,
   "surface-notices": Bus,
+  "go-bus-notices": Bus,
   announcements: Megaphone,
   stations: MapPin,
   commutes: Navigation,

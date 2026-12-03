@@ -4,6 +4,7 @@ import React, { type CSSProperties } from "react";
 import { Check, Info } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
+import { lineAdvisoryCount, unverifiedNoticeLabel } from "../app/line-advisories";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { MapBadgeVectorLabel } from "./MapOverlapIndicator";
 import { transitLineBadgeColors } from "./TransitLineBadge";
@@ -78,6 +79,7 @@ export function LineLegend({
   onDelayClick,
   onClosureClick,
   onReducedSpeedZoneClick,
+  onAdvisoryClick,
   onLineClick,
 }: { 
   mode?: "ttc" | "regional";
@@ -85,9 +87,10 @@ export function LineLegend({
   onDelayClick?: (lineId: string) => void;
   onClosureClick?: (lineId: string) => void;
   onReducedSpeedZoneClick?: (lineId: string) => void;
+  onAdvisoryClick?: (lineId: string) => void;
   onLineClick: (lineId: string) => void;
 }) {
-  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, snapshot } = useDashboardData();
+  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, lineStatuses, snapshot } = useDashboardData();
   const isRegional = mode === "regional";
 
   const dataLineIdFor = (lineId: string) => (isRegional
@@ -102,6 +105,9 @@ export function LineLegend({
       delayCount: delays.filter((a) => a.lineId === dataLineId).length,
       rszCount: isRegional ? 0 : countReducedSpeedZones(reducedSpeedZones.filter((a) => a.lineId === dataLineId)),
       closureCount: plannedClosures.filter((c) => c.lineId === dataLineId).length,
+      // GO/UP advisories (Unverified Notices): shown as TTC shows its Reduced Speed Zones, so the
+      // line is never drawn as an all-clear.
+      noticeCount: lineAdvisoryCount(lineStatuses.find((status) => status.id === dataLineId)),
     };
   };
   const impactKindCount = (lineId: string) => Object.values(impactCountsFor(lineId)).filter((count) => count > 0).length;
@@ -116,9 +122,15 @@ export function LineLegend({
 
   const renderLineItem = (line: { id: string; number: string; name: string }, slotClass: string | null = null) => {
     const dataLineId = dataLineIdFor(line.id);
-    const { alertCount, delayCount, rszCount, closureCount } = impactCountsFor(line.id);
+    const { alertCount, delayCount, rszCount, closureCount, noticeCount } = impactCountsFor(line.id);
 
-    const totalImpactCount = alertCount + delayCount + rszCount + closureCount;
+    const serviceImpactCount = alertCount + delayCount + rszCount + closureCount;
+    const totalImpactCount = serviceImpactCount + noticeCount;
+    const noticeLabel = unverifiedNoticeLabel(noticeCount);
+    const statusDescription = [
+      serviceImpactCount > 0 ? `${serviceImpactCount} service impacts` : null,
+      noticeCount > 0 ? noticeLabel : null,
+    ].filter(Boolean).join(", ") || "regular service";
     const tone = snapshot ? "unknown" : totalImpactCount > 0 ? "affected" : "good";
 
     const buttons: React.ReactNode[] = [];
@@ -203,6 +215,27 @@ export function LineLegend({
         >
           <ImpactTypeIcon kind="planned-closure" size={isRegional ? 15 : 17} />
           {closureCount > 1 && <LegendImpactCountBadge count={closureCount} isRegional={isRegional} />}
+        </button>
+      );
+    }
+
+    if (noticeCount > 0) {
+      buttons.push(
+        <button
+          type="button"
+          key="notice"
+          onClick={(e) => {
+            e.stopPropagation();
+            (onAdvisoryClick ?? onLineClick)(dataLineId);
+          }}
+          className={`pointer-events-auto cursor-pointer text-sky-600 dark:text-sky-400 bg-white/95 dark:bg-[#12151c] rounded-full shadow-lg border border-sky-500/30 hover:bg-sky-50 dark:hover:bg-sky-950/30 hover:scale-110 transition-all flex items-center justify-center relative ${
+            isRegional ? "w-6 h-6 shrink-0" : "p-1.5"
+          }`}
+          title={`View ${line.name} Unverified Notices`}
+          aria-label={`${line.name}: ${noticeLabel}`}
+        >
+          <Info size={isRegional ? 15 : 17} strokeWidth={2.5} aria-hidden="true" />
+          {noticeCount > 1 && <LegendImpactCountBadge count={noticeCount} isRegional={isRegional} />}
         </button>
       );
     }
@@ -349,7 +382,7 @@ export function LineLegend({
             event.stopPropagation();
             onLineClick(dataLineId);
           }}
-          aria-label={`View all service impacts for ${line.name}: ${snapshot ? "current status unknown" : totalImpactCount > 0 ? `${totalImpactCount} service impacts` : "regular service"}`}
+          aria-label={`View all service impacts for ${line.name}: ${snapshot ? "current status unknown" : statusDescription}`}
         >
           <span
             className={`legend-line-name font-subway text-black dark:text-white drop-shadow-md font-bold tracking-normal whitespace-nowrap leading-none ${

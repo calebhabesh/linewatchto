@@ -49,8 +49,8 @@ import {
   isStationPpudoAvailable,
 } from "../app/station-data";
 import { stationImpactKindsByStation } from "../app/station-impact-types";
-import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
-import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, surfaceNoticeNoMapCopy, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
+import { getSurfaceNotices, isGoBusNotice, type SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { ImpactCardMapButton } from "./ImpactCardFields";
 import { commuteStatusText, type AccountSavedCommute } from "../app/commute-data";
 import type { NetworkId } from "../app/regional-data";
@@ -540,7 +540,7 @@ export function StationSearchPanel({
     }),
     [currentNetwork, query, stationCatalogs],
   );
-  const destinationResults = useMemo(() => matchGlobalDestinations(query), [query]);
+  const destinationResults = useMemo(() => matchGlobalDestinations(query, currentNetwork), [currentNetwork, query]);
   const savedCommuteResults = useMemo(
     () => searchSavedCommutes(savedCommutes, query, undefined, commuteStatusText),
     [query, savedCommutes],
@@ -1122,7 +1122,10 @@ export function StationSearchPanel({
                         </span>
                         {currentNetwork === "regional" ? "GO / UP Notices" : "Streetcar & Bus Notices"}
                       </h3>
-                      <button type="button" onClick={() => onOpenDestination("surface-notices")}>View All</button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDestination(isGoBusNotice(surfaceNoticeResults[0].notice) ? "go-bus-notices" : "surface-notices")}
+                      >View All</button>
                     </div>
                     {surfaceNoticeResults.map(({ notice }) => {
                       const keyboardIndex = nextResultButtonIndex++;
@@ -1142,7 +1145,7 @@ export function StationSearchPanel({
                           onKeyDown={(event) => handleResultKeyDown(keyboardIndex, event)}
                         >
                           <span className="global-search-impact-icon global-search-notice-icon" aria-hidden="true">
-                            {currentNetwork === "regional" ? <Megaphone size={17} /> : <Bus size={17} />}
+                            {currentNetwork === "regional" && !isGoBusNotice(notice) ? <Megaphone size={17} /> : <Bus size={17} />}
                           </span>
                           <span>
                             <span className="global-search-impact-heading">
@@ -1153,12 +1156,10 @@ export function StationSearchPanel({
                           </span>
                           <ChevronRight size={17} aria-hidden="true" />
                         </button>
-                        {onViewSurfaceNotice ? (
+                        {onViewSurfaceNotice && mapTarget?.kind !== "none" ? (
                           <ImpactCardMapButton
                             title={notice.title}
-                            disabled={!mapTarget || mapTarget.kind === "none"}
-                            actionLabel={mapTarget?.kind === "none" ? surfaceNoticeNoMapCopy(mapTarget, currentNetwork).label : "View"}
-                            disabledReason={mapTarget?.kind === "none" ? surfaceNoticeNoMapCopy(mapTarget, currentNetwork).reason : undefined}
+                            disabled={!mapTarget}
                             onClick={() => {
                               if (!mapTarget) return;
                               rememberSearchPlace();

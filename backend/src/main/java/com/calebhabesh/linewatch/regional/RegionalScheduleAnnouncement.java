@@ -37,12 +37,20 @@ final class RegionalScheduleAnnouncement {
             + "|\\bservice changes? (?:are |is )?(?:now )?in effect\\b"
     );
     /**
+     * Trains or trips added to the timetable: "We've added special late-night train service", "we've
+     * added one southbound train departing Allandale Waterfront", "extra trains will run".
+     */
+    private static final Pattern ADDED = Pattern.compile(
+        "\\b(?:we(?:'|’)ve|we have|has|have been|will be) added (?:[\\p{L}-]+ ){0,4}(?:train service|trains?|trips?|service)\\b"
+            + "|\\b(?:extra|additional) (?:[\\p{L}-]+ )?(?:train service|trains|trips)\\b"
+    );
+    /**
      * What a disruption states and a retiming never does: no service, replacement buses, cancelled or
      * shortened trips, delays, slow running, detours, or skipped stops. A closure that also retimes the
-     * trains around it stays a closure.
+     * trains around it stays a closure. Free "train and bus rides" are a fare offer, not buses replacing trains.
      */
     private static final Pattern DISRUPTION = Pattern.compile(
-        "\\bno (?:[\\p{L}]+ ){0,3}service\\b|\\bbus(?:es)?\\b|\\bcancel|\\bwill not (?:run|operate|stop|serve)\\b"
+        "\\bno (?:[\\p{L}]+ ){0,3}service\\b|\\bbus(?:es)?\\b(?!\\s+rides?\\b)|\\bcancel|\\bwill not (?:run|operate|stop|serve)\\b"
             + "|\\bnot (?:running|operating|stopping)\\b|\\bdelay|\\bholding\\b|\\breduced speed|\\boperating slowly\\b"
             + "|\\bdetour|\\bbypass|\\bskip|\\bsuspend|\\bclosed\\b|\\bclosure|\\bbegin and end at\\b|\\bshort[- ]turn"
     );
@@ -57,6 +65,16 @@ final class RegionalScheduleAnnouncement {
             && normalizedDescription.matches(
                 "(?s).*(?:weekday|weekend|timetable|schedule|train service).*")
             || retimesTrips(normalizedTitle + ". " + normalizedDescription);
+    }
+
+    /**
+     * The words add trains or trips and state no disruption. Metrolinx files added service under "Train
+     * Delay" too (the New Year's Eve "special train service" on Lakeshore East and Stouffville), so the
+     * category alone never makes such a notice a delay.
+     */
+    static boolean addsServiceOnly(String title, String description) {
+        String text = normalize(title) + ". " + normalize(description);
+        return ADDED.matcher(text).find() && !DISRUPTION.matcher(text).find();
     }
 
     /** The words retime trips and state no disruption. */

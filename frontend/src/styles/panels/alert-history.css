@@ -632,11 +632,6 @@
   grid-row: 2 / span 2;
 }
 
-/* A notice's "No Map Location" / "Not on Map" takes its words' width, as in Service Notices. */
-.alert-history-map-btn--no-map.impact-card-map-btn--labeled {
-  width: auto;
-}
-
 .alert-history-line-identity {
   align-items: center;
   display: flex;

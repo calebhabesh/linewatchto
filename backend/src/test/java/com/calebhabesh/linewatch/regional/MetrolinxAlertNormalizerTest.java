@@ -1365,7 +1365,8 @@ class MetrolinxAlertNormalizerTest {
         assertThat(result.nearDuplicates()).containsExactly(
             new MetrolinxNoticeConsolidator.NearDuplicate("go-528122", "go-528130"));
         // The poll keeps them for /api/health/regional-ingestion.
-        normalizer.classify(feed(lineNotice, reworded, elsewhere));
+        var poll = feed(lineNotice, reworded, elsewhere);
+        normalizer.settle(poll, normalizer.classify(poll));
         assertThat(normalizer.possibleDuplicates()).containsExactly(new MetrolinxAlertNormalizer.PossibleDuplicate(
             "go-528122", "go-528130", List.of("regional-lw"), "no-service"));
     }

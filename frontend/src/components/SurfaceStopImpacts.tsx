@@ -4,8 +4,8 @@ import { AlertCircle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp,
 import { useEffect, useState, type CSSProperties } from "react";
 import { normalizeDashboardSourceLabel } from "../app/dashboard-source-label";
 import type { NetworkId } from "../app/dashboard-contract";
-import { formatImpactTimestamp, formatOperationalDateTime } from "../app/impact-time";
-import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { formatImpactTimestamp, formatNoticeStart } from "../app/impact-time";
+import { getSurfaceNotices, routeAndStopNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { surfaceNoticesNameStop } from "../app/surface-stop-arrivals";
 import { surfaceNoticeTiming } from "../app/surface-route-stops";
 import {
@@ -19,13 +19,13 @@ import { StationDisruptionSummary } from "./StationDisruptionSummary";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { jumpToStationImpactsSection } from "./station-impacts-jump";
 
-/** A network's notices while its list is fresh: an old saved one could name cleared notices. */
+/** A network's notices for stop panels, rail alert copies included, while its list is fresh: an old saved one could name cleared notices. */
 export function useFreshSurfaceNotices(networkId: NetworkId): SurfaceNoticeDetail[] {
   const [notices, setNotices] = useState<SurfaceNoticeDetail[]>([]);
   useEffect(() => {
     let active = true;
     void getSurfaceNotices({ networkId }).then((response) => {
-      if (active) setNotices(response.source === "backend" && response.data.fresh ? response.data.notices : []);
+      if (active) setNotices(response.source === "backend" && response.data.fresh ? routeAndStopNotices(response.data) : []);
     });
     return () => { active = false; };
   }, [networkId]);
@@ -216,7 +216,7 @@ export function SurfaceNoticeStartsChip({ startAt, now }: { startAt: string; now
   return (
     <span className="surface-notice-starts-chip" data-notice-upcoming>
       <CalendarClock size={13} aria-hidden="true" />
-      <span><strong>Upcoming</strong> · Starts {formatOperationalDateTime(startAt, { now: new Date(now) })}</span>
+      <span><strong>Upcoming</strong> · Starts {formatNoticeStart(startAt, { now: new Date(now) })}</span>
     </span>
   );
 }

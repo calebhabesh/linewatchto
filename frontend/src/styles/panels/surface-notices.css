@@ -119,12 +119,83 @@
    Regional Notices Content Filter & Sliding Glider
    ========================================================================== */
 
+/* Service Notices: Train & Station | GO Bus, as Alert History's trains | surface. */
 .regional-notices-filter[data-content="notices"] .regional-notices-glider {
   transform: translateX(0);
 }
 
-.regional-notices-filter[data-content="trip-changes"] .regional-notices-glider {
+.regional-notices-filter[data-content="bus"] .regional-notices-glider {
   transform: translateX(calc(100% + 3px));
+}
+
+/* Whole-px, odd sizes in an odd-height segment: icon, name, pill and digits share one centre
+   (exact at 1x, within 0.5px at 2x; badge text centering). */
+.regional-notices-filter button {
+  align-items: center;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  justify-content: center;
+  line-height: 15px;
+  min-height: 35px;
+  min-width: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.regional-notices-filter button > svg {
+  flex-shrink: 0;
+  height: 15px;
+  width: 15px;
+}
+
+.surface-notices-controls:has(> [role="group"] > .regional-notices-filter) {
+  container: regional-notices-controls / inline-size;
+}
+
+/* A phone keeps each side's whole name and count; the icons go first. */
+@container regional-notices-controls (max-width: 380px) {
+  .regional-notices-filter button > svg {
+    display: none;
+  }
+}
+
+.regional-notices-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Count beside each list's name: 11px digits on an 11px line in a 19px pill. */
+.regional-notices-tab-count {
+  background: rgb(148 163 184 / 0.2);
+  border-radius: 9999px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  height: 19px;
+  line-height: 11px;
+  min-width: 23px;
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.regional-notices-filter button[aria-pressed="true"] .regional-notices-tab-count {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+.dark .regional-notices-filter button[aria-pressed="true"] .regional-notices-tab-count {
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
+}
+
+.high-contrast .regional-notices-tab-count {
+  background: transparent;
+  border: 1px solid currentColor;
+  padding: 3px 5px;
 }
 
 .motion-paused .regional-notices-glider {
@@ -140,6 +211,116 @@
 /* ==========================================================================
    Trip Changes Tone & Count Badges
    ========================================================================== */
+
+/* The dot sits in the gap before a badge, so a badge that starts a wrapped row has its dot clipped. */
+.regional-notice-routes {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  overflow-x: clip;
+}
+
+.regional-notice-routes-label {
+  margin-right: -12px;
+}
+
+.regional-notice-route {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.regional-notice-route + .regional-notice-route::before {
+  content: "·" / "";
+  position: absolute;
+  top: 50%;
+  left: -20px;
+  width: 20px;
+  color: #94a3b8;
+  text-align: center;
+  transform: translateY(-50%);
+}
+
+.dark .regional-notice-route + .regional-notice-route::before {
+  color: #64748b;
+}
+
+/* Corridor buses a line's timetable was also posted for: their route badges, small, so they do
+   not read as routes the notice changes. One 19px line for label and badges (11/11/19 centres). */
+.regional-notice-also-posted {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: -2px;
+  line-height: 19px;
+}
+
+.regional-notice-also-posted .notice-route-badge.route-code-badge {
+  --route-badge-size: 19px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 11px;
+  padding: 0 4px;
+}
+
+/* After the label, which is the row's text. */
+.regional-notice-also-posted .notice-route-badge:first-child {
+  margin-left: 2px;
+}
+
+/* GO/UP card heading, as in Alert History: the kicker and category badge run across the top;
+   View sits under the badge, top-aligned with the station and lines, beside them and the title. */
+.surface-notice-route-group:has(> .regional-notice-heading) {
+  container: regional-notice-card / inline-size;
+}
+
+.regional-notice-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.regional-notice-heading > :not(.regional-notice-category, .surface-notice-map-action) {
+  grid-column: 1;
+}
+
+.regional-notice-heading > .regional-notice-category,
+.regional-notice-heading > .surface-notice-map-action {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.regional-notice-heading > .surface-notice-map-action {
+  grid-row: span 2;
+}
+
+/* No View (a train notice has nothing to frame): the station, lines and title take the card's width. */
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > :is(.regional-notice-where, .regional-notice-title) {
+  grid-column: 1 / -1;
+}
+
+.regional-notice-where {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Too narrow for the title beside View: the title takes the card's width under it. */
+@container regional-notice-card (max-width: 26rem) {
+  .regional-notice-heading > .surface-notice-map-action {
+    grid-row: span 1;
+  }
+
+  .regional-notice-heading:has(> .regional-notice-where) > .regional-notice-title {
+    grid-column: 1 / -1;
+  }
+}
 
 .trip-change-tone {
   color: var(--trip-change-ink);
@@ -181,7 +362,9 @@
   --notice-edge: #64748b;
   --edge: var(--notice-edge);
 }
-.surface-notice-route-group[data-emphasis="no-service"] { --notice-edge: #ef4444; }
+.surface-notice-route-group[data-emphasis="no-service"],
+.surface-notice-route-group[data-emphasis="trip-cancelled"] { --notice-edge: #ef4444; }
+.surface-notice-route-group[data-emphasis="delay"] { --notice-edge: #eab308; }
 .surface-notice-route-group[data-emphasis="schedule"],
 .surface-notice-route-group[data-emphasis="service-change"] { --notice-edge: #3b82f6; }
 .surface-notice-route-group[data-emphasis="detour"] { --notice-edge: #a855f7; }
@@ -459,4 +642,29 @@
   .geographic-stretch-caption {
     display: none;
   }
+}
+
+/* GO Bus lists notices in effect apart from upcoming ones. */
+.surface-notice-section-heading {
+  align-items: center;
+  color: var(--text);
+  display: flex;
+  font-size: 14px;
+  font-weight: 800;
+  gap: 8px;
+  line-height: 1.25;
+  margin: 0;
+}
+.surface-notice-route-group + .surface-notice-section-heading { margin-top: 8px; }
+.surface-notice-section-heading > span {
+  background: var(--color-logo-blue, #0082c9);
+  border-radius: 9999px;
+  height: 16px;
+  width: 4px;
+}
+.surface-notice-section-heading > small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }

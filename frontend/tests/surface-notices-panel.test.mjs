@@ -44,9 +44,10 @@ describe("surface notices panel and routing source verification", () => {
     assert.match(panelSource, /Most Recent/);
   });
 
-  it("uses compact timestamp formatting for notice update fields and exact formatting for active windows", () => {
+  it("uses compact timestamp formatting for notice update fields and day-aware formatting for active windows", () => {
     assert.match(panelSource, /formatImpactTimestamp/);
-    assert.match(panelSource, /formatOperationalDateTime/);
+    assert.match(panelSource, /formatNoticeWindow/);
+    assert.match(panelSource, /formatNoticeStart/);
     assert.doesNotMatch(panelSource, /formatRelativeImpactTime/);
     assert.doesNotMatch(panelSource, /const formatAbsoluteTime/);
   });
@@ -65,7 +66,7 @@ describe("surface notices panel and routing source verification", () => {
 
   it("uses network-aware regional notice labels and requests", () => {
     assert.match(panelSource, /networkId/);
-    assert.match(panelSource, /GO \/ UP Notices/);
+    assert.match(panelSource, /REGIONAL_NOTICE_TITLES\[regionalContent\]/);
     assert.match(shellSource, /networkId=\{selectedNetwork\}/);
     assert.match(panelSource, /Metrolinx notices/);
     assert.match(panelSource, /Search line, station, or notice/);
@@ -73,7 +74,10 @@ describe("surface notices panel and routing source verification", () => {
     assert.match(panelSource, /visibleCategories/);
     assert.match(panelSource, /<NoticeRouteIdentity key=\{routeId\} routeId=\{routeId\} regional=\{regional\} \/>/);
     assert.match(noticeBadgeSource, /regional-line-identity/);
-    assert.match(panelSource, /aria-hidden="true">·<\/span>/);
+    // Dots separate the routes of one row; a wrapped row's leading dot is clipped.
+    assert.match(panelSource, /className="regional-notice-route"/);
+    assert.match(stylesSource, /\.regional-notice-routes \{[^}]*overflow-x: clip;/);
+    assert.match(stylesSource, /\.regional-notice-route \+ \.regional-notice-route::before/);
     assert.doesNotMatch(noticeBadgeSource, /regional-line-identity[^\n]+rounded border/);
     assert.match(panelSource, /Station \/ Lines Affected/);
     assert.match(panelSource, /displayRouteGroups/);
@@ -81,20 +85,33 @@ describe("surface notices panel and routing source verification", () => {
     assert.match(panelSource, /group\.routeType !== "GO Bus"/);
     assert.match(noticeBadgeSource, /goBusRouteColor\(routeId\)/);
     assert.match(panelSource, /regional \? "pt-3" : ""/);
-    assert.match(panelSource, /Filter GO \/ UP notices by service/);
-    assert.match(panelSource, /value: "train", label: "Train"/);
-    assert.match(panelSource, /value: "bus", label: "Bus"/);
-    assert.match(panelSource, /notice\.routeType === "GO Bus"/);
+    // The tabs split bus notices from the rest; there is no service filter on GO/UP.
+    assert.doesNotMatch(panelSource, /Filter GO \/ UP notices by service/);
   });
 
-  it("keeps GO trip changes in the regional notices panel while promoting a direct entry", () => {
-    assert.match(panelSource, /Service Notices/);
-    assert.match(panelSource, /Trip Changes/);
+  it("opens train, station and GO Bus notices from one Service Notices entry, Trip Changes from its own", () => {
+    // A slider between the two notice lists, in Alert History's order; Trip Changes is not one of its sides.
+    assert.match(panelSource, /\{ value: "notices", label: "Train & Station", Icon: TrainFront \},\s*\{ value: "bus", label: "GO Bus", Icon: Bus \},\s*\] as const/);
+    assert.match(panelSource, /regional && !scopedRoute && !tripChangesShown \?/);
+    assert.match(panelSource, /regionalTabCounts\[value\]/);
+    for (const content of ["notices", "bus"]) {
+      assert.match(stylesSource, new RegExp(`\\.regional-notices-filter\\[data-content="${content}"\\] \\.regional-notices-glider`));
+    }
+    assert.doesNotMatch(stylesSource, /\.regional-notices-filter\[data-content="trip-changes"\]/);
+    // One entry, one combined count, wherever the notices are offered.
+    for (const source of [statusSheetSource, overviewSource, shellSource]) {
+      assert.doesNotMatch(source, /goBusNoticeCount/);
+    }
+    assert.doesNotMatch(statusSheetSource, /go-bus-notices/);
+    assert.match(shellSource, /openMobileShortcut\("surface-notices", selectedNetwork === "regional" \? readServiceNoticesList\(\) : "bus"\)\}>.*Service Notices<\/button>/);
+    // A side the rider picks is remembered for the next plain entry.
+    assert.match(panelSource, /showRegionalContent\(value\);\s*saveServiceNoticesList\(value\);/);
+    // The GO Bus preview's links still open the GO Bus side.
+    assert.match(overviewSource, /const surfaceView = regional \? "go-bus-notices" : "surface-notices"/);
     assert.match(panelSource, /regional-notices-filter/);
     assert.match(panelSource, /regional-notices-glider/);
     assert.match(stylesSource, /\.regional-notices-filter/);
     assert.match(stylesSource, /\.regional-notices-glider/);
-    assert.match(stylesSource, /\.regional-notices-filter\[data-content="trip-changes"\] \.regional-notices-glider/);
     assert.match(panelSource, /getRegionalTripChanges/);
     assert.match(panelSource, /Search train, corridor, or station/);
     assert.match(panelSource, /<RegionalTripChangesList/);
@@ -104,9 +121,11 @@ describe("surface notices panel and routing source verification", () => {
     assert.match(statusSheetSource, /mobile-status-btn-trip-changes/);
   });
 
-  it("uses Megaphone icon for regional Service Notices and Bus icon for TTC Streetcar & Bus Notices with an emerald panel heading", () => {
-    assert.match(statusSheetSource, /regional \? \(\s*<Megaphone size=\{16\} className="text-emerald-600 dark:text-emerald-400 shrink-0" \/>\s*\) : \(\s*<Bus size=\{16\} className="text-emerald-600 dark:text-emerald-400 shrink-0" \/>\s*\)/);
-    assert.match(panelSource, /regional \? \(\s*<Megaphone className="w-4 h-4 sm:w-6 sm:h-6 shrink-0 text-emerald-600 dark:text-emerald-400" \/>\s*\) : \(\s*<Bus className="w-4 h-4 sm:w-6 sm:h-6 shrink-0 text-emerald-600 dark:text-emerald-400" \/>\s*\)/);
+  it("titles both notice lists Service Notices, in the notices' green", () => {
+    assert.match(statusSheetSource, /\{regional \? "Service Notices" : "Streetcar & Bus Notices"\}/);
+    assert.doesNotMatch(statusSheetSource, /mobile-status-btn-train-station/);
+    assert.match(panelSource, /REGIONAL_NOTICE_TITLES\[regionalContent\]/);
+    assert.match(panelSource, /\) : regional \? \(\s*<Megaphone className="w-4 h-4 sm:w-6 sm:h-6 shrink-0 text-emerald-600 dark:text-emerald-400" \/>/);
   });
 
   it("styles the filter reset button as a flat button with no border outline", () => {

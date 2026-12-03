@@ -130,8 +130,11 @@ class RegionalAlertScenarioCatalogTest {
             .anySatisfy(segment -> assertThat(segment.impacts())
                 .extracting(impact -> impact.kind())
                 .contains("suspension"));
-        assertThat(dashboard.status().lines()).anySatisfy(line ->
-            assertThat(line.statusLabel()).contains("Advisory"));
+        // The advisory reaches its line as a counted other advisory, never as the line's status.
+        assertThat(dashboard.status().lines()).anySatisfy(line -> {
+            assertThat(line.status()).isEqualTo("normal");
+            assertThat(line.advisories()).isNotEmpty();
+        });
     }
 
     @Test

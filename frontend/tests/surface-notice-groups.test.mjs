@@ -239,6 +239,13 @@ describe("surface notice route grouping", () => {
     );
   });
 
+  it("ends a cause in the title where the description starts", () => {
+    assert.equal(deriveSurfaceNoticeCause({
+      ...baseNotice, cause: null, title: "13 Avenue Rd – Temporary route change due to watermain replacement",
+      description: "13B Avenue Road buses will turn back north.",
+    }), "Watermain replacement.");
+  });
+
   it("keeps a single stop id beside the rider-facing stop name", () => {
     const groups = groupSurfaceNoticesByRoute([
       {
@@ -350,6 +357,34 @@ it("prioritizes TTC service alerts by impact and route only for the default impo
   assert.ok(compareSurfaceNotices(advisory, route100Alert, "recent", null, true) < 0);
   assert.ok(compareSurfaceNotices(advisory, route100Alert, "route", null, true) < 0);
   assert.ok(compareSurfaceNotices(advisory, route100Alert, "importance", null, false) < 0);
+});
+
+describe("GO Bus delays and cancelled trips", () => {
+  const goBus = (category, extra = {}) => ({
+    ...baseNotice, id: category, category, routeType: "GO Bus", routeIds: ["33"], location: "", stopIds: [],
+    title: "Bus delay – Route 33", description: "The 08:10 from Guelph is 25 minutes late due to traffic. Thank you.",
+    cause: "Unknown cause", ...extra,
+  });
+
+  it("rank after no service and before everything that only changes a route", () => {
+    const order = ["notice", "service-change", "detour", "delay", "trip-cancelled", "no-service"]
+      .map((category) => goBus(category)).sort((a, b) => compareSurfaceNotices(a, b)).map((notice) => notice.category);
+    assert.deepEqual(order, ["no-service", "trip-cancelled", "delay", "detour", "service-change", "notice"]);
+    assert.deepEqual(["delay", "trip-cancelled"].map(surfaceNoticeCategoryLabel), ["Delay", "Cancelled Trip"]);
+  });
+
+  it("preview what the notice says, not a title that repeats the badges", () => {
+    assert.equal(surfaceNoticePreviewLocation(goBus("delay"), false), "The 08:10 from Guelph is 25 minutes late due to traffic.");
+    assert.equal(surfaceNoticePreviewLocation(goBus("delay", { description: " " }), false), "Bus delay – Route 33");
+    assert.equal(surfaceNoticePreviewLocation(goBus("detour", { title: "Route 33 detour" }), false), "Route 33 detour");
+  });
+
+  it("take a cause from the text when the feed says it is unknown, and never show 'Unknown cause'", () => {
+    assert.equal(deriveSurfaceNoticeCause(goBus("delay")), "Traffic.");
+    assert.equal(deriveSurfaceNoticeCause(goBus("delay", { description: "The 08:10 is late." })), null);
+    assert.equal(deriveSurfaceNoticeCause(goBus("delay", { cause: "Other cause", description: "" })), null);
+    assert.equal(deriveSurfaceNoticeCause(goBus("delay", { cause: "Construction" })), "Construction.");
+  });
 });
 
 describe("surface notice route search relevance", () => {

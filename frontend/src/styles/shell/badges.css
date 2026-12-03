@@ -792,6 +792,15 @@ img.transit-line-badge {
   background: rgba(16, 185, 129, 0.28);
   color: #a7f3d0;
 }
+/* GO/UP Trip Changes counts in its own colour. */
+.panel-header-metadata .surface-notices-count-badge[data-content="trip-changes"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--trip-change-ink);
+}
+.dark .panel-header-metadata .surface-notices-count-badge[data-content="trip-changes"] {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+}
 
 /* ------------------------------------------------------------
    5c. Toolbar Status Badges (VisionOS Jewel Pills)

@@ -13,6 +13,7 @@ import com.calebhabesh.linewatch.surface.SurfaceServiceNoticeResponses.NoticeDet
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -81,7 +82,7 @@ class RegionalNoticeHistoryTest {
     }
 
     private static DisplayNotice display(String sourceSystem, String sourceId, NoticeDetail detail) {
-        return new DisplayNotice(sourceSystem, sourceId, SEEN, detail);
+        return new DisplayNotice(sourceSystem, sourceId, SEEN, detail, Set.of());
     }
 
     private static NoticeDetail detail(String id, String routeType, List<String> routes, OffsetDateTime updatedAt) {

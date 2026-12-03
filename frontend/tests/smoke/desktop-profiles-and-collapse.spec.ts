@@ -338,8 +338,5 @@ test("desktop rail exposes network-specific impact shortcuts above the data divi
   await expect.poll(() => railItems.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await page.locator('[data-dest="trip-changes"]').click();
   await expect(page.locator('[data-dest="trip-changes"]')).toHaveAttribute("data-active", "true");
-  await expect(
-    page.getByRole("group", { name: "GO / UP notice content" })
-      .getByRole("button", { name: "Trip Changes", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Trip Changes" })).toBeVisible();
 });

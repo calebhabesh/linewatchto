@@ -131,7 +131,8 @@ test("regional readout has corridor identities and separate service notices", as
 
   const sidebar = page.locator("#desktop-sidebar-container");
   await expect(sidebar).toContainText(/GO & UP Rail/i);
-  await expect(sidebar).toContainText(/Service Notices/i);
+  await expect(sidebar.getByRole("region", { name: "GO Bus Alerts preview" })).toContainText("Route 31 buses are detouring");
+  await expect(sidebar.getByRole("region", { name: "GO Bus Alerts preview" })).not.toContainText("Barrie station construction notice");
   await expect(sidebar).not.toContainText(/Streetcar \/ Bus Alerts/i);
   await expect(sidebar.getByRole("button", { name: /Trip Change/i })).toBeVisible();
 });
