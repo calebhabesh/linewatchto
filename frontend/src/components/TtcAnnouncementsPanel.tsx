@@ -110,7 +110,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props
               return (
                 <article key={announcement.id} data-new={newUpdateIds.has(announcement.id) ? "true" : undefined} className="rounded-xl border border-transparent bg-slate-50 p-3 dark:border-transparent dark:bg-[#12151c] shadow-sm">
                   <div className="mb-2 flex items-start justify-between gap-3">
-                    <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                    <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-[2px] text-[10px] font-black uppercase leading-[15px] tracking-wide text-sky-700 dark:text-sky-300">
                       {announcement.scope === "site-wide" ? "System-wide" : announcement.scope === "update" ? "TTC Update" : "General"}
                     </span>
                     {newUpdateIds.has(announcement.id) ? (

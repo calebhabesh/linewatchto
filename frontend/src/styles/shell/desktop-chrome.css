@@ -2457,8 +2457,8 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  height: 44px;
-  min-height: 44px;
+  height: 45px;
+  min-height: 45px;
   padding: 4px;
   position: relative;
   width: 100%;
@@ -2482,6 +2482,7 @@
   font-size: 13px;
   font-weight: 700;
   height: 100%;
+  line-height: 19px;
   padding: 0 12px;
 }
 

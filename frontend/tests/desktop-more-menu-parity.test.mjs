@@ -33,7 +33,7 @@ describe("desktop More menu parity", () => {
 
     const globalCss = readAppStylesheet();
     assert.match(globalCss, /\.desktop-more-section--default-map \.desktop-more-default-map-options\s*\{[^}]*width:\s*100%;/s);
-    assert.match(globalCss, /\.desktop-more-section--default-map \.desktop-more-default-map-options\s*\{[^}]*height:\s*44px;/s);
+    assert.match(globalCss, /\.desktop-more-section--default-map \.desktop-more-default-map-options\s*\{[^}]*height:\s*45px;/s);
     assert.match(globalCss, /\.desktop-more-section--default-map \.desktop-more-default-map-options\s*\{[^}]*border-radius:\s*8px;/s);
   });
 });

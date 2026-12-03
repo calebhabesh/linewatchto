@@ -482,9 +482,10 @@
 .alert-history-filter-chip {
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.72rem;
+  padding: 6px 0.6rem;
+  font-size: 12.5px;
   font-weight: 800;
+  line-height: 19px; /* whole-px box, so the caps centre */
   background: #ffffff;
   box-shadow: var(--mobile-card-shadow);
   color: rgb(51, 65, 85);

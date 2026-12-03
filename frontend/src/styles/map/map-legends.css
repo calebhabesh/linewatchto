@@ -199,6 +199,7 @@
 
 .desktop-legend-route-badge--ttc .desktop-legend-route-number {
   font-size: 24px;
+  transform: translateY(-0.03em); /* the font's digits sit below its box's middle */
 }
 
 .desktop-legend-route-badge .desktop-legend-route-number {
@@ -738,8 +739,8 @@
   justify-content: center;
   flex-shrink: 0;
   gap: 4px;
-  min-width: 22px;
-  height: 22px;
+  min-width: 23px;
+  height: 23px;
   padding: 0 5px;
   border: 1px solid #16a34a;
   border-radius: 6px;
@@ -747,7 +748,7 @@
   color: #fff;
   font-size: 12px;
   font-weight: 800;
-  line-height: 1;
+  line-height: 13px; /* odd like the 23px box, so the digits centre */
   font-variant-numeric: tabular-nums;
 }
 
