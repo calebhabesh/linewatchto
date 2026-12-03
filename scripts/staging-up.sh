@@ -28,6 +28,9 @@ linewatch_staging_compose "${COMPOSE_ARGS[@]}" ps
 cat <<EOF
 LineWatchTO staging is running.
 
+Build label:
+  $LINEWATCH_STAGING_BUILD_LABEL
+
 Local URL:
   $(linewatch_staging_local_origin)
 

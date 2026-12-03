@@ -293,6 +293,75 @@ EOF
   assert_contains "$(cat "$log")" "scripts/smoke-deploy.mjs"
 }
 
+make_label_repo() {
+  local repo="$1"
+
+  mkdir "$repo"
+  git -C "$repo" init -q
+  printf 'tracked\n' > "$repo/tracked.txt"
+  git -C "$repo" add tracked.txt
+  git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
+    commit -q -m initial
+}
+
+label_for_repo() {
+  (
+    unset LINEWATCH_STAGING_BUILD_LABEL
+    LINEWATCH_ROOT_DIR="$1" linewatch_staging_build_label
+  )
+}
+
+test_build_label_names_clean_commit() {
+  local repo="$TEST_TMP/label-clean"
+  local short_sha
+
+  make_label_repo "$repo"
+  short_sha="$(git -C "$repo" rev-parse --short HEAD)"
+
+  assert_equals "$(label_for_repo "$repo")" "staging-$short_sha"
+}
+
+test_build_label_marks_uncommitted_changes() {
+  local repo="$TEST_TMP/label-modified"
+  local short_sha
+  local label
+
+  make_label_repo "$repo"
+  short_sha="$(git -C "$repo" rev-parse --short HEAD)"
+  printf 'changed\n' > "$repo/tracked.txt"
+  label="$(label_for_repo "$repo")"
+
+  [[ "$label" =~ ^staging-${short_sha}-dirty-[0-9]{14}$ ]] || fail "unexpected dirty label: $label"
+}
+
+test_build_label_marks_untracked_files() {
+  local repo="$TEST_TMP/label-untracked"
+  local short_sha
+  local label
+
+  make_label_repo "$repo"
+  short_sha="$(git -C "$repo" rev-parse --short HEAD)"
+  printf 'new\n' > "$repo/untracked.txt"
+  label="$(label_for_repo "$repo")"
+
+  [[ "$label" =~ ^staging-${short_sha}-dirty-[0-9]{14}$ ]] || fail "unexpected dirty label: $label"
+}
+
+test_build_label_prefers_shell_override() {
+  local repo="$TEST_TMP/label-override"
+
+  make_label_repo "$repo"
+  printf 'changed\n' > "$repo/tracked.txt"
+
+  assert_equals \
+    "$(LINEWATCH_ROOT_DIR="$repo" LINEWATCH_STAGING_BUILD_LABEL=staging-pinned linewatch_staging_build_label)" \
+    "staging-pinned"
+}
+
+run_test "staging build label names a clean commit" test_build_label_names_clean_commit
+run_test "staging build label marks uncommitted changes" test_build_label_marks_uncommitted_changes
+run_test "staging build label marks untracked files" test_build_label_marks_untracked_files
+run_test "staging build label prefers a shell override" test_build_label_prefers_shell_override
 run_test "staging Compose wrapper uses isolated project and env" test_compose_wrapper_uses_staging_project_env_and_file
 run_test "staging Compose wrapper exports package app version" test_compose_wrapper_exports_package_app_version
 run_test "staging Compose wrapper allows shell app version override" test_compose_wrapper_allows_shell_app_version_override

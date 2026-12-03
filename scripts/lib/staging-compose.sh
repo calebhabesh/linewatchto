@@ -111,6 +111,7 @@ linewatch_staging_build_label() {
   local root_dir="${LINEWATCH_ROOT_DIR:-$(linewatch_staging_root_dir)}"
   local explicit_label
   local short_sha
+  local timestamp
 
   explicit_label="${LINEWATCH_STAGING_BUILD_LABEL:-}"
   if [[ -n "$explicit_label" ]]; then
@@ -118,11 +119,16 @@ linewatch_staging_build_label() {
     return 0
   fi
 
+  timestamp="$(date -u '+%Y%m%d%H%M%S')"
   short_sha="$(git -C "$root_dir" rev-parse --short HEAD 2>/dev/null || true)"
-  if [[ -n "$short_sha" ]]; then
-    printf 'staging-%s\n' "$short_sha"
+  if [[ -z "$short_sha" ]]; then
+    printf 'staging-%s\n' "$timestamp"
+  elif [[ -n "$(git -C "$root_dir" status --porcelain 2>/dev/null)" ]]; then
+    # Uncommitted and untracked files go into the images, so the commit alone does not name this
+    # build. The time keeps each such build distinct for update checks and ?v= asset URLs.
+    printf 'staging-%s-dirty-%s\n' "$short_sha" "$timestamp"
   else
-    date -u '+staging-%Y%m%d%H%M%S'
+    printf 'staging-%s\n' "$short_sha"
   fi
 }
 
