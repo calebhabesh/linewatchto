@@ -263,9 +263,10 @@
   min-width: 0;
 }
 
-/* The other direction does not have this alert. */
+/* Whether the other direction has this alert too. A long station name is cut short (the title has it). */
 .commute-alert-scope {
   align-items: center;
+  max-width: 100%;
   background: rgba(100, 116, 139, 0.12);
   border-radius: 999px;
   color: var(--muted);
@@ -277,6 +278,18 @@
   line-height: 11px;
   padding: 3px 7px;
   white-space: nowrap;
+}
+
+.commute-alert-scope > * {
+  flex: none;
+}
+
+/* Only the station gives way: "Only" is what the tag is for. */
+.commute-alert-scope > .commute-alert-scope-place {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dark .commute-alert-scope {

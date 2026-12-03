@@ -15,6 +15,7 @@ const verifyEmailPageSource = readFileSync(new URL("../src/app/verify-email/page
 const dashboardDataSource = readFileSync(new URL("../src/app/dashboard-data.ts", import.meta.url), "utf8");
 const savedCommutesSource = readFileSync(new URL("../src/components/SavedCommutesPanel.tsx", import.meta.url), "utf8");
 const savedCommuteCardSource = readFileSync(new URL("../src/components/SavedCommuteCard.tsx", import.meta.url), "utf8");
+const commuteEndpointsSource = readFileSync(new URL("../src/components/CommuteEndpoints.tsx", import.meta.url), "utf8");
 const commuteAlertsSource = readFileSync(new URL("../src/components/CommuteAlerts.tsx", import.meta.url), "utf8");
 const savedCommuteEditorSource = readFileSync(new URL("../src/components/SavedCommuteNotificationRuleEditor.tsx", import.meta.url), "utf8");
 const savedCommuteDraftSource = readFileSync(new URL("../src/components/SavedCommuteRouteDraftEditor.tsx", import.meta.url), "utf8");
@@ -145,8 +146,12 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /commute-leg-toggle/);
     assert.match(savedCommuteCardSource, /saved-commute-card-header/);
     assert.match(savedCommuteCardSource, /saved-commute-card-identity/);
-    // The direction tabs, or a one-way commute's banner, name the ends and carry the status, so
-    // there are no Origin/Destination rows.
+    // Origin (ring) and Destination (red pin) rows name the shown direction's ends above the
+    // direction tabs, or a one-way commute's banner, which carry the status.
+    assert.match(savedCommuteCardSource, /<CommuteEndpoints leg=\{selectedLeg\} \/>\s*\{legs\.length > 1 \? \(\s*<div\s+className="commute-leg-toggle"/);
+    assert.match(commuteEndpointsSource, /Origin:[\s\S]*?\{leg\.fromStationName\}[\s\S]*?Destination:[\s\S]*?\{leg\.toStationName\}/);
+    assert.match(globalCss, /\.saved-commute-endpoint-row\.is-destination \.saved-commute-endpoint-icon \{[^}]*color: var\(--danger\);/);
+    assert.match(globalCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.saved-commute-origin-swap,\s*\.saved-commute-dest-swap \{[^}]*animation: none;/);
     assert.match(savedCommuteCardSource, /function CommuteStatusPills/);
     // Only the Compact row shows the pills; the open card's status is its direction tabs.
     assert.equal(savedCommuteCardSource.match(/<CommuteStatusPills commute=\{commute\} \/>/g)?.length, 1);
@@ -154,9 +159,8 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /commuteStatusPills\(commuteLegs\(commute\)\.map\(commuteLegStatus\)\)/);
     assert.match(savedCommuteCardSource, /status-pill saved-commute-status-pill/);
     assert.doesNotMatch(savedCommuteCardSource, /saved-commute-current-impact-badge/);
-    assert.doesNotMatch(savedCommuteCardSource, /saved-commute-endpoint/);
-    assert.doesNotMatch(globalCss, /\.saved-commute-(current-impact-badge|endpoint|origin-swap|dest-swap)/);
-    assert.match(savedCommuteCardSource, /\{selectedLeg\.fromStationName\} → \{selectedLeg\.toStationName\}/);
+    assert.doesNotMatch(globalCss, /\.saved-commute-current-impact-badge/);
+    assert.match(savedCommuteCardSource, /<span className="commute-leg-label">To \{selectedLeg\.toStationName\}<\/span>/);
     assert.match(
       globalCss,
       /\.saved-commute-card-header\s*\{(?=[^}]*align-items:\s*flex-start;)(?=[^}]*display:\s*flex;)(?=[^}]*flex-wrap:\s*nowrap;)(?=[^}]*justify-content:\s*space-between;)[^}]*\}/s,
@@ -249,9 +253,11 @@ describe("account UI source", () => {
       assert.match(globalCss, new RegExp(`\\.commute-alert-group\\.tone-${tone}\\s*\\{`));
       assert.match(globalCss, new RegExp(`\\.dark \\.commute-alert-group\\.tone-${tone}\\s*\\{`));
     }
-    // Only an alert on one of the two trips says so.
-    assert.match(commuteAlertsSource, /impactDirectionScope\(impact, leg\.id, legs\) === "this-direction"/);
-    assert.doesNotMatch(commuteAlertsSource, /Both Trips/);
+    // Each alert says whether it is on one trip (named by where it goes) or both.
+    assert.match(commuteAlertsSource, /const scope = impactDirectionScope\(impact, leg\.id, legs\)/);
+    assert.match(commuteAlertsSource, /To \{leg\.toStationName\}<\/span>\{" "\}\s*<span>Only<\/span>/);
+    assert.match(commuteAlertsSource, /Both Directions/);
+    assert.doesNotMatch(commuteAlertsSource, /This Trip Only/);
     // Unknown impacts are never called clear.
     assert.match(commuteAlertsSource, /const heading = unknown \? status\.label/);
     // What a line opens eases open and shut, and its room is inside the height that eases.

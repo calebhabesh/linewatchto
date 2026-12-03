@@ -3,7 +3,10 @@
  *
  * Covers saved commute cards (.commute-card, .saved-commute-card-header,
  * .saved-commute-card-identity, .saved-commute-title-icon, .saved-commute-status-pill,
- * .saved-commute-collapse-button), panel body container (.commute-grid), the compact list's rows
+ * .saved-commute-collapse-button), the shown direction's ends and their swap (.saved-commute-endpoints,
+ * .saved-commute-endpoint-row, .saved-commute-endpoint-icon, .saved-commute-endpoint-connector,
+ * .saved-commute-endpoint-prefix, .saved-commute-endpoint-station, .saved-commute-station-text,
+ * .saved-commute-origin-swap, .saved-commute-dest-swap), panel body container (.commute-grid), the compact list's rows
  * (.saved-commute-compact, .saved-commute-compact-toggle, .saved-commute-compact-title,
  * .saved-commute-compact-meta, .saved-commute-compact-time, .saved-commute-density-toggle),
  * card status tones (.commute-card.danger,
@@ -243,6 +246,126 @@
 .saved-commute-compact-toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* The shown direction's ends: a ring for the origin, a red pin for the destination, dots between.
+   A direction switch slides the names past each other (transform and opacity only). */
+.saved-commute-endpoints {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.6rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.saved-commute-endpoint-row {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.saved-commute-endpoint-icon,
+.saved-commute-endpoint-connector {
+  align-items: center;
+  display: flex;
+  flex: 0 0 16px;
+  justify-content: center;
+  width: 16px;
+}
+
+.saved-commute-endpoint-icon {
+  height: 16px;
+}
+
+.saved-commute-endpoint-icon svg {
+  height: 14px;
+  width: 14px;
+}
+
+.saved-commute-endpoint-row.is-origin .saved-commute-endpoint-icon {
+  color: #334155;
+}
+
+.saved-commute-endpoint-row.is-destination .saved-commute-endpoint-icon {
+  color: var(--danger);
+}
+
+.saved-commute-endpoint-row.is-destination .saved-commute-endpoint-icon svg {
+  transform: translateY(1px);
+}
+
+.saved-commute-endpoint-connector {
+  color: #64748b;
+  height: 15px;
+}
+
+.saved-commute-endpoint-connector svg {
+  height: 14px;
+  width: 4px;
+}
+
+.dark .saved-commute-endpoint-row.is-origin .saved-commute-endpoint-icon {
+  color: #cbd5e1;
+}
+
+.dark .saved-commute-endpoint-connector {
+  color: #ffffff;
+}
+
+.saved-commute-endpoint-prefix {
+  color: var(--muted);
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.saved-commute-endpoint-station {
+  color: var(--text);
+  flex: 1 1 0%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.saved-commute-station-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes commuteOriginSwapIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes commuteDestSwapIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.saved-commute-origin-swap {
+  animation: commuteOriginSwapIn 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.saved-commute-dest-swap {
+  animation: commuteDestSwapIn 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Compact list rows: the name, then status and the selected direction's trip time; the row opens the card. */
@@ -2577,6 +2700,8 @@
 .motion-paused .saved-commute-impact-content,
 .motion-paused .saved-commute-impact-summary-chips-row,
 .motion-paused .commute-leg-glider,
+.motion-paused .saved-commute-origin-swap,
+.motion-paused .saved-commute-dest-swap,
 .motion-paused .commute-toast-success {
   transition: none;
   animation: none;
@@ -2588,7 +2713,9 @@
   .saved-commute-impact-content-wrapper,
   .saved-commute-impact-content,
   .saved-commute-impact-summary-chips-row,
-  .commute-leg-glider {
+  .commute-leg-glider,
+  .saved-commute-origin-swap,
+  .saved-commute-dest-swap {
     transition: none;
     animation: none;
   }

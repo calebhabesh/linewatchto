@@ -19,6 +19,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { CommuteAlerts } from "./CommuteAlerts";
+import { CommuteEndpoints } from "./CommuteEndpoints";
 import { CommuteLegSwitch } from "./CommuteLegSwitch";
 import { AccountNetworkBadge } from "./CommuteRouteLabel";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
@@ -677,6 +678,8 @@ export function SavedCommuteCard({
           ) : null}
         </div>
 
+        <CommuteEndpoints leg={selectedLeg} />
+
         {legs.length > 1 ? (
           <div
             className="commute-leg-toggle"
@@ -715,9 +718,9 @@ export function SavedCommuteCard({
               className="commute-single-leg-banner"
               data-selected-state={legTabLook(selectedLegStatus)}
               data-leg-tone={selectedLegStatus.tone}
-              title={`${selectedLeg.fromStationName} → ${selectedLeg.toStationName}: ${legStatusText(selectedLegStatus)}`}
+              title={`To ${selectedLeg.toStationName}: ${legStatusText(selectedLegStatus)}`}
             >
-              <span className="commute-leg-label">{selectedLeg.fromStationName} → {selectedLeg.toStationName}</span>
+              <span className="commute-leg-label">To {selectedLeg.toStationName}</span>
               <LegStatusBadge status={selectedLegStatus} />
             </div>
           </div>

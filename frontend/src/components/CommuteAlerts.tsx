@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, ArrowRight, Bus, ChevronDown, CircleCheck, CircleHelp, Clock, Construction, MapPinned } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Bus, ChevronDown, CircleCheck, CircleHelp, Clock, Construction, MapPin, MapPinned } from "lucide-react";
 
 import {
   commuteAlertGroups,
@@ -110,17 +110,23 @@ function AlertRow({ row, quiet, commute, leg, legs, onView }: {
     ...(cause ? [{ key: "cause", label: "Cause", text: title.startsWith("Planned") ? cause.replace(/^Planned\s+/i, "") : cause }] : []),
     ...(facts?.shuttle ? [{ key: "shuttle", icon: <Bus size={12} aria-hidden="true" />, label: null, text: "Shuttle Buses" }] : []),
   ];
-  const oneWay = impactDirectionScope(impact, leg.id, legs) === "this-direction";
+  const scope = impactDirectionScope(impact, leg.id, legs);
   return (
     <li className="commute-alert-row" data-kind={impact.kind}>
       <span className="commute-alert-icon" aria-hidden="true"><ImpactIcon impact={impact} quiet={quiet} /></span>
       <div className="commute-alert-text">
         <p className="commute-alert-title">
           <span>{title}</span>
-          {oneWay ? (
-            <em className="commute-alert-scope">
-              <ArrowRight size={11} strokeWidth={2.75} aria-hidden="true" />
-              This Trip Only
+          {scope === "this-direction" ? (
+            <em className="commute-alert-scope" title={`Affects trips to ${leg.toStationName} only`}>
+              <MapPin size={11} strokeWidth={2.75} aria-hidden="true" />
+              <span className="commute-alert-scope-place">To {leg.toStationName}</span>{" "}
+              <span>Only</span>
+            </em>
+          ) : scope === "both-directions" ? (
+            <em className="commute-alert-scope" title="Affects trips in both directions">
+              <ArrowLeftRight size={11} strokeWidth={2.75} aria-hidden="true" />
+              <span>Both Directions</span>
             </em>
           ) : null}
         </p>

@@ -4895,8 +4895,8 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(affectingBox.getByText("Suspended", { exact: true })).toBeVisible();
   await expect(affectingBox.getByText("Planned Closure · In Effect", { exact: true })).toBeVisible();
   await expect(affectingBox.getByText(/Stub Station/).first()).toBeVisible();
-  // The return trip has neither alert, so each row says it is on this direction only.
-  await expect(affectingBox.getByText("This Trip Only", { exact: true })).toHaveCount(2);
+  // The return trip has neither alert, so each row says it is on the trip to Union only.
+  await expect(affectingBox.getByText("To Union Only", { exact: true })).toHaveCount(2);
   await expect(affectingBox.getByRole("button", { name: /^View Suspension on the map for Morning commute$/ })).toContainText("View Alert");
 
   // No status in the open card's header (the tabs carry it), and no separate impact badge.
