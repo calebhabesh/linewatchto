@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  compactDisruptionWhen,
   dashboardDisruptionFacts,
   matchedImpactFacts,
   plannedClosureWhen,
@@ -88,5 +89,25 @@ describe("Active Disruptions row facts", () => {
     }), { when: "Mon, Nov 16 – Wed, Nov 18 · 11:00 PM – 3:30 AM", cause: null, shuttle: false, reducedSpeed: null });
     assert.match(matchedImpactFacts({ kind: "delay", status: "current", startedAt: "2026-11-16T23:12:00Z" }).when, /^Started /);
     assert.equal(matchedImpactFacts({ kind: "delay", status: "current" }), null);
+  });
+});
+
+describe("a row's when, as My Commutes' alert boxes write it", () => {
+  // Wed Dec 2 2026, 6 PM in Toronto.
+  const now = Date.parse("2026-12-02T23:00:00Z");
+  const plain = (when) => compactDisruptionWhen(when, now).replace(/\u00a0/g, " ");
+
+  it("drops :00 and a range's spaces, and the date of a moment today", () => {
+    assert.equal(plain("Started Wed, Dec 2 · 4:40 PM"), "Started 4:40 PM");
+    assert.equal(plain("Started Tue, Dec 1 · 11:00 PM"), "Started Tue, Dec 1 · 11 PM");
+    assert.equal(plain("Nights Mon, Dec 7 – Wed, Dec 9 · 11:00 PM – 3:30 AM"), "Nights Mon, Dec 7 – Wed, Dec 9 · 11 PM–3:30 AM");
+    // A series that starts today keeps its dates.
+    assert.equal(plain("Wed, Dec 2 – Thu, Dec 3 · 11:00 PM – 5:00 AM"), "Wed, Dec 2 – Thu, Dec 3 · 11 PM–5 AM");
+    assert.equal(plain("Sat, Dec 12 · All Day"), "Sat, Dec 12 · All Day");
+  });
+
+  it("reads the moments the app formats, with their no-break spaces", () => {
+    const facts = matchedImpactFacts({ kind: "suspension", status: "current", startedAt: "2026-12-02T21:40:00Z" });
+    assert.equal(plain(facts.when), "Started 4:40 PM");
   });
 });

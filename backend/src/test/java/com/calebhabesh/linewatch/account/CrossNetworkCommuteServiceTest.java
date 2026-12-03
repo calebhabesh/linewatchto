@@ -202,6 +202,30 @@ class CrossNetworkCommuteServiceTest {
     }
 
     @Test
+    void eachPartJudgesAnAlertOnItsOwnTripAndAnUnknownNetworkIsNeverHiddenByOneThatMissesTheTrip() {
+        // Fri 10:30 AM. The morning trip times ended at 9:30, but a rider who set off then reaches the
+        // TTC part after the GO ride and the walk, so the delay is on their way. The trip home is at 3 PM.
+        when(regionalImpacts.impactFor(any())).thenReturn(staleRegional());
+        when(ttcImpacts.impactFor(any())).thenReturn(new CommuteResponses.ImpactResponse(
+            "affected", "minor", "Affected now", "", List.of(lineOneDelay())));
+        when(ttcImpacts.responseForMatches(any(), any())).thenAnswer(invocation -> new CommuteResponses.ImpactResponse(
+            "affected", "minor", "", "", invocation.getArgument(1)));
+
+        AccountResponses.SavedCommuteResponse response = service.create(account, crossRequest("milton", "dundas", null));
+
+        assertThat(response.outboundLeg().impact().matchedImpacts()).singleElement()
+            .satisfies(match -> assertThat(match.tripReach()).isEqualTo("trip"));
+        assertThat(response.outboundLeg().impact().status()).isEqualTo("affected");
+        assertThat(response.outboundLeg().nextTrip().impactIds()).containsExactly("delay-line-1");
+        assertThat(response.outboundLeg().nextTrip().startsAt()).isEqualTo(Instant.parse("2026-06-05T10:30:00Z"));
+
+        assertThat(response.returnLeg().impact().matchedImpacts()).singleElement()
+            .satisfies(match -> assertThat(match.tripReach()).isEqualTo("now"));
+        assertThat(response.returnLeg().impact().status()).isEqualTo("unavailable");
+        assertThat(response.returnLeg().nextTrip().impactIds()).isEmpty();
+    }
+
+    @Test
     void rejectsTheTwoStationsOfOneTransferPoint() {
         assertThatThrownBy(() -> service.create(account, crossRequest("union", "union", null)))
             .isInstanceOfSatisfying(AccountException.class, error -> assertThat(error.getError()).isEqualTo("same_station"));

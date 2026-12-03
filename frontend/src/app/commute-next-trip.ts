@@ -35,14 +35,16 @@ function clockRange(start: number, end: number) {
 /**
  * When the leg's next trip is, in Toronto time, as its window (a trip is one day's window, not one
  * train): "3–7 PM" while it is under way, else "Today 3–7 PM", "Tomorrow 6:30–9:30 AM",
- * "Mon 6:30–9:30 AM" within the week, or "Mon, Dec 7 · 6:30–9:30 AM". Null for trip times covering
+ * "Mon 6:30–9:30 AM" within the week, or "Mon, Dec 7 · 6:30–9:30 AM". It stays under way until a
+ * rider who set off at the end of it would be there (`lastArrivalAt`). Null for trip times covering
  * whole days, or a trip already over (the response is due a refresh).
  */
 export function formatNextTrip(trip: AccountCommuteNextTrip | null | undefined, now: number = Date.now()) {
   if (!trip || trip.allDay) return null;
   const start = Date.parse(trip.startsAt);
   const end = Date.parse(trip.endsAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return null;
+  const over = Date.parse(trip.lastArrivalAt ?? trip.endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(over) || over <= now) return null;
   const times = clockRange(start, end);
   if (start <= now) return { underway: true, when: times };
   const days = torontoDayNumber(start) - torontoDayNumber(now);
@@ -55,27 +57,25 @@ function tripDay(start: number, days: number) {
 }
 
 export type FirstAffectedTripText = {
-  /** The row's label: "First Trip Affected", or "First Day Affected" for whole-day trip times. */
-  label: string;
-  /** The row's value: "Fri 6:30–9:30 AM · In 4 Days". */
-  when: string;
   /** Toronto days until the trip (0 today). */
   days: number;
-  /** How soon, after the notice's "… in Effect": "Today", "Tomorrow", "in 4 Days", "During This Trip". */
-  countdown: string;
-  /** The notice's sentence: "Your Fri 6:30–9:30 AM trip will be affected". */
-  headline: string;
+  /** Which of the rider's trips it is, as its alert box is headed: "Affects Your Trip on Sat, Dec 5". */
+  standing: string;
+  /** How soon, beside that: "Today", "Tomorrow", "In 3 Days". Null for the trip under way. */
+  when: string | null;
+  /** The trip's day, for the direction's tab: "Today", "Sat, Dec 5". */
+  day: string;
 };
+
+const monthDayFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO, month: "short", day: "numeric" });
 
 /**
  * When upcoming planned work first reaches the leg's trips (the backend's firstAffectedTrips), in
- * Toronto time: the day, as the next trip names it, and the trip's times (its window, start to end,
- * as the trip-times line shows them: a trip is one day's window, not one train), with how many
- * days off it is from two days out: "Tomorrow 6:30–9:30 AM", "Fri 6:30–9:30 AM · In 4 Days",
- * "Mon, Dec 14 · 6:30–9:30 AM · In 14 Days", or "Current Trip" when it reaches the trip under way.
- * Trip times covering whole days name the day ("First Day Affected": "Fri, Dec 4 · In 4 Days").
- * Days are Toronto calendar days, so a trip the next day is "Tomorrow" however few hours off.
- * Null for a trip already over or none sent.
+ * Toronto time: "Affects Your Trip on Sat, Dec 5", "In 3 Days". Today's trip needs no day ("Affects
+ * Your Trip", "Today"). The weekday and the date both: riders know some days by their date (an exam,
+ * a shift), others by their weekday. The one under way is
+ * "Affects This Trip". Trip times covering whole days say "Trips". Days are Toronto calendar days, so
+ * a trip the next day is "Tomorrow" however few hours off. Null for a trip already over or none sent.
  */
 export function formatFirstAffectedTrip(
   trip: AccountCommuteFirstAffectedTrip | null | undefined,
@@ -86,32 +86,14 @@ export function formatFirstAffectedTrip(
   const end = Date.parse(trip.endsAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return null;
   const days = Math.max(0, torontoDayNumber(start) - torontoDayNumber(now));
-  const inDays = days >= 2 ? ` · In ${days} Days` : "";
-  const countdown = days === 0 ? "Today" : days === 1 ? "Tomorrow" : `in ${days} Days`;
-  if (trip.allDay) {
-    const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : dateFormat.format(start);
-    const on = days === 0 ? "today" : days === 1 ? "tomorrow" : `on ${dateFormat.format(start)}`;
-    return { label: "First Day Affected", when: `${day}${inDays}`, days, countdown, headline: `Your trips ${on} will be affected` };
-  }
-  if (start <= now) {
-    return {
-      label: "First Trip Affected",
-      when: "Current Trip",
-      days,
-      countdown: "During This Trip",
-      headline: "Your trip under way will be affected",
-    };
-  }
-  const times = clockRange(start, end);
-  const yourTrip = days === 0 ? `Your ${times} trip today`
-    : days === 1 ? `Your ${times} trip tomorrow`
-      : days < 7 ? `Your ${weekdayFormat.format(start)} ${times} trip`
-        : `Your ${times} trip on ${dateFormat.format(start)}`;
+  if (!trip.allDay && start <= now) return { days, standing: "Affects This Trip", when: null, day: "Today" };
+  // No-break spaces: a narrow box wraps before the date, never inside it.
+  const date = monthDayFormat.format(start).replace(" ", "\u00a0");
+  const named = days === 0 ? null : `${weekdayFormat.format(start)},\u00a0${date}`;
   return {
-    label: "First Trip Affected",
-    when: `${tripDay(start, days)} ${times}${inDays}`,
     days,
-    countdown,
-    headline: `${yourTrip} will be affected`,
+    standing: `Affects Your ${trip.allDay ? "Trips" : "Trip"}${named ? ` on ${named}` : ""}`,
+    when: days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} Days`,
+    day: named ?? "Today",
   };
 }

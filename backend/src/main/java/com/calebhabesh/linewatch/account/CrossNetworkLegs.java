@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.account;
 
+import com.calebhabesh.linewatch.commute.CommuteImpactService;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -8,9 +9,9 @@ import java.util.List;
 /**
  * A cross-network leg's status from its parts' statuses. Each part is matched only by its own
  * network's source, and a part whose source is missing or stale ({@code unavailable}) is unknown,
- * not clear: the leg is clear only when every part is, a known current impact still shows as
- * affected, and otherwise an unknown part makes the leg unavailable (planned work on the other part
- * stays listed). Travel time adds the parts' times and extra-time ranges over the whole path.
+ * not clear: the leg is clear only when every part is, a known current impact that reaches the leg's
+ * trips still shows as affected, and otherwise an unknown part makes the leg unavailable (what is on
+ * the other part stays listed). Travel time adds the parts' times and extra-time ranges over the whole path.
  */
 final class CrossNetworkLegs {
     private static final int MAX_EXTRA_SECONDS = 3600;
@@ -49,7 +50,7 @@ final class CrossNetworkLegs {
         List<CommuteResponses.MatchedImpactResponse> counted = matches.stream()
             .filter(match -> !match.ignoredByRule())
             .toList();
-        boolean hasCurrent = counted.stream().anyMatch(match -> "current".equals(match.status()));
+        boolean hasCurrent = counted.stream().anyMatch(CommuteResponses.MatchedImpactResponse::reachesTripNow);
         String unknownDetail = unknown.stream()
             .map(part -> SavedCommuteRoutes.networkName(part.networkId()) + " impacts are unavailable"
                 + (part.impact() == null || part.impact().detail() == null ? "." : ": " + part.impact().detail()))
@@ -66,9 +67,13 @@ final class CrossNetworkLegs {
                 "unavailable", "unavailable", "Impact data unavailable",
                 join(counted.isEmpty() ? "" : detail(counted, false), unknownDetail), matches, estimate);
         }
-        if (!counted.isEmpty()) {
+        if (counted.stream().anyMatch(CommuteImpactService::plannedForTrips)) {
             return new CommuteResponses.ImpactResponse(
                 "planned", topSeverity(counted), "Planned impact", detail(counted, false), matches, estimate);
+        }
+        if (!counted.isEmpty()) {
+            return new CommuteResponses.ImpactResponse(
+                "live", topSeverity(counted), CommuteImpactService.LIVE_LABEL, CommuteImpactService.LIVE_DETAIL, matches, estimate);
         }
         return new CommuteResponses.ImpactResponse(
             "clear", "clear", matches.isEmpty() ? "Clear" : "Clear by filters",

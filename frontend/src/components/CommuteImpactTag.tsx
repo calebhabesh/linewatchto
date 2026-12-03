@@ -7,8 +7,8 @@ import { commuteTagLabel } from "../app/upcoming-advisory-preview";
  * My Commutes' green icon in a green-tinted circle with a small red "affected"
  * dot, in an incident card's top-right corner (an upcoming card's title row,
  * beside its countdown). Named "Affects Work" or "Affects 2 of My Commutes" for
- * screen readers and, with the commutes listed, on hover. Upcoming work that
- * meets its commutes only outside their trip times draws the icon and its dot grey
+ * screen readers and, with the commutes listed, on hover. One that misses its
+ * commutes' trips draws the icon and its dot grey
  * ("On Work Commute, Outside Trip Times"). Nothing when it touches none.
  */
 export function CommuteImpactTag({ commutes }: { commutes: ImpactCommute[] | undefined }) {

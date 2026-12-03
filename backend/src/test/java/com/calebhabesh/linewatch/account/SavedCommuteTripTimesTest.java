@@ -113,11 +113,15 @@ class SavedCommuteTripTimesTest {
         // Tuesday night's work runs to 7:00 AM Wednesday; Monday night's ends first.
         assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(monNight, tueNightLate), false))).isTrue();
         assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, planned(List.of(monNight, thuEvening), false))).isFalse();
-        // In effect now always counts; outside the trip times or a filtered type never does.
+        // In effect now counts unless it was judged not to reach the trip (SavedCommuteTripReach); a
+        // filtered type or work outside the trip times never does.
         CommuteResponses.MatchedImpactResponse delay = new CommuteResponses.MatchedImpactResponse(
             "d", "delay", "current", "minor", "Delay", "line-1", "1", null, null, null, "TTC", List.of(), List.of(),
             null, null, null, "active-now", null, false);
         assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay)).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay.withTripReach("trip"))).isTrue();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay.withTripReach("soon"))).isFalse();
+        assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay.withTripReach("now"))).isFalse();
         assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday, delay.withIgnoredByRule(true))).isFalse();
         assertThat(SavedCommuteTripTimes.meetsOccurrence(wednesday,
             planned(List.of(tueNightLate), true).withOutsideTripTimes(true))).isFalse();

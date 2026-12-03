@@ -486,12 +486,15 @@ class SavedCommuteServiceTest {
         assertThat(response.outboundLeg().nextTrip()).satisfies(trip -> {
             assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-08T10:30:00Z"));
             assertThat(trip.endsAt()).isEqualTo(Instant.parse("2026-06-08T13:30:00Z"));
+            assertThat(trip.lastArrivalAt()).isEqualTo(trip.endsAt().plusSeconds(response.outboundLeg().path().estimatedTravelSeconds()));
             assertThat(trip.allDay()).isFalse();
-            assertThat(trip.impactIds()).containsExactly("delay-now", "closure-monday");
+            // Friday's delay says nothing about Monday's trip.
+            assertThat(trip.impactIds()).containsExactly("closure-monday");
         });
+        assertThat(response.outboundLeg().impact().matchedImpacts().getFirst().tripReach()).isEqualTo("now");
         assertThat(response.returnLeg().nextTrip()).satisfies(trip -> {
             assertThat(trip.startsAt()).isEqualTo(Instant.parse("2026-06-05T19:00:00Z"));
-            assertThat(trip.impactIds()).containsExactly("delay-now");
+            assertThat(trip.impactIds()).isEmpty();
         });
         // Upcoming work names the first trip it reaches; the delay in effect and work outside the trip times do not.
         assertThat(response.outboundLeg().firstAffectedTrips())

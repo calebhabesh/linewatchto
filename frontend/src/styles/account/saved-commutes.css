@@ -7,19 +7,19 @@
  * (.saved-commute-compact, .saved-commute-compact-toggle, .saved-commute-compact-title,
  * .saved-commute-compact-meta, .saved-commute-compact-time, .saved-commute-density-toggle),
  * card status tones (.commute-card.danger,
- * .commute-card.warning, .commute-card.ok, .commute-card.filtered), active commute disruption disclosures,
- * summary chips, and matched impact rows (.saved-commute-impact-disclosure, .saved-commute-impact-summary,
+ * .commute-card.warning, .commute-card.ok, .commute-card.filtered), the disruption summary and list My Stations
+ * shows (.saved-commute-impact-disclosure, .saved-commute-impact-summary,
  * .saved-commute-impact-summary-heading, .saved-commute-impact-summary-icon, .saved-commute-impact-total,
  * .saved-commute-impact-summary-chips, .saved-commute-impact-summary-chip, .saved-commute-impact-summary-action,
- * .saved-commute-impact-content-wrapper, .saved-commute-impact-content, .saved-commute-impact-list,
- * .saved-commute-impact-icon, .saved-commute-impact-copy, .saved-commute-impact-details,
- * .saved-commute-impact-heading, .saved-commute-impact-filter-note, .saved-commute-impact-ignored,
- * .saved-commute-impact-quiet-toggle, .saved-commute-impact-clear),
+ * .saved-commute-impact-list, .saved-commute-impact-icon, .saved-commute-impact-copy,
+ * .saved-commute-impact-details, .saved-commute-impact-heading; a commute's own alerts are in
+ * commute-alerts.css), the body both open in place (.saved-commute-impact-content-wrapper,
+ * .saved-commute-impact-content),
  * route actions, stop toggle, edit button, and map actions (.commute-route-actions,
  * .commute-route-stop-toggle, .commute-route-edit-button, .saved-commute-map-action), leg monitoring
  * toggle, glider, and direction banners (.commute-leg-toggle, .commute-leg-glider,
  * .commute-single-leg-container, .commute-single-leg-banner, .commute-leg-status-icon, .commute-leg-label,
- * .commute-leg-badge, .leg-btn-danger, .leg-btn-warning, .leg-btn-planned, .leg-btn-clear, .leg-btn-filtered,
+ * .commute-leg-badge, .commute-leg-live-dot, .commute-leg-stage, .commute-leg-panel, .leg-btn-maybe, .leg-btn-live, .leg-btn-danger, .leg-btn-warning, .leg-btn-clear, .leg-btn-filtered,
  * .leg-btn-unavailable), the selected leg's trip time (.saved-commute-trip, .saved-commute-trip-time,
  * .saved-commute-trip-time-value, .saved-commute-trip-time-separator, .saved-commute-trip-extra,
  * .saved-commute-next-trip, .saved-commute-trip-context, .saved-commute-trip-breakdown,
@@ -139,7 +139,8 @@
   filter: none;
 }
 
-.commute-card.danger {
+.commute-card.danger,
+.commute-card.planned {
   border-left-color: var(--danger);
 }
 
@@ -154,11 +155,6 @@
 .commute-card.filtered {
   border-left-color: var(--quiet);
 }
-
-.commute-card.planned {
-  border-left-color: var(--planned);
-}
-
 .commute-card.neutral {
   border-left-color: var(--quiet);
 }
@@ -192,37 +188,31 @@
   white-space: nowrap;
 }
 
-.commute-card .saved-commute-status-pill.tone-danger {
+.commute-card .saved-commute-status-pill.tone-danger,
+.commute-card .saved-commute-status-pill.tone-planned {
   background: rgba(255, 69, 69, 0.12);
   color: var(--danger);
 }
 
-.commute-card .saved-commute-status-pill.tone-warning {
+.commute-card .saved-commute-status-pill.tone-warning,
+.commute-card .saved-commute-status-pill.tone-maybe {
   background: rgba(255, 159, 28, 0.12);
   color: var(--warning);
 }
-
-.commute-card .saved-commute-status-pill.tone-planned {
-  background: rgba(37, 99, 235, 0.1);
-  color: var(--planned);
-}
-
-.dark .commute-card .saved-commute-status-pill.tone-planned {
-  background: rgba(74, 163, 255, 0.14);
-}
-
 .commute-card .saved-commute-status-pill.tone-clear {
   background: rgba(48, 209, 117, 0.12);
   color: var(--ok);
 }
 
 .commute-card .saved-commute-status-pill.tone-filtered,
+.commute-card .saved-commute-status-pill.tone-live,
 .commute-card .saved-commute-status-pill.tone-unavailable {
   background: rgba(100, 116, 139, 0.14);
   color: var(--quiet);
 }
 
 .dark .commute-card .saved-commute-status-pill.tone-filtered,
+.dark .commute-card .saved-commute-status-pill.tone-live,
 .dark .commute-card .saved-commute-status-pill.tone-unavailable {
   background: rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
@@ -405,8 +395,7 @@
   font-weight: 850;
   line-height: 1.25;
   margin-top: 0;
-  /* It names the direction ("Affecting Trips to Vaughan Metropolitan Centre"): up to two lines
-     beside its icon and count, so the station is read rather than cut; longer still truncates. */
+  /* Up to two lines beside its icon and count, so it is read rather than cut; longer still truncates. */
   -webkit-box-orient: vertical;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -547,61 +536,10 @@
   color: #3b82f6;
 }
 
-/* My Commutes: what lies on the route but misses the rider's trips (outside trip times, or an
-   alert type the route's filters ignore). */
-.saved-commute-impact-summary-chip.kind-quiet {
-  background: rgba(100, 116, 139, 0.08);
-  border-color: rgba(148, 163, 184, 0.3);
-  color: var(--muted);
-  font-weight: 750;
-}
-
-/* A card's dividers (above and below its disruptions) keep --divider-gap on each side, open or
-   closed. These cards set the standard every seam follows. */
-.commute-card .commute-disruptions {
-  margin-top: var(--divider-gap);
-}
-
-.commute-card .commute-disruptions > .saved-commute-impact-summary {
-  padding-bottom: var(--divider-gap);
-  padding-top: var(--divider-gap);
-}
-
-.commute-card .commute-disruptions[open] .saved-commute-impact-content > :last-child {
-  margin-bottom: 0.25rem;
-}
-
+/* A card's dividers keep --divider-gap on each side. These cards set the standard every seam follows. */
 .commute-card .saved-commute-rule-summary,
 .commute-card .saved-commute-rule-editor {
   margin-top: var(--divider-gap);
-}
-
-/* A leg with nothing on its route: the disclosure's heading line, with nothing to open. */
-.commute-card .saved-commute-impact-clear {
-  align-items: center;
-  border-bottom: 1px solid var(--divider-color);
-  border-image: var(--divider-seam) 1;
-  border-top: 1px solid var(--divider-color);
-  display: flex;
-  gap: 0.45rem;
-  margin: var(--divider-gap) 0 0;
-  padding: var(--divider-gap) 0;
-}
-
-.saved-commute-impact-clear strong {
-  font-size: 0.98rem;
-  font-weight: 850;
-  line-height: 1.25;
-  margin-top: 0;
-}
-
-.saved-commute-impact-summary-icon.is-clear {
-  color: var(--ok);
-}
-
-.saved-commute-impact-summary-icon.is-filtered,
-.saved-commute-impact-summary-icon.is-unknown {
-  color: var(--quiet);
 }
 
 .saved-commute-impact-summary-action {
@@ -619,8 +557,9 @@
   grid-row: 1;
   justify-self: end;
   margin-top: 1px;
-  min-height: 28px;
-  padding: 0.25rem 0.35rem 0.25rem 0.7rem;
+  line-height: 15px;
+  min-height: 29px;
+  padding: 5px 0.35rem 5px 0.7rem;
   text-transform: uppercase;
   transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease;
   user-select: none;
@@ -643,71 +582,23 @@
 .saved-commute-impact-summary-chevron {
   color: currentColor;
   flex: 0 0 auto;
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-summary-action-collapsed {
-  display: none;
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-summary-action-expanded {
-  display: inline;
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-summary-chevron {
-  transform: rotate(180deg);
-}
-
-.saved-commute-impact-disclosure.collapsing .saved-commute-impact-summary-action-collapsed {
-  display: inline;
-}
-
-.saved-commute-impact-disclosure.collapsing .saved-commute-impact-summary-action-expanded {
-  display: none;
-}
-
-.saved-commute-impact-disclosure.collapsing .saved-commute-impact-summary-chevron {
-  transform: rotate(0deg);
+  transition: transform var(--disclosure-motion);
 }
 
 .saved-commute-impact-content-wrapper {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: grid-template-rows var(--disclosure-motion);
   overflow: hidden;
   will-change: grid-template-rows;
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-content-wrapper {
-  grid-template-rows: 1fr;
-}
-
-.saved-commute-impact-disclosure.collapsing .saved-commute-impact-content-wrapper,
-.saved-commute-impact-disclosure.opening[open] .saved-commute-impact-content-wrapper {
-  grid-template-rows: 0fr;
 }
 
 .saved-commute-impact-content {
   min-height: 0;
   opacity: 0;
   transform: translateY(-6px);
-  transition: opacity 190ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--disclosure-motion), transform var(--disclosure-motion);
   will-change: opacity, transform;
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-content {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.saved-commute-impact-disclosure.collapsing .saved-commute-impact-content,
-.saved-commute-impact-disclosure.opening[open] .saved-commute-impact-content {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-.saved-commute-impact-disclosure[open] .saved-commute-impact-list {
-  padding: 0.5rem 0;
 }
 
 .saved-commute-impact-list {
@@ -715,48 +606,6 @@
   gap: 0.75rem;
   margin-top: 0;
   min-width: 0;
-}
-
-.saved-commute-impact-list[hidden] {
-  display: none;
-}
-
-/* Opens the quieter rows under what affects the rider's trips (My Commutes). */
-.saved-commute-impact-quiet-toggle {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-top: 1px dashed rgba(100, 116, 139, 0.28);
-  color: var(--muted);
-  cursor: pointer;
-  display: flex;
-  font-size: 0.64rem;
-  font-weight: 850;
-  gap: 0.3rem;
-  justify-content: center;
-  letter-spacing: 0.05em;
-  min-height: 36px;
-  padding: 0.3rem 0;
-  text-transform: uppercase;
-  width: 100%;
-}
-
-.saved-commute-impact-quiet-toggle:hover {
-  color: var(--text);
-}
-
-.saved-commute-impact-quiet-toggle:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.saved-commute-impact-quiet-toggle svg {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.saved-commute-impact-quiet-toggle[aria-expanded="true"] svg {
-  transform: rotate(180deg);
 }
 
 .saved-commute-impact-list li {
@@ -856,96 +705,6 @@
   color: #93c5fd;
 }
 
-/* The heads-up for the soonest upcoming planned work on the selected direction's trips
-   (UpcomingWorkNotice), condensed in the disruption summary under "Affecting Trips to …" and above
-   the chips, across the full width under the heading and List View. It stays when the list opens
-   (the chips fold away), and tapping it opens the list. An amber fill with no outline, in its own
-   amber shades (--warning is orange in dark and yellow in high contrast), deeper from the day
-   before (is-soon); high contrast outlines it instead. Its icon keeps the planned rows' blue. */
-.commute-card .saved-commute-upcoming-work {
-  align-items: flex-start;
-  background: rgba(245, 158, 11, 0.12);
-  border-radius: 8px;
-  display: flex;
-  gap: 0.5rem;
-  grid-column: 1 / -1;
-  margin-top: 0.5rem;
-  min-width: 0;
-  padding: 0.5rem 0.65rem;
-  text-align: left;
-}
-
-.commute-card .saved-commute-upcoming-work.is-soon {
-  background: rgba(245, 158, 11, 0.2);
-}
-
-.dark .commute-card .saved-commute-upcoming-work {
-  background: rgba(245, 158, 11, 0.11);
-}
-
-.dark .commute-card .saved-commute-upcoming-work.is-soon {
-  background: rgba(245, 158, 11, 0.18);
-}
-
-.high-contrast .commute-card .saved-commute-upcoming-work {
-  background: transparent;
-  border: 1px solid var(--warning);
-}
-
-.commute-card .saved-commute-upcoming-work-icon {
-  color: var(--planned);
-  flex-shrink: 0;
-}
-
-.commute-card .saved-commute-upcoming-work-copy {
-  display: grid;
-  gap: 0.12rem;
-  min-width: 0;
-}
-
-.commute-card .saved-commute-upcoming-work-countdown {
-  color: #b45309;
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1.3;
-  text-transform: uppercase;
-}
-
-/* A strong in a card takes 10px above it (.commute-card strong); this one sits under its countdown. */
-.commute-card .saved-commute-upcoming-work-headline {
-  color: var(--text);
-  font-size: 0.82rem;
-  font-weight: 750;
-  line-height: 1.3;
-  margin-top: 0;
-  text-wrap: balance;
-}
-
-.dark .commute-card .saved-commute-upcoming-work-countdown {
-  color: #fbbf24;
-}
-
-.high-contrast .commute-card .saved-commute-upcoming-work-countdown {
-  color: var(--warning);
-}
-
-/* Upcoming work that reaches the rider's trips: the first trip it reaches, in planned blue. */
-.saved-commute-impact-details > .saved-commute-impact-first-trip {
-  align-items: center;
-  color: var(--planned);
-  display: flex;
-  font-size: 0.66rem;
-  font-weight: 750;
-  gap: 0.25rem;
-  line-height: 1.3;
-  margin-top: 0.06rem;
-}
-
-.saved-commute-impact-first-trip > svg {
-  flex-shrink: 0;
-}
-
 .saved-commute-impact-action {
   flex: 0 0 auto;
   margin-left: auto;
@@ -969,65 +728,8 @@
   overflow-wrap: anywhere;
 }
 
-.saved-commute-impact-filter-note {
-  color: var(--quiet);
-  display: inline;
-  font-size: 0.6rem;
-  font-style: normal;
-  font-weight: 850;
-  letter-spacing: 0.04em;
-  line-height: 0.875rem;
-  text-transform: none;
-}
-
-/* Which of the commute's directions an alert is on: → this one only, ⇄ both. */
-.saved-commute-impact-scope {
-  align-items: center;
-  align-self: center;
-  background: rgba(100, 116, 139, 0.1);
-  border-radius: 999px;
-  color: var(--muted);
-  display: inline-flex;
-  font-size: 0.6rem;
-  font-style: normal;
-  font-weight: 850;
-  gap: 0.2rem;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  padding: 0.14rem 0.4rem;
-  text-transform: none;
-  white-space: nowrap;
-}
-
-.saved-commute-impact-scope > svg {
-  flex: 0 0 auto;
-}
-
-.dark .saved-commute-impact-scope {
-  background: rgba(148, 163, 184, 0.14);
-  color: #cbd5e1;
-}
-
-.high-contrast .saved-commute-impact-scope {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px #ffffff;
-  color: #ffffff;
-}
-
-.saved-commute-impact-ignored .saved-commute-impact-icon,
-.saved-commute-impact-ignored .saved-commute-impact-details > span {
-  color: var(--quiet);
-  opacity: 0.72;
-}
-
-.saved-commute-impact-ignored .saved-commute-impact-kind-label {
-  color: var(--quiet);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-
 /* The chips preview the list while it is closed; open, the rows say the same
-   (My Commutes and My Stations). Their row folds away on the list's curve, and
+   (My Stations). Their row folds away on the list's curve, and
    takes the gap above it (the summary has no row gap) with it, so the card never jumps shorter before
    the list grows (or taller before it shrinks). */
 .saved-commute-impact-summary-chips-row {
@@ -1037,23 +739,15 @@
   margin-top: var(--impact-summary-row-gap, 0.45rem);
   min-width: 0;
   transition:
-    grid-template-rows 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    margin-top 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 190ms ease,
+    grid-template-rows var(--disclosure-motion),
+    margin-top var(--disclosure-motion),
+    opacity var(--disclosure-motion),
     visibility 0s linear 0s;
 }
 
 .saved-commute-impact-summary-chips-row > .saved-commute-impact-summary-chips {
   min-height: 0;
   overflow: hidden;
-}
-
-.saved-commute-impact-disclosure[open]:not(.collapsing) .saved-commute-impact-summary-chips-row {
-  grid-template-rows: 0fr;
-  margin-top: 0;
-  opacity: 0;
-  transition-delay: 0s, 0s, 0s, 240ms;
-  visibility: hidden;
 }
 
 /* ==========================================================================
@@ -1078,7 +772,7 @@
   flex-shrink: 0;
   font-size: 0.88rem;
   font-weight: 850;
-  min-height: 30px;
+  min-height: 31px;
   padding: 0.25rem 0.35rem;
   white-space: nowrap;
 }
@@ -1096,7 +790,7 @@
   justify-content: center;
   letter-spacing: 0.015em;
   line-height: 1;
-  min-height: 30px;
+  min-height: 31px;
   padding: 0.25rem 0.35rem;
   text-transform: none;
   transition: color 140ms ease, opacity 140ms ease;
@@ -1138,12 +832,13 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34), 0 2px 7px rgba(37, 99, 235, 0.1);
   color: #1d4ed8;
   display: inline-flex;
-  font-size: 0.68rem;
+  font-size: 11px;
   font-weight: 900;
   gap: 0.35rem;
   justify-content: center;
-  min-height: 30px;
-  padding: 0.35rem 0.55rem;
+  line-height: 17px;
+  min-height: 31px;
+  padding: 6px 0.55rem;
   text-transform: uppercase;
   transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, transform 120ms ease;
   white-space: nowrap;
@@ -1155,8 +850,9 @@
   font-weight: 850;
   gap: 0.35rem;
   letter-spacing: 0.02em;
-  min-height: 30px;
-  padding: 0.25rem 0.55rem;
+  line-height: 19px;
+  min-height: 31px;
+  padding: 5px 0.55rem;
   text-transform: uppercase;
 }
 
@@ -1326,20 +1022,23 @@
   border-color: #9a3412;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
 }
-
-.commute-leg-toggle[data-selected-state="planned"] .commute-leg-glider,
-.commute-single-leg-banner[data-selected-state="planned"] {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  border-color: #1e40af;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
-}
-
 .commute-leg-toggle[data-selected-state="filtered"] .commute-leg-glider,
 .commute-single-leg-banner[data-selected-state="filtered"],
+.commute-leg-toggle[data-selected-state="live"] .commute-leg-glider,
+.commute-single-leg-banner[data-selected-state="live"],
 .commute-leg-toggle[data-selected-state="unavailable"] .commute-leg-glider,
 .commute-single-leg-banner[data-selected-state="unavailable"] {
   background: linear-gradient(135deg, #64748b 0%, #475569 100%);
   border-color: #334155;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+}
+
+/* An alert on now that may still be on for the next trip: amber, and in dark an outline rather than
+   a fill, since nothing is known to reach the trip. */
+.commute-leg-toggle[data-selected-state="maybe"] .commute-leg-glider,
+.commute-single-leg-banner[data-selected-state="maybe"] {
+  background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+  border-color: #78350f;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
 }
 
@@ -1364,21 +1063,22 @@
   border: 1px solid rgba(251, 146, 60, 0.4);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
 }
-
-.dark .commute-leg-toggle[data-selected-state="planned"] .commute-leg-glider,
-.dark .commute-single-leg-banner[data-selected-state="planned"] {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.5) 0%, rgba(29, 78, 216, 0.6) 100%);
-  border: 1px solid rgba(96, 165, 250, 0.45);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
-}
-
 .dark .commute-leg-toggle[data-selected-state="filtered"] .commute-leg-glider,
 .dark .commute-single-leg-banner[data-selected-state="filtered"],
+.dark .commute-leg-toggle[data-selected-state="live"] .commute-leg-glider,
+.dark .commute-single-leg-banner[data-selected-state="live"],
 .dark .commute-leg-toggle[data-selected-state="unavailable"] .commute-leg-glider,
 .dark .commute-single-leg-banner[data-selected-state="unavailable"] {
   background: linear-gradient(135deg, rgba(71, 85, 105, 0.5) 0%, rgba(51, 65, 85, 0.6) 100%);
   border: 1px solid rgba(148, 163, 184, 0.25);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
+}
+
+.dark .commute-leg-toggle[data-selected-state="maybe"] .commute-leg-glider,
+.dark .commute-single-leg-banner[data-selected-state="maybe"] {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  box-shadow: none;
 }
 
 /* High Contrast state */
@@ -1400,14 +1100,15 @@
   border-color: #b45309;
 }
 
-.high-contrast .commute-leg-toggle[data-selected-state="planned"] .commute-leg-glider,
-.high-contrast .commute-single-leg-banner[data-selected-state="planned"] {
-  background: #2563eb;
-  border-color: #1d4ed8;
+.high-contrast .commute-leg-toggle[data-selected-state="maybe"] .commute-leg-glider,
+.high-contrast .commute-single-leg-banner[data-selected-state="maybe"] {
+  background: #000000;
+  border: 2px solid var(--warning);
 }
-
 .high-contrast .commute-leg-toggle[data-selected-state="filtered"] .commute-leg-glider,
 .high-contrast .commute-single-leg-banner[data-selected-state="filtered"],
+.high-contrast .commute-leg-toggle[data-selected-state="live"] .commute-leg-glider,
+.high-contrast .commute-single-leg-banner[data-selected-state="live"],
 .high-contrast .commute-leg-toggle[data-selected-state="unavailable"] .commute-leg-glider,
 .high-contrast .commute-single-leg-banner[data-selected-state="unavailable"] {
   background: #ffffff;
@@ -1471,7 +1172,9 @@
    only when alerts reach its trips. On the selected tab's glider and the one-way banner it turns
    white-tinted. */
 .commute-leg-toggle [data-leg-tone="danger"],
-.commute-single-leg-banner[data-leg-tone="danger"] {
+.commute-single-leg-banner[data-leg-tone="danger"],
+.commute-leg-toggle [data-leg-tone="planned"],
+.commute-single-leg-banner[data-leg-tone="planned"] {
   --leg-tone: #dc2626;
   --leg-tone-ink: #b91c1c;
 }
@@ -1482,12 +1185,11 @@
   --leg-tone-ink: #c2410c;
 }
 
-.commute-leg-toggle [data-leg-tone="planned"],
-.commute-single-leg-banner[data-leg-tone="planned"] {
-  --leg-tone: #2563eb;
-  --leg-tone-ink: #1d4ed8;
+.commute-leg-toggle [data-leg-tone="maybe"],
+.commute-single-leg-banner[data-leg-tone="maybe"] {
+  --leg-tone: #d97706;
+  --leg-tone-ink: #b45309;
 }
-
 .commute-leg-toggle [data-leg-tone="unavailable"],
 .commute-single-leg-banner[data-leg-tone="unavailable"] {
   --leg-tone: #64748b;
@@ -1495,7 +1197,9 @@
 }
 
 .dark .commute-leg-toggle [data-leg-tone="danger"],
-.dark .commute-single-leg-banner[data-leg-tone="danger"] {
+.dark .commute-single-leg-banner[data-leg-tone="danger"],
+.dark .commute-leg-toggle [data-leg-tone="planned"],
+.dark .commute-single-leg-banner[data-leg-tone="planned"] {
   --leg-tone: #f87171;
   --leg-tone-ink: #fca5a5;
 }
@@ -1506,12 +1210,11 @@
   --leg-tone-ink: #fdba74;
 }
 
-.dark .commute-leg-toggle [data-leg-tone="planned"],
-.dark .commute-single-leg-banner[data-leg-tone="planned"] {
-  --leg-tone: #60a5fa;
-  --leg-tone-ink: #93c5fd;
+.dark .commute-leg-toggle [data-leg-tone="maybe"],
+.dark .commute-single-leg-banner[data-leg-tone="maybe"] {
+  --leg-tone: #fbbf24;
+  --leg-tone-ink: #fcd34d;
 }
-
 .dark .commute-leg-toggle [data-leg-tone="unavailable"],
 .dark .commute-single-leg-banner[data-leg-tone="unavailable"] {
   --leg-tone: #94a3b8;
@@ -1526,20 +1229,134 @@
   color: var(--leg-tone-ink);
   display: inline-flex;
   flex: 0 0 auto;
-  font-size: 0.66rem;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-  height: 1.1rem;
+  height: 19px;
   justify-content: center;
   letter-spacing: 0;
-  line-height: 1;
-  min-width: 1.1rem;
+  line-height: 11px;
+  min-width: 19px;
   padding: 0 0.32rem;
+}
+
+/* Something is on right now that is not known to reach this direction's trips: grey, and amber only
+   when it may (as its box is). */
+.commute-leg-live-dot {
+  background: #64748b;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  height: 7px;
+  width: 7px;
+}
+
+.dark .commute-leg-live-dot {
+  background: #a9b4c4;
+}
+
+.commute-leg-toggle button[aria-selected="true"] .commute-leg-live-dot,
+.commute-single-leg-banner .commute-leg-live-dot {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.commute-leg-live-dot.is-maybe {
+  background: #d97706;
+}
+
+.dark .commute-leg-live-dot.is-maybe,
+.commute-leg-toggle button[aria-selected="true"] .commute-leg-live-dot.is-maybe,
+.commute-single-leg-banner .commute-leg-live-dot.is-maybe {
+  background: #fbbf24;
+}
+
+.high-contrast .commute-leg-toggle button .commute-leg-live-dot,
+.high-contrast .commute-single-leg-banner .commute-leg-live-dot {
+  background: #ffffff;
+}
+
+.high-contrast .commute-leg-toggle button .commute-leg-live-dot.is-maybe,
+.high-contrast .commute-single-leg-banner .commute-leg-live-dot.is-maybe {
+  background: var(--warning);
+}
+
+/* On the white tab of a direction with no known state. */
+.high-contrast .commute-leg-toggle[data-selected-state="live"] button[aria-selected="true"] .commute-leg-live-dot,
+.high-contrast .commute-single-leg-banner[data-selected-state="live"] .commute-leg-live-dot {
+  background: #475569;
 }
 
 .commute-leg-toggle button[aria-selected="true"] .commute-leg-badge,
 .commute-single-leg-banner .commute-leg-badge {
   background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* The planned chip: a calendar and the day the work first reaches a trip. Its tab looks as the next
+   trip stands; on a selected clear (green) tab the chip is solid red, so the closure still shows. */
+.commute-leg-badge.is-planned {
+  gap: 4px;
+  letter-spacing: 0.02em;
+  /* The calendar's drawing sits ~1px inside its box and the last digit's does not, so the right
+     side takes half a pixel more to look even. */
+  padding: 0 7.5px 0 7px;
+  text-transform: none;
+}
+
+/* Whole pixels, so the icon (11px), text (11px line) and rule (11px) all sit 4px from the 19px
+   chip's top and bottom. */
+.commute-leg-badge.is-planned > svg {
+  flex: none;
+  height: 11px;
+  width: 11px;
+}
+
+.commute-leg-badge.is-planned > span {
+  display: block;
+  line-height: 11px;
+}
+
+/* Other planned work after the first: "+2", set off by a thin rule. The "+" brings its own side
+   bearing, so 3px here measures as the chip's 4px on the rule's other side. */
+.commute-leg-badge.is-planned > .commute-leg-badge-more {
+  align-items: center;
+  display: inline-flex;
+  gap: 3px;
+}
+
+.commute-leg-badge-more::before {
+  background: currentColor;
+  content: "";
+  height: 11px;
+  opacity: 0.55;
+  width: 1px;
+}
+
+/* A tab with the chip takes a second line for it, centred, rather than cutting the station's name
+   short; the other tab stretches to match. */
+.commute-leg-toggle:has(.commute-leg-badge.is-planned) {
+  align-items: stretch;
+}
+
+.commute-leg-toggle button:has(.commute-leg-badge.is-planned),
+.commute-single-leg-banner:has(.commute-leg-badge.is-planned) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.commute-leg-toggle[data-selected-state="clear"] button[aria-selected="true"] .commute-leg-badge.is-planned,
+.commute-single-leg-banner[data-selected-state="clear"] .commute-leg-badge.is-planned {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.high-contrast .commute-leg-toggle button[aria-selected="false"] .commute-leg-badge.is-planned {
+  color: #f87171;
+}
+
+.high-contrast .commute-leg-toggle[data-selected-state="clear"] button[aria-selected="true"] .commute-leg-badge.is-planned,
+.high-contrast .commute-single-leg-banner[data-selected-state="clear"] .commute-leg-badge.is-planned {
+  background: #dc2626;
+  box-shadow: none;
   color: #ffffff;
 }
 
@@ -1565,6 +1382,7 @@
 }
 
 .high-contrast .commute-leg-toggle[data-selected-state="filtered"] button[aria-selected="true"],
+.high-contrast .commute-leg-toggle[data-selected-state="live"] button[aria-selected="true"],
 .high-contrast .commute-leg-toggle[data-selected-state="unavailable"] button[aria-selected="true"] {
   color: #000000;
 }
@@ -1600,23 +1418,23 @@
   background: rgba(217, 119, 6, 0.12);
 }
 
-.commute-leg-toggle button.leg-btn-planned[aria-selected="false"] {
-  color: #1d4ed8;
-  background: rgba(37, 99, 235, 0.06);
-  border-color: rgba(37, 99, 235, 0.22);
+.commute-leg-toggle button.leg-btn-maybe[aria-selected="false"] {
+  background: rgba(217, 119, 6, 0.07);
+  color: #b45309;
 }
 
-.commute-leg-toggle button.leg-btn-planned[aria-selected="false"]:hover {
-  background: rgba(37, 99, 235, 0.11);
+.commute-leg-toggle button.leg-btn-maybe[aria-selected="false"]:hover {
+  background: rgba(217, 119, 6, 0.13);
 }
-
 .commute-leg-toggle button.leg-btn-filtered[aria-selected="false"],
+.commute-leg-toggle button.leg-btn-live[aria-selected="false"],
 .commute-leg-toggle button.leg-btn-unavailable[aria-selected="false"] {
   background: rgba(100, 116, 139, 0.05);
   color: #64748b;
 }
 
 .commute-leg-toggle button.leg-btn-filtered[aria-selected="false"]:hover,
+.commute-leg-toggle button.leg-btn-live[aria-selected="false"]:hover,
 .commute-leg-toggle button.leg-btn-unavailable[aria-selected="false"]:hover {
   background: rgba(100, 116, 139, 0.1);
 }
@@ -1656,23 +1474,23 @@
   background: rgba(255, 159, 28, 0.14);
 }
 
-.dark .commute-leg-toggle button.leg-btn-planned[aria-selected="false"] {
-  color: #7cb8ff;
-  background: rgba(74, 163, 255, 0.08);
-  border-color: rgba(74, 163, 255, 0.28);
+.dark .commute-leg-toggle button.leg-btn-maybe[aria-selected="false"] {
+  background: rgba(245, 158, 11, 0.08);
+  color: #fcd34d;
 }
 
-.dark .commute-leg-toggle button.leg-btn-planned[aria-selected="false"]:hover {
-  background: rgba(74, 163, 255, 0.14);
+.dark .commute-leg-toggle button.leg-btn-maybe[aria-selected="false"]:hover {
+  background: rgba(245, 158, 11, 0.15);
 }
-
 .dark .commute-leg-toggle button.leg-btn-filtered[aria-selected="false"],
+.dark .commute-leg-toggle button.leg-btn-live[aria-selected="false"],
 .dark .commute-leg-toggle button.leg-btn-unavailable[aria-selected="false"] {
   background: rgba(148, 163, 184, 0.07);
   color: #94a3b8;
 }
 
 .dark .commute-leg-toggle button.leg-btn-filtered[aria-selected="false"]:hover,
+.dark .commute-leg-toggle button.leg-btn-live[aria-selected="false"]:hover,
 .dark .commute-leg-toggle button.leg-btn-unavailable[aria-selected="false"]:hover {
   background: rgba(148, 163, 184, 0.12);
 }
@@ -1696,17 +1514,41 @@
   border: 1px dashed #d97706;
 }
 
-.high-contrast .commute-leg-toggle button.leg-btn-planned[aria-selected="false"] {
-  color: #60a5fa;
+.high-contrast .commute-leg-toggle button.leg-btn-maybe[aria-selected="false"] {
   background: transparent;
-  border: 1px dashed #60a5fa;
+  border: 1px dashed var(--warning);
+  color: var(--warning);
 }
-
 .high-contrast .commute-leg-toggle button.leg-btn-filtered[aria-selected="false"],
+.high-contrast .commute-leg-toggle button.leg-btn-live[aria-selected="false"],
 .high-contrast .commute-leg-toggle button.leg-btn-unavailable[aria-selected="false"] {
   background: transparent;
   border: 1px dashed #ffffff;
   color: #ffffff;
+}
+
+/* One direction shown at a time, each in its own panel (CommuteLegSwitch). While they change over,
+   the one leaving lies over the one arriving and the stage's height eases between them; clipped
+   top and bottom only, so focus rings and shadows at the sides are not cut off. */
+.commute-leg-stage {
+  min-width: 0;
+  position: relative;
+}
+
+.commute-leg-stage[data-switching="true"] {
+  overflow-x: visible;
+  overflow-y: clip;
+}
+
+.commute-leg-panel {
+  display: flow-root;
+  min-width: 0;
+}
+
+.commute-leg-panel[inert] {
+  inset: 0 0 auto;
+  pointer-events: none;
+  position: absolute;
 }
 
 /* The selected leg's trip time (CommuteTripSummary): the time now and what it means, the typical
@@ -1780,7 +1622,8 @@
   color: var(--warning);
 }
 
-.saved-commute-trip-context.tone-danger {
+.saved-commute-trip-context.tone-danger,
+.saved-commute-trip-context.tone-planned {
   color: var(--danger);
 }
 
@@ -1853,7 +1696,9 @@
 
 .saved-commute-next-trip-status {
   border-radius: 999px;
+  font-size: 11px;
   letter-spacing: 0.03em;
+  line-height: 15px;
   padding: 2px 7px;
 }
 
@@ -1867,16 +1712,11 @@
   color: var(--warning);
 }
 
-.saved-commute-next-trip-status.tone-danger {
+.saved-commute-next-trip-status.tone-danger,
+.saved-commute-next-trip-status.tone-planned {
   background: rgba(255, 69, 69, 0.12);
   color: var(--danger);
 }
-
-.saved-commute-next-trip-status.tone-planned {
-  background: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
-}
-
 .high-contrast .saved-commute-next-trip-status {
   background: transparent;
   border: 1px solid currentColor;
@@ -1933,6 +1773,12 @@
 
 .commute-card .saved-commute-timing-note[hidden] {
   display: none;
+}
+
+/* The typical time while something on now may reach the trip: no good or bad sign. */
+.saved-commute-time-headline-clock.severity-typical,
+.dark .saved-commute-time-headline-clock.severity-typical {
+  color: var(--quiet);
 }
 
 .saved-commute-time-headline-clock.severity-good {
@@ -2526,8 +2372,8 @@
     font-size: 0.56rem;
     gap: 0.12rem;
     grid-row: 1;
-    min-height: 26px;
-    padding: 0.2rem 0.25rem 0.2rem 0.6rem;
+    min-height: 27px;
+    padding: 4px 0.25rem 4px 0.6rem;
   }
 
   .saved-commute-impact-summary-chips-row {
@@ -2549,7 +2395,7 @@
     align-items: center;
     justify-content: center;
     font-size: 0.72rem;
-    min-height: 30px;
+    min-height: 31px;
     box-sizing: border-box;
   }
 
@@ -2563,7 +2409,7 @@
     gap: 0.25rem;
     letter-spacing: 0;
     padding: 0.25rem 0.35rem;
-    min-height: 30px;
+    min-height: 31px;
     box-sizing: border-box;
   }
 
@@ -2582,7 +2428,7 @@
     font-size: 0.72rem;
     gap: 0.25rem;
     padding: 0.25rem 0.35rem;
-    min-height: 30px;
+    min-height: 31px;
     box-sizing: border-box;
   }
 
@@ -2600,19 +2446,20 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.66rem;
+    font-size: 11px;
     gap: 0.25rem;
-    min-height: 30px;
-    padding: 0.25rem 0.4rem;
+    min-height: 31px;
+    padding: 6px 0.4rem;
     box-sizing: border-box;
   }
 
   .commute-route-actions .commute-route-map-button {
-    font-size: 0.68rem;
+    font-size: 11px;
     font-weight: 850;
     letter-spacing: 0.015em;
-    min-height: 30px;
-    padding: 0.25rem 0.35rem;
+    line-height: 17px;
+    min-height: 31px;
+    padding: 6px 0.35rem;
     text-transform: uppercase;
   }
 
@@ -2650,7 +2497,7 @@
       font-weight: 800;
       gap: 0.22rem;
       justify-content: center;
-      min-height: 30px;
+      min-height: 31px;
       padding: 0.25rem 0.35rem;
       text-align: center;
       width: auto;
@@ -2660,11 +2507,11 @@
     .commute-route-actions .commute-route-map-button {
       box-sizing: border-box;
       flex: 0 0 auto;
-      font-size: 0.66rem;
+      font-size: 11px;
       font-weight: 850;
       letter-spacing: 0.015em;
-      min-height: 30px;
-      padding: 0.25rem 0.45rem;
+      min-height: 31px;
+      padding: 6px 0.45rem;
       text-transform: uppercase;
       width: auto;
       min-width: 0;
@@ -2718,8 +2565,8 @@
   .saved-commute-impact-summary-action {
     font-size: 0.52rem;
     gap: 0.08rem;
-    min-height: 24px;
-    padding: 0.15rem 0.18rem 0.15rem 0.5rem;
+    min-height: 25px;
+    padding: 3px 0.18rem 3px 0.5rem;
   }
 }
 

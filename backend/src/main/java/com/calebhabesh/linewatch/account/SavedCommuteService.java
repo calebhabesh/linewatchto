@@ -272,8 +272,7 @@ public class SavedCommuteService {
 
         if (!leg.crossNetwork()) {
             SavedCommuteRoutes.Part part = leg.parts().getFirst();
-            CommuteResponses.ImpactResponse impact = annotatedImpactFor(
-                commute, part.tripTimes(), part.path(), rawImpact(part));
+            CommuteResponses.ImpactResponse impact = annotatedImpactFor(commute, part, rawImpact(part));
             return new CommuteResponses.CommuteLegResponse(
                 legId,
                 fromStationName + " -> " + toStationName,
@@ -283,7 +282,7 @@ public class SavedCommuteService {
                 toStationName,
                 part.path(),
                 impact
-            ).withNextTrip(nextTrip(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)))
+            ).withNextTrip(nextTrip(commute, leg, part.path(), java.util.Collections.singletonList(impact)))
                 .withFirstAffectedTrips(firstAffectedTrips(commute, legId, leg.parts(), java.util.Collections.singletonList(impact)));
         }
 
@@ -292,7 +291,7 @@ public class SavedCommuteService {
         for (SavedCommuteRoutes.Part part : leg.parts()) {
             CommuteResponses.ImpactResponse impact = SavedCommuteRoutes.walkOnly(part)
                 ? CrossNetworkLegs.walkOnlyImpact()
-                : annotatedImpactFor(commute, part.tripTimes(), part.path(), rawImpact(part));
+                : annotatedImpactFor(commute, part, rawImpact(part));
             partImpacts.add(new CrossNetworkLegs.PartImpact(part.networkId(), impact));
             parts.add(new CommuteResponses.CommuteLegPartResponse(
                 part.networkId(),
@@ -331,7 +330,7 @@ public class SavedCommuteService {
                 point.outdoor(),
                 point.source()
             )
-        ).withNextTrip(nextTrip(commute, legId, leg.parts(),
+        ).withNextTrip(nextTrip(commute, leg, path,
             partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()))
             .withFirstAffectedTrips(firstAffectedTrips(commute, legId, leg.parts(),
                 partImpacts.stream().map(CrossNetworkLegs.PartImpact::impact).toList()));
@@ -369,19 +368,22 @@ public class SavedCommuteService {
     }
 
     /**
-     * The leg's trip under way, else its next one, and the matches that reach it. Each part's
-     * matches are judged on that part's own trip times on the trip's day (a later cross-network
-     * part's window runs on by the time it takes to reach it).
+     * The leg's trip under way, else its next one, and the matches that reach it. A trip stays under
+     * way for the leg's typical time after its times end. Each part's matches are judged on that
+     * part's own trip times on the trip's day (a later cross-network part's window runs on by the
+     * time it takes to reach it).
      */
     private CommuteResponses.NextTripResponse nextTrip(
         SavedCommuteEntity commute,
-        String legId,
-        List<SavedCommuteRoutes.Part> parts,
+        SavedCommuteRoutes.Leg leg,
+        CommuteResponses.PathResponse path,
         List<CommuteResponses.ImpactResponse> impacts
     ) {
-        SavedCommuteNotificationSchedule.Window legWindow = SavedCommuteNotificationSchedule.Window.forLeg(commute, legId);
+        List<SavedCommuteRoutes.Part> parts = leg.parts();
+        SavedCommuteNotificationSchedule.Window legWindow = SavedCommuteNotificationSchedule.Window.forLeg(commute, leg.legId());
+        int travelSeconds = travelSeconds(path);
         SavedCommuteNotificationSchedule.Occurrence trip =
-            SavedCommuteNotificationSchedule.currentOrNext(legWindow, clock.instant()).orElse(null);
+            SavedCommuteNotificationSchedule.currentOrNext(legWindow, clock.instant(), travelSeconds).orElse(null);
         if (trip == null) {
             return null;
         }
@@ -400,7 +402,12 @@ public class SavedCommuteService {
                 .filter(id -> !impactIds.contains(id))
                 .forEach(impactIds::add);
         }
-        return new CommuteResponses.NextTripResponse(trip.startsAt(), trip.endsAt(), legWindow.startMinute() == null, impactIds);
+        return new CommuteResponses.NextTripResponse(
+            trip.startsAt(), trip.endsAt(), trip.endsAt().plusSeconds(travelSeconds), legWindow.startMinute() == null, impactIds);
+    }
+
+    private static int travelSeconds(CommuteResponses.PathResponse path) {
+        return path == null || !path.available() ? 0 : Math.max(0, path.estimatedTravelSeconds());
     }
 
     /** The part's matches from its own network's source (GO/UP only while its poll is fresh). */
@@ -411,26 +418,26 @@ public class SavedCommuteService {
     }
 
     /**
-     * Marks each match the route's alert-type filters leave out (ignoredByRule) and each upcoming
-     * planned closure outside the trip times (SavedCommuteTripTimes.outside; a cross-network
-     * commute's later part uses its extended window), then recounts the status without the ignored
-     * ones.
+     * Marks each match the route's alert-type filters leave out (ignoredByRule), how each one in
+     * effect now stands against the part's trips, and each one known to miss them
+     * (SavedCommuteTripReach; a cross-network commute's later part uses its extended window), then
+     * recounts the status and travel time from what reaches the trips.
      */
     private CommuteResponses.ImpactResponse annotatedImpactFor(
         SavedCommuteEntity commute,
-        SavedCommuteNotificationSchedule.Window tripTimes,
-        CommuteResponses.PathResponse path,
+        SavedCommuteRoutes.Part part,
         CommuteResponses.ImpactResponse impact
     ) {
         if (impact == null || impact.matchedImpacts() == null || impact.matchedImpacts().isEmpty()) {
             return impact;
         }
+        Instant now = clock.instant();
         List<CommuteResponses.MatchedImpactResponse> annotatedMatches = impact.matchedImpacts().stream()
-            .map(match -> match
-                .withIgnoredByRule(!SavedCommuteAlertRules.dashboardMatchCounts(commute, match))
-                .withOutsideTripTimes(SavedCommuteTripTimes.outside(tripTimes, match)))
+            .map(match -> SavedCommuteTripReach.judge(
+                match.withIgnoredByRule(!SavedCommuteAlertRules.dashboardMatchCounts(commute, match)),
+                part.tripTimes(), travelSeconds(part.path()), part.regional(), now))
             .toList();
-        return commuteImpactService.responseForMatches(path, annotatedMatches);
+        return commuteImpactService.responseForMatches(part.path(), annotatedMatches);
     }
 
     /**

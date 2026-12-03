@@ -66,6 +66,7 @@ export const CANONICAL_IMPORT_MANIFEST = [
   '@import "../styles/account/account-dialogs.css";',
   '@import "../styles/account/my-stations.css";',
   '@import "../styles/account/saved-commutes.css";',
+  '@import "../styles/account/commute-alerts.css";',
   '@import "../styles/account/saved-commute-rules.css";',
   '@import "../styles/account/notification-settings.css";',
   '@import "../styles/panels/alerts.css";',
@@ -288,15 +289,15 @@ describe("CSS architecture guardrails", () => {
         [],
         `Orphaned stylesheet files found in src/styles/ that are not imported in entry manifest: ${unimportedFiles.join(", ")}`,
       );
-      assert.equal(allStyleFiles.length, 53, "Expected exactly 53 modular stylesheets in src/styles/");
+      assert.equal(allStyleFiles.length, 54, "Expected exactly 54 modular stylesheets in src/styles/");
     });
 
-    it("verifies that the resolved stylesheet graph contains exactly 54 unique files without cycles", () => {
+    it("verifies that the resolved stylesheet graph contains exactly 55 unique files without cycles", () => {
       clearStylesheetCache();
       const files = getAppStylesheetGraphFiles();
 
-      assert.equal(files.length, 54, "Graph must contain 54 files (entry manifest + 53 modular stylesheets)");
-      assert.equal(new Set(files).size, 54, "Graph files must all be distinct");
+      assert.equal(files.length, 55, "Graph must contain 55 files (entry manifest + 54 modular stylesheets)");
+      assert.equal(new Set(files).size, 55, "Graph files must all be distinct");
       assert.ok(files[0].endsWith(".css") && files[0].includes("globals"), "Entry file must be globals entrypoint");
     });
   });

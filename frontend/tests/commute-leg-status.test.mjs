@@ -7,6 +7,7 @@ import {
   commuteOverallTone,
   commuteStatusPills,
   defaultCommuteLegId,
+  groupLegImpacts,
   impactDirectionScope,
   plannedWorkLabel,
   upcomingWorkOnTrips,
@@ -102,7 +103,7 @@ describe("commute direction status", () => {
     );
     assert.deepEqual(pillTexts([toUnion([outsideWork]), toFinch([])]), ["Clear for Your Trips"]);
     assert.deepEqual(pillTexts([toUnion([outsideWork])]), ["Clear for Your Trips"]);
-    // Only planned work that meets the trip times turns a direction blue.
+    // Only planned work that meets the trip times sets a state.
     const meeting = commuteLegStatus(toUnion([{ ...outsideWork, outsideTripTimes: false }]));
     assert.deepEqual({ tone: meeting.tone, count: meeting.affectingCount }, { tone: "planned", count: 1 });
   });
@@ -133,6 +134,70 @@ describe("commute direction status", () => {
   it("names a one-way commute's state alone", () => {
     assert.deepEqual(pillTexts([toUnion([match()])]), ["Affected"]);
     assert.deepEqual(pillTexts([toUnion([])]), ["Clear"]);
+  });
+});
+
+describe("what is on right now, apart from the trips", () => {
+  const live = (tripReach, overrides = {}) => match({ id: "s1", kind: "suspension", severity: "suspended", tripReach, ...overrides });
+
+  it("counts an incident only when it reaches the trip, and shows it apart otherwise", () => {
+    const reaching = commuteLegStatus(toFinch([live("trip")]));
+    assert.deepEqual([reaching.tone, reaching.affectingCount, reaching.liveCount], ["danger", 1, 0]);
+    const tomorrow = commuteLegStatus(toUnion([live("now")]));
+    assert.deepEqual(
+      [tomorrow.tone, tomorrow.label, tomorrow.affectingCount, tomorrow.liveCount],
+      ["live", "Suspension Outside Trip Times", 0, 1],
+    );
+    // A response from before tripReach counts what is in effect, as it did.
+    assert.equal(commuteLegStatus(toUnion([live(undefined)])).tone, "danger");
+  });
+
+  it("says a trip may be affected when it starts soon or the alert has outlasted most", () => {
+    for (const reach of ["soon", "lasting"]) {
+      const status = commuteLegStatus(toFinch([live(reach)]));
+      assert.deepEqual([status.tone, status.label, status.affectingCount], ["maybe", "May Be Affected", 0]);
+      // The tab's dot is amber only for these.
+      assert.equal(status.mayAffect, true);
+    }
+    assert.equal(commuteLegStatus(toFinch([live("now")])).mayAffect, false);
+    assert.equal(commuteLegStatus(toFinch([live("later")])).mayAffect, false);
+    // What does reach the trip still leads.
+    assert.equal(commuteLegStatus(toFinch([live("soon"), match({ id: "r1", kind: "reduced-speed-zone", tripReach: "trip" })])).tone, "warning");
+  });
+
+  it("stays clear for work in effect that is known to be over before the trip", () => {
+    const nightly = live("now", { kind: "planned-closure", severity: "major", outsideTripTimes: true });
+    const status = commuteLegStatus(toUnion([nightly]));
+    assert.deepEqual([status.tone, status.label, status.liveCount], ["clear", "Clear", 1]);
+    assert.deepEqual(pillTexts([toUnion([nightly]), toFinch([nightly])]), ["Clear for Your Trips"]);
+  });
+
+  it("treats work in effect that is back for a later trip as planned work for that trip, and as on now", () => {
+    const series = live("later", { kind: "suspension" });
+    const { affecting, live: now } = groupLegImpacts([series]);
+    assert.deepEqual(now, [series]);
+    assert.deepEqual(affecting.map(({ id, kind, status }) => [id, kind, status]), [["s1", "planned-closure", "planned"]]);
+    const status = commuteLegStatus(toUnion([series]));
+    assert.deepEqual([status.tone, status.affectingCount, status.liveCount], ["planned", 1, 1]);
+  });
+
+  it("leaves filtered types out of it", () => {
+    const { live: now, ignored } = groupLegImpacts([live("now", { ignoredByRule: true })]);
+    assert.deepEqual([now.length, ignored.length], [0, 1]);
+    // A filtered alert that does not reach the trip hides nothing from it.
+    assert.equal(commuteLegStatus(toUnion([live("now", { ignoredByRule: true })])).tone, "clear");
+    assert.equal(commuteLegStatus(toUnion([live("trip", { ignoredByRule: true })])).tone, "filtered");
+  });
+
+  it("names it in the Compact row only when nothing reaches a trip", () => {
+    assert.deepEqual(pillTexts([toUnion([live("now")]), toFinch([live("trip")])]), ["Suspended to Finch"]);
+    assert.deepEqual(pillTexts([toUnion([live("now")]), toFinch([live("soon")])]), ["May Be Affected to Finch"]);
+    assert.deepEqual(pillTexts([toUnion([live("now")]), toFinch([live("now")])]), ["Suspension Outside Trip Times"]);
+    assert.deepEqual(pillTexts([toUnion([live("now")]), toFinch([])]), ["Suspension to Union, Outside Trip Times"]);
+    assert.deepEqual(
+      pillTexts([toUnion([live("now"), match({ id: "d1", tripReach: "now" })])]),
+      ["2 Alerts Outside Trip Times"],
+    );
   });
 });
 
@@ -184,6 +249,13 @@ describe("default commute direction by time of day", () => {
     assert.equal(defaultCommuteLegId(midday, at("2026-06-04T12:00:00-04:00")), "return");
     const evening = legsAt(trip("2026-06-05T10:30:00Z", "2026-06-05T13:30:00Z"), trip("2026-06-05T19:00:00Z", "2026-06-05T23:00:00Z"));
     assert.equal(defaultCommuteLegId(evening, at("2026-06-04T21:00:00-04:00")), "outbound");
+  });
+
+  it("stays on the trip of a rider who set off at the end of it, until the other one starts", () => {
+    const home = { ...trip("2026-06-04T19:00:00Z", "2026-06-04T23:00:00Z"), lastArrivalAt: "2026-06-04T23:37:00Z" };
+    const legs = legsAt(trip("2026-06-05T10:30:00Z", "2026-06-05T13:30:00Z"), home);
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T19:12:00-04:00")), "return");
+    assert.equal(defaultCommuteLegId(legs, at("2026-06-04T19:37:00-04:00")), "outbound");
   });
 
   it("skips a trip already over in an older response", () => {
@@ -249,6 +321,18 @@ describe("commute-wide status from direction states", () => {
     );
   });
 
+  it("counts an alert on now with no trip near as neither clear nor affected, and sorts it just above clear", () => {
+    const onNow = match({ id: "s1", kind: "suspension", severity: "suspended", tripReach: "now" });
+    const commutes = [
+      commute("clear-newest", "2026-06-05T00:00:00Z", []),
+      commute("on-now", "2026-06-01T00:00:00Z", [onNow]),
+      commute("may-affect", "2026-06-01T00:00:00Z", [{ ...onNow, tripReach: "soon" }]),
+      commute("planned", "2026-06-01T00:00:00Z", [{ ...outsideWork, outsideTripTimes: false }]),
+    ];
+    assert.deepEqual(summarizeSavedCommuteStatuses(commutes), { clear: 1, affectedNow: 0 });
+    assert.deepEqual(sortSavedCommutes(commutes).map((entry) => entry.id), ["may-affect", "planned", "on-now", "clear-newest"]);
+  });
+
   it("gives search the Compact row's status text", () => {
     assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [match({ id: "d1" })])), "Affected to Finch");
     assert.equal(commuteStatusText(commute("c", "2026-06-01T00:00:00Z", [outsideWork], [])), "Clear for Your Trips");
@@ -270,7 +354,7 @@ describe("upcoming planned work on a direction's trips", () => {
         trip("soon", "2026-12-03T11:30:00Z", "2026-12-03T14:30:00Z"),
       ],
     }), now);
-    assert.deepEqual(work.map((entry) => [entry.impact.id, entry.text.countdown]), [["soon", "in 3 Days"], ["later", "in 14 Days"]]);
+    assert.deepEqual(work.map((entry) => [entry.impact.id, entry.text.when]), [["soon", "In 3 Days"], ["later", "In 14 Days"]]);
   });
 
   it("leaves out what is in effect, outside the trip times, filtered, past, or of unknown impacts", () => {
@@ -297,5 +381,24 @@ describe("upcoming planned work on a direction's trips", () => {
     assert.equal(plannedWorkLabel({ days: 1 }), "Planned Work Tomorrow");
     assert.equal(plannedWorkLabel({ days: 3 }), "Planned Work in 3 Days");
     assert.equal(plannedWorkLabel(undefined), "Planned Work");
+  });
+
+  it("gives the tab the day the work first reaches a trip, and none without a known trip", () => {
+    const withTrip = (startsAt, endsAt) => toUnion([planned("soon")], { firstAffectedTrips: [trip("soon", startsAt, endsAt)] });
+    const realNow = Date.now;
+    Date.now = () => now;
+    try {
+      assert.equal(commuteLegStatus(withTrip("2026-12-03T11:30:00Z", "2026-12-03T14:30:00Z")).plannedDay, "Thu,\u00a0Dec\u00a03");
+      assert.equal(commuteLegStatus(withTrip("2026-11-30T21:00:00Z", "2026-11-30T23:00:00Z")).plannedDay, "Today");
+      assert.equal(commuteLegStatus(withTrip("2026-12-14T11:30:00Z", "2026-12-14T14:30:00Z")).plannedDay, "Mon,\u00a0Dec\u00a014");
+      assert.equal(commuteLegStatus(toUnion([planned("soon")])).plannedDay, null);
+      // Its tab looks clear unless the work reaches the next trip.
+      assert.equal(commuteLegStatus(withTrip("2026-12-03T11:30:00Z", "2026-12-03T14:30:00Z")).plannedNext, false);
+      const tonight = withTrip("2026-11-30T21:00:00Z", "2026-11-30T23:00:00Z");
+      tonight.nextTrip = { startsAt: "2026-11-30T21:00:00Z", endsAt: "2026-11-30T23:00:00Z", allDay: false, impactIds: ["soon"] };
+      assert.equal(commuteLegStatus(tonight).plannedNext, true);
+    } finally {
+      Date.now = realNow;
+    }
   });
 });

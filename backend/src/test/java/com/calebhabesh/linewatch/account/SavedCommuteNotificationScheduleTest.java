@@ -138,4 +138,20 @@ class SavedCommuteNotificationScheduleTest {
         assertThat(SavedCommuteNotificationSchedule.currentOrNext(new SavedCommuteNotificationSchedule.Window(0, 390, 570),
             Instant.parse("2026-06-05T14:30:00Z"))).isEmpty();
     }
+
+    @Test
+    void aTripStaysUnderWayForItsTravelTimeUntilTheNextOneStarts() {
+        var weekdayMornings = new SavedCommuteNotificationSchedule.Window(62, 390, 570);
+        // Thursday's 9:30 AM end, with a 30-minute trip: under way to 10:00, then Friday's.
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(weekdayMornings, Instant.parse("2026-06-04T13:59:00Z"), 1800))
+            .hasValueSatisfying(trip -> assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-04")));
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(weekdayMornings, Instant.parse("2026-06-04T14:00:00Z"), 1800))
+            .hasValueSatisfying(trip -> assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-05")));
+        // Nearly round-the-clock trip times: a trip that has started outranks one being finished.
+        var almostAllDay = new SavedCommuteNotificationSchedule.Window(127, 390, 380);
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(almostAllDay, Instant.parse("2026-06-05T10:25:00Z"), 1800))
+            .hasValueSatisfying(trip -> assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-04")));
+        assertThat(SavedCommuteNotificationSchedule.currentOrNext(almostAllDay, Instant.parse("2026-06-05T10:30:00Z"), 1800))
+            .hasValueSatisfying(trip -> assertThat(trip.date()).isEqualTo(LocalDate.parse("2026-06-05")));
+    }
 }

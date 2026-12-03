@@ -154,9 +154,11 @@ function commuteNames(commutes: ImpactCommute[]) {
 /**
  * "Affects Work Commute", or "Affects 2 of My Commutes" when several saved
  * commutes cross it. Upcoming work that meets them only outside their trip
- * times reads "On Work Commute, Outside Trip Times".
+ * times reads "On Work Commute, Outside Trip Times". An alert on now that may still be on for the
+ * next trip reads "May Affect Work Commute".
  */
 export function commuteTagLabel(commutes: ImpactCommute[]) {
   const { during, outside } = commutesByTripTimes(commutes);
-  return during.length > 0 ? `Affects ${commuteNames(during)}` : `On ${commuteNames(outside)}, Outside Trip Times`;
+  if (during.length === 0) return `On ${commuteNames(outside)}, Outside Trip Times`;
+  return `${during.every((entry) => entry.mayAffect) ? "May Affect" : "Affects"} ${commuteNames(during)}`;
 }

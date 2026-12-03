@@ -585,13 +585,13 @@ export function SiteGuideDropdown({
                 <OverlayGuideRow
                   icon={<Navigation size={14} className="text-emerald-500" />}
                   title="Affects Your Commute"
-                  text="On a saved commute's route and in effect now, or upcoming during your trip times."
+                  text="On a saved commute's route and in effect during your trip, close enough to it that it may be, or upcoming during your trip times."
                   previews={<CommuteBadgePreview outsideTripTimes={false} label="Affects" />}
                 />
                 <OverlayGuideRow
                   icon={<Navigation size={14} className="text-slate-500 dark:text-slate-400" />}
                   title="Outside Your Trip Times"
-                  text="Upcoming work on your route that misses every trip time you set. Not pushed."
+                  text="On your route but missing your trips: upcoming work outside every trip time you set, or an alert that is on now with no trip near."
                   previews={<CommuteBadgePreview outsideTripTimes label="Outside" />}
                 />
               </ul>

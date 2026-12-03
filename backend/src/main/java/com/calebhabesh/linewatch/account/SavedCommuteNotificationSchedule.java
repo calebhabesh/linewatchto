@@ -195,17 +195,32 @@ public final class SavedCommuteNotificationSchedule {
      * no days. An overnight occurrence from yesterday can still be under way.
      */
     public static Optional<Occurrence> currentOrNext(Window window, Instant now) {
+        return currentOrNext(window, now, 0);
+    }
+
+    /**
+     * The same, with an occurrence still under way for {@code travelSeconds} after it ends: a rider
+     * who set off at its end is still on the way. One that has started since takes over.
+     */
+    public static Optional<Occurrence> currentOrNext(Window window, Instant now, int travelSeconds) {
         if (window == null || now == null || window.dayMask() == 0) {
             return Optional.empty();
         }
+        Occurrence finishing = null;
         LocalDate date = now.atZone(TORONTO_ZONE).toLocalDate().minusDays(1);
         for (int days = 0; days < 9; days++, date = date.plusDays(1)) {
-            Optional<Occurrence> occurrence = occurrenceOn(window, date);
-            if (occurrence.isPresent() && occurrence.get().endsAt().isAfter(now)) {
-                return occurrence;
+            Occurrence occurrence = occurrenceOn(window, date).orElse(null);
+            if (occurrence == null) {
+                continue;
+            }
+            if (occurrence.endsAt().isAfter(now)) {
+                return Optional.of(finishing != null && occurrence.startsAt().isAfter(now) ? finishing : occurrence);
+            }
+            if (occurrence.endsAt().plusSeconds(Math.max(0, travelSeconds)).isAfter(now)) {
+                finishing = occurrence;
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(finishing);
     }
 
     /**

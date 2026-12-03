@@ -8,12 +8,14 @@ import {
 } from "./account-transport.ts";
 import { formatEstimateDuration } from "./commute-duration.ts";
 import {
-  commuteLegIsFlagged,
+  commuteLegIsClear,
   commuteLegStatus,
   commuteOverallTone,
   commuteStatusPills,
   commuteToneRank,
   groupLegImpacts,
+  impactMayAffectTrip,
+  impactMissesTrips,
 } from "./commute-leg-status.ts";
 import type { NetworkId } from "./regional-data.ts";
 
@@ -104,9 +106,22 @@ export type AccountMatchedImpact = {
   closureHours?: string | null;
   /** The route's alert-type filters leave it out of the commute's status (notifications on only). */
   ignoredByRule?: boolean;
-  /** Upcoming planned work whose complete window list misses this leg's trip times (SavedCommuteTripTimes). */
+  /**
+   * Known to miss this leg's trips: planned work whose complete window list meets none of its trip
+   * times, or what is in effect now and over before the next trip.
+   */
   outsideTripTimes?: boolean;
+  /** How something in effect now stands against this leg's trips; unset counts as reaching them. */
+  tripReach?: AccountTripReach | null;
 };
+
+/**
+ * The backend's SavedCommuteTripReach, for what is in effect now. `trip`: reaches the trip under way,
+ * or lasts until the next. `soon`: the next trip starts before such alerts usually clear. `lasting`:
+ * already on longer than they usually are. `later`: planned work over before the next trip but back
+ * for a later one. `now`: none of these.
+ */
+export type AccountTripReach = "trip" | "soon" | "lasting" | "later" | "now";
 
 export type AccountCommuteTravelTimeEstimate = {
   status: "standard" | "estimated" | "unreliable" | "unavailable";
@@ -120,7 +135,8 @@ export type AccountCommuteTravelTimeEstimate = {
 };
 
 export type AccountCommuteImpact = {
-  status: "clear" | "affected" | "planned" | "unavailable";
+  /** `live`: something is in effect now, and nothing is known to reach the leg's trips. */
+  status: "clear" | "affected" | "planned" | "live" | "unavailable";
   severity: "clear" | "minor" | "major" | "suspended" | "planned" | "unavailable";
   statusLabel: string;
   detail: string;
@@ -196,6 +212,8 @@ export type AccountCommuteFirstAffectedTrip = {
 export type AccountCommuteNextTrip = {
   startsAt: string;
   endsAt: string;
+  /** The trip is under way until a rider who set off at `endsAt` would be there. */
+  lastArrivalAt?: string | null;
   /** The trip times cover whole days, so there is no one trip to name. */
   allDay: boolean;
   impactIds: string[];
@@ -373,17 +391,20 @@ export function commuteLegsForCommute(commute: AccountSavedCommute): AccountComm
   return commute.watchReturnTrip && commute.returnLeg ? [outbound, commute.returnLeg] : [outbound];
 }
 
-/** A saved commute an impact lies on; outsideTripTimes when it is upcoming work that misses every watched leg's trip times. */
-export type ImpactCommute = { id: string; label: string; outsideTripTimes: boolean };
+/**
+ * A saved commute an impact lies on. `outsideTripTimes`: it misses every watched leg's trips (upcoming
+ * work outside their times, or an alert on now with no trip near). `mayAffect`: the most it does is
+ * possibly reach the next one.
+ */
+export type ImpactCommute = { id: string; label: string; outsideTripTimes: boolean; mayAffect?: boolean };
 
 /**
  * The saved commutes each impact lies on, by impact id: a watched leg's path
  * crosses it (the backend matches current alerts and delays and every planned
  * closure, current or upcoming). A match the route's alert-type filters ignore
  * on every leg links nothing, as My Commutes leaves it out. Notification
- * switches and trip times never hide one; upcoming work outside every leg's
- * trip times is marked so the cards can show it quietly. Commutes keep their
- * saved order, each once.
+ * switches and trip times never hide one; one that misses every leg's trips is
+ * marked so the cards can show it quietly. Commutes keep their saved order, each once.
  */
 export function impactCommutes(commutes: AccountSavedCommute[]): Map<string, ImpactCommute[]> {
   const byImpact = new Map<string, ImpactCommute[]>();
@@ -397,7 +418,13 @@ export function impactCommutes(commutes: AccountSavedCommute[]): Map<string, Imp
     }
     for (const [impactId, matches] of legMatches) {
       const list = byImpact.get(impactId) ?? [];
-      list.push({ id: commute.id, label: commute.label, outsideTripTimes: matches.every((match) => match.outsideTripTimes === true) });
+      const reaching = matches.filter((match) => !impactMissesTrips(match));
+      list.push({
+        id: commute.id,
+        label: commute.label,
+        outsideTripTimes: reaching.length === 0,
+        ...(reaching.length > 0 && reaching.every(impactMayAffectTrip) ? { mayAffect: true } : {}),
+      });
       byImpact.set(impactId, list);
     }
   }
@@ -470,14 +497,15 @@ export type SavedCommuteStatusSummary = {
 /**
  * The toolbar's and menus' counts, from each direction's state (commuteLegStatus): affected now
  * when something in effect reaches either direction's trips, clear when neither direction has
- * anything reaching its trips. Planned work that does reach them, or unknown status, is neither.
+ * anything reaching its trips. Planned work that does reach them, an alert on now that may, or that
+ * nobody can say will be over by then, and unknown status are neither.
  */
 export function summarizeSavedCommuteStatuses(commutes: AccountSavedCommute[]): SavedCommuteStatusSummary {
   return commutes.reduce<SavedCommuteStatusSummary>((summary, commute) => {
     const statuses = commuteLegsForCommute(commute).map(commuteLegStatus);
     if (statuses.some((status) => status.tone === "danger" || status.tone === "warning")) {
       summary.affectedNow++;
-    } else if (statuses.length > 0 && !statuses.some(commuteLegIsFlagged)) {
+    } else if (statuses.length > 0 && statuses.every(commuteLegIsClear)) {
       summary.clear++;
     }
     return summary;

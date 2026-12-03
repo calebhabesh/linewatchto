@@ -4821,6 +4821,8 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(commuteCard.locator(".commute-leg-badge")).toHaveCount(1);
   await commuteCard.getByRole("tab", { name: "To Union" }).click();
   await expect(commuteCard.locator(".commute-leg-toggle")).toHaveAttribute("data-selected-state", "danger");
+  // The direction it left has gone (CommuteLegSwitch), so each locator below has one match.
+  await expect(commuteCard.locator(".commute-leg-panel[inert]")).toHaveCount(0);
   // The open card's status is its tabs; the Compact row names the direction instead (below).
   await expect(commuteCard.locator(".saved-commute-status-pill")).toHaveCount(0);
   // The next trip, and what reaches it.
@@ -4833,7 +4835,9 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   // A travel time the backend won't estimate: the headline names what is
   // reported and what it means on that stretch, then the typical time.
   await expect(page.getByText("Suspension on Route", { exact: true })).toBeVisible();
-  await expect(page.getByText("No Trains: Stub Station ⇄ Stub Terminal", { exact: true })).toBeVisible();
+  const stretch = commuteCard.locator(".saved-commute-trip-context");
+  await expect(stretch).toHaveText("No Trains: Stub Station to Stub Terminal, both directions");
+  await expect(stretch.locator("svg")).toBeVisible();
   await expect(page.getByText("Travel Time Unreliable", { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-travel-time-severity="severe"]')).toBeVisible();
   await expect(commuteCard.locator(".saved-commute-trip-breakdown")).toHaveText(/^Typical\s*13 min$/);
@@ -4881,24 +4885,19 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(page.getByRole("tab", { name: "To Union" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "To Stub Station" })).toBeVisible();
   await expect(commuteCard.getByText("Default Scheduled Route", { exact: true })).toBeVisible();
-  await expect(commuteCard.getByText("Affecting Trips to Union", { exact: true })).toBeVisible();
   await expect(commuteCard.getByText("No Disruptions to Union", { exact: true })).toHaveCount(0);
-  const impactDisclosure = page.locator(".saved-commute-impact-disclosure").first();
-  await expect(impactDisclosure).toBeVisible();
-  await expect(impactDisclosure).not.toHaveAttribute("open", "");
-  await expect(impactDisclosure.getByText("1 Suspension", { exact: true })).toBeVisible();
-  await expect(impactDisclosure.getByText("1 Planned Closure · In Effect", { exact: true })).toBeVisible();
-  await expect(impactDisclosure.getByText(/Line 1: Stub Station to Stub Terminal/).first()).toBeHidden();
-  await impactDisclosure.locator("summary").click();
-  await expect(impactDisclosure).toHaveAttribute("open", "");
-  // Open, the rows replace the summary chips.
-  await expect(impactDisclosure.getByText("1 Suspension", { exact: true })).toBeHidden();
-  await expect(impactDisclosure.getByText("Suspension", { exact: true })).toBeVisible();
-  await expect(impactDisclosure.getByText("Planned Closure · In Effect", { exact: true })).toBeVisible();
-  await expect(impactDisclosure.getByText(/Line 1: Stub Station to Stub Terminal/).first()).toBeVisible();
+  // One box, headed by how its alerts meet the trips, with each alert's row in it.
+  const affectingBox = commuteCard.locator(".commute-alert-group");
+  await expect(affectingBox).toHaveCount(1);
+  await expect(affectingBox).toHaveClass(/tone-danger/);
+  await expect(affectingBox.getByRole("heading", { name: /^Affecting (This Trip|Your Next Trip|Your Trips)$/ })).toBeVisible();
+  await expect(affectingBox.getByText("2 Alerts", { exact: true })).toBeVisible();
+  await expect(affectingBox.getByText("Suspended", { exact: true })).toBeVisible();
+  await expect(affectingBox.getByText("Planned Closure · In Effect", { exact: true })).toBeVisible();
+  await expect(affectingBox.getByText(/Stub Station/).first()).toBeVisible();
   // The return trip has neither alert, so each row says it is on this direction only.
-  await expect(impactDisclosure.locator(".saved-commute-impact-scope.is-this-direction")).toHaveCount(2);
-  await expect(impactDisclosure.getByRole("button", { name: /^View Suspension on the map for Morning commute$/ })).toContainText("View Alert");
+  await expect(affectingBox.getByText("This Trip Only", { exact: true })).toHaveCount(2);
+  await expect(affectingBox.getByRole("button", { name: /^View Suspension on the map for Morning commute$/ })).toContainText("View Alert");
 
   // No status in the open card's header (the tabs carry it), and no separate impact badge.
   await expect(commuteCard.locator(".saved-commute-current-impact-badge")).toHaveCount(0);
@@ -4980,12 +4979,13 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
   await expect(page.locator("[data-commute-path-preview]")).toHaveCount(0);
 
   await page.getByRole("tab", { name: "To Stub Station" }).click();
+  await expect(commuteCard.locator(".commute-leg-panel[inert]")).toHaveCount(0);
   await expect(commuteCard.getByText("Default Scheduled Route", { exact: true })).toBeVisible();
   await expect(page.getByText("About 13 min", { exact: true })).toBeVisible();
   await expect(page.getByText("Typical Scheduled Time", { exact: true })).toBeVisible();
   await expect(page.getByText("No extra time", { exact: true })).not.toBeVisible();
   await expect(commuteCard.getByText("No Disruptions to Stub Station", { exact: true })).toBeVisible();
-  await expect(commuteCard.getByText("Affecting Trips to Union", { exact: true })).not.toBeVisible();
+  await expect(commuteCard.locator(".commute-alert-group")).toHaveCount(0);
   await expect(commuteCard.locator(".commute-leg-toggle")).toHaveAttribute("data-selected-state", "clear");
   await expect(commuteCard.locator(".saved-commute-rule-summary").getByText("Weekdays · 3–7 PM", { exact: true })).toBeVisible();
   await expect(commuteCard.locator(".saved-commute-next-trip")).toContainText(/Today\s3–\u20607\sPM/);
@@ -5074,6 +5074,7 @@ test("demo account shows account-backed saved commutes", async ({ page, request,
 
   // Switch back to outbound for the rest of the test
   await page.getByRole("tab", { name: "To Union" }).click();
+  await expect(page.locator(".commute-leg-panel[inert]")).toHaveCount(0);
 
   await page.getByRole("button", { name: /View 5 stops/i }).click();
   await expect(page.getByRole("list", { name: "Stops for Morning commute" })).toBeVisible();
@@ -5139,8 +5140,8 @@ test("saved commute active closure focuses its current active-alert overlay", as
     await openDesktopDestination(page, "commutes");
   }
 
-  const impactDisclosure = page.locator(".saved-commute-impact-disclosure").first();
-  await impactDisclosure.locator("summary").click();
+  // The card opens on the next trip to start, which at this hour is the clear one home.
+  await page.getByRole("tab", { name: "To Union" }).click();
   await page.getByRole("button", { name: /View Planned Closure · In Effect on the map for Morning commute/ }).click();
 
   const activeClosureOverlay = page.locator(
@@ -5252,9 +5253,9 @@ test("saved commute View on Map transitions cleanly across network modes and pan
     await openDesktopDestination(page, "commutes");
   }
 
+  // The card opens on the next trip to start, which at this hour is the clear one home.
+  await page.getByRole("tab", { name: "To Union" }).click();
   // Find TTC morning commute and click View on Map for the suspension impact
-  const impactDisclosure = page.locator(".saved-commute-impact-disclosure").first();
-  await impactDisclosure.locator("summary").click();
   const viewImpactBtn = page.getByRole("button", { name: /View Suspension on the map for Morning commute/ });
   await expect(viewImpactBtn).toBeVisible();
   await viewImpactBtn.click();

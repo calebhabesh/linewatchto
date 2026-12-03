@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Whether upcoming planned work meets a commute leg's trip times: the leg's days and start-to-end
@@ -22,8 +23,8 @@ import java.util.Optional;
  *   (for a GO/UP date-only notice, whether its service days include a trip day).</li>
  * </ul>
  *
- * Only upcoming planned work is judged; what is in effect now, and delays and suspensions with no
- * dependable end, always count.
+ * Only upcoming planned work is judged here. My Commutes judges what is in effect now against the
+ * trip under way or the next one ({@link SavedCommuteTripReach}); pushes follow the open window.
  */
 public final class SavedCommuteTripTimes {
     private SavedCommuteTripTimes() {}
@@ -118,10 +119,10 @@ public final class SavedCommuteTripTimes {
 
     /**
      * Whether a match reaches one trip occurrence (My Commutes' next trip). What is in effect now
-     * does, as it counts for the trip times. Upcoming work does when a window it lists meets the
-     * occurrence, or, listing none, when it starts before the trip ends (a GO/UP date-only notice:
-     * when its service days include the trip's day). Ignored types and work outside the trip
-     * times never do.
+     * does when it reaches the leg's trip (SavedCommuteTripReach). Upcoming work does when a window
+     * it lists meets the occurrence, or, listing none, when it starts before the trip ends (a GO/UP
+     * date-only notice: when its service days include the trip's day). Ignored types and work
+     * outside the trip times never do.
      */
     public static boolean meetsOccurrence(
         SavedCommuteNotificationSchedule.Occurrence trip,
@@ -131,7 +132,7 @@ public final class SavedCommuteTripTimes {
             return false;
         }
         if (!"planned".equals(match.status())) {
-            return true;
+            return match.reachesTripNow();
         }
         List<CommuteResponses.ServiceWindow> windows = listedWindows(match);
         if (!windows.isEmpty()) {
@@ -166,8 +167,9 @@ public final class SavedCommuteTripTimes {
      * reaches (meetsOccurrence), so My Commutes can say when the work first meets the commute.
      * {@code legTimes} names the trip; {@code partTimes} judges it on that day (a cross-network
      * commute's later part runs on by the time it takes to reach it, as the next trip is judged).
-     * Empty for what is in effect now, filtered types, work outside the trip times, work with no
-     * known start, and work that reaches no trip within the scan.
+     * Work in effect now is named only when it is over before the next trip and back for a later one
+     * (SavedCommuteTripReach.LATER). Empty for filtered types, work outside the trip times, work with
+     * no known start, and work that reaches no trip within the scan.
      */
     public static Optional<SavedCommuteNotificationSchedule.Occurrence> firstMeetingTrip(
         SavedCommuteNotificationSchedule.Window legTimes,
@@ -175,16 +177,45 @@ public final class SavedCommuteTripTimes {
         CommuteResponses.MatchedImpactResponse match,
         Instant now
     ) {
-        if (match == null || now == null || legTimes == null || legTimes.dayMask() == 0
-            || !"planned".equals(match.status()) || match.ignoredByRule() || match.outsideTripTimes()) {
+        if (match == null || now == null || legTimes == null || match.ignoredByRule() || match.outsideTripTimes()) {
             return Optional.empty();
         }
-        Optional<OffsetDateTime> start = earliestStart(match);
-        if (start.isEmpty()) {
+        if (SavedCommuteTripReach.LATER.equals(match.tripReach())) {
+            return firstTripMeeting(legTimes, partTimes, windows(match), now);
+        }
+        if (!"planned".equals(match.status())) {
+            return Optional.empty();
+        }
+        return earliestStart(match).flatMap(start ->
+            firstTrip(legTimes, partTimes, start, now, trip -> meetsOccurrence(trip, match)));
+    }
+
+    /** The first of these trips, under way at {@code now} or later, that one of the windows meets. */
+    static Optional<SavedCommuteNotificationSchedule.Occurrence> firstTripMeeting(
+        SavedCommuteNotificationSchedule.Window legTimes,
+        SavedCommuteNotificationSchedule.Window partTimes,
+        List<CommuteResponses.ServiceWindow> windows,
+        Instant now
+    ) {
+        return windows.stream()
+            .map(CommuteResponses.ServiceWindow::startsAt)
+            .min(Comparator.comparing(OffsetDateTime::toInstant))
+            .flatMap(start -> firstTrip(legTimes, partTimes, start, now,
+                trip -> windows.stream().anyMatch(window -> meetsOccurrence(trip, window))));
+    }
+
+    private static Optional<SavedCommuteNotificationSchedule.Occurrence> firstTrip(
+        SavedCommuteNotificationSchedule.Window legTimes,
+        SavedCommuteNotificationSchedule.Window partTimes,
+        OffsetDateTime start,
+        Instant now,
+        Predicate<SavedCommuteNotificationSchedule.Occurrence> reached
+    ) {
+        if (legTimes.dayMask() == 0) {
             return Optional.empty();
         }
         LocalDate today = now.atZone(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
-        LocalDate startDay = start.get().atZoneSameInstant(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
+        LocalDate startDay = start.atZoneSameInstant(SavedCommuteNotificationSchedule.TORONTO_ZONE).toLocalDate();
         // From the day before the work starts (or yesterday): an overnight trip from then can reach it.
         LocalDate date = (startDay.isAfter(today) ? startDay : today).minusDays(1);
         SavedCommuteNotificationSchedule.Window judgedTimes = partTimes == null ? legTimes : partTimes;
@@ -196,7 +227,7 @@ public final class SavedCommuteTripTimes {
             }
             SavedCommuteNotificationSchedule.Occurrence judged =
                 SavedCommuteNotificationSchedule.occurrenceOn(judgedTimes, date).orElse(trip.get());
-            if (meetsOccurrence(judged, match)) {
+            if (reached.test(judged)) {
                 return trip;
             }
         }
@@ -214,9 +245,14 @@ public final class SavedCommuteTripTimes {
         return Optional.ofNullable(match.eventStartAt());
     }
 
+    /** The windows upcoming work lists; none for work in effect now, which pushes never judge by them. */
     private static List<CommuteResponses.ServiceWindow> listedWindows(CommuteResponses.MatchedImpactResponse match) {
-        CommuteResponses.ServiceWindows windows = upcomingWindows(match);
-        return windows == null ? List.of() : windows.windows().stream()
+        return upcomingWindows(match) == null ? List.of() : windows(match);
+    }
+
+    /** The windows a match lists, in effect now or upcoming. */
+    static List<CommuteResponses.ServiceWindow> windows(CommuteResponses.MatchedImpactResponse match) {
+        return match.serviceWindows() == null ? List.of() : match.serviceWindows().windows().stream()
             .filter(window -> window.startsAt() != null)
             .toList();
     }

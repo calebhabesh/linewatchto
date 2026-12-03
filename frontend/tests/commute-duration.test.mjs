@@ -81,6 +81,10 @@ describe("saved commute duration formatting", () => {
     ]);
     assert.equal(suspension.label, "Suspension");
     assert.match(suspension.context, /^No Trains: Kennedy . Victoria Park$/);
+    // In parts too, for the card to draw the stretch with the incident cards' connector.
+    assert.deepEqual(suspension.stretch, {
+      effect: "No Trains", location: "Kennedy to Victoria Park", direction: "Eastbound & Westbound",
+    });
     // The headline names the condition; the typical time follows it.
     assert.deepEqual(formatTravelTimeHeadline(unreliable, suspension), {
       value: "Suspension on Route",
@@ -99,7 +103,9 @@ describe("saved commute duration formatting", () => {
     const limited = reportedRouteCondition([impact({ kind: "planned-closure", serviceEffect: "limited-service" })]);
     assert.match(limited.context, /^Fewer Trains: Kennedy . Victoria Park$/);
     // Without a stretch it still says what the alert type means.
-    assert.equal(reportedRouteCondition([impact({ kind: "suspension", location: null })]).context, "No Trains on Part of Route");
+    const unplaced = reportedRouteCondition([impact({ kind: "suspension", location: null })]);
+    assert.equal(unplaced.context, "No Trains on Part of Route");
+    assert.equal(unplaced.stretch, null);
   });
 
   it("does not invent a duration for unreliable or unavailable routes", () => {

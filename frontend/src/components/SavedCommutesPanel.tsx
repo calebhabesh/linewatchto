@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Check, Info, Navigation, Plus, Rows3, Search } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import type { AccountState } from "../app/auth-data.ts";
@@ -80,7 +80,7 @@ interface Props {
   onClose?: () => void;
   accountState: AccountState;
   accountCommutes: AccountSavedCommute[];
-  setAccountCommutes: (commutes: AccountSavedCommute[]) => void;
+  setAccountCommutes: (action: SetStateAction<AccountSavedCommute[]>) => void;
   stationCatalogs: Record<NetworkId, StationSummary[]>;
   networkId: NetworkId;
   /** Where a cross-network commute can change between GO/UP and the TTC. */
@@ -174,7 +174,13 @@ export function SavedCommutesPanel({
   );
   const expandedImpactDisclosures = propExpandedImpactDisclosures ?? internalExpandedImpactDisclosures;
 
-  const handleToggleImpactDisclosure = (key: string, isOpen: boolean) => {
+  const alertFoldKey = (commuteId: string, legId: AccountCommuteLegId, fold: string) => `${commuteId}-${legId}-${fold}`;
+  const isAlertFoldOpen = (commuteId: string, legId: AccountCommuteLegId, fold: string) => {
+    const key = alertFoldKey(commuteId, legId, fold);
+    return expandedImpactDisclosures[key] ?? persistedExpandedImpactDisclosures.has(key);
+  };
+  const handleToggleAlertFold = (commuteId: string, legId: AccountCommuteLegId, fold: string, isOpen: boolean) => {
+    const key = alertFoldKey(commuteId, legId, fold);
     if (isOpen) {
       persistedExpandedImpactDisclosures.add(key);
     } else {
@@ -202,13 +208,6 @@ export function SavedCommutesPanel({
     legId: AccountCommuteLegId,
     impact: AccountMatchedImpact,
   ) => {
-    const key = `${commute.id}-${legId}`;
-    persistedExpandedImpactDisclosures.add(key);
-    if (onToggleImpactDisclosure) {
-      onToggleImpactDisclosure(key, true);
-    } else {
-      setInternalExpandedImpactDisclosures((prev) => ({ ...prev, [key]: true }));
-    }
     lastInteractedCommuteIdRef.current = commute.id;
     setFocusedCommuteId(commute.id);
     onViewImpactOnPath(commute, legId, impact);
@@ -458,6 +457,11 @@ export function SavedCommutesPanel({
     }
   }
 
+  // What the rider listed, sorted and saved. An alert starting or clearing changes none of it, so a
+  // background refresh never scrolls the list under them.
+  const listedCommutesKey = `${sortBy}|${sortedCommutes
+    .map((commute) => `${commute.id}@${commute.updatedAt}`).sort().join(",")}`;
+
   useEffect(() => {
     if (activeView !== "saved") return;
     const rawTarget = focusedCommuteId || lastInteractedCommuteIdRef.current || viewedCommuteId;
@@ -496,7 +500,7 @@ export function SavedCommutesPanel({
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       if (postAnimationTimeoutId !== undefined) window.clearTimeout(postAnimationTimeoutId);
     };
-  }, [activeView, focusedCommuteId, viewedCommuteId, sortedCommutes]);
+  }, [activeView, focusedCommuteId, viewedCommuteId, listedCommutesKey]);
 
   useEffect(() => {
     if (!deletingCommuteId || !window.matchMedia(MOBILE_VIEWPORT_QUERY).matches) return;
@@ -601,11 +605,10 @@ export function SavedCommutesPanel({
             notificationRule: scopeNotificationRuleToNetwork(newNotificationRule, commuteNetwork),
           });
       const targetCommuteId = editingCommuteId ?? saved.id;
-      setAccountCommutes(
-        editingCommuteId
-          ? accountCommutes.map((commute) => (commute.id === saved.id ? saved : commute))
-          : [...accountCommutes, saved],
-      );
+      // The list is re-read with the dashboard, so change it as it stands now, not as it was on tap.
+      setAccountCommutes((current) => (current.some((commute) => commute.id === saved.id)
+        ? current.map((commute) => (commute.id === saved.id ? saved : commute))
+        : [...current, saved]));
       resetRouteDraft();
       setNewNotificationRule(cloneNotificationRule(defaultSavedCommuteNotificationRule));
       setSuccessMessage(editingCommuteId ? "Commute Updated Successfully" : "Commute Saved Successfully");
@@ -642,7 +645,7 @@ export function SavedCommutesPanel({
   const handleDeleteCommute = async (id: string) => {
     try {
       await deleteSavedCommute(id);
-      setAccountCommutes(accountCommutes.filter((commute) => commute.id !== id));
+      setAccountCommutes((current) => current.filter((commute) => commute.id !== id));
       if (viewedCommuteId === id) {
         onClearViewedPath(id);
       }
@@ -689,7 +692,7 @@ export function SavedCommutesPanel({
     setNotificationRuleError(null);
     try {
       const updated = await updateSavedCommuteNotificationRule(commute.id, draft);
-      setAccountCommutes(accountCommutes.map((item) => (item.id === updated.id ? updated : item)));
+      setAccountCommutes((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setEditingNotificationCommuteId(null);
       setNotificationDrafts((current) => {
         const next = { ...current };
@@ -1115,11 +1118,8 @@ export function SavedCommutesPanel({
                         onViewImpactOnPath={handleViewImpactOnPath}
                         stopsExpanded={expandedCommuteId === commute.id}
                         onToggleStops={(id) => setExpandedCommuteId((current) => (current === id ? null : id))}
-                        isDisclosureOpen={
-                          expandedImpactDisclosures[`${commute.id}-${legIdFor(commute)}`] ??
-                          persistedExpandedImpactDisclosures.has(`${commute.id}-${legIdFor(commute)}`)
-                        }
-                        onToggleDisclosure={handleToggleImpactDisclosure}
+                        isAlertFoldOpen={isAlertFoldOpen}
+                        onToggleAlertFold={handleToggleAlertFold}
                         notificationDraft={notificationDrafts[commute.id]}
                         onNotificationDraftChange={updateNotificationDraft}
                         isEditingNotificationRule={editingNotificationCommuteId === commute.id}

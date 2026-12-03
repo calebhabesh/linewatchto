@@ -1,0 +1,463 @@
+/**
+ * My Commutes Alert Boxes
+ *
+ * A direction's alerts under its trip time (CommuteAlerts): the stack and its seam (.commute-alerts),
+ * one box per way its alerts stand against the rider's trips (.commute-alert-group, tone-danger,
+ * tone-warning, tone-maybe, tone-quiet), its rows (.commute-alert-rows,
+ * .commute-alert-row, .commute-alert-icon, .commute-alert-text, .commute-alert-title,
+ * .commute-alert-scope, .commute-alert-place, .commute-alert-view, .commute-alert-facts), the lines
+ * that open what is folded away (.commute-alert-fold, .commute-alert-fold-label), and the line shown
+ * with no box (.commute-alerts-clear).
+ */
+
+/* The seam under it, and over it when there is no box, keeps --divider-gap on each side. */
+.commute-card .commute-alerts {
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  display: grid;
+  gap: 8px;
+  margin-top: var(--divider-gap);
+  padding-bottom: var(--divider-gap);
+}
+
+.commute-card .commute-alerts.is-clear {
+  border-top: 1px solid var(--divider-color);
+  padding-top: var(--divider-gap);
+}
+
+.commute-alert-groups {
+  display: grid;
+  gap: 8px;
+}
+
+/* A fill and an ink per tone: red stops trains on the trip (planned work too, however far off), and
+   amber is only ever "may affect". High contrast outlines the box in its ink instead. */
+.commute-alert-group {
+  background: var(--alert-fill);
+  border-radius: 8px;
+  min-width: 0;
+  padding: 9px 11px 10px;
+}
+
+.commute-alert-group.tone-danger {
+  --alert-fill: rgba(220, 38, 38, 0.08);
+  --alert-ink: #b91c1c;
+}
+
+.commute-alert-group.tone-warning {
+  --alert-fill: rgba(234, 88, 12, 0.09);
+  --alert-ink: #c2410c;
+}
+
+.commute-alert-group.tone-maybe {
+  --alert-fill: rgba(245, 158, 11, 0.15);
+  --alert-ink: #92400e;
+}
+
+
+.commute-alert-group.tone-quiet {
+  --alert-fill: rgba(100, 116, 139, 0.09);
+  --alert-ink: #475569;
+}
+
+.dark .commute-alert-group.tone-danger {
+  --alert-fill: rgba(255, 69, 69, 0.12);
+  --alert-ink: #ff8a8a;
+}
+
+.dark .commute-alert-group.tone-warning {
+  --alert-fill: rgba(249, 115, 22, 0.14);
+  --alert-ink: #fb923c;
+}
+
+.dark .commute-alert-group.tone-maybe {
+  --alert-fill: rgba(245, 158, 11, 0.13);
+  --alert-ink: #fbbf24;
+}
+
+
+.dark .commute-alert-group.tone-quiet {
+  --alert-fill: rgba(148, 163, 184, 0.1);
+  --alert-ink: #a9b4c4;
+}
+
+.high-contrast .commute-alert-group {
+  background: transparent;
+  border: 1px solid var(--alert-ink);
+}
+
+.high-contrast .commute-alert-group.tone-quiet {
+  --alert-ink: #ffffff;
+}
+
+.commute-alert-group > header {
+  align-items: baseline;
+  color: var(--alert-ink);
+  display: flex;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 12px;
+  justify-content: space-between;
+  letter-spacing: 0.05em;
+  line-height: 15px;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.commute-alert-group > header h4 {
+  font: inherit;
+  margin: 0;
+  min-width: 0;
+}
+
+.commute-alert-group > header > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The trip's date in the heading ("… on Sat, Dec 5"): the ink taken toward the text colour, so it
+   stands out from the rest of the heading in either theme. */
+.commute-alert-standing-date {
+  color: color-mix(in srgb, var(--alert-ink) 45%, var(--text));
+}
+
+.high-contrast .commute-alert-standing-date {
+  color: #ffffff;
+}
+
+.commute-alert-rows {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+/* Alerts in a box are parted by an engraved groove (a dark line over a highlight), so the card's own
+   tapered seams still mark only its sections. */
+.commute-alert-rows > .commute-alert-row + .commute-alert-row {
+  background: linear-gradient(180deg, var(--alert-groove-dark) 0 1px, var(--alert-groove-light) 1px 2px) top / 100% 2px no-repeat;
+  padding-top: 12px;
+}
+
+.commute-alert-rows {
+  --alert-groove-dark: rgba(15, 23, 42, 0.13);
+  --alert-groove-light: rgba(255, 255, 255, 0.95);
+}
+
+.dark .commute-alert-rows {
+  --alert-groove-dark: rgba(0, 0, 0, 0.6);
+  --alert-groove-light: rgba(255, 255, 255, 0.075);
+}
+
+.high-contrast .commute-alert-rows {
+  --alert-groove-dark: rgba(255, 255, 255, 0.6);
+  --alert-groove-light: transparent;
+}
+
+.commute-alert-row {
+  align-items: start;
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+
+.commute-alert-icon {
+  align-items: center;
+  display: flex;
+  height: 18px;
+}
+
+.commute-alert-icon .is-stop {
+  color: var(--danger);
+}
+
+.commute-alert-icon .is-planned {
+  color: var(--planned);
+}
+
+
+/* The delay yellow is too pale on a light fill. */
+.commute-alert-icon .delay-tone {
+  color: #b45309;
+}
+
+.dark .commute-alert-icon .delay-tone,
+.high-contrast .commute-alert-icon .delay-tone {
+  color: #feec41;
+}
+
+.commute-alert-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* Scoped under the card: `.commute-card p` would otherwise set the card's body size and margin. */
+.commute-card .commute-alert-title {
+  align-items: center;
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 800;
+  gap: 2px 6px;
+  line-height: 18px;
+  margin: 0;
+}
+
+.commute-card .commute-alert-place {
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 17px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dark .commute-card .commute-alert-place {
+  color: #cbd5e1;
+}
+
+.commute-card .commute-alert-facts {
+  color: #64748b;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 2px 12px;
+  grid-column: 2 / -1;
+  line-height: 15px;
+  margin: 3px 0 0;
+}
+
+.dark .commute-card .commute-alert-facts {
+  color: #94a3b8;
+}
+
+.high-contrast .commute-card .commute-alert-place,
+.high-contrast .commute-card .commute-alert-facts {
+  color: #ffffff;
+}
+
+/* Running text, so a long value wraps under its name rather than beside it. */
+.commute-alert-facts > span {
+  min-width: 0;
+}
+
+.commute-alert-facts svg {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+/* One colour: the name is lighter than what it names. */
+.commute-alert-fact-label {
+  font-weight: 500;
+  margin-right: 4px;
+}
+
+.commute-alert-fact-value {
+  font-weight: 700;
+  min-width: 0;
+}
+
+/* The other direction does not have this alert. */
+.commute-alert-scope {
+  align-items: center;
+  background: rgba(100, 116, 139, 0.12);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  gap: 3px;
+  line-height: 11px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.dark .commute-alert-scope {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+.high-contrast .commute-alert-scope {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff;
+  color: #ffffff;
+}
+
+/* A line that opens what it names (handleAnimatedDisclosureClick). */
+.commute-alert-fold {
+  min-width: 0;
+}
+
+.commute-alert-fold > summary {
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  font-weight: 700;
+  justify-content: center;
+  line-height: 16px;
+  list-style: none;
+  min-height: 32px;
+  text-align: center;
+  user-select: none;
+}
+
+.commute-alert-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.commute-alert-fold > summary:hover {
+  color: var(--text);
+}
+
+.commute-alert-fold > summary:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.commute-alert-fold-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.commute-alert-fold-label svg {
+  flex: none;
+  transition: transform var(--disclosure-motion);
+}
+
+.commute-alert-fold[open]:not(.collapsing) > summary .commute-alert-fold-label svg {
+  transform: rotate(180deg);
+}
+
+/* Between boxes and the seam, a line's own room stands in for the gap around it. */
+.commute-alerts > .commute-alert-fold {
+  margin-block: -4px;
+}
+
+.commute-alerts > .commute-alert-fold:last-child {
+  margin-bottom: -8px;
+}
+
+/* Opened, that room comes back under what it opened. It is the content's own margin, inside the height
+   that eases, so nothing jumps at either end of the motion. */
+.commute-alerts > .commute-alert-fold > .saved-commute-impact-content-wrapper > .saved-commute-impact-content > * {
+  margin-block: 2px 4px;
+}
+
+.commute-alerts > .commute-alert-fold:last-child > .saved-commute-impact-content-wrapper > .saved-commute-impact-content > * {
+  margin-bottom: 8px;
+}
+
+/* In a box: level with its rows' text. The wrapper hides overflow while it opens, so it gets room at
+   the sides for a focused button's ring. */
+.commute-alert-fold.is-more {
+  margin: 6px 0 -4px;
+}
+
+.commute-alert-fold.is-more > summary {
+  color: var(--text);
+  justify-content: flex-start;
+  min-height: 24px;
+  padding-left: 24px;
+  text-align: left;
+}
+
+.commute-alert-fold.is-more > .saved-commute-impact-content-wrapper {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+.commute-alert-fold.is-more .commute-alert-rows {
+  padding: 8px 0 4px;
+}
+
+.commute-alert-fold > .saved-commute-impact-content-wrapper {
+  grid-template-rows: 0fr;
+}
+
+.commute-alert-fold[open]:not(.collapsing, .opening) > .saved-commute-impact-content-wrapper {
+  grid-template-rows: 1fr;
+}
+
+.commute-alert-fold[open]:not(.collapsing, .opening) > .saved-commute-impact-content-wrapper > .saved-commute-impact-content {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* No box: the direction is clear, or not known to be. What misses the trips is beside it. */
+.commute-alerts-clear {
+  align-items: center;
+  display: inline-flex;
+  gap: 7px;
+  min-width: 0;
+  text-align: left;
+}
+
+.commute-alerts-clear > svg {
+  flex: none;
+}
+
+.commute-alerts-clear .is-clear {
+  color: var(--ok);
+}
+
+.commute-alerts-clear .is-quiet {
+  color: var(--quiet);
+}
+
+.commute-card .commute-alerts-clear strong {
+  font-size: 15.5px;
+  font-weight: 850;
+  line-height: 20px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.commute-alert-fold.is-clear > summary {
+  gap: 2px 12px;
+  justify-content: space-between;
+  padding-block: 6px;
+}
+
+.commute-alert-fold.is-clear .commute-alert-fold-label {
+  flex: none;
+}
+
+.commute-alerts.is-clear > .commute-alert-fold {
+  margin-block: -6px;
+}
+
+.commute-alerts.is-clear > .commute-alert-fold > .saved-commute-impact-content-wrapper > .saved-commute-impact-content > * {
+  margin-bottom: 6px;
+}
+
+/* Narrow cards: the heading takes the line, and what is outside goes under it, level with its text. */
+@container commute-card (max-width: 380px) {
+  .commute-alert-fold.is-clear > summary {
+    flex-wrap: wrap;
+  }
+
+  .commute-alert-fold.is-clear .commute-alert-fold-label {
+    margin-left: 25px;
+  }
+}
+
+.motion-paused .commute-alert-fold-label svg {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commute-alert-fold-label svg {
+    transition: none;
+  }
+}

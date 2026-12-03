@@ -44,6 +44,10 @@ public class CommuteImpactService {
         Map<String, CommuteResponses.MatchedImpactResponse> matchesByIdentity = new LinkedHashMap<>();
 
         List<AlertDashboardService.ActiveAlertDto> activeAlerts = dashboardService.activeAlerts();
+        List<AlertDashboardService.DelayAlertDto> delayAlerts = dashboardService.delays();
+        List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures();
+        Map<String, AlertDashboardService.PlannedClosureDto> closuresById = new LinkedHashMap<>();
+        plannedClosures.forEach(closure -> closuresById.putIfAbsent(closure.id(), closure));
         for (AlertDashboardService.ActiveAlertDto alert : activeAlerts) {
             List<String> matchedSegmentIds = currentSegmentIntersection(
                 alert.affectedSegmentIds(),
@@ -61,10 +65,11 @@ public class CommuteImpactService {
                 alert.id(), kind, "current", severity, alert.title(), alert.lineId(), alert.lineNumber(),
                 alert.location(), alert.displayDirection(), alert.description(), alert.source(), matchedSegmentIds, List.of(),
                 alert.startedAt(), alert.updatedAt(), null, "active-now", alert.startedAt()
-            ).withDisplayLocation(alert.displayLocation()));
+            ).withDisplayLocation(alert.displayLocation())
+                .withServiceWindows("planned".equals(alert.severity())
+                    ? serviceWindows(plannedClosure(closuresById, alert.relatedPlannedClosureId(), alert.id())) : null));
         }
 
-        List<AlertDashboardService.DelayAlertDto> delayAlerts = dashboardService.delays();
         for (AlertDashboardService.DelayAlertDto alert : delayAlerts) {
             List<String> matchedSegmentIds = currentSegmentIntersection(
                 alert.affectedSegmentIds(),
@@ -82,7 +87,8 @@ public class CommuteImpactService {
                 alert.startedAt(), alert.updatedAt(), null, "active-now", alert.startedAt(),
                 null, null, false, alert.notificationTitle(), alert.cause(), alert.shuttle()
             ).withServiceEffect(alert.serviceEffect(), alert.relatedPlannedClosureId())
-                .withDisplayLocation(alert.displayLocation()));
+                .withDisplayLocation(alert.displayLocation())
+                .withServiceWindows(serviceWindows(plannedClosure(closuresById, alert.relatedPlannedClosureId(), null))));
         }
 
         for (AlertDashboardService.ReducedSpeedZoneDto zone : dashboardService.reducedSpeedZones()) {
@@ -109,15 +115,22 @@ public class CommuteImpactService {
             }
             AlertDashboardService.DelayAlertDto delay = delayAlerts.stream()
                 .filter(alert -> impact.cardId().equals(alert.id())).findFirst().orElse(null);
+            AlertDashboardService.ActiveAlertDto alertAtStation = activeAlerts.stream()
+                .filter(alert -> impact.cardId().equals(alert.id())).findFirst().orElse(null);
+            String plannedClosureId = delay != null ? delay.relatedPlannedClosureId()
+                : alertAtStation != null && "planned".equals(alertAtStation.severity()) ? alertAtStation.relatedPlannedClosureId() : null;
             putMatch(matchesByIdentity, new CommuteResponses.MatchedImpactResponse(
                 impact.cardId(), impact.kind(), "current", severityForKind(impact.kind()), impact.title(),
                 null, null, impact.stationId(), null, null, impact.source(), List.of(), List.of(impact.stationId()),
                 delay == null ? null : delay.startedAt(), delay == null ? null : delay.updatedAt(), null, "active-now",
                 delay == null ? null : delay.startedAt()
-            ).withServiceEffect(delay == null ? null : delay.serviceEffect(), delay == null ? null : delay.relatedPlannedClosureId()));
+            ).withServiceEffect(delay == null ? null : delay.serviceEffect(), delay == null ? null : delay.relatedPlannedClosureId())
+                .withServiceWindows(serviceWindows(plannedClosure(closuresById, plannedClosureId, null)))
+                .withLiveTiming(alertAtStation == null || alertAtStation.startedAt() == null ? null
+                    : new CommuteResponses.LiveTiming(alertAtStation.startedAt(), null)));
         }
 
-        for (AlertDashboardService.PlannedClosureDto closure : dashboardService.plannedClosures()) {
+        for (AlertDashboardService.PlannedClosureDto closure : plannedClosures) {
             List<String> matchedSegmentIds = intersection(closure.previewSegmentIds(), pathSegmentIds).stream()
                 .filter(id -> travelDirectionMatches(pathDirectionsBySegmentId.getOrDefault(id, Set.of("bidirectional")), closure.travelDirection()))
                 .toList();
@@ -149,10 +162,7 @@ public class CommuteImpactService {
                 closure.notificationTitle(), closure.cause(), closure.shuttle()
             ).withServiceEffect(closure.serviceEffect(), closure.id())
                 .withDisplayLocation(closure.displayLocation())
-                .withServiceWindows(activeNow || closure.upcomingWindows() == null || closure.upcomingWindows().isEmpty() ? null
-                    : new CommuteResponses.ServiceWindows(closure.upcomingWindows().stream()
-                        .map(window -> new CommuteResponses.ServiceWindow(window.startsAt(), window.endsAt(), false))
-                        .toList(), closure.lastWindowEnd() != null)));
+                .withServiceWindows(serviceWindows(closure)));
         }
 
         List<CommuteResponses.MatchedImpactResponse> matches = matchesByIdentity.values().stream()
@@ -163,6 +173,24 @@ public class CommuteImpactService {
             .toList();
 
         return responseForMatches(path, matches);
+    }
+
+    /** The planned closure a card in effect now stands for, by its link, else its own id. */
+    private static AlertDashboardService.PlannedClosureDto plannedClosure(
+        Map<String, AlertDashboardService.PlannedClosureDto> closuresById, String relatedPlannedClosureId, String cardId
+    ) {
+        AlertDashboardService.PlannedClosureDto related = relatedPlannedClosureId == null ? null : closuresById.get(relatedPlannedClosureId);
+        return related != null || cardId == null ? related : closuresById.get(cardId);
+    }
+
+    /** The windows a closure lists that are not over, the one under way included; null when it lists none. */
+    private static CommuteResponses.ServiceWindows serviceWindows(AlertDashboardService.PlannedClosureDto closure) {
+        if (closure == null || closure.upcomingWindows() == null || closure.upcomingWindows().isEmpty()) {
+            return null;
+        }
+        return new CommuteResponses.ServiceWindows(closure.upcomingWindows().stream()
+            .map(window -> new CommuteResponses.ServiceWindow(window.startsAt(), window.endsAt(), false))
+            .toList(), closure.lastWindowEnd() != null);
     }
 
     private Map<String, List<AlertDashboardService.SegmentImpact>> activeSegmentImpacts() {
@@ -302,11 +330,16 @@ public class CommuteImpactService {
                 travelTimeEstimate(path, routeMatches)
             );
         }
-        boolean hasCurrent = countedMatches.stream().anyMatch(match -> "current".equals(match.status()));
+        boolean hasCurrent = countedMatches.stream().anyMatch(CommuteResponses.MatchedImpactResponse::reachesTripNow);
+        boolean hasPlanned = countedMatches.stream().anyMatch(CommuteImpactService::plannedForTrips);
         String topSeverity = countedMatches.stream()
             .map(CommuteResponses.MatchedImpactResponse::severity)
             .max(Comparator.comparingInt(this::severityPriority))
             .orElse("planned");
+        if (!hasCurrent && !hasPlanned) {
+            return new CommuteResponses.ImpactResponse(
+                "live", topSeverity, LIVE_LABEL, LIVE_DETAIL, routeMatches, travelTimeEstimate(path, routeMatches));
+        }
         return new CommuteResponses.ImpactResponse(
             hasCurrent ? "affected" : "planned",
             topSeverity,
@@ -315,6 +348,16 @@ public class CommuteImpactService {
             routeMatches,
             travelTimeEstimate(path, routeMatches)
         );
+    }
+
+    /** Status {@code live}: something is in effect now, and nothing is known to reach the leg's trips. */
+    public static final String LIVE_LABEL = "In effect outside trip times";
+    public static final String LIVE_DETAIL =
+        "Something on this route is in effect now, outside this commute's trip times.";
+
+    /** Upcoming work, or work in effect now that is back for a later trip (SavedCommuteTripReach). */
+    public static boolean plannedForTrips(CommuteResponses.MatchedImpactResponse match) {
+        return "planned".equals(match.status()) || "later".equals(match.tripReach());
     }
 
     private String clearDetail(List<CommuteResponses.MatchedImpactResponse> routeMatches) {
@@ -334,8 +377,9 @@ public class CommuteImpactService {
         List<CommuteResponses.MatchedImpactResponse> matches
     ) {
         int baselineSeconds = Math.max(0, path.estimatedTravelSeconds());
+        // The time is for the trip the card names: a delay not known to reach it adds nothing.
         List<CommuteResponses.MatchedImpactResponse> immediateMatches = matches.stream()
-            .filter(match -> "current".equals(match.status()))
+            .filter(CommuteResponses.MatchedImpactResponse::reachesTripNow)
             .toList();
         if (hasUnreliableTravelTimeImpact(immediateMatches)) {
             return new CommuteResponses.TravelTimeEstimateResponse(

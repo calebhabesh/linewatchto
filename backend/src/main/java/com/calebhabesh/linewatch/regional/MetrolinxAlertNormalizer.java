@@ -666,6 +666,11 @@ public class MetrolinxAlertNormalizer {
         return tripNumbers.size() == 1 || tripNumbers.isEmpty() && titledTrip(title, lineIds) != null;
     }
 
+    /** Whether the title names one timed trip, so the notice's end is bounded by that train's arrival (tripEnd). */
+    static boolean titleNamesTimedTrip(String title, String lineId) {
+        return title != null && lineId != null && titledTrip(title, List.of(lineId)) != null;
+    }
+
     /** The title's timed trip, whose destination station follows the departure time; null if none. */
     private static Matcher titledTrip(String title, List<String> lineIds) {
         Matcher trip = TRIP_TIMES.matcher(title);

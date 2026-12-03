@@ -73,6 +73,8 @@ export type ReportedRouteCondition = {
    * Trains: …" (limited service); "… on Part of Route" without a stretch.
    */
   context: string;
+  /** The same line in parts, so the card draws the stretch as incident cards do; null without one. */
+  stretch: { effect: "No Trains" | "Fewer Trains"; location: string; direction: string | null } | null;
 };
 
 function conditionLabel(impact: RouteConditionImpact): ReportedRouteCondition["label"] | null {
@@ -102,7 +104,11 @@ export function reportedRouteCondition(impacts: readonly RouteConditionImpact[])
   const place = span ? formatStationSpanText(span) : location;
   const label = conditionLabel(impact)!;
   const effect = label === "Limited Service" ? "Fewer Trains" : "No Trains";
-  return { label, context: place ? `${effect}: ${place}` : `${effect} on Part of Route` };
+  return {
+    label,
+    context: place ? `${effect}: ${place}` : `${effect} on Part of Route`,
+    stretch: location ? { effect, location, direction: impact.displayDirection } : null,
+  };
 }
 
 /**

@@ -92,15 +92,63 @@ class CommuteImpactServiceTest {
         String json = JsonMapper.builder().build().writeValueAsString(match);
         assertThat(json).doesNotContain("serviceWindows").contains("\"outsideTripTimes\":false");
 
-        // What is in effect now is judged as current service, never by its windows.
+        // In effect, it keeps them, the one under way included: they say whether it is over before the next trip.
         when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "nightly", "line-1", "1", "Planned Closure", "Tonight", "York Mills to Eglinton", "Both directions",
             "Nightly closure.", null, null, List.of("affected"), true, "Synthetic fixture", null, null,
             true, "active-now", true, nights.getFirst().startsAt(), nights.getFirst().endsAt(), "Tonight", null, null,
             null, "11:00 PM - 5:30 AM", "Mon, Nov 16 - Tue, Nov 17", "Planned Closure", "bidirectional")
             .withUpcomingWindows(nights)));
-        assertThat(service.impactFor(path(List.of("york-mills", "eglinton"), List.of("affected")))
-            .matchedImpacts().getFirst().serviceWindows()).isNull();
+        CommuteResponses.MatchedImpactResponse inEffect = service.impactFor(path(List.of("york-mills", "eglinton"), List.of("affected")))
+            .matchedImpacts().getFirst();
+        assertThat(inEffect.status()).isEqualTo("current");
+        assertThat(inEffect.serviceWindows().windows()).hasSize(2);
+    }
+
+    @Test
+    void aClosureShownAsItsActiveAlertCarriesTheClosuresWindowsAndAnIncidentNone() {
+        AlertDashboardService.PlannedClosureDto.Window tonight = new AlertDashboardService.PlannedClosureDto.Window(
+            OffsetDateTime.parse("2026-11-17T04:00:00Z"), OffsetDateTime.parse("2026-11-17T08:30:00Z"));
+        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+            "parent", "line-1", "1", "Planned Closure", "Tonight", "York Mills to Eglinton", "Both directions",
+            "Nightly closure.", null, null, List.of("affected"), true, "Synthetic fixture", null, null,
+            true, "active-now", true, tonight.startsAt(), tonight.endsAt(), "Tonight", null, null,
+            null, null, null, "Planned Closure", "bidirectional").withUpcomingWindows(List.of(tonight))));
+        when(dashboardService.activeAlerts()).thenReturn(List.of(
+            new AlertDashboardService.ActiveAlertDto("child", "line-1", "1", "Planned closure", "planned", "York Mills to Eglinton",
+                "Both directions", "", tonight.startsAt(), null, List.of("affected"), true, "TTC", null, null, "parent"),
+            new AlertDashboardService.ActiveAlertDto("incident", "line-1", "1", "Suspension", "suspension", "York Mills to Eglinton",
+                "Both directions", "", tonight.startsAt(), null, List.of("affected"), true, "TTC", null, null)));
+
+        List<CommuteResponses.MatchedImpactResponse> matches = service.impactFor(
+            path(List.of("york-mills", "eglinton"), List.of("affected"))).matchedImpacts();
+
+        assertThat(matches).extracting(CommuteResponses.MatchedImpactResponse::id).containsExactlyInAnyOrder("child", "incident");
+        assertThat(matches).filteredOn(match -> "child".equals(match.id())).singleElement().satisfies(match ->
+            assertThat(match.serviceWindows().windows()).extracting(CommuteResponses.ServiceWindow::endsAt).containsExactly(tonight.endsAt()));
+        assertThat(matches).filteredOn(match -> "incident".equals(match.id())).singleElement().satisfies(match ->
+            assertThat(match.serviceWindows()).isNull());
+    }
+
+    @Test
+    void whatIsOnNowOutsideTheTripNeitherAffectsItNorAddsToItsTime() throws Exception {
+        CommuteResponses.PathResponse path = path(List.of("eglinton", "davisville"), List.of("line-1-eglinton-davisville"));
+        CommuteResponses.MatchedImpactResponse suspension = new CommuteResponses.MatchedImpactResponse(
+            "s", "suspension", "current", "suspended", "Suspension", "line-1", "1", null, null, null, "TTC",
+            List.of("line-1-eglinton-davisville"), List.of(), null, null, null, "active-now", null, false);
+
+        assertThat(service.responseForMatches(path, List.of(suspension.withTripReach("trip"))).travelTimeEstimate().status())
+            .isEqualTo("unreliable");
+        for (String reach : List.of("soon", "lasting", "now")) {
+            CommuteResponses.ImpactResponse impact = service.responseForMatches(path, List.of(suspension.withTripReach(reach)));
+            assertThat(impact.status()).as(reach).isEqualTo("live");
+            assertThat(impact.travelTimeEstimate().status()).as(reach).isEqualTo("standard");
+        }
+        // Back for a later trip, it is planned work for that one.
+        assertThat(service.responseForMatches(path, List.of(suspension.withTripReach("later"))).status()).isEqualTo("planned");
+        String json = JsonMapper.builder().build().writeValueAsString(suspension.withTripReach("now")
+            .withLiveTiming(new CommuteResponses.LiveTiming(null, null)));
+        assertThat(json).contains("\"tripReach\":\"now\"").doesNotContain("liveTiming", "reachesTripNow", "liveOutsideTrip");
     }
 
     @Test

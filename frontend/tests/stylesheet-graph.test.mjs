@@ -625,6 +625,15 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /my-stations-search-nudge/);
   });
 
+  it("resolves account/commute-alerts.css in the application stylesheet graph", () => {
+    clearStylesheetCache();
+    const files = getAppStylesheetGraphFiles();
+    assert.ok(files.some(f => f.endsWith("commute-alerts.css")), "commute-alerts.css must be in graph files");
+    const content = readStylesheet(new URL("../src/styles/account/commute-alerts.css", import.meta.url));
+    assert.match(content, /\.commute-alert-group/);
+    assert.match(content, /\.commute-alert-fold/);
+  });
+
   it("resolves the extracted account/saved-commutes.css in the application stylesheet graph", () => {
     clearStylesheetCache();
     const files = getAppStylesheetGraphFiles();
@@ -1153,7 +1162,7 @@ describe("stylesheet-graph helper", () => {
   it("extracts @import directives from stylesheet entries", () => {
     const directives = getImportDirectives();
     assert.ok(Array.isArray(directives));
-    assert.equal(directives.length, 54);
+    assert.equal(directives.length, 55);
     assert.equal(directives[0], '@import "tailwindcss" source("../");');
     assert.equal(directives[1], '@import "../styles/foundation/fonts.css";');
   });

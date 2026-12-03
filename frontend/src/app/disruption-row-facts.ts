@@ -19,6 +19,8 @@ export type DisruptionRowFacts = {
   reducedSpeed: string | null;
 };
 
+const NBSP = "\u00a0";
+
 type ClosureTiming = Pick<
   PlannedClosure,
   | "serviceEffect" | "activeNow" | "nightly" | "activeWindowStart" | "activeWindowEnd" | "nextWindowStart"
@@ -51,6 +53,19 @@ export function plannedClosureWhen(closure: ClosureTiming): string | null {
     if (starts) return `${starts.label} ${starts.value}`;
   }
   return closure.window?.trim() || null;
+}
+
+/**
+ * A row's "when" as My Commutes' alert boxes write it: hours drop their ":00" and their spaces
+ * ("11 PM–7 AM"), and a single moment today drops its date ("Started 4:40 PM").
+ */
+export function compactDisruptionWhen(when: string, now: number = Date.now()): string {
+  const today = formatServiceDay(now);
+  const moment = when.match(/^(Started|Starts|Until|Ends)\s(.+?)\s·\s(.+)$/);
+  const text = moment && moment[2].replace(/\s/g, NBSP) === today ? `${moment[1]} ${moment[3]}` : when;
+  return text
+    .replace(/\b(\d{1,2}):00(?=\s[AP]M)/g, "$1")
+    .replace(/([AP]M)\s–\s(?=\d)/g, "$1–");
 }
 
 /** The feed publishes bare numbers ("25"); the cards add the unit, and so does the row. */

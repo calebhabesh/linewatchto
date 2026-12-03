@@ -5,6 +5,7 @@ import type {
 } from "../app/linewatch-data";
 import { formatCompactLocation } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
+import { IncidentStationSpan } from "./IncidentStationSpan";
 import {
   getOverlappingImpactRefs,
   type OverlappingImpactRef,
@@ -43,7 +44,7 @@ export function OverlappingImpactRefs({
             <span className="flex min-w-0 flex-col leading-tight">
               <span>{overlap.label}</span>
               <span className="overlap-impact-location truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                {formatCompactLocation(overlap.location)}
+                <IncidentStationSpan location={overlap.location} size={11} />
               </span>
             </span>
           </button>

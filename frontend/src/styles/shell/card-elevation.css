@@ -163,7 +163,8 @@
 .station-impact-card.suspension-card-border,
 .station-impact-card[data-station-impact-tone="active"],
 .compact-impact-list-item.suspension-card-border,
-.commute-card.danger {
+.commute-card.danger,
+.commute-card.planned {
   --edge: #ef4444;
 }
 
@@ -171,8 +172,7 @@
 .alert-card.planned-closure-card-border,
 .station-impact-card.planned-closure-card-border,
 .station-impact-card[data-station-impact-tone="planned"],
-.compact-impact-list-item.planned-closure-card-border,
-.commute-card.planned {
+.compact-impact-list-item.planned-closure-card-border {
   --edge: #3b82f6;
 }
 

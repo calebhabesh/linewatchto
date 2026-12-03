@@ -21,8 +21,9 @@ export const AffectedCommutesContext = createContext<AffectedCommutesValue | nul
  * An alert card's link to each saved commute its impact lies on: a muted amber
  * fill (apart from the cards' red "in effect" and blue planned colours), My
  * Commutes' green icon, the commute's name in white, and an arrow. Pressing it opens that
- * commute in My Commutes. Upcoming work that meets a commute only outside its
- * trip times follows, in neutral grey: "Work Commute · Outside Trip Times".
+ * commute in My Commutes ("May Affect …" for an alert on now that may still be
+ * on for its next trip). One that misses a commute's trips follows, in neutral
+ * grey: "Work Commute · Outside Trip Times".
  */
 export function AffectedCommuteLinks({ impactId }: { impactId: string }) {
   const context = useContext(AffectedCommutesContext);
@@ -42,7 +43,7 @@ export function AffectedCommuteLinks({ impactId }: { impactId: string }) {
           }}
           aria-label={commute.outsideTripTimes
             ? `On ${commuteDisplayName(commute.label)}, outside its trip times: open it in My Commutes`
-            : `Affects ${commuteDisplayName(commute.label)}: open it in My Commutes`}
+            : `${commute.mayAffect ? "May affect" : "Affects"} ${commuteDisplayName(commute.label)}: open it in My Commutes`}
         >
           <span className="affected-commute-link__icon" aria-hidden="true">
             <Navigation size={11} strokeWidth={2.5} />
@@ -50,7 +51,7 @@ export function AffectedCommuteLinks({ impactId }: { impactId: string }) {
           <span className="affected-commute-link__label">
             {commute.outsideTripTimes
               ? `${commuteDisplayName(commute.label)} · Outside Trip Times`
-              : `Affects ${commuteDisplayName(commute.label)}`}
+              : `${commute.mayAffect ? "May Affect" : "Affects"} ${commuteDisplayName(commute.label)}`}
           </span>
           <ArrowRight size={13} aria-hidden="true" />
         </button>

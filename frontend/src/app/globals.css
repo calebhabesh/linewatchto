@@ -29,6 +29,7 @@
 @import "../styles/account/account-dialogs.css";
 @import "../styles/account/my-stations.css";
 @import "../styles/account/saved-commutes.css";
+@import "../styles/account/commute-alerts.css";
 @import "../styles/account/saved-commute-rules.css";
 @import "../styles/account/notification-settings.css";
 @import "../styles/panels/alerts.css";

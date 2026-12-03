@@ -26,6 +26,11 @@
   /* Clear room on each side of a section seam (utilities/dividers.css), taken from My Commutes'
      cards: 12px from the line to the nearest visible content. */
   --divider-gap: 12px;
+  /* Lists that open in place (My Commutes, My Stations). One curve, the same from either end, drives
+     the height, fade and chevron together, so closing is opening played backwards. A curve that starts
+     fast both ways is not: the box sprang open while its rows were still faint. */
+  --disclosure-duration: 260ms;
+  --disclosure-motion: var(--disclosure-duration) cubic-bezier(0.37, 0, 0.63, 1);
   --mobile-announcement-chip-height: var(--mobile-top-action-button-size);
   --mobile-regional-announcement-chip-height: var(--mobile-top-action-button-size);
   --mobile-edge-inset: clamp(10px, 4vw, 16px);

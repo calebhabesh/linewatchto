@@ -95,6 +95,7 @@ const TtcAnnouncementsPanel = preloadablePanel(() => import("./TtcAnnouncementsP
 const StationDetailPanel = preloadablePanel(() => import("./StationDetailPanel").then((mod) => mod.StationDetailPanel));
 
 import { useEstimatedTrains } from "../hooks/useEstimatedTrains";
+import { useSavedCommutes } from "../hooks/useSavedCommutes";
 import { useSavedStations } from "../hooks/useSavedStations";
 import { useTtcStationDetail } from "../hooks/useTtcStationDetail";
 import { useNetworkServiceFeeds } from "../hooks/useNetworkServiceFeeds";
@@ -137,12 +138,10 @@ import {
 import {
   commutePathPreviewFromCommute,
   commutePreviewOnNetwork,
-  getSavedCommutes,
   impactCommutes,
   summarizeSavedCommuteStatuses,
   type AccountSavedCommute,
   type AccountCommuteLegId,
-  type AccountCommuteTransferPoint,
   type AccountMatchedImpact,
   type SavedCommuteSort,
 } from "../app/commute-data";
@@ -530,12 +529,12 @@ export function LineWatchShell({
 
   const accountSession = useAccountSession({
     onSignOut: () => {
-      setAccountCommutes([]);
       onSignOutSavedStationsResetRef.current();
       onSignOutCommuteResetRef.current();
     },
   });
   const { accountState, setAccountState, userGeneration, userGenerationRef, authConfig } = accountSession;
+  const { accountCommutes, setAccountCommutes, commuteTransferPoints } = useSavedCommutes({ accountState, verifiedAt });
 
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [accountActionError, setAccountActionError] = useState<string | null>(null);
@@ -551,9 +550,6 @@ export function LineWatchShell({
     return null;
   });
   const accountDialogOpenRef = useRef(Boolean(accountDialogRequest));
-  const [accountCommutes, setAccountCommutes] = useState<AccountSavedCommute[]>([]);
-  // Where a cross-network commute can change between GO/UP and the TTC (from the commute list).
-  const [commuteTransferPoints, setCommuteTransferPoints] = useState<AccountCommuteTransferPoint[]>([]);
   const [myStationsListModeEpoch, setMyStationsListModeEpoch] = useState(0);
   const [commutesActiveTab, setCommutesActiveTab] = useState<"create" | "saved">("saved");
   const [commutesDraft, setCommutesDraft] = useState<SavedCommuteDraft | null>(() => persistedCommuteDraftStore.current);
@@ -1968,29 +1964,6 @@ export function LineWatchShell({
     if (activeView !== "surface-notices") setFocusTripChangeId(null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [activeView]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!accountState.authenticated) {
-      setAccountCommutes([]);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const currentGeneration = userGeneration;
-    getSavedCommutes().then((result) => {
-      if (!cancelled && userGenerationRef.current === currentGeneration) {
-        setAccountCommutes(result.commutes);
-        setCommuteTransferPoints(result.transferPoints ?? []);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [accountState.authenticated, accountState.user?.id, userGeneration, userGenerationRef]);
 
   const openMyStations = () => {
     clearSavedStationNotice();

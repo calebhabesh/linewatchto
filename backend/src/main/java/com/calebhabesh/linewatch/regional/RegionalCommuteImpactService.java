@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -43,8 +44,10 @@ public class RegionalCommuteImpactService {
         Set<String> pathLines = new LinkedHashSet<>(path.lineIds());
         OffsetDateTime now = OffsetDateTime.now(clock);
         List<CommuteResponses.MatchedImpactResponse> matches = new ArrayList<>();
+        List<RegionalNormalizedAlert> alerts = alertStore.findActiveAlerts();
+        Map<String, String> dayOfCopies = RegionalPlannedWorkLinks.dayOfCopies(alerts);
 
-        for (RegionalNormalizedAlert alert : alertStore.findActiveAlerts()) {
+        for (RegionalNormalizedAlert alert : alerts) {
             if ("advisory".equals(alert.impactKind())) continue;
             if (!pathLines.contains(alert.lineId())) continue;
             List<String> matchedSegments = intersection(alert.affectedSegmentIds(), pathSegments);
@@ -72,14 +75,40 @@ public class RegionalCommuteImpactService {
                 planned ? "Upcoming" : "Now", planned ? "scheduled" : "active", alert.activePeriodStart(),
                 null, closureDates, false, alert.title(), alert.cause(), false,
                 alert.hasDateOnlyServiceWindow() ? alert.activePeriodEnd() : null
-            ).withServiceWindows(planned
-                ? new CommuteResponses.ServiceWindows(List.of(new CommuteResponses.ServiceWindow(
-                    alert.activePeriodStart(), alert.activePeriodEnd(), alert.hasDateOnlyServiceWindow())), true)
-                : null));
+            ).withServiceWindows(planned ? serviceWindow(alert) : statedWindowInEffect(alert, alerts, dayOfCopies))
+                .withLiveTiming(planned || !endsWithOneTrain(alert) ? null
+                    : new CommuteResponses.LiveTiming(null, alert.activePeriodEnd())));
         }
         matches.sort(Comparator.comparing(CommuteResponses.MatchedImpactResponse::kind)
             .thenComparing(CommuteResponses.MatchedImpactResponse::id));
         return estimateService.responseForMatches(path, matches);
+    }
+
+    private static CommuteResponses.ServiceWindows serviceWindow(RegionalNormalizedAlert alert) {
+        return new CommuteResponses.ServiceWindows(List.of(new CommuteResponses.ServiceWindow(
+            alert.activePeriodStart(), alert.activePeriodEnd(), alert.hasDateOnlyServiceWindow())), true);
+    }
+
+    /**
+     * The days planned work in effect states, its own or those of the notice that announced it (a
+     * day-of copy usually carries only a posted period). Null for incidents and for a posted period,
+     * which rolls on and says nothing about when service returns.
+     */
+    private static CommuteResponses.ServiceWindows statedWindowInEffect(
+        RegionalNormalizedAlert alert, List<RegionalNormalizedAlert> alerts, Map<String, String> dayOfCopies
+    ) {
+        if ("delay".equals(alert.impactKind()) && !alert.hasDateOnlyServiceWindow() || !alert.plannedWork()) return null;
+        if (alert.hasDateOnlyServiceWindow()) return serviceWindow(alert);
+        String announcedId = dayOfCopies.get(alert.id());
+        return announcedId == null ? null : alerts.stream()
+            .filter(other -> announcedId.equals(other.id()) && other.hasDateOnlyServiceWindow())
+            .findFirst().map(RegionalCommuteImpactService::serviceWindow).orElse(null);
+    }
+
+    /** A notice about one late train, which is over at the latest when that train is in (tripEnd). */
+    private static boolean endsWithOneTrain(RegionalNormalizedAlert alert) {
+        return alert.activePeriodEnd() != null && !alert.hasDateOnlyServiceWindow()
+            && MetrolinxAlertNormalizer.titleNamesTimedTrip(alert.title(), alert.lineId());
     }
 
     private CommuteResponses.ImpactResponse unavailable(CommuteResponses.PathResponse path, String detail) {

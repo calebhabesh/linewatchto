@@ -128,8 +128,7 @@ function commute(id, outboundImpact, returnImpact = null) {
 
 describe("saved commute menu counts", () => {
   it("loads saved commutes from the shell instead of waiting for the panel to mount", () => {
-    assert.match(shellSource, /getSavedCommutes/);
-    assert.match(shellSource, /setAccountCommutes\(result\.commutes\)/);
+    assert.match(shellSource, /useSavedCommutes\(\{ accountState, verifiedAt \}\)/);
     assert.doesNotMatch(savedCommutesSource, /getSavedCommutes/);
   });
 
