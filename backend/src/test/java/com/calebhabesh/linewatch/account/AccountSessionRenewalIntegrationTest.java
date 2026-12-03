@@ -39,7 +39,6 @@ class AccountSessionRenewalIntegrationTest {
     private final PasswordResetLinkFactory passwordResetLinkFactory = new PasswordResetLinkFactory("https://linewatch.example");
     private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
     private final AccountAuthIdentityRepository authIdentityRepository = mock(AccountAuthIdentityRepository.class);
-    private final SavedCommuteRepository savedCommuteRepository = mock(SavedCommuteRepository.class);
     private final GoogleIdentityVerifier googleIdentityVerifier = mock(GoogleIdentityVerifier.class);
     private final AccountSessionRequestContext sessionContext = new AccountSessionRequestContext();
     private final AuthCookieFactory cookieFactory = new AuthCookieFactory(false);
@@ -53,7 +52,6 @@ class AccountSessionRenewalIntegrationTest {
         passwordResetLinkFactory,
         emailVerificationService,
         authIdentityRepository,
-        savedCommuteRepository,
         googleIdentityVerifier,
         new GoogleAuthProperties(),
         sessionContext,

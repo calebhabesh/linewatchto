@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -45,7 +44,6 @@ public class AccountService {
     private final PasswordResetLinkFactory passwordResetLinkFactory;
     private final EmailVerificationService emailVerificationService;
     private final AccountAuthIdentityRepository authIdentityRepository;
-    private final SavedCommuteRepository savedCommuteRepository;
     private final GoogleIdentityVerifier googleIdentityVerifier;
     private final GoogleAuthProperties googleAuthProperties;
     private final AccountSessionRequestContext sessionRequestContext;
@@ -65,7 +63,6 @@ public class AccountService {
         PasswordResetLinkFactory passwordResetLinkFactory,
         EmailVerificationService emailVerificationService,
         AccountAuthIdentityRepository authIdentityRepository,
-        SavedCommuteRepository savedCommuteRepository,
         GoogleIdentityVerifier googleIdentityVerifier,
         GoogleAuthProperties googleAuthProperties,
         AccountSessionRequestContext sessionRequestContext,
@@ -83,7 +80,6 @@ public class AccountService {
             passwordResetLinkFactory,
             emailVerificationService,
             authIdentityRepository,
-            savedCommuteRepository,
             googleIdentityVerifier,
             googleAuthProperties,
             sessionRequestContext,
@@ -104,7 +100,6 @@ public class AccountService {
         PasswordResetLinkFactory passwordResetLinkFactory,
         EmailVerificationService emailVerificationService,
         AccountAuthIdentityRepository authIdentityRepository,
-        SavedCommuteRepository savedCommuteRepository,
         GoogleIdentityVerifier googleIdentityVerifier,
         GoogleAuthProperties googleAuthProperties,
         AccountSessionRequestContext sessionRequestContext,
@@ -122,7 +117,6 @@ public class AccountService {
         this.passwordResetLinkFactory = passwordResetLinkFactory;
         this.emailVerificationService = emailVerificationService;
         this.authIdentityRepository = authIdentityRepository;
-        this.savedCommuteRepository = savedCommuteRepository;
         this.googleIdentityVerifier = googleIdentityVerifier;
         this.googleAuthProperties = googleAuthProperties;
         this.sessionRequestContext = sessionRequestContext;
@@ -213,6 +207,7 @@ public class AccountService {
         return createSession(account, now);
     }
 
+    /** Signs in the shared local account. Its commutes and stations are the developer's own: never add any here. */
     @Transactional
     public AccountResponses.AuthSession devLogin() {
         Instant now = clock.instant();
@@ -225,34 +220,8 @@ public class AccountService {
                 false,
                 now
             )));
-        seedDevCommutes(account, now);
         account.markLogin(now);
         return createSession(account, now);
-    }
-
-    private void seedDevCommutes(AccountEntity account, Instant now) {
-        List<DevCommuteSeed> seeds = List.of(
-            new DevCommuteSeed("dev_commute_finch_union", "Line 1: Finch to Union", "finch", "union", true),
-            new DevCommuteSeed("dev_commute_mount_dennis_kennedy", "Line 5/2: Mount Dennis to Kennedy", "mount-dennis", "kennedy", true)
-        );
-
-        for (DevCommuteSeed seed : seeds) {
-            if (!savedCommuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId(
-                account.getId(),
-                seed.originStationId(),
-                seed.destinationStationId()
-            )) {
-                savedCommuteRepository.save(SavedCommuteEntity.create(
-                    seed.id(),
-                    account,
-                    seed.label(),
-                    seed.originStationId(),
-                    seed.destinationStationId(),
-                    seed.watchReturnTrip(),
-                    now
-                ));
-            }
-        }
     }
 
     @Transactional
@@ -723,13 +692,6 @@ public class AccountService {
     public record EmailVerificationConfirmRequest(String token, String password) {}
     public record PasswordResetRequest(String email) {}
     public record PasswordResetConfirmRequest(String token, String password) {}
-    private record DevCommuteSeed(
-        String id,
-        String label,
-        String originStationId,
-        String destinationStationId,
-        boolean watchReturnTrip
-    ) {}
     public record PasswordResetRequestResponse(
         boolean accepted,
         String message,

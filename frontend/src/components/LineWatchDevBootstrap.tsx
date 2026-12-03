@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getCurrentAccount, loginDevAccount } from "../app/auth-data";
 import type { DashboardData } from "../app/DataContext";
+import { ensureDevAccountSignedIn } from "../app/dev-account";
 import type { InitialVisualPreferences } from "../app/visual-preferences";
 import { LineWatchShell } from "./LineWatchShell";
 
@@ -42,10 +42,7 @@ export function LineWatchDevBootstrap({ initialData, initialVisualPreferences }:
     const bootstrap = async () => {
       try {
         if (shouldAutoLoginDevAccount()) {
-          const current = await getCurrentAccount();
-          if (!current.authenticated) {
-            await loginDevAccount();
-          }
+          await ensureDevAccountSignedIn();
         }
       } catch (error) {
         console.warn("LineWatchTO dev account auto-login failed.", error);

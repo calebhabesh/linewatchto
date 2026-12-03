@@ -31,7 +31,6 @@ class AccountServiceTest {
     private final PasswordResetEmailSender passwordResetEmailSender = mock(PasswordResetEmailSender.class);
     private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
     private final AccountAuthIdentityRepository authIdentityRepository = mock(AccountAuthIdentityRepository.class);
-    private final SavedCommuteRepository savedCommuteRepository = mock(SavedCommuteRepository.class);
     private final GoogleIdentityVerifier googleIdentityVerifier = mock(GoogleIdentityVerifier.class);
     private final AccountSessionRequestContext sessionRequestContext = mock(AccountSessionRequestContext.class);
     private final GoogleAuthProperties googleAuthProperties = googleProperties();
@@ -49,7 +48,6 @@ class AccountServiceTest {
         passwordResetLinkFactory,
         emailVerificationService,
         authIdentityRepository,
-        savedCommuteRepository,
         googleIdentityVerifier,
         googleAuthProperties,
         sessionRequestContext,
@@ -503,24 +501,16 @@ class AccountServiceTest {
     }
 
     @Test
-    void devLoginCreatesSeededNonDemoAccountAndCommutes() {
+    void devLoginCreatesNonDemoAccount() {
         when(accountRepository.findByEmail(AccountService.DEV_EMAIL)).thenReturn(Optional.empty());
         when(accountRepository.save(any(AccountEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(sessionRepository.save(any(UserSessionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(savedCommuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_dev", "finch", "union")).thenReturn(false);
-        when(savedCommuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_dev", "mount-dennis", "kennedy")).thenReturn(false);
 
         AccountResponses.AuthSession response = service.devLogin();
 
         assertThat(response.user().demo()).isFalse();
         assertThat(response.user().email()).isEqualTo(AccountService.DEV_EMAIL);
         assertThat(response.user().displayName()).isEqualTo("Dev Rider");
-
-        ArgumentCaptor<SavedCommuteEntity> commuteCaptor = ArgumentCaptor.forClass(SavedCommuteEntity.class);
-        verify(savedCommuteRepository, times(2)).save(commuteCaptor.capture());
-        assertThat(commuteCaptor.getAllValues())
-            .extracting(SavedCommuteEntity::getLabel)
-            .containsExactly("Line 1: Finch to Union", "Line 5/2: Mount Dennis to Kennedy");
     }
 
     @Test
@@ -582,7 +572,6 @@ class AccountServiceTest {
             passwordResetLinkFactory,
             emailVerificationService,
             authIdentityRepository,
-            savedCommuteRepository,
             googleIdentityVerifier,
             googleAuthProperties,
             sessionRequestContext,
