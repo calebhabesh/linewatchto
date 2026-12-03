@@ -23,15 +23,21 @@
   display: none;
 }
 
-/* iOS 27 draws a progressive blur over the top edge of installed apps whose
-   status bar is black-translucent, fading out about 28-30px below the status
-   bar (iPhone SE: 20px bar, tint gone by 48-50px). The style is frozen at install, so
-   changing the meta tag needs a reinstall, and no element stops the blur. In
-   iOS standalone the safe top grows by that depth, so all top chrome clears
-   the blur, and an opaque plate in the canvas color fills the zone so the blur
-   has nothing to smear. Installs since the switch to the "default" (opaque)
-   style start below the status bar but still get the fade (staging, iPhone SE),
-   so they take the depth too. */
+/* iOS 26.1+ fades the top edge of installed web apps. WebKit hides the fade
+   only when the status bar is not black-translucent and a fixed, full-width
+   element over 10px tall sits at the top centre; it reads that element's CSS
+   background colour and extends it behind the status bar
+   (github.com/rexdotsh/ios-pwa-top-blur). The plate is that element.
+   iPhone SE staging, default-style installs: a 1px plate left a 34px fade, a
+   painted 14px plate removed it (2026-12-02).
+   The plate is 14px tall and declares the theme's canvas colour but paints
+   nothing (background-clip: text with no text), so top chrome keeps its
+   normal place on default-style installs.
+   black-translucent installs (status-bar inset; the style is frozen at
+   install, so these predate the switch to "default") keep the fade whatever
+   the page does: tint gone 28-30px below the SE's 20px bar. There the safe
+   top grows by that depth so top chrome clears it, and the plate's top border
+   paints the zone in the canvas colour so the fade has nothing to smear. */
 .ios-status-bar-plate {
   display: none;
 }
@@ -40,20 +46,19 @@
   @media (display-mode: standalone) {
     @media (orientation: portrait) {
       :root {
-        /* Plus the top bar's own 6px gap, clears the whole fade.
-           black-translucent installs (status-bar inset): 24px, blur gone
-           28-30px below the bar. default-style installs (no inset; the page
-           starts below an opaque bar, which iOS 27 still fades onto the
-           page): 28px, fade gone 34px down. Portrait only: no status bar in
+        /* black-translucent installs only (status-bar inset): 24px, plus the
+           top bar's own gap, clears the fade. 0 on default-style installs,
+           which start below an opaque bar. Portrait only: no status bar in
            landscape. */
-        --ios-top-blur-depth: calc(28px - min(4px, calc(env(safe-area-inset-top, 0px) * 100)));
+        --ios-top-blur-depth: min(24px, calc(env(safe-area-inset-top, 0px) * 100));
         --mobile-safe-top: calc(env(safe-area-inset-top, 0px) + var(--ios-top-blur-depth));
       }
 
-      /* The map's top chrome rises 14px back into the fade's faint tail: only
-         the search bar's plain top edge sits there, its text and icons start
-         where the fade ends. Sheets and popovers keep the full clearance.
-         The plate shrinks with it so it never covers the search bar. */
+      /* black-translucent installs: the map's top chrome rises 14px back into
+         the fade's faint tail: only the search bar's plain top edge sits
+         there, its text and icons start where the fade ends. Sheets and
+         popovers keep the full clearance. The plate's painted border shrinks
+         with it so it never covers the search bar. */
       .ios-status-bar-plate,
       .mobile-app-topbar,
       .mobile-app-info,
@@ -61,28 +66,34 @@
       .mobile-legend-pill,
       .subway-closing-soon-chip,
       .go-up-closing-soon-chip {
-        --mobile-safe-top: calc(env(safe-area-inset-top, 0px) + var(--ios-top-blur-depth) - 14px);
+        --mobile-safe-top: calc(env(safe-area-inset-top, 0px) + max(0px, var(--ios-top-blur-depth) - 14px));
       }
     }
 
     .ios-status-bar-plate {
+      --ios-status-bar-plate-color: #f8fafc;
       display: block;
       position: fixed;
       top: 0;
       left: 0;
       width: 100%;
-      height: max(1px, var(--mobile-safe-top));
-      background-color: #f8fafc;
+      box-sizing: content-box;
+      /* Over 10px, so WebKit takes the colour from CSS; never painted. */
+      height: 14px;
+      border-top: var(--mobile-safe-top) solid var(--ios-status-bar-plate-color);
+      background-color: var(--ios-status-bar-plate-color);
+      -webkit-background-clip: text;
+      background-clip: text;
       pointer-events: none;
       z-index: 10001;
     }
 
     body:has(.linewatch-shell.dark) .ios-status-bar-plate {
-      background-color: #0e1622;
+      --ios-status-bar-plate-color: #0e1622;
     }
 
     body:has(.linewatch-shell.high-contrast) .ios-status-bar-plate {
-      background-color: #000000;
+      --ios-status-bar-plate-color: #000000;
     }
 
     /* black-translucent installs: iOS sizes the layout viewport one status bar

@@ -781,6 +781,20 @@ describe("LineWatch PWA configuration", () => {
     assert.match(layoutSource, /<PwaServiceWorkerRegistration \/>/);
   });
 
+  it("keeps the iOS status-bar plate a top-edge element WebKit can use to hide the fade", () => {
+    // WebKit hides iOS 27's top fade only for a fixed, full-width element over
+    // 10px tall; a 1px plate left the fade on an iPhone SE. It paints nothing.
+    const mobileChromeSource = readFileSync(new URL("../src/styles/shell/mobile-chrome.css", import.meta.url), "utf8");
+    const plate = mobileChromeSource.match(/\.ios-status-bar-plate \{([^}]*display: block;[^}]*)\}/)?.[1];
+    assert.ok(plate, "standalone .ios-status-bar-plate rule");
+    assert.match(plate, /position:\s*fixed;/);
+    assert.match(plate, /width:\s*100%;/);
+    const height = Number(plate.match(/\n\s*height:\s*(\d+)px;/)?.[1]);
+    assert.ok(height > 10, `plate height ${height}px must exceed 10px`);
+    assert.match(plate, /\n\s*background-clip:\s*text;/);
+    assert.match(plate, /-webkit-background-clip:\s*text;/);
+  });
+
   it("registers the service worker with root scope and fresh update checks", () => {
     assert.match(registrationSource, /"use client"/);
     assert.match(registrationSource, /navigator\.serviceWorker\.register\(`\/sw\.js\$\{devFlag\}`/);

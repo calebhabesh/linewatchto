@@ -66,9 +66,9 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: lineWatchAppTitle,
-    // "default" (opaque) avoids iOS 27's top-edge blur. The style is frozen at
-    // install, so earlier black-translucent installs keep the CSS mitigation
-    // (.ios-status-bar-plate, mobile-chrome.css).
+    // "default" (opaque), with .ios-status-bar-plate (mobile-chrome.css),
+    // avoids iOS 27's top-edge fade. The style is frozen at install, so earlier
+    // black-translucent installs keep the fade and the CSS moves top chrome below it.
     statusBarStyle: "default",
   },
   openGraph: {
@@ -130,8 +130,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} ${notoSansEthiopic.variable}`}>
       <body suppressHydrationWarning>
-        {/* iOS standalone top edge (mobile-chrome.css): fills the blur zone on
-            black-translucent installs, and sets the status bar color on default ones. */}
+        {/* iOS standalone top edge (mobile-chrome.css): the unpainted strip WebKit
+            needs to hide the top fade and colour the status bar on default-style
+            installs; paints the fade zone on black-translucent ones. */}
         <div className="ios-status-bar-plate" aria-hidden="true" />
         <PwaServiceWorkerRegistration />
         <ChunkLoadRecovery />
