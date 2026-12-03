@@ -1053,12 +1053,13 @@ EOF
 run_rehearsed_release() {
   local root="$1"
   local sha="$2"
+  local mode="${3:-}"
 
   FAKE_RELEASE_LOG="$root/release.log" bash "$ROOT_DIR/scripts/prod-remote-release.sh" "$sha" "$root/app" \
     "ghcr.io/calebhabesh/linewatch-frontend@$TEST_DIGEST" \
     "ghcr.io/calebhabesh/linewatch-backend@$TEST_DIGEST" \
     "ghcr.io/calebhabesh/linewatch-postgres@$TEST_DIGEST" \
-    "ghcr.io/calebhabesh/linewatch-schedule-assets@$TEST_DIGEST" 2>&1
+    "ghcr.io/calebhabesh/linewatch-schedule-assets@$TEST_DIGEST" ${mode:+"$mode"} 2>&1
 }
 
 test_remote_release_rehearses_on_staging_first() {
@@ -1104,6 +1105,34 @@ test_remote_release_skips_the_rehearsal_for_rollbacks_and_on_request() {
   git -C "$root/app" checkout -q --detach "$LIVE_SHA"
   assert_contains "$(run_rehearsed_release "$root" "$NEW_SHA")" "staging is not set up"
   assert_not_contains "$(cat "$root/release.log")" "rehearse"
+}
+
+test_remote_release_staging_modes_never_touch_production() {
+  local root="$TEST_TMP/staging-modes"
+  local status
+
+  make_rehearsal_setup "$root"
+  run_rehearsed_release "$root" "$NEW_SHA" stage >/dev/null
+  assert_equals "$(cat "$root/release.log")" "deploy $NEW_SHA <images>"
+  assert_equals "$(git -C "$root/app" rev-parse HEAD)" "$LIVE_SHA"
+
+  touch "$root/app-staging/.env.staging-release"
+  : > "$root/release.log"
+  run_rehearsed_release "$root" "$NEW_SHA" unstage >/dev/null
+  assert_equals "$(cat "$root/release.log")" "stop"
+  assert_equals "$(git -C "$root/app" rev-parse HEAD)" "$LIVE_SHA"
+
+  # A rollback has nothing to stage, and must not fall through to a production deploy.
+  : > "$root/release.log"
+  run_rehearsed_release "$root" "$LIVE_SHA" stage >/dev/null
+  assert_equals "$(cat "$root/release.log")" ""
+
+  set +e
+  run_rehearsed_release "$root" "$NEW_SHA" other >/dev/null
+  status=$?
+  set -e
+  assert_equals "$status" "1"
+  assert_equals "$(cat "$root/release.log")" ""
 }
 
 test_manifest_verification_covers_schedule_assets() {
@@ -1170,6 +1199,7 @@ run_test "remote release passes the selected image digests" test_remote_release_
 run_test "remote release rejects a bad image before backup" test_remote_release_rejects_bad_image_before_backup
 run_test "remote release rehearses on VPS staging first" test_remote_release_rehearses_on_staging_first
 run_test "remote release keeps production when the rehearsal fails" test_remote_release_keeps_production_when_the_rehearsal_fails
+run_test "remote release staging modes never touch production" test_remote_release_staging_modes_never_touch_production
 run_test "remote release skips the rehearsal for rollbacks and on request" test_remote_release_skips_the_rehearsal_for_rollbacks_and_on_request
 run_test "manifest verification covers the schedule-assets image when a release has one" test_manifest_verification_covers_schedule_assets
 
@@ -1178,3 +1208,4 @@ printf '%s tests passed\n' "$TEST_COUNT"
 bash "$ROOT_DIR/scripts/tests/prod-ssh-deploy-gate.test.sh"
 bash "$ROOT_DIR/scripts/tests/prod-backup-offsite.test.sh"
 bash "$ROOT_DIR/scripts/tests/prod-select-auto-release.test.sh"
+bash "$ROOT_DIR/scripts/tests/prod-release-risks.test.sh"

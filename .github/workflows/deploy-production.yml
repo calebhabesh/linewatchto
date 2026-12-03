@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      require_approval:
+        description: Try it on staging and approve it first, even if nothing risky changed
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -57,6 +62,7 @@ jobs:
       backend_image: ${{ steps.images.outputs.backend_image }}
       postgres_image: ${{ steps.images.outputs.postgres_image }}
       schedule_assets_image: ${{ steps.images.outputs.schedule_assets_image }}
+      risks: ${{ steps.risks.outputs.risks }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v5
@@ -145,10 +151,133 @@ jobs:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: scripts/prod-verify-release-manifest.sh "$RUNNER_TEMP/release/release-images.env" "$RELEASE_SHA"
 
+      # Migrations, sign-in, push and the service worker wait for a person (docs/staging.md).
+      - name: Check whether this release needs approval
+        id: risks
+        if: steps.release.outputs.sha != ''
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          REQUIRE_APPROVAL: ${{ inputs.require_approval }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An unreadable live release means a manual recovery; automatic runs have already failed.
+          label="$(curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 15 \
+            https://linewatchto.ca/version.json | jq -r '.buildLabel // empty' || true)"
+          scripts/prod-release-risks.sh "$label" "$RELEASE_SHA" | tee "$RUNNER_TEMP/risks.txt"
+          if [[ "$REQUIRE_APPROVAL" == true ]]; then
+            sed -i 's/^risks=$/risks=nothing risky; approval was requested/' "$RUNNER_TEMP/risks.txt"
+          fi
+          grep '^risks=' "$RUNNER_TEMP/risks.txt" >> "$GITHUB_OUTPUT"
+          if grep -q '^risks=.' "$RUNNER_TEMP/risks.txt"; then
+            {
+              echo '### Needs approval'
+              echo "This release changes: $(sed -n 's/^risks=//p' "$RUNNER_TEMP/risks.txt")."
+              echo
+              echo 'When the staging job is done, try it at https://staging.linewatchto.ca, then choose **Review deployments** on this page.'
+              echo
+              sed '/^risks=/d; s/^\(.*: \)\(.*\)$/- \1`\2`/' "$RUNNER_TEMP/risks.txt"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Risky releases only: run it on staging and leave it up for the owner to try.
+  stage:
+    name: Start on staging
+    needs: verify
+    if: needs.verify.outputs.risks != ''
+    runs-on: ubuntu-latest
+    # The same secrets and Tailscale identity as a deploy, without recording one.
+    environment: &server-access
+      name: production
+      deployment: false
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+      FRONTEND_IMAGE: ${{ needs.verify.outputs.frontend_image }}
+      BACKEND_IMAGE: ${{ needs.verify.outputs.backend_image }}
+      POSTGRES_IMAGE: ${{ needs.verify.outputs.postgres_image }}
+      # Empty for releases before plan 16.
+      SCHEDULE_ASSETS_IMAGE: ${{ needs.verify.outputs.schedule_assets_image }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+      VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH || '/home/ubuntu/apps/linewatchto' }}
+      RELEASE_MODE: stage
+    steps:
+      - name: Checkout the release
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+
+      # The VPS has no public SSH. The runner joins the tailnet as an ephemeral tag:ci node through
+      # Tailscale workload identity (GitHub's OIDC token; no stored Tailscale secret); the tailnet
+      # policy lets tag:ci reach only the VPS's SSH port.
+      - &join-tailnet
+        name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          hostname: linewatchto-deploy-${{ github.run_id }}
+          ping: ${{ env.VPS_HOST }}
+
+      - &configure-ssh
+        name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Set production secret VPS_HOST}"
+          : "${VPS_USER:?Set production secret VPS_USER}"
+          : "${VPS_SSH_KEY:?Set production secret VPS_SSH_KEY}"
+          : "${VPS_SSH_KNOWN_HOSTS:?Set production secret VPS_SSH_KNOWN_HOSTS}"
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || { echo 'Invalid VPS_SSH_PORT.' >&2; exit 1; }
+          [[ "$VPS_DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo 'Invalid VPS_DEPLOY_PATH.' >&2; exit 1; }
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+
+      - name: Start the release on staging
+        shell: bash
+        run: &run-release |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            -p "$VPS_SSH_PORT" "$VPS_USER@$VPS_HOST" \
+            bash -c "'"'tmp="$(mktemp)" && cat > "$tmp" && bash "$tmp" "$@" < /dev/null; res=$?; rm -f "$tmp"; exit $res'"'" bash \
+            "$RELEASE_SHA" "$VPS_DEPLOY_PATH" \
+            "$FRONTEND_IMAGE" "$BACKEND_IMAGE" "$POSTGRES_IMAGE" ${SCHEDULE_ASSETS_IMAGE:+"$SCHEDULE_ASSETS_IMAGE"} \
+            ${RELEASE_MODE:+"$RELEASE_MODE"} \
+            < scripts/prod-remote-release.sh
+
+  # Waits for a required reviewer. The environment holds no secrets.
+  approve:
+    name: Approve after trying staging
+    needs: [verify, stage]
+    runs-on: ubuntu-latest
+    environment:
+      name: production-approval
+      url: https://staging.linewatchto.ca
+    steps:
+      - name: Record the approval
+        env:
+          RISKS: ${{ needs.verify.outputs.risks }}
+          RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+        run: echo "Approved $RELEASE_SHA ($RISKS) for production."
+
   deploy:
     name: Backup and deploy
-    needs: verify
-    if: needs.verify.outputs.sha != ''
+    needs: [verify, stage, approve]
+    # stage and approve are skipped for ordinary releases. A risky one needs its approval to succeed.
+    if: >-
+      !cancelled()
+      && needs.verify.result == 'success'
+      && needs.verify.outputs.sha != ''
+      && (needs.verify.outputs.risks == '' || needs.approve.result == 'success')
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -177,47 +306,11 @@ jobs:
         with:
           node-version: "24"
 
-      # The VPS has no public SSH. The runner joins the tailnet as an ephemeral tag:ci node through
-      # Tailscale workload identity (GitHub's OIDC token; no stored Tailscale secret); the tailnet
-      # policy lets tag:ci reach only the VPS's SSH port.
-      - name: Join the tailnet
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ vars.TS_AUDIENCE }}
-          tags: tag:ci
-          hostname: linewatchto-deploy-${{ github.run_id }}
-          ping: ${{ env.VPS_HOST }}
-
-      - name: Configure SSH
-        env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          : "${VPS_HOST:?Set production secret VPS_HOST}"
-          : "${VPS_USER:?Set production secret VPS_USER}"
-          : "${VPS_SSH_KEY:?Set production secret VPS_SSH_KEY}"
-          : "${VPS_SSH_KNOWN_HOSTS:?Set production secret VPS_SSH_KNOWN_HOSTS}"
-          [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || { echo 'Invalid VPS_SSH_PORT.' >&2; exit 1; }
-          [[ "$VPS_DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo 'Invalid VPS_DEPLOY_PATH.' >&2; exit 1; }
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
-
+      - *join-tailnet
+      - *configure-ssh
       - name: Backup and deploy production
         shell: bash
-        run: |
-          set -euo pipefail
-          ssh -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-            -p "$VPS_SSH_PORT" "$VPS_USER@$VPS_HOST" \
-            bash -c "'"'tmp="$(mktemp)" && cat > "$tmp" && bash "$tmp" "$@" < /dev/null; res=$?; rm -f "$tmp"; exit $res'"'" bash \
-            "$RELEASE_SHA" "$VPS_DEPLOY_PATH" \
-            "$FRONTEND_IMAGE" "$BACKEND_IMAGE" "$POSTGRES_IMAGE" ${SCHEDULE_ASSETS_IMAGE:+"$SCHEDULE_ASSETS_IMAGE"} \
-            < scripts/prod-remote-release.sh
+        run: *run-release
 
       - name: Verify public production endpoints
         env:
@@ -225,3 +318,35 @@ jobs:
           LINEWATCH_DEPLOY_BACKEND_URL: https://api.linewatchto.ca
           LINEWATCH_DEPLOY_EXPECTED_SHA: ${{ env.RELEASE_SHA }}
         run: node scripts/smoke-deploy.mjs
+
+  # Approved, rejected, expired or failed: staging is off again afterwards.
+  close-staging:
+    name: Stop staging
+    needs: [verify, stage, approve, deploy]
+    if: always() && needs.stage.result != 'skipped'
+    runs-on: ubuntu-latest
+    environment: *server-access
+    timeout-minutes: 10
+    env:
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+      FRONTEND_IMAGE: ${{ needs.verify.outputs.frontend_image }}
+      BACKEND_IMAGE: ${{ needs.verify.outputs.backend_image }}
+      POSTGRES_IMAGE: ${{ needs.verify.outputs.postgres_image }}
+      # Empty for releases before plan 16.
+      SCHEDULE_ASSETS_IMAGE: ${{ needs.verify.outputs.schedule_assets_image }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+      VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH || '/home/ubuntu/apps/linewatchto' }}
+      RELEASE_MODE: unstage
+    steps:
+      - name: Checkout the release
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+
+      - *join-tailnet
+      - *configure-ssh
+      - name: Stop staging
+        shell: bash
+        run: *run-release

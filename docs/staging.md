@@ -18,6 +18,22 @@ It is skipped, with a line in the deploy log, when:
 
 The staging database keeps its data between runs, so each release's migrations run on what the previous release left. It holds no production data, so a migration that depends on production's rows or size is not proven by a rehearsal.
 
+## Approval for risky releases
+
+A release that changes database migrations, sign-in, push notifications or the service worker waits for the owner before production. `scripts/prod-release-risks.sh` holds the paths, and compares the release with the one that is live, so a risky commit still counts when a later one ships it. Everything else deploys on its own.
+
+1. The **Start on staging** job runs the release on staging and leaves it up. If it does not start or fails the smoke check, the run ends there.
+2. The run waits at **Approve after trying staging**. GitHub notifies the reviewer according to their notification settings, and the run's summary lists the files that caused it.
+3. Open `https://staging.linewatchto.ca` and try the change; see the [manual checklist](#manual-checklist).
+4. On the run's page choose **Review deployments**, then approve or reject. Approving deploys the same image digests. GitHub rejects the run by itself after 30 days.
+5. Either way, the last job stops staging.
+
+While a release waits, **no later release deploys, and neither does a manual rollback**: they share one queue. Reject or cancel the waiting run first. The newest green commit then goes next, and asks again if it still carries the risky change.
+
+Rollbacks and redeploys of the live release never ask. To try any other release the same way, run Deploy Production by hand with **require_approval**.
+
+The pause is the required reviewer on the GitHub environment `production-approval`, which holds no secrets and allows only `main`. The server credentials stay in `production`, which has no reviewer. Adding one there would stop every deploy, and would ask before staging had run.
+
 ## Use it by hand
 
 On the VPS, in `/home/ubuntu/apps/linewatchto-staging`:

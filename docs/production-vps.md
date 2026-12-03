@@ -194,7 +194,8 @@ Merging or pushing to `main` deploys to production. No one has to press a button
 
 1. **CI** runs on the pushed commit. When it passes, it builds and publishes the ARM64 images under that full SHA, checks them, and saves their digests in the run's release artifact.
 2. The finished CI run starts **Deploy Production**. `scripts/prod-select-auto-release.sh` reads the live release from `https://linewatchto.ca/version.json` and picks the newest commit on `main` that is newer than it and has passed CI.
-3. That commit is backed up, deployed and smoke-checked as described below. The run's summary says what was deployed, or why it was skipped.
+3. If the commit brings a risky change (migrations, sign-in, push, service worker), the run starts it on staging and [waits for approval](staging.md#approval-for-risky-releases). Nothing else deploys until it is approved or rejected.
+4. That commit is backed up, deployed and smoke-checked as described below. The run's summary says what was deployed, or why it was skipped.
 
 An automatic run skips when:
 
@@ -213,7 +214,7 @@ To deploy by hand, open **Actions → Deploy Production → Run workflow**, sele
 
 There is no automatic rollback. A failed deploy or smoke check leaves the run red; GitHub notifies whoever triggered it according to their notification settings. To roll back:
 
-1. Pause automatic deploys, so the next green commit does not undo the rollback: `gh variable set PRODUCTION_DEPLOY_PAUSED --body true` (a **repository** variable; an environment variable has no effect).
+1. If a run is waiting for approval, reject or cancel it: the rollback queues behind it. Then pause automatic deploys, so the next green commit does not undo the rollback: `gh variable set PRODUCTION_DEPLOY_PAUSED --body true` (a **repository** variable; an environment variable has no effect).
 2. Check Flyway compatibility, then run Deploy Production by hand with the last good full SHA.
 3. After the fix is on `main`, resume with `gh variable delete PRODUCTION_DEPLOY_PAUSED`. Resuming deploys nothing by itself: the next green CI run on `main` does, or run the workflow by hand.
 

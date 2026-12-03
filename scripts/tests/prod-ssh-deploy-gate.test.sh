@@ -56,7 +56,13 @@ check "passes a fourth (schedule-assets) image through" "release $MAIN_SHA $TEST
   "$(run_gate "$RUNNER $MAIN_SHA $TEST_TMP/checkout $images ghcr.io/calebhabesh/linewatch-schedule-assets$IMG_SUFFIX")"
 check "rejects an unpinned fourth image" "invalid pinned schedule-assets image" \
   "$(run_gate "$RUNNER $MAIN_SHA $TEST_TMP/checkout $images ghcr.io/calebhabesh/linewatch-frontend$IMG_SUFFIX" || true)"
-check "rejects a seventh argument" "expected SHA" \
+for mode in stage unstage; do
+  check "passes the $mode mode through" "linewatch-schedule-assets$IMG_SUFFIX $mode" \
+    "$(run_gate "$RUNNER $MAIN_SHA $TEST_TMP/checkout $images ghcr.io/calebhabesh/linewatch-schedule-assets$IMG_SUFFIX $mode")"
+done
+check "rejects an eighth argument" "expected SHA" \
+  "$(run_gate "$RUNNER $MAIN_SHA $TEST_TMP/checkout $images ghcr.io/calebhabesh/linewatch-schedule-assets$IMG_SUFFIX stage x" || true)"
+check "rejects any other mode" "mode must be stage or unstage" \
   "$(run_gate "$RUNNER $MAIN_SHA $TEST_TMP/checkout $images ghcr.io/calebhabesh/linewatch-schedule-assets$IMG_SUFFIX x" || true)"
 check "rejects commits not on main" "release is not on main" \
   "$(run_gate "$RUNNER $SIDE_SHA $TEST_TMP/checkout" || true)"
