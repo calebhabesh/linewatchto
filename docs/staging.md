@@ -1,6 +1,6 @@
 # On-Demand Staging
 
-This document describes the owner-only staging environment for LineWatchTO.
+This document describes the owner-only staging environments for LineWatchTO: the on-demand one on the development server, and [the one on the VPS](#staging-on-the-vps) that each release runs on before production.
 
 Staging is intended to be production-functional for owner testing, while remaining isolated from production:
 
@@ -9,7 +9,7 @@ Staging is intended to be production-functional for owner testing, while remaini
 - It uses separate Postgres, Redis, and Caddy volumes.
 - It uses a separate `.env.staging` file.
 - It can be exposed through Cloudflare Tunnel.
-- It should be protected with Cloudflare Access before sharing beyond the owner.
+- It should be protected with Cloudflare Access before sharing beyond the owner. It is open today, so a Cloudflare WAF rule ("Block Raw Alert Records on Staging") blocks `/api/diagnostics/raw-alerts*` on the public hostname; use the local port for the raw-record viewer.
 
 Do not copy production secrets or production database dumps into staging.
 
@@ -176,6 +176,52 @@ Actuator endpoints run on private port `9090` and are blocked publicly at the ed
 curl -i http://127.0.0.1:8090/actuator/prometheus
 # Expected: HTTP 404
 ```
+
+## Staging on the VPS
+
+There are two stagings:
+
+| | On-demand staging (above) | VPS staging |
+|---|---|---|
+| Address | `staging.linewatchto.ca` | `next.linewatchto.ca`, behind Cloudflare Access (owner only) |
+| Runs on | The development server | The production VPS, in its own checkout `/home/ubuntu/apps/linewatchto-staging` |
+| Runs what | The working tree, committed or not | The ARM64 images CI published for a commit on `main` |
+| Started by | `scripts/staging-up.sh` | Each production deploy, or `scripts/staging-vps.sh` |
+
+**Before each production deploy**, `scripts/prod-remote-release.sh` checks out the release in the staging checkout and runs `scripts/staging-vps.sh rehearse`: start the same image digests, let Flyway migrate the staging database, wait for health, run the smoke check through Caddy, then stop staging. If it fails, the deploy stops before the production backup and nothing in production changes. The rehearsal is skipped, with a line in the deploy log, when:
+
+- the release is the live one or an earlier one, so a rollback is never held up;
+- `/home/ubuntu/apps/linewatchto-staging/.skip-rehearsal` exists (create it when staging itself is broken, and delete it afterwards);
+- staging is not set up, or the release predates `scripts/staging-vps.sh`.
+
+The staging database keeps its data between runs, so each release's migrations run on what the previous release left. It holds no production data, so a migration that depends on production's rows or size is not proven by a rehearsal.
+
+By hand, on the VPS in `/home/ubuntu/apps/linewatchto-staging`:
+
+```bash
+scripts/staging-vps.sh start    # the last release, to open on a phone
+scripts/staging-vps.sh status
+scripts/staging-vps.sh stop     # keeps the data
+scripts/staging-vps.sh deploy <full-sha>   # another published commit; check it out first
+```
+
+A staging that is already running when a deploy starts is moved to the new release and left running. Stop it when you are done: it polls the same feeds as production from the same address.
+
+Limits and differences from production:
+
+- Every container runs in `linewatch-staging.slice` (`infra/systemd/linewatch-staging.slice`): 1.5 cores, 6 GB and low CPU and disk priority for the whole stack. The script refuses to start without it.
+- `.env.staging` there has its own database password and hostname. Google sign-in, model extraction, the station-notice monitor and observability are off, and the subway feed is polled every 15 seconds instead of every second.
+- Raw alert diagnostics are off (`docker-compose.staging-vps.yml`).
+- The page title has no "Staging" label: the label is built into the image, and this is production's image.
+- A schedule import takes longer than a rehearsal. After a new TTC or GO schedule, staging shows the old one until it is left running long enough to import it.
+
+Setup, once:
+
+1. `git clone https://github.com/calebhabesh/linewatchto.git /home/ubuntu/apps/linewatchto-staging`.
+2. Install the slice: `sudo install -m 644 infra/systemd/linewatch-staging.slice /etc/systemd/system/ && sudo systemctl daemon-reload`. Reinstall it when the file changes.
+3. Create `.env.staging` (mode 600) from `.env.staging.example` with the differences above and `LINEWATCH_STAGING_HTTP_PORT=8190` (8090 is taken on the VPS).
+4. In Cloudflare, create the Access application for the hostname **before** its DNS record, then a tunnel that routes the hostname to `http://caddy:8080`. Do not reuse the on-demand staging tunnel's token: Cloudflare would split traffic between the two machines.
+5. Put the tunnel token in `secrets/cloudflared-staging-tunnel-token` (`sudo chown 65532:65532`, `chmod 400`).
 
 ## Validation Checklist Before Production Deployment
 

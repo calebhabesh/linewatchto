@@ -1013,6 +1013,99 @@ test_remote_release_rejects_bad_image_before_backup() {
   [[ ! -e "$log" ]] || assert_not_contains "$(cat "$log")" "backup"
 }
 
+# Real Git: a live commit, a newer one on main, and production and staging checkouts side by side.
+make_rehearsal_setup() {
+  local root="$1"
+  local work="$root/work"
+
+  mkdir -p "$work/scripts"
+  git -C "$work" init -q -b main
+  printf '.env.*\ntmp/\n.skip-rehearsal\n' > "$work/.gitignore"
+  cat > "$work/scripts/prod-backup-postgres.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'backup\n' >> "${FAKE_RELEASE_LOG:?}"
+EOF
+  cat > "$work/scripts/prod-deploy.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'deploy %s\n' "$1" >> "${FAKE_RELEASE_LOG:?}"
+EOF
+  cat > "$work/scripts/staging-vps.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" | sed 's/ghcr.*/<images>/' >> "${FAKE_RELEASE_LOG:?}"
+[[ "${FAKE_REHEARSAL_FAIL:-false}" != true ]]
+EOF
+  chmod +x "$work"/scripts/*.sh
+  git -C "$work" add -A
+  git -C "$work" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm live
+  LIVE_SHA="$(git -C "$work" rev-parse HEAD)"
+  printf 'new\n' > "$work/added-later.txt"
+  git -C "$work" add -A
+  git -C "$work" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm new
+  NEW_SHA="$(git -C "$work" rev-parse HEAD)"
+
+  git clone -q "$work" "$root/app"
+  git clone -q "$work" "$root/app-staging"
+  git -C "$root/app" checkout -q --detach "$LIVE_SHA"
+  git -C "$root/app-staging" checkout -q --detach "$LIVE_SHA"
+  touch "$root/app/.env.production" "$root/app/.env.release" "$root/app-staging/.env.staging"
+}
+
+run_rehearsed_release() {
+  local root="$1"
+  local sha="$2"
+
+  FAKE_RELEASE_LOG="$root/release.log" bash "$ROOT_DIR/scripts/prod-remote-release.sh" "$sha" "$root/app" \
+    "ghcr.io/calebhabesh/linewatch-frontend@$TEST_DIGEST" \
+    "ghcr.io/calebhabesh/linewatch-backend@$TEST_DIGEST" \
+    "ghcr.io/calebhabesh/linewatch-postgres@$TEST_DIGEST" \
+    "ghcr.io/calebhabesh/linewatch-schedule-assets@$TEST_DIGEST" 2>&1
+}
+
+test_remote_release_rehearses_on_staging_first() {
+  local root="$TEST_TMP/rehearsal-pass"
+
+  make_rehearsal_setup "$root"
+  # A file copied in by hand before it was on main must not block the checkout.
+  printf 'copied by hand\n' > "$root/app-staging/added-later.txt"
+  run_rehearsed_release "$root" "$NEW_SHA" >/dev/null
+
+  assert_equals "$(cat "$root/release.log")" "$(printf 'rehearse %s <images>\nbackup\ndeploy %s' "$NEW_SHA" "$NEW_SHA")"
+  assert_equals "$(git -C "$root/app-staging" rev-parse HEAD)" "$NEW_SHA"
+  [[ -f "$root/app-staging/.env.staging" ]] || fail "the staging env file must survive the checkout"
+}
+
+test_remote_release_keeps_production_when_the_rehearsal_fails() {
+  local root="$TEST_TMP/rehearsal-fail"
+  local output
+  local status
+
+  make_rehearsal_setup "$root"
+  set +e
+  output="$(FAKE_REHEARSAL_FAIL=true run_rehearsed_release "$root" "$NEW_SHA")"
+  status=$?
+  set -e
+
+  assert_equals "$status" "1"
+  assert_contains "$output" "Staging rehearsal failed; production was not changed."
+  assert_not_contains "$(cat "$root/release.log")" "backup"
+  assert_not_contains "$(cat "$root/release.log")" "deploy"
+  assert_equals "$(git -C "$root/app" rev-parse HEAD)" "$LIVE_SHA"
+}
+
+test_remote_release_skips_the_rehearsal_for_rollbacks_and_on_request() {
+  local root="$TEST_TMP/rehearsal-skip"
+
+  make_rehearsal_setup "$root"
+  touch "$root/app-staging/.skip-rehearsal"
+  assert_contains "$(run_rehearsed_release "$root" "$NEW_SHA")" ".skip-rehearsal exists"
+  rm "$root/app-staging/.skip-rehearsal"
+  assert_contains "$(run_rehearsed_release "$root" "$LIVE_SHA")" "live release or an earlier one"
+  rm "$root/app-staging/.env.staging"
+  git -C "$root/app" checkout -q --detach "$LIVE_SHA"
+  assert_contains "$(run_rehearsed_release "$root" "$NEW_SHA")" "staging is not set up"
+  assert_not_contains "$(cat "$root/release.log")" "rehearse"
+}
+
 test_manifest_verification_covers_schedule_assets() {
   local temp_dir="$TEST_TMP/manifest-schedule-assets"
   local fake_docker="$temp_dir/docker"
@@ -1075,6 +1168,9 @@ run_test "remote release stops when backup fails" test_remote_release_stops_afte
 run_test "remote release stops when checkout status is unavailable" test_remote_release_stops_when_checkout_cannot_be_inspected
 run_test "remote release passes the selected image digests" test_remote_release_passes_verified_image_pins
 run_test "remote release rejects a bad image before backup" test_remote_release_rejects_bad_image_before_backup
+run_test "remote release rehearses on VPS staging first" test_remote_release_rehearses_on_staging_first
+run_test "remote release keeps production when the rehearsal fails" test_remote_release_keeps_production_when_the_rehearsal_fails
+run_test "remote release skips the rehearsal for rollbacks and on request" test_remote_release_skips_the_rehearsal_for_rollbacks_and_on_request
 run_test "manifest verification covers the schedule-assets image when a release has one" test_manifest_verification_covers_schedule_assets
 
 printf '%s tests passed\n' "$TEST_COUNT"
