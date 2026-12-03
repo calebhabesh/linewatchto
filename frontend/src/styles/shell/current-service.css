@@ -794,6 +794,13 @@
   width: calc(100% + 16px);
 }
 
+/* A wash keeps 8px from the line groups beside it, so neighbouring washes never touch. */
+.desktop-status-rail-incident-list + .desktop-status-remaining-list { margin-top: 0; }
+.desktop-status-remaining-group[data-line-wash] + .desktop-status-remaining-group,
+.desktop-status-remaining-group + .desktop-status-remaining-group[data-line-wash] { margin-top: 4px; }
+.mobile-service-sheet .current-service-line[data-line-wash] + .current-service-line,
+.mobile-service-sheet .current-service-line + .current-service-line[data-line-wash] { margin-top: 8px; }
+
 .current-service-badge-incident-button {
   align-items: center;
   background: transparent;
@@ -1171,7 +1178,8 @@
     --overlapping-count-font-size: 11px;
     left: 11px;
     right: auto;
-    top: -7px;
+    /* Clears the active tab indicator (bottom at the item's top edge) by 4px. */
+    top: -3px;
     height: 19px;
     min-width: 19px;
     border-radius: 9999px;
@@ -1227,7 +1235,7 @@
     }
     .linewatch-shell .mobile-bottom-nav-icon > svg { width: 23px; height: 23px; }
     .linewatch-shell .mobile-bottom-nav-badge {
-      top: -8px;
+      top: -5px;
     }
     .linewatch-shell .mobile-bottom-nav-label {
       font-size: 10px;
@@ -1434,7 +1442,9 @@
     min-width: 0;
     min-height: 0;
     flex: 1;
-    padding: 0 12px 0 0;
+    /* Overhang the sheet gutter: the scrollbar right, and line washes' 8px bleed left. */
+    padding: 0 12px 0 8px;
+    margin-left: -8px;
     margin-right: -12px;
     margin-bottom: calc(var(--service-sheet-expanded-height) - var(--service-sheet-visible-height));
   }

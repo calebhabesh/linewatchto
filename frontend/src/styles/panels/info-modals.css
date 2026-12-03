@@ -1645,6 +1645,33 @@
   color: #cbd5e1;
 }
 
+/* Phones: the date shares the version row so it stays on one line and the
+   title runs the full card width instead of wrapping beside a date column. */
+@media (max-width: 767px) {
+  .release-note-card-heading {
+    align-items: center;
+    column-gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .release-note-card-heading > div {
+    display: contents;
+  }
+
+  .release-note-card-heading time {
+    grid-column: 2;
+    grid-row: 1;
+    white-space: nowrap;
+  }
+
+  .release-note-card h3 {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
+
 /* ==========================================================================
    4. Privacy & Acknowledgements Notice
    ========================================================================== */
