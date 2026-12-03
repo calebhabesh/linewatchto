@@ -9,6 +9,7 @@ Keep the usable map and status dashboard first; this is not a landing page.
 - Search narrowly with `rg`; expand only when dependencies or uncertainty require it. Read linked references only when their trigger applies.
 - During design iteration, use the smallest useful check. Pure CSS/copy needs no application suite; use a focused browser check for layout uncertainty. Do not run builds, smoke, E2E, or visual suites after every tweak.
 - For behavior changes, add meaningful regression coverage and validate risky auth, persistence, freshness, and notification paths early. Run the affected layer's final checks once when stable; reuse unchanged passing results.
+- The local dev account (`user_dev` in the `linewatch` database) is the owner's sandbox: its commutes and stations change only when they change them. Never seed, edit, or delete them from code, scripts, or browser checks; use stubbed responses or an [alert scenario](docs/operations-guide.md#alert-scenarios), which has its own database, for synthetic data.
 - Preserve unrelated user changes and existing patterns. Keep refactors and dependencies justified by the task. Report checks and material gaps honestly; do not ask permission for routine edits or checks.
 
 ## Scope and commands

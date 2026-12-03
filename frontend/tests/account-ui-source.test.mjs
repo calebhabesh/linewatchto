@@ -106,8 +106,7 @@ describe("account UI source", () => {
     assert.match(devBootstrapSource, /NEXT_PUBLIC_LINEWATCH_DEV_ACCOUNT_AUTO_LOGIN/);
     assert.match(devBootstrapSource, /process\.env\.NODE_ENV === "development"/);
     assert.match(devBootstrapSource, /localhost/);
-    assert.match(devBootstrapSource, /getCurrentAccount/);
-    assert.match(devBootstrapSource, /loginDevAccount/);
+    assert.match(devBootstrapSource, /ensureDevAccountSignedIn/);
     assert.match(devBootstrapSource, /<LineWatchShell initialData=\{initialData\} initialVisualPreferences=\{initialVisualPreferences\} \/>/);
   });
 

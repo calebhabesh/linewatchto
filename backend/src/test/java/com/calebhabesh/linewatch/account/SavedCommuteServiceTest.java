@@ -163,7 +163,6 @@ class SavedCommuteServiceTest {
         StationEntity union = new StationEntity("union", "Union", 0, 0, true, 20, null);
         when(stationRepository.findById("finch")).thenReturn(Optional.of(finch));
         when(stationRepository.findById("union")).thenReturn(Optional.of(union));
-        when(commuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_1", "finch", "union")).thenReturn(false);
         when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         stubCommutePathAndImpact("finch", "union");
 
@@ -206,7 +205,6 @@ class SavedCommuteServiceTest {
         StationEntity bloorYonge = new StationEntity("bloor-yonge", "Bloor-Yonge", 0, 0, true, 20, null);
         when(stationRepository.findById("queen")).thenReturn(Optional.of(queen));
         when(stationRepository.findById("bloor-yonge")).thenReturn(Optional.of(bloorYonge));
-        when(commuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_1", "queen", "bloor-yonge")).thenReturn(false);
         when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         stubPath("queen", "bloor-yonge");
 
@@ -258,7 +256,6 @@ class SavedCommuteServiceTest {
         StationEntity keele = new StationEntity("keele", "Keele", 0, 0, false, 20, null);
         when(stationRepository.findById("lawrence-west")).thenReturn(Optional.of(lawrenceWest));
         when(stationRepository.findById("keele")).thenReturn(Optional.of(keele));
-        when(commuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_1", "lawrence-west", "keele")).thenReturn(false);
         when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         stubPath("lawrence-west", "keele");
         stubPath("keele", "lawrence-west");
@@ -284,7 +281,6 @@ class SavedCommuteServiceTest {
         StationEntity keele = new StationEntity("keele", "Keele", 0, 0, false, 20, null);
         when(stationRepository.findById("lawrence-west")).thenReturn(Optional.of(lawrenceWest));
         when(stationRepository.findById("keele")).thenReturn(Optional.of(keele));
-        when(commuteRepository.existsByAccountIdAndOriginStationIdAndDestinationStationId("user_1", "lawrence-west", "keele")).thenReturn(false);
         when(commuteRepository.save(any(SavedCommuteEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         stubPath("lawrence-west", "keele");
 

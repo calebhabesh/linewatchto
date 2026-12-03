@@ -22,5 +22,4 @@ public interface SavedCommuteRepository extends JpaRepository<SavedCommuteEntity
         String originStationId,
         String destinationStationId
     );
-    boolean existsByAccountIdAndOriginStationIdAndDestinationStationId(String accountId, String originStationId, String destinationStationId);
 }
