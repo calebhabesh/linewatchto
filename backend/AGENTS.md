@@ -6,7 +6,7 @@ Preserve fixture/demo boundaries for isolated tests and demos.
 
 ## Implementation constraints
 
-- Read the affected section of [domain invariants](../docs/domain-invariants.md) before changing transit data behavior. Keep provider credentials/raw payloads private and health responses safe.
+- Read [domain invariants](../docs/domain-invariants.md) and its affected area file before changing transit data behavior. Keep provider credentials/raw payloads private and health responses safe.
 - Preserve source-ID upserts, source namespaces, run tracking, independently gated provider freshness, and last-good data on failed refreshes. Retention is not permission to present stale rows as current.
 - GTFS imports must remain bounded-memory: streaming passes, transactional batches of 1,000, and a 1 GB heap budget. Failed imports must not deactivate the active schedule.
 - Preserve Flyway migration history; add migrations for schema changes. Verify persistence and API compatibility, account ownership checks, input caps, and rate limits when affected.

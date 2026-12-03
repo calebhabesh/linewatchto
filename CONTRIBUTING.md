@@ -11,7 +11,7 @@ LineWatchTO is an unofficial transit reliability dashboard for Toronto's TTC sub
 - **Work proportionally**: For local color, spacing, copy, or layout tweaks, locate the owning file, edit it, inspect the affected view, and report briefly. Skip heavy application test suites for cosmetic changes. For behavior changes, write targeted regression coverage and run that layer's checks.
 - **Honest data labeling**: Label fixture/demo, scheduled, live, stale, and offline data honestly. Live claims require active enabled ingestion and fresh source data. Estimated train markers are schematic placements, not physical GPS tracks.
 - **Server-side credential isolation**: Never commit third-party API keys (e.g. Metrolinx developer key) or raw provider payloads to Git. Keep upstream credentials and payloads server-side.
-- **Domain rules**: Review [docs/domain-invariants.md](docs/domain-invariants.md) before modifying alert normalization, arrival estimation, or commute disruption matching.
+- **Domain rules**: Review [docs/domain-invariants.md](docs/domain-invariants.md) and the area file it names before modifying alert normalization, arrival estimation, or commute disruption matching.
 - **Source launch gates**: Review [docs/source-licensing-launch-gates.md](docs/source-licensing-launch-gates.md) before changing public data boundaries or ingestion claims.
 
 ---

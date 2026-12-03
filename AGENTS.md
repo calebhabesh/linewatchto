@@ -30,7 +30,7 @@ Read the scoped guide before editing that directory, including when starting at 
 
 ## Read only when relevant
 
-- Changing source semantics, alerts, arrivals, notices, commutes, push, or reliability: read the affected section of [domain invariants](docs/domain-invariants.md). For implementation background, search [feature reference](docs/feature-reference.md); confirm against code/tests.
+- Changing sources, alerts, GO/UP notices, maps, arrivals, surface layers, commutes, push, or reliability: read [domain invariants](docs/domain-invariants.md) and the one area file it routes you to; when behavior changes, edit that rule in place (`node --test scripts/tests/agent-docs.test.mjs` checks budgets). For implementation background, search [feature reference](docs/feature-reference.md); confirm against code/tests.
 - Choosing integration/release checks or debugging the test harness: [testing](docs/testing.md). Docs-only work needs diff/link review, not application tests.
 - Merging or pushing to `main` deploys to production once CI passes; put VPS prerequisites in place first. Deployment, Compose, or operational scripts: [operations guide](docs/operations-guide.md); use the [script inventory](docs/script-inventory.md) to find the owning tool and check.
 - Preparing a publication candidate: review [P4 evidence and owner decisions](docs/refactor-plan/p4-publication-evidence.md) and select release checks from [testing](docs/testing.md). Repository visibility, code license, and deployment decisions remain with the owner.
