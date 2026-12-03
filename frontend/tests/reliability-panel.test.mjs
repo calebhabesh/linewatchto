@@ -45,7 +45,7 @@ describe("official TTC performance panel source", () => {
       "utf8",
     );
 
-    assert.match(guideSource, /Station-weighted classes/);
+    assert.match(guideSource, /Station-Weighted Classes/);
     assert.match(guideSource, /Service Stopped/);
     assert.match(guideSource, /Time With Any Alert/);
     assert.match(guideSource, /Service-Stopped Hours/);

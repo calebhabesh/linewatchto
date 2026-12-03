@@ -21,7 +21,7 @@ export default function TransitGuideLayout({ children }: Readonly<{ children: Re
           <GuideNav />
           <a className={styles.headerDashboardBtn} href="/" aria-label="Open LineWatchTO map">
             <Map size={16} aria-hidden="true" className={styles.headerDashboardBtnIcon} />
-            <span>Open map</span>
+            <span>Open Map</span>
             <ArrowRight size={14} aria-hidden="true" className={styles.headerDashboardBtnArrow} />
           </a>
         </div>
@@ -33,7 +33,7 @@ export default function TransitGuideLayout({ children }: Readonly<{ children: Re
             <div className={styles.footerBrandHeader}>
               <Image src="/assets/linewatch/logo.svg" alt="" width={24} height={24} className={styles.footerBrandLogo} />
               <span className={styles.footerBrandWordmark}>LineWatchTO</span>
-              <span className={styles.footerTagBadge}>Unofficial transit dashboard</span>
+              <span className={styles.footerTagBadge}>Unofficial Transit Dashboard</span>
             </div>
             <p className={styles.footerDescription}>
               Independent guides to the rapid-transit and regional rail routes represented in LineWatchTO. Current conditions remain source- and freshness-labeled in the dashboard.
@@ -53,41 +53,41 @@ export default function TransitGuideLayout({ children }: Readonly<{ children: Re
             </div>
           </div>
           <div className={styles.footerNavCol}>
-            <span className={styles.footerNavHeader}>Guides and resources</span>
+            <span className={styles.footerNavHeader}>Guides and Resources</span>
             <ul className={styles.footerNavList}>
               <li>
                 <a href="/" className={styles.footerNavLink}>
-                  <span>Current status map</span>
+                  <span>Current Status Map</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>
               <li>
                 <a href="/explore" className={styles.footerNavLink}>
-                  <span>Explore transit guides</span>
+                  <span>Explore Transit Guides</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>
               <li>
                 <a href="/ttc" className={styles.footerNavLink}>
-                  <span>TTC subway and LRT</span>
+                  <span>TTC Subway and LRT</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>
               <li>
                 <a href="/go-up" className={styles.footerNavLink}>
-                  <span>GO and UP regional rail</span>
+                  <span>GO and UP Regional Rail</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>
               <li>
                 <a href="/ttc/analytics" className={styles.footerNavLink}>
-                  <span>Reliability analytics</span>
+                  <span>Reliability Analytics</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>
               <li>
                 <a href="/ttc/reliability" className={styles.footerNavLink}>
-                  <span>TTC reliability methodology</span>
+                  <span>TTC Reliability Methodology</span>
                   <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
                 </a>
               </li>

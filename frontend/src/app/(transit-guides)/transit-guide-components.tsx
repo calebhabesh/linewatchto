@@ -133,7 +133,7 @@ function BreadcrumbJsonLd({ items }: { items: Breadcrumb[] }) {
 function SectionJumps({ items }: { items: Array<{ href: string; label: string }> }) {
   return (
     <nav className={styles.sectionJumps} aria-label="On this page">
-      <span>On this page</span>
+      <span>On This Page</span>
       <ul>
         {items.map((item) => (
           <li key={item.href}><a href={item.href}>{item.label}</a></li>
@@ -223,7 +223,7 @@ function RouteList({ routes }: { routes: TransitGuideRoute[] }) {
                     {route.directionLabel}
                   </span>
                   <span className={styles.pillBadge} style={{ fontSize: "0.72rem", padding: "3px 8px" }}>
-                    {stopCount} {stopCount === 1 ? "stop" : "stops"}
+                    {stopCount} {stopCount === 1 ? "Stop" : "Stops"}
                   </span>
                 </div>
               </div>
@@ -418,7 +418,7 @@ function StationAmenitiesSection({ station }: { station: TransitGuideStation }) 
         <div className={styles.sectionHeadingLeft}>
           <span className={styles.sectionHeaderBar} />
           <ConciergeBell size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-          <h2>Services and amenities</h2>
+          <h2>Services and Amenities</h2>
         </div>
       </div>
       <p>These are reviewed station-map attributes, not current facility-operation guarantees.</p>
@@ -449,7 +449,7 @@ function SourceDisclaimer({ networkSlug }: { networkSlug?: TransitGuideNetworkSl
         <div className={styles.sectionHeadingLeft} style={{ "--chip-color": "#f59e0b" } as React.CSSProperties}>
           <span className={styles.sectionHeaderBar} />
           <AlertCircle size={18} className="shrink-0 text-amber-400" aria-hidden="true" />
-          <h2>Sources and freshness</h2>
+          <h2>Sources and Freshness</h2>
         </div>
       </div>
       <p>
@@ -483,27 +483,27 @@ export function ExploreGuidePage() {
         description: "TTC subway and LRT, GO Transit, UP Express, station, corridor, and reliability guides from LineWatchTO.",
       }} />
       <PageHero
-        eyebrow="Transit information"
+        eyebrow="Transit Information"
         title="Explore Toronto Rapid Transit"
         badges={(
           <>
             <span className={`${styles.pillBadge} ${styles.pillBadgeAccent}`}>
-              5 TTC lines · 8 GO/UP corridors
+              5 TTC Lines · 8 GO/UP Corridors
             </span>
-            <span className={styles.pillBadge}>181 mapped stations</span>
-            <span className={`${styles.pillBadge} ${styles.pillBadgeSuccess}`}>Reliability analytics</span>
+            <span className={styles.pillBadge}>181 Mapped Stations</span>
+            <span className={`${styles.pillBadge} ${styles.pillBadgeSuccess}`}>Reliability Analytics</span>
           </>
         )}
         actions={(
           <>
             <a className={styles.cta} href="/">
               <Map size={16} aria-hidden="true" />
-              <span>Open map</span>
+              <span>Open Map</span>
               <ArrowRight size={14} className={styles.ctaArrow} aria-hidden="true" />
             </a>
             <a className={styles.secondaryCta} href="/ttc/reliability">
               <Activity size={16} aria-hidden="true" />
-              <span>Reliability methodology</span>
+              <span>Reliability Methodology</span>
             </a>
           </>
         )}
@@ -523,10 +523,10 @@ export function ExploreGuidePage() {
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <RouteIcon size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-                <h2>TTC subway, LRT lines, and stations</h2>
+                <h2>TTC Subway, LRT Lines, and Stations</h2>
               </div>
               <a className={styles.sectionActionLink} href="/ttc">
-                <span>Browse TTC guides</span>
+                <span>Browse TTC Guides</span>
                 <ArrowRight size={13} className={styles.sectionActionLinkIcon} aria-hidden="true" />
               </a>
             </div>
@@ -540,7 +540,7 @@ export function ExploreGuidePage() {
                 <h2>GO Transit and UP Express</h2>
               </div>
               <a className={styles.sectionActionLink} href="/go-up">
-                <span>Browse regional guides</span>
+                <span>Browse Regional Guides</span>
                 <ArrowRight size={13} className={styles.sectionActionLinkIcon} aria-hidden="true" />
               </a>
             </div>
@@ -553,7 +553,7 @@ export function ExploreGuidePage() {
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <Compass size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>Reliability guides</h2>
+                <h2>Reliability Guides</h2>
               </div>
             </div>
             <ul className={styles.plainList}>
@@ -590,15 +590,15 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
         description,
       }} />
       <PageHero
-        eyebrow={ttc ? "Toronto rapid transit" : "Regional rail"}
+        eyebrow={ttc ? "Toronto Rapid Transit" : "Regional Rail"}
         title={networkPageTitle(networkSlug)}
         badges={(
           <>
             <span className={`${styles.pillBadge} ${styles.pillBadgeAccent}`}>
-              {routes.length} {ttc ? "rapid transit lines" : "rail corridors"}
+              {routes.length} {ttc ? "Rapid Transit Lines" : "Rail Corridors"}
             </span>
             <span className={styles.pillBadge}>
-              {stations.length} mapped stops
+              {stations.length} Mapped Stops
             </span>
           </>
         )}
@@ -606,12 +606,12 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
           <>
             <a className={styles.cta} href={networkDashboardUrl(networkSlug)}>
               <Map size={16} aria-hidden="true" />
-              <span>Open {networkShortName(networkSlug)} map</span>
+              <span>Open {networkShortName(networkSlug)} Map</span>
               <ArrowRight size={14} className={styles.ctaArrow} aria-hidden="true" />
             </a>
             <a className={styles.secondaryCta} href={`${path}/reliability`}>
               <Activity size={16} aria-hidden="true" />
-              <span>Reliability methodology</span>
+              <span>Reliability Methodology</span>
             </a>
           </>
         )}
@@ -621,7 +621,7 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
       <SectionJumps items={[
         { href: "#routes", label: ttc ? "Lines" : "Corridors" },
         { href: "#station-directory", label: "Stations" },
-        { href: "#dashboard-coverage", label: "Dashboard coverage" },
+        { href: "#dashboard-coverage", label: "Dashboard Coverage" },
         { href: "#sources", label: "Sources" },
       ]} />
       <div className={styles.contentGrid}>
@@ -633,7 +633,7 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
                 <Layers size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
                 <h2>{ttc ? "Lines" : "Corridors"}</h2>
               </div>
-              <span className={styles.note}>{routes.length} mapped</span>
+              <span className={styles.note}>{routes.length} Mapped</span>
             </div>
             <RouteList routes={routes} />
           </section>
@@ -642,9 +642,9 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <MapPin size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-                <h2>Station directory</h2>
+                <h2>Station Directory</h2>
               </div>
-              <span className={styles.note}>{stations.length} mapped stations and stops</span>
+              <span className={styles.note}>{stations.length} Mapped Stations and Stops</span>
             </div>
             <StationDirectory stations={stations} />
           </section>
@@ -655,7 +655,7 @@ export function NetworkGuidePage({ networkSlug }: { networkSlug: TransitGuideNet
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <ShieldCheck size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>What the dashboard covers</h2>
+                <h2>What the Dashboard Covers</h2>
               </div>
             </div>
             <ul className={styles.plainList}>
@@ -707,7 +707,7 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
         },
       }} />
       <PageHero
-        eyebrow={ttc ? "TTC line guide" : "Regional corridor guide"}
+        eyebrow={ttc ? "TTC Line Guide" : "Regional Corridor Guide"}
         title={`${ttc ? `Line ${route.number}` : route.number} ${route.name}`}
         badge={<RouteBadge route={route} size={48} />}
         badges={(
@@ -719,7 +719,7 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
               {route.directionLabel}
             </span>
             <span className={`${styles.pillBadge} ${styles.pillBadgeSuccess}`}>
-              {stations.length} mapped stops
+              {stations.length} Mapped Stops
             </span>
           </>
         )}
@@ -727,12 +727,12 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
           <>
             <a className={styles.cta} href={routeDashboardUrl(route)}>
               <Activity size={16} aria-hidden="true" />
-              <span>View current status</span>
+              <span>View Current Status</span>
               <ArrowRight size={14} className={styles.ctaArrow} aria-hidden="true" />
             </a>
             <a className={styles.secondaryCta} href={`${parentPath}/reliability`}>
               <Compass size={16} aria-hidden="true" />
-              <span>Reliability methodology</span>
+              <span>Reliability Methodology</span>
             </a>
           </>
         )}
@@ -741,8 +741,8 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
         {route.description}
       </PageHero>
       <SectionJumps items={[
-        { href: "#stations", label: "Station sequence" },
-        { href: "#route-reference", label: "Route reference" },
+        { href: "#stations", label: "Station Sequence" },
+        { href: "#route-reference", label: "Route Reference" },
         { href: "#sources", label: "Sources" },
       ]} />
       <div className={styles.contentGrid}>
@@ -752,9 +752,9 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
               <div className={styles.sectionHeadingLeft} style={{ "--chip-color": route.color } as React.CSSProperties}>
                 <span className={styles.sectionHeaderBar} />
                 <RouteIcon size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-                <h2>Station sequence</h2>
+                <h2>Station Sequence</h2>
               </div>
-              <span className={styles.note}>{stations.length} stops represented</span>
+              <span className={styles.note}>{stations.length} Stops Represented</span>
             </div>
             <RouteStationSequence route={route} />
           </section>
@@ -766,14 +766,14 @@ export function RouteGuidePage({ route }: { route: TransitGuideRoute }) {
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <Info size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>Route reference</h2>
+                <h2>Route Reference</h2>
               </div>
             </div>
             <dl className={styles.facts}>
               <div><dt>Route</dt><dd>{route.routeLabel}</dd></div>
               <div><dt>Directions</dt><dd>{route.directionLabel}</dd></div>
               <div><dt>Network</dt><dd>{networkName(route.networkSlug)}</dd></div>
-              <div><dt>Stations shown</dt><dd>{stations.length}</dd></div>
+              <div><dt>Stations Shown</dt><dd>{stations.length}</dd></div>
             </dl>
           </section>
         </aside>
@@ -834,10 +834,10 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
                   height={15}
                   className="shrink-0"
                 />
-                <span>Wheelchair accessible</span>
+                <span>Wheelchair Accessible</span>
               </span>
             ) : (
-              <span className={styles.pillBadge}>Standard access</span>
+              <span className={styles.pillBadge}>Standard Access</span>
             )}
             {station.interchange ? (
               <span className={`${styles.pillBadge} ${styles.pillBadgeAccent}`}>
@@ -851,12 +851,12 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
           <>
             <a className={styles.cta} href={stationDashboardUrl(station)}>
               <Map size={16} aria-hidden="true" />
-              <span>Open station on map</span>
+              <span>Open Station on Map</span>
               <ArrowRight size={14} className={styles.ctaArrow} aria-hidden="true" />
             </a>
             <a className={styles.secondaryCta} href={`${parentPath}#station-directory`}>
               <ArrowRight size={16} aria-hidden="true" />
-              <span>Browse all stations</span>
+              <span>Browse All Stations</span>
             </a>
           </>
         )}
@@ -865,9 +865,9 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
       </PageHero>
       <SectionJumps items={[
         { href: "#station-routes", label: ttc ? "Lines" : "Routes" },
-        { href: "#adjacent-stations", label: "Adjacent stations" },
+        { href: "#adjacent-stations", label: "Adjacent Stations" },
         { href: "#amenities", label: "Amenities" },
-        { href: "#station-reference", label: "Station reference" },
+        { href: "#station-reference", label: "Station Reference" },
         { href: "#sources", label: "Sources" },
       ]} />
       <div className={styles.contentGrid}>
@@ -877,7 +877,7 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <Layers size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-                <h2>{ttc ? "Lines at this station" : "Routes at this station"}</h2>
+                <h2>{ttc ? "Lines at This Station" : "Routes at This Station"}</h2>
               </div>
             </div>
             <RouteList routes={station.routes} />
@@ -887,7 +887,7 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <MapPin size={18} className="shrink-0 text-slate-300" aria-hidden="true" />
-                <h2>Adjacent mapped stations</h2>
+                <h2>Adjacent Mapped Stations</h2>
               </div>
             </div>
             {adjacentGroups.map(({ route, stations }) => (
@@ -918,14 +918,14 @@ export function StationGuidePage({ station }: { station: TransitGuideStation }) 
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <Info size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>Station reference</h2>
+                <h2>Station Reference</h2>
               </div>
             </div>
             <dl className={styles.facts}>
               <div><dt>Network</dt><dd>{networkName(station.networkSlug)}</dd></div>
-              <div><dt>{ttc ? "Lines" : "Routes"}</dt><dd>{routeNames || "Mapped station"}</dd></div>
+              <div><dt>{ttc ? "Lines" : "Routes"}</dt><dd>{routeNames || "Mapped Station"}</dd></div>
               <div><dt>Interchange</dt><dd>{station.interchange ? "Yes" : "No"}</dd></div>
-              <div><dt>Current details</dt><dd>Interactive dashboard</dd></div>
+              <div><dt>Current Details</dt><dd>Interactive Dashboard</dd></div>
             </dl>
           </section>
         </aside>
@@ -953,15 +953,15 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
         description: `How LineWatchTO calculates coverage-aware, station-weighted ${networkShortName(networkSlug)} disruption classes over Toronto service dates.`,
       }} />
       <PageHero
-        eyebrow="Reliability methodology"
+        eyebrow="Reliability Methodology"
         title={`How LineWatchTO Measures ${networkShortName(networkSlug)} Reliability`}
         badges={(
           <>
             <span className={`${styles.pillBadge} ${styles.pillBadgeAccent}`}>
-              Station-weighted classes
+              Station-Weighted Classes
             </span>
             <span className={`${styles.pillBadge} ${styles.pillBadgeSuccess}`}>
-              Coverage-aware service dates
+              Coverage-Aware Service Dates
             </span>
           </>
         )}
@@ -974,7 +974,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
             </a>
             <a className={styles.secondaryCta} href={networkDashboardUrl(networkSlug, "analytics")}>
               <Activity size={16} aria-hidden="true" />
-              <span>View reliability</span>
+              <span>View Reliability</span>
             </a>
           </>
         )}
@@ -982,7 +982,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
         LineWatchTO summarizes {source} across inclusive Toronto service dates (including today so far in the dashboard&apos;s Last 30 Days panel). Disruptions are grouped into classes and weighted by the share of scheduled stations affected. Results are coverage-aware and are not presented as official agency performance statistics.
       </PageHero>
       <SectionJumps items={[
-        { href: "#counted", label: "What is counted" },
+        { href: "#counted", label: "What Is Counted" },
         { href: "#coverage", label: "Coverage" },
         { href: "#excluded", label: "Exclusions" },
         { href: "#interpretation", label: "Interpretation" },
@@ -995,7 +995,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
               <div className={styles.sectionHeadingLeft} style={{ "--chip-color": "#10b981" } as React.CSSProperties}>
                 <span className={styles.sectionHeaderBar} />
                 <CheckCircle2 size={18} className="shrink-0 text-emerald-400" aria-hidden="true" />
-                <h2>What is counted</h2>
+                <h2>What Is Counted</h2>
               </div>
             </div>
             <ul className={styles.plainList}>
@@ -1011,7 +1011,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
               <div className={styles.sectionHeadingLeft} style={{ "--chip-color": "#3b82f6" } as React.CSSProperties}>
                 <span className={styles.sectionHeaderBar} />
                 <ShieldCheck size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>Coverage and confidence</h2>
+                <h2>Coverage and Confidence</h2>
               </div>
             </div>
             <p>Polling coverage (preserved daily observation windows) and schedule-date coverage (frozen daily service spans captured from published GTFS) are reported separately. Days missing either are excluded as gaps rather than treated as zero disruption. Confidence uses the weaker available coverage source: high at 95% or above, medium from 75% to below 95%, and low below 75%.</p>
@@ -1022,7 +1022,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
               <div className={styles.sectionHeadingLeft} style={{ "--chip-color": "#ef4444" } as React.CSSProperties}>
                 <span className={styles.sectionHeaderBar} />
                 <AlertCircle size={18} className="shrink-0 text-red-400" aria-hidden="true" />
-                <h2>What is excluded</h2>
+                <h2>What Is Excluded</h2>
               </div>
             </div>
             <ul className={styles.plainList}>
@@ -1040,7 +1040,7 @@ export function ReliabilityGuidePage({ networkSlug }: { networkSlug: TransitGuid
               <div className={styles.sectionHeadingLeft}>
                 <span className={styles.sectionHeaderBar} />
                 <Info size={18} className="shrink-0 text-blue-400" aria-hidden="true" />
-                <h2>Reading the results</h2>
+                <h2>Reading the Results</h2>
               </div>
             </div>
             <p>Station-weighted class shares distinguish a brief two-station slow zone or local delay from a multi-station service stoppage. A 100% Time With Any Alert figure means at least one counted alert existed somewhere on that {ttc ? "line" : "corridor"} during all observed service minutes, even when the station-weighted share is small.</p>
@@ -1091,7 +1091,7 @@ export function LegalNoticePage({ notice }: { notice: keyof typeof legalNotices 
         url: absoluteUrl(page.path),
         dateModified: "2026-11-16",
       }} />
-      <PageHero eyebrow={`Last updated ${legalNoticesUpdated}`} title={page.title}>
+      <PageHero eyebrow={`Last Updated ${legalNoticesUpdated}`} title={page.title}>
         {page.lede}
       </PageHero>
       <div className={styles.legalContent}>

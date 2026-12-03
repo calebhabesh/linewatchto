@@ -81,7 +81,7 @@
 
 .navGroup { display: flex; min-width: 0; align-items: center; gap: 8px; margin-left: auto; }
 .nav { display: flex; align-items: center; gap: 4px; }
-.nav a { display: inline-flex; min-height: 40px; align-items: center; padding-inline: 12px; border-radius: 7px; color: var(--guide-muted); font-size: 0.88rem; font-weight: 700; text-decoration: none; }
+.nav a { display: inline-flex; min-height: 40px; align-items: center; padding-inline: 12px; border-radius: 7px; color: var(--guide-muted); font-size: 0.88rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .nav a:hover { background: var(--guide-surface-subtle); color: var(--guide-text); }
 .nav a[aria-current="page"] { background: var(--guide-accent-soft); color: var(--guide-accent); }
 
@@ -272,13 +272,18 @@
 .site:global(.high-contrast) .directory a,
 .site:global(.high-contrast) .amenityItem { border: 1px solid #fff; }
 
-@media (max-width: 900px) {
+/* One header row needs about 920px; below that the links take their own row. */
+@media (max-width: 960px) {
   .headerInner { flex-wrap: wrap; gap: 4px 12px; padding-block: 10px; }
   .brand { margin-right: auto; }
-  .navGroup { order: 3; width: 100%; margin-left: 0; }
-  .nav { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+  /* The theme toggle joins the map button on the brand row; the links take the full row below. */
+  .navGroup { display: contents; }
+  .nav { order: 3; min-width: 0; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
   .nav::-webkit-scrollbar { display: none; }
   .nav a { flex: none; }
+}
+
+@media (max-width: 900px) {
   .contentGrid { grid-template-columns: minmax(0, 1fr); }
   .sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .directory,
@@ -293,7 +298,7 @@
   .headerDashboardBtn span { display: none; }
   .headerDashboardBtn { width: 40px; justify-content: center; padding: 0; }
   .headerDashboardBtnArrow { display: none; }
-  .main { padding-block: 20px 52px; }
+  .main { padding-block: 20px 0; }
   .heroTopMeta { padding: 20px 18px 0; }
   .heroMainBody { padding: 12px 18px 22px; }
   .heroHeaderGroup { align-items: flex-start; gap: 11px; }

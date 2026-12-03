@@ -97,7 +97,7 @@ test("opens TTC and regional station details from guide destinations", async ({ 
     { guide: "/go-up/stations/oakville", href: "/?network=regional&station=oakville", network: "regional", detail: ".regional-station-detail" },
   ]) {
     await page.goto(destination.guide);
-    const link = page.getByRole("link", { name: "Open station on map" });
+    const link = page.getByRole("link", { name: "Open Station on Map" });
     await expect(link).toHaveAttribute("href", destination.href);
     await link.click();
     await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", destination.network);
@@ -111,7 +111,7 @@ test("opens TTC and regional line impacts from guide destinations", async ({ pag
     { guide: "/go-up/corridors/lakeshore-west", href: "/?network=regional&line=regional-lw", network: "regional", heading: /Lakeshore West/i },
   ]) {
     await page.goto(destination.guide);
-    const link = page.getByRole("link", { name: "View current status" });
+    const link = page.getByRole("link", { name: "View Current Status" });
     await expect(link).toHaveAttribute("href", destination.href);
     await link.click();
     await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", destination.network);
@@ -126,7 +126,7 @@ test("opens network-scoped reliability from both methodology guides", async ({ p
     { guide: "/go-up/reliability", href: "/?network=regional&panel=analytics", network: "regional", analytics: "/go-up/analytics" },
   ]) {
     await page.goto(destination.guide);
-    const link = page.getByRole("link", { name: "View reliability" });
+    const link = page.getByRole("link", { name: "View Reliability" });
     await expect(link).toHaveAttribute("href", destination.href);
     await link.click();
     await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", destination.network);
@@ -138,5 +138,5 @@ test("opens network-scoped reliability from both methodology guides", async ({ p
 
 test("station guides return to the network directory", async ({ page }) => {
   await page.goto("/ttc/stations/union");
-  await expect(page.getByRole("link", { name: "Browse all stations" })).toHaveAttribute("href", "/ttc#station-directory");
+  await expect(page.getByRole("link", { name: "Browse All Stations" })).toHaveAttribute("href", "/ttc#station-directory");
 });

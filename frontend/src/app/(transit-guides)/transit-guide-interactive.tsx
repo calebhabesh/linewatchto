@@ -135,7 +135,7 @@ export function StationDirectoryFilter({ stations }: { stations: DirectoryStatio
           ) : null}
         </label>
         <p className={styles.directoryCount} aria-live="polite">
-          {filteredStations.length} of {stations.length} stations
+          {filteredStations.length} of {stations.length} Stations
         </p>
       </div>
       {filteredStations.length ? (
