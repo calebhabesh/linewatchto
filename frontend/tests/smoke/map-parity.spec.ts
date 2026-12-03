@@ -221,7 +221,7 @@ const stationDetails = (page: Page, name: string) =>
  * Gives the demo account a commute on the map's network and returns its label.
  * The account's own commute is on TTC; GO/UP gets Union to Long Branch.
  */
-async function withMapCommute(page: Page, network: NetworkId) {
+async function withMapCommute(page: Page, network: NetworkId, regionalAlerts: { id: string; lineId: string; title: string }[] = []) {
   if (network === "ttc") return "Morning commute";
   const stationIds = ["union", "exhibition", "mimico", "long-branch"];
   const segmentIds = stationIds.slice(1).map((stationId, index) => `segment-lw-${stationIds[index]}-${stationId}`);
@@ -242,7 +242,15 @@ async function withMapCommute(page: Page, network: NetworkId) {
         transferStationIds: [],
         weightSource: "regional-topology-estimate",
       };
-      const impact = { ...template.outboundLeg.impact, status: "clear", severity: "none", matchedImpacts: [] };
+      const [matched] = template.outboundLeg.impact.matchedImpacts;
+      const impact = regionalAlerts.length === 0
+        ? { ...template.outboundLeg.impact, status: "clear", severity: "none", matchedImpacts: [] }
+        : {
+          ...template.outboundLeg.impact,
+          matchedImpacts: regionalAlerts.map((alert) => ({
+            ...matched, ...alert, kind: "delay", severity: "delay", lineNumber: null, matchedSegmentIds: [segmentIds[0]],
+          })),
+        };
       const leg = {
         ...template.outboundLeg,
         routeLabel: "Union -> Long Branch",
@@ -273,6 +281,24 @@ async function withMapCommute(page: Page, network: NetworkId) {
     await route.fulfill({ response, json: body });
   });
   return "Lakeshore commute";
+}
+
+async function openCommutes(page: Page) {
+  await page.locator('.desktop-nav-rail [data-dest="more"]').click();
+  await page.locator(".desktop-more-panel").getByRole("button", { name: "Demo Account" }).click();
+  await expect(page.locator('.desktop-nav-rail [data-dest="sign-in"]')).toHaveAttribute("aria-label", "Account, Signed in");
+  await page.locator('.desktop-nav-rail [data-dest="commutes"]').click();
+}
+
+/** The fast flash is playing on these overlays, then they settle into breathing. */
+async function expectFlashThenBreathe(page: Page, selector: string) {
+  const animations = () => page.locator(selector).evaluateAll((elements) => elements.flatMap((element) => element.getAnimations())
+    .filter((animation) => animation.playState === "running")
+    .map((animation) => (animation as CSSAnimation).animationName));
+  await expect.poll(async () => (await animations()).some((name) => /^map-selection-(path|station)-intro$/.test(name)), { timeout: 4_000, intervals: [50] }).toBe(true);
+  await expect(page.locator(selector).first()).toHaveClass(/selection-intro-complete/, { timeout: 4_000 });
+  expect((await animations()).every((name) => name.endsWith("-breathe"))).toBe(true);
+  expect(await animations()).not.toEqual([]);
 }
 
 const selectedEmphasis = (page: Page, id?: string) =>
@@ -708,13 +734,10 @@ for (const network of MAPS) {
       // The service worker would answer the commutes request before the route.
       test.use({ serviceWorkers: "block", viewport: { width: 2048, height: 1164 } });
 
-      test("viewing a commute on the map draws its route, endpoint dots and flashes", async ({ page }) => {
+      test("viewing a commute on the map draws its route, endpoint dots and blips", async ({ page }) => {
         const commute = await withMapCommute(page, network);
         await openMap(page, network);
-        await page.locator('.desktop-nav-rail [data-dest="more"]').click();
-        await page.locator(".desktop-more-panel").getByRole("button", { name: "Demo Account" }).click();
-        await expect(page.locator('.desktop-nav-rail [data-dest="sign-in"]')).toHaveAttribute("aria-label", "Account, Signed in");
-        await page.locator('.desktop-nav-rail [data-dest="commutes"]').click();
+        await openCommutes(page);
         await page.getByRole("button", { name: `View on map for ${commute}` }).click();
 
         const layer = page.locator(`[data-network-map-layer="${network}"]`);
@@ -722,11 +745,109 @@ for (const network of MAPS) {
         await expect(preview).toBeAttached();
         await expect(preview.locator(".commute-path-preview-path")).toHaveAttribute("d", /M/);
         await expect(preview.locator(".commute-path-preview-endpoint")).toHaveCount(2);
-        await expect(layer.locator('.station-commute-green-flash[data-commute-path-endpoint="origin"]')).toHaveCount(1);
-        await expect(layer.locator('.station-commute-green-flash[data-commute-path-endpoint="destination"]')).toHaveCount(1);
+        await expect(layer.locator('.station-endpoint-blip[data-commute-path-endpoint="origin"]')).toHaveCount(1);
+        await expect(layer.locator('.station-endpoint-blip[data-commute-path-endpoint="destination"]')).toHaveCount(1);
         await page.getByRole("button", { name: /^Back( to My Commutes)?$/ }).first().click();
         await expect(preview).toHaveCount(0);
       });
+
+      test("a commute's View Alert flashes the alert over its route, then breathes, each time", async ({ page }) => {
+        // The route used to replace the selection's flash with a still copy.
+        const alert = network === "ttc"
+          ? { id: "stub-alert-line-1", title: "Suspension" }
+          : { id: "regional-demo-lw-corridor-delay", title: "Delay" };
+        const commute = await withMapCommute(page, network, [{ id: alert.id, lineId: "regional-lw", title: alert.title }]);
+        await openMap(page, network);
+        await openCommutes(page);
+        const view = page.getByRole("button", { name: new RegExp(`^View .*${alert.title}.* on the map for ${commute}$`) }).first();
+        const flash = `[data-network-map-layer="${network}"] [data-selected-impact-emphasis="${alert.id}"]`;
+        for (let visit = 0; visit < 2; visit += 1) {
+          await view.click();
+          await expectFlashThenBreathe(page, flash);
+          // Route, then the alert's own artwork, then its flash.
+          expect(await page.locator(flash).first().evaluate((element, id) => {
+            const layer = element.closest("[data-network-map-layer]")!;
+            const after = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const tube = layer.querySelector(`[data-selected-commute-impact-overlay="${id}"]`)!;
+            return after(layer.querySelector(".commute-path-preview-path")!, tube) && after(tube, element);
+          }, alert.id)).toBe(true);
+          await page.getByRole("button", { name: /^Back( to My Commutes)?$/ }).first().click();
+          await expect(page.locator(flash)).toHaveCount(0);
+        }
+      });
+
+      test("a commute's View Alert pans, fades the alert in over its route, then flashes, with no jump", async ({ page }) => {
+        // The alert jumped above the route in one frame, then waited for its flash.
+        const id = network === "ttc" ? "stub-alert-line-1" : "regional-demo-lw-corridor-delay";
+        const commute = await withMapCommute(page, network, [{ id, lineId: "regional-lw", title: "Delay" }]);
+        await openMap(page, network);
+        await openCommutes(page);
+        const view = page.getByRole("button", { name: new RegExp(`^View (Suspension|Delay) on the map for ${commute}$`) }).first();
+        const run = await view.evaluate((element, { id, network }) => new Promise<{
+          travelLeft: number; restingGone: boolean; raise: number[]; raiseEnd: number; flashStart: number; cardOffset: number | null;
+        }>((resolve) => {
+          const map = document.querySelector<HTMLElement>(`[data-system-map=${network}]`)!;
+          const stage = map.querySelector(".map-stage")!;
+          const place = () => { const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform); return { x: m.e, y: m.f }; };
+          const from = place();
+          let raisedAt: { x: number; y: number } | null = null;
+          const raise: number[] = [];
+          let restingGone = false;
+          // Read while the fade runs: getAnimations() leaves out a finished one.
+          let raiseEnd: number | null = null;
+          const started = performance.now();
+          const named = (target: Element | null, name: string) => target?.getAnimations({ subtree: true })
+            .find((animation) => (animation as CSSAnimation).animationName === name);
+          const startOf = (animation: Animation) => Number(animation.startTime) + Number(animation.effect!.getTiming().delay ?? 0);
+          const check = () => {
+            const copy = map.querySelector(`[data-selected-commute-impact-overlay="${id}"]`);
+            restingGone ||= !map.querySelector(`[data-map-alert-line] [data-map-impact-id="${id}"]`);
+            if (copy) {
+              raisedAt ??= place();
+              const fade = named(copy, "commute-alert-raise");
+              if (fade && fade.startTime !== null) raiseEnd = startOf(fade) + Number(fade.effect!.getTiming().duration);
+              raise.push(Number(getComputedStyle(copy).opacity));
+              const flash = named(map.querySelector(`[data-selected-impact-emphasis="${id}"]`), "map-selection-path-intro");
+              const glow = named(document.querySelector(`.highlight-active-card[data-impact-card-id="${id}"]`), "selection-card-glow");
+              if (raiseEnd !== null && flash && glow && raise.at(-1) === 1 && map.dataset.mapCameraMoving !== "true") {
+                const to = place();
+                const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+                resolve({
+                  travelLeft: distance(raisedAt, to) / distance(from, to), restingGone, raise, raiseEnd,
+                  flashStart: startOf(flash), cardOffset: startOf(glow) - startOf(flash),
+                });
+                return;
+              }
+            }
+            if (performance.now() - started > 5000) resolve({ travelLeft: 1, restingGone, raise, raiseEnd: 0, flashStart: 0, cardOffset: null });
+            else requestAnimationFrame(check);
+          };
+          (element as HTMLElement).click();
+          requestAnimationFrame(check);
+        }), { id, network });
+        // The route's alert keeps its resting artwork, and nothing is raised until the camera looks still.
+        expect(run.travelLeft).toBeLessThan(0.02);
+        expect(run.restingGone).toBe(false);
+        // It fades in from nothing...
+        expect(run.raise[0]).toBeLessThan(0.3);
+        expect(run.raise.filter((opacity) => opacity > 0.05 && opacity < 0.95).length).toBeGreaterThan(4);
+        // ...and flashes a beat after it has appeared, the card's glow with it.
+        expect(run.flashStart).toBeGreaterThan(run.raiseEnd);
+        expect(run.flashStart - run.raiseEnd).toBeLessThan(250);
+        expect(run.cardOffset).not.toBeNull();
+        expect(Math.abs(run.cardOffset!)).toBeLessThan(20);
+      });
+
+      if (network === "regional") {
+        test("a commute's View Alert flashes a station alert", async ({ page }) => {
+          const id = "regional-demo-bloor-station-delay";
+          const commute = await withMapCommute(page, network, [{ id, lineId: "regional-up", title: "Delay" }]);
+          await openMap(page, network);
+          await openCommutes(page);
+          await page.getByRole("button", { name: new RegExp(`^View .* on the map for ${commute}$`) }).first().click();
+          await expectFlashThenBreathe(page, `[data-station-impact-selection-id="${id}"]`);
+        });
+      }
     });
 
     test.describe("touch", () => {

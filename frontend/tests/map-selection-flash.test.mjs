@@ -38,7 +38,7 @@ describe("map selection flash", () => {
     assert.match(themes, /--selection-intro-duration: 2s;/);
     assert.match(introSource, /export const MAP_SELECTION_INTRO_MS = 2000;/);
     const css = source("../src/styles/map/map-selection.css");
-    assert.match(css, /\.map-selection-attention\.selection-intro-complete \{[^}]*animation-delay: calc\(var\(--selection-intro-duration\) - 2 \* var\(--selection-breathe-duration\)\);/);
+    assert.match(css, /\.map-selection-attention\.selection-intro-complete \{[^}]*animation-delay: calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\) - 2 \* var\(--selection-breathe-duration\)\);/);
     // The band is the alert tube's width and only its opacity animates, so a
     // selected alert brightens but its edge never moves (a wider band whose
     // width and glow pulsed made selecting look like the alert grew).
@@ -63,6 +63,25 @@ describe("map selection flash", () => {
     }
   });
 
+  it("reveals a commute's alert over its route with a fade, then flashes it after a beat", () => {
+    // The alert jumped above the route in one frame, then the flash started from nothing.
+    const css = source("../src/styles/map/map-selection.css");
+    assert.match(css, /\.commute-alert-raise \{\s*animation: commute-alert-raise var\(--commute-alert-raise-duration\) ease-in-out backwards;/);
+    assert.match(css, /\.after-commute-alert-raise \{\s*--selection-intro-delay: var\(--commute-alert-flash-delay\);/);
+    const themes = source("../src/styles/foundation/themes.css");
+    const ms = (name) => Number(themes.match(new RegExp(`--${name}: (\\d+)ms;`))?.[1]);
+    // The reveal finishes first; past 400ms a flash remounted while breathing would start late, at full strength.
+    assert.ok(ms("commute-alert-flash-delay") > ms("commute-alert-raise-duration"));
+    assert.ok(ms("commute-alert-flash-delay") <= 400);
+    for (const still of [/\.motion-paused \.commute-alert-raise,/, /\.mobile-performance-mode \.commute-alert-raise \{\s*animation: none;/, /prefers-reduced-motion: reduce\) \{\s*\.commute-alert-raise \{\s*animation: none;/]) {
+      assert.match(css, still);
+    }
+    // Only as part of a new selection's intro; a copy remounted later is just there.
+    assert.match(source("../src/components/map-overlays/LineAlertOverlays.tsx"), /className=\{introComplete \? undefined : "commute-alert-raise"\}/);
+    // The card glows with the flash, not with the raise before it.
+    assert.match(introSource, /animation\.startTime \+ Number\(animation\.effect\?\.getTiming\(\)\.delay \?\? 0\)/);
+  });
+
   it("ends the intro when its CSS animation finishes, so a pan or zoom cannot cut it short", () => {
     assert.match(introSource, /animation\.animationName\.endsWith\("-intro"\)/);
     assert.match(introSource, /Promise\.all\(intros\.map\(\(animation\) => animation\.finished\)\)\.then\(complete, complete\)/);
@@ -75,7 +94,7 @@ describe("map selection flash", () => {
     // The shell's key switches at once; the flash only once the camera lands.
     // Keyed by the shell, the previous alert's flash finished the new key's
     // intro and the new alert went straight to breathing.
-    assert.match(maps.ttc, /const settled = useSettledMapSelection\(selection, linkedSelectionIntroKey, isCameraInteracting\);/);
+    assert.match(maps.ttc, /const settled = useSettledMapSelection\(\s*selection,\s*linkedSelectionIntroKey,\s*commutePreviewActive \? isCameraVisiblyMoving : isCameraInteracting,\s*\);/);
     assert.match(maps.ttc, /useMapSelectionIntro\(settledSelection \? mapSelectionIntroKey\(\{\s*selection: settledSelection,\s*linkedSelectionIntroKey: settled\.introKey,[\s\S]*?LINE_ALERT_INTRO_SCOPE, reportLineIntroStart, inheritsSelection\);/);
     assert.match(maps.ttc, /<MapLineAlertSelection[\s\S]*?introComplete=\{lineSelectionIntroComplete\}/);
     assert.match(source("../src/components/map-overlays/settled-selection.ts"), /a\.introKey === b\.introKey/);

@@ -38,17 +38,20 @@ describe("regional My Commutes UI boundary", () => {
     assert.match(cardSource, /<AccountNetworkBadge networkId=/);
   });
 
-  it("brings solid alert overlay to the front over commute path preview without fast/slow selection flash for both map modes", () => {
-    // Both maps: while a commute is previewed, the selected alert's whole tube
-    // repaints over it with no selection flash (the shared overlay layer).
+  it("raises the selected alert over a commute preview and flashes it there, as any other selection", () => {
+    // Both maps share the overlay layer. View Alert in My Commutes draws the
+    // route and selects the alert: the alert's tube repaints over the route,
+    // and its flash paints above that copy.
     const lineAlertSource = readFileSync(new URL("../src/components/map-overlays/LineAlertOverlays.tsx", import.meta.url), "utf8");
-    assert.match(lineAlertSource, /commutePreviewActive \? \(\s*<g key=\{`commute:\$\{alert\.key\}`\} data-selected-commute-impact-overlay=\{alert\.impactId\}>[\s\S]*?<MapLineAlertTube[\s\S]*?\) : \(\s*<path[\s\S]*?map-selection-flash/);
+    const selectionSource = lineAlertSource.slice(lineAlertSource.indexOf("export function MapLineAlertSelection"));
+    assert.match(selectionSource, /\{commutePreviewActive \? alerts\.map\([\s\S]*?data-selected-commute-impact-overlay=[\s\S]*?<MapLineAlertTube[\s\S]*?\)\) : null\}\s*\{alerts\.map\([\s\S]*?map-selection-flash/);
     const ttcMapSource = readTtcMapSource();
     assert.match(ttcMapSource, /commutePreviewActive=\{commutePreviewActive\}/);
+    // The card waits for that flash, so both pulse together.
+    assert.match(ttcMapSource, /const flashesSelection = Boolean\(selection && isMapActive && selectedLineAlerts\.length > 0\);/);
 
-    // Station alerts skip their selection flash under a commute preview too.
     const stationAlertSource = readFileSync(new URL("../src/components/map-overlays/StationAlertOverlays.tsx", import.meta.url), "utf8");
-    assert.match(stationAlertSource, /const flashing = !commutePreviewActive && isSelectedStationAlert\(alert, selection\);/);
+    assert.match(stationAlertSource, /const flashing = isSelectedStationAlert\(alert, selection\);/);
   });
 
   it("supports route review and endpoint, label, and return-leg editing", () => {

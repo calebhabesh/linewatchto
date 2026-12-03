@@ -360,6 +360,55 @@ test.describe("System Map and Map View switch", () => {
       });
     }
 
+    test("a commute's View Alert on the Map View lands on the alert, then flashes", async ({ page }) => {
+      await page.route("**/api/account/commutes", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const response = await route.fetch();
+        const body = await response.json();
+        const stationIds = ["queen", "tmu", "college", "wellesley"];
+        for (const commute of body.commutes ?? []) {
+          const segmentIds = stationIds.slice(1).map((id, index) => `line-1-${stationIds[index]}-${id}`);
+          const path = { ...commute.path, stationIds, segmentIds, segmentHops: segmentIds.map((segmentId, index) => ({
+            segmentId, lineId: "line-1", fromStationId: stationIds[index], toStationId: stationIds[index + 1], travelDirection: "forward",
+          })) };
+          const [matched] = commute.outboundLeg.impact.matchedImpacts;
+          const impact = { ...commute.outboundLeg.impact, matchedImpacts: [{ ...matched, id: alertId, kind: "delay", severity: "delay", title: "Delay", matchedSegmentIds: ["line-1-tmu-college"] }] };
+          Object.assign(commute, { path, impact, outboundLeg: { ...commute.outboundLeg, path, impact } });
+        }
+        await route.fulfill({ response, json: body });
+      });
+      await selectAlert(page);
+      await viewAlert(page, alertId).click(); // Back: nothing selected.
+      await switchView(page, "geographic");
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Demo Account", exact: true }).click();
+      const button = page.getByRole("button", { name: /^View .* on the map for Morning commute$/ }).first();
+      await expect(button).toBeVisible();
+      const run = await button.evaluate((element, id) => new Promise<{ flashed: number | null; lastMoved: number }>((resolve) => {
+        const started = performance.now();
+        let flashed: number | null = null;
+        let lastMoved = 0;
+        const check = () => {
+          const now = performance.now() - started;
+          if (window.__linewatchGeographicMapLifecycle!.isMoving()) lastMoved = now;
+          const glow = [...document.querySelectorAll(`[data-impact-card-id="${id}"]`)]
+            .flatMap((card) => card.getAnimations({ subtree: true }))
+            .find((animation) => (animation as CSSAnimation).animationName === "selection-card-glow");
+          if (glow && flashed === null) flashed = now;
+          if (now > 4000) resolve({ flashed, lastMoved });
+          else requestAnimationFrame(check);
+        };
+        (element as HTMLElement).click();
+        requestAnimationFrame(check);
+      }), alertId);
+      // The card glows on the flash's clock: it starts as the camera lands, not mid-flight.
+      expect(run.lastMoved).toBeGreaterThan(200);
+      expect(run.flashed).not.toBeNull();
+      expect(run.flashed! - run.lastMoved).toBeGreaterThan(-50);
+      expect(run.flashed! - run.lastMoved).toBeLessThan(400);
+      expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
+    });
+
     test("a station stays framed as the maps change, in both directions", async ({ page }) => {
       await page.goto(`${previewUrl}&network=ttc&station=finch`);
       await expect(page.locator(".station-detail-panel")).toBeVisible();

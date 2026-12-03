@@ -100,11 +100,12 @@
 }
 
 .map-selection-attention {
+  --selection-intro-delay: 0s;
   --selection-intro-name: none;
   --selection-breathe-name: none;
   animation-name: var(--selection-intro-name), var(--selection-breathe-name);
   animation-duration: var(--selection-intro-duration), var(--selection-breathe-duration);
-  animation-delay: 0s, var(--selection-intro-duration);
+  animation-delay: var(--selection-intro-delay), calc(var(--selection-intro-delay) + var(--selection-intro-duration));
   animation-timing-function: ease-in-out, ease-in-out;
   animation-iteration-count: 1, infinite;
   animation-direction: normal, alternate;
@@ -132,7 +133,7 @@
 .map-selection-attention.selection-intro-complete {
   animation-name: var(--selection-breathe-name);
   animation-duration: var(--selection-breathe-duration);
-  animation-delay: calc(var(--selection-intro-duration) - 2 * var(--selection-breathe-duration));
+  animation-delay: calc(var(--selection-intro-delay) + var(--selection-intro-duration) - 2 * var(--selection-breathe-duration));
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   animation-direction: alternate;
@@ -184,6 +185,36 @@
   stroke-width: calc(102px * var(--map-overlay-unit, 1));
   stroke-dasharray: none;
   filter: drop-shadow(0 0 calc(12px * var(--map-overlay-unit, 1)) rgba(2, 132, 199, 0.9));
+}
+
+/* View Alert in My Commutes: as the camera eases to rest, the alert's copy
+   fades in over the commute's route, shows in its own colour for a beat, then
+   flashes. Overlapping the two washed the alert blue before it had appeared;
+   with no fade it jumped above the route in one frame. */
+.commute-alert-raise {
+  animation: commute-alert-raise var(--commute-alert-raise-duration) ease-in-out backwards;
+}
+
+@keyframes commute-alert-raise {
+  from {
+    opacity: 0;
+  }
+}
+
+.asset-alert-path.map-selection-flash.after-commute-alert-raise {
+  --selection-intro-delay: var(--commute-alert-flash-delay);
+}
+
+/* Where the flash stands still, so does the raise. */
+.motion-paused .commute-alert-raise,
+.linewatch-shell.mobile-performance-mode .commute-alert-raise {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commute-alert-raise {
+    animation: none;
+  }
 }
 
 .motion-paused .asset-alert-path.map-selection-flash {

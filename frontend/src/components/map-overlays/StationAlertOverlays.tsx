@@ -246,21 +246,18 @@ export function MapStationAlertForeground({
   alerts,
   plane,
   selection,
-  commutePreviewActive,
   introComplete,
 }: {
   alerts: MapStationAlert[];
   plane: MapOverlayPlane;
   selection: ImpactSelection;
-  /** A commute preview owns the selection emphasis while it shows. */
-  commutePreviewActive: boolean;
   introComplete: boolean;
 }) {
   return (
     <g>
       {alerts.map((alert) => {
         if (alert.exiting) return null;
-        const flashing = !commutePreviewActive && isSelectedStationAlert(alert, selection);
+        const flashing = isSelectedStationAlert(alert, selection);
         return (
           <g key={`foreground:${alert.key}`}>
             {alert.anchors.map((anchor) => (

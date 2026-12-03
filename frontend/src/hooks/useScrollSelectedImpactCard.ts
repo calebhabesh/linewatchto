@@ -56,7 +56,8 @@ export function useScrollSelectedImpactCard(
         ));
         if (glow && typeof now === "number" && now - flashStartTime < MAP_SELECTION_INTRO_MS) {
           glow.startTime = flashStartTime;
-          elapsedMs = Math.max(0, now - flashStartTime);
+          // Negative while the flash is still to come.
+          elapsedMs = now - flashStartTime;
         }
       }
       highlightTimeout = window.setTimeout(() => {

@@ -188,6 +188,8 @@ describe("mobile Show on Map inspector", () => {
     assert.match(shellSource, /parseNotificationTarget\(params\)/);
     assert.match(destinationHandling, /if \(destination\.type === "impact"\) \{/);
     assert.match(destinationHandling, /setSelection\(destination\.selection\)/);
+    // A new selection each time, so an alert opened before flashes again.
+    assert.match(destinationHandling, /setSelectionAttentionGeneration\(\(current\) => current \+ 1\)/);
     assert.match(destinationHandling, /setMobileInspectorDetent\("details-focus"\)/);
     assert.match(destinationHandling, /setActiveView\("map"\)/);
     assert.match(shellSource, /else if \(deepLink\.panelView\)/);
