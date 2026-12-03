@@ -401,6 +401,7 @@ function SystemMapComponent({
     clearCameraAdjustment,
     keepCameraAsAdjusted,
     isCameraInteracting,
+    isCameraVisiblyMoving,
     isGestureActive,
     recenterFeedbackKey,
     handlePointerDown,
@@ -470,8 +471,13 @@ function SystemMapComponent({
 
   // Line alert emphasis (the raised tube and the flash) follows the selection
   // once the camera is still, so a flight never repaints a long alert. Its
-  // intro key settles with it.
-  const settled = useSettledMapSelection(selection, linkedSelectionIntroKey, isCameraInteracting);
+  // intro key settles with it. Over a commute's route the alert fades in as the
+  // flight eases to rest: waiting for its very end left a still map for 0.3 s.
+  const settled = useSettledMapSelection(
+    selection,
+    linkedSelectionIntroKey,
+    commutePreviewActive ? isCameraVisiblyMoving : isCameraInteracting,
+  );
   const settledSelection = settled.selection;
   const settledSelectedLineAlerts = useMemo(
     () => (settledSelection === selection
@@ -490,7 +496,7 @@ function SystemMapComponent({
   // The selected alert's card glows in step with this flash
   // (app/selection-intro-sync.ts): an active map that will flash the
   // selection says so before the card checks, then reports the start.
-  const flashesSelection = Boolean(selection && isMapActive && !commutePreviewActive && selectedLineAlerts.length > 0);
+  const flashesSelection = Boolean(selection && isMapActive && selectedLineAlerts.length > 0);
   const selectionKind = selection?.kind;
   const selectionId = selection?.id;
   useLayoutEffect(() => {
@@ -872,12 +878,11 @@ function SystemMapComponent({
           >
             <g id={layerId("dynamic-segment")} aria-label="Disruption overlays">
               <MapLineAlertLayer
-                alerts={commutePreviewActive && settledSelection
-                  // The commute focus copy repaints the selected alert.
-                  ? lineAlerts.filter((alert) => !isSelectedLineAlert(alert, settledSelection))
-                  : lineAlerts}
+                alerts={lineAlerts}
                 plane={overlayPlane}
-                selection={settledSelection}
+                // Under a commute's route the resting tubes stay as they are:
+                // the selected alert's copy fades in over them and the route.
+                selection={commutePreviewActive ? null : settledSelection}
               />
             </g>
             <g id={layerId("dynamic-commute")} aria-label="Commute route preview">
@@ -986,7 +991,6 @@ function SystemMapComponent({
                 alerts={stationAlerts}
                 plane={overlayPlane}
                 selection={selection}
-                commutePreviewActive={commutePreviewActive}
                 introComplete={selectionIntroComplete}
               />
             </g>

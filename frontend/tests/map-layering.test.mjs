@@ -569,14 +569,14 @@ describe("asset-backed map layering", () => {
     assert.ok(stationLayerIndex > selectedEmphasisIndex, "station art must remain above the selected emphasis");
     assert.match(sharedOverlaySource, /data-selected-impact-emphasis=\{alert\.impactId\}/);
     assert.match(sharedOverlaySource, /export function MapLineAlertSelection\(/);
-    assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
-    // While a commute is previewed, the selected alert's whole tube repaints
-    // over it instead, and the main layer leaves that alert out.
+    assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{commutePreviewActive \? " after-commute-alert-raise" : ""\}\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
+    // While a commute is previewed, a copy of the selected alert's tube fades
+    // in over the route; the resting tubes under it never change.
     assert.match(
       sharedOverlaySource,
       /data-selected-commute-impact-overlay=\{alert\.impactId\}[\s\S]*?<MapLineAlertTube[\s\S]*?idSuffix="-commute-focus"/,
     );
-    assert.match(interactiveMapSource, /commutePreviewActive && settledSelection[\s\S]*?lineAlerts\.filter\(\(alert\) => !isSelectedLineAlert\(alert, settledSelection\)\)/);
+    assert.match(interactiveMapSource, /<MapLineAlertLayer\s*alerts=\{lineAlerts\}[\s\S]*?selection=\{commutePreviewActive \? null : settledSelection\}/);
     assert.doesNotMatch(globalCss, /commute-impact-focus/);
     assert.doesNotMatch(
       globalCss,
@@ -792,11 +792,11 @@ describe("asset-backed map layering", () => {
   it("keeps alert and station selections on one smooth attention-to-breathing animation lifecycle", () => {
     assert.match(interactiveMapSource, /data-map-highlight-id=\{alert\.impactId\}/);
     assert.match(interactiveMapSource, /data-map-highlight-id=\{station\.id\}/);
-    assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
+    assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{commutePreviewActive \? " after-commute-alert-raise" : ""\}\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.match(interactiveMapSource, /className=\{`station-selection-flash map-selection-attention\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.doesNotMatch(ttcMapRendererSource, /isSelectionFastFlashing|isStationFastFlashing/);
     assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\),\s*var\(--selection-breathe-name\)/s);
-    assert.match(globalCss, /animation-delay:\s*0s,\s*var\(--selection-intro-duration\)/);
+    assert.match(globalCss, /animation-delay:\s*var\(--selection-intro-delay\),\s*calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\)\)/);
     assert.match(globalCss, /--selection-breathe-duration:\s*1\.2s/);
     assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
     assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);

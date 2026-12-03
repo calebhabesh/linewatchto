@@ -239,9 +239,10 @@ export function MapLineAlertLayer({
 }
 
 /**
- * The selected alert's emphasis, above every other alert. While a commute is
- * previewed the selected alert's whole tube is repainted over the commute
- * instead, with no flash.
+ * The selected alert's emphasis, above every other alert: its flash, then its
+ * breathing. While a commute is previewed, its route covers the alert's resting
+ * tube; a copy of the tube fades in over the route as the camera eases to rest
+ * (`commute-alert-raise`), and the flash follows a beat later.
  */
 export function MapLineAlertSelection({
   alerts,
@@ -255,22 +256,30 @@ export function MapLineAlertSelection({
   commutePreviewActive: boolean;
   introComplete: boolean;
 }) {
-  return alerts.map((alert) => (
-    commutePreviewActive ? (
-      <g key={`commute:${alert.key}`} data-selected-commute-impact-overlay={alert.impactId}>
-        <MapLineAlertTube alert={alert} plane={plane} selected idSuffix="-commute-focus" />
-      </g>
-    ) : (
-      <path
-        key={`emphasis:${alert.key}`}
-        data-selected-impact-emphasis={alert.impactId}
-        data-map-highlight-id={alert.impactId}
-        className={`asset-alert-path map-selection-flash map-selection-attention pointer-events-none${introComplete ? " selection-intro-complete" : ""}`}
-        d={alert.pathD}
-        aria-hidden="true"
-      />
-    )
-  ));
+  return (
+    <>
+      {commutePreviewActive ? alerts.map((alert) => (
+        <g
+          key={`commute:${alert.key}`}
+          data-selected-commute-impact-overlay={alert.impactId}
+          // A copy remounted after the intro (or a selection inherited from the Map View) is just there.
+          className={introComplete ? undefined : "commute-alert-raise"}
+        >
+          <MapLineAlertTube alert={alert} plane={plane} selected idSuffix="-commute-focus" />
+        </g>
+      )) : null}
+      {alerts.map((alert) => (
+        <path
+          key={`emphasis:${alert.key}`}
+          data-selected-impact-emphasis={alert.impactId}
+          data-map-highlight-id={alert.impactId}
+          className={`asset-alert-path map-selection-flash map-selection-attention pointer-events-none${commutePreviewActive ? " after-commute-alert-raise" : ""}${introComplete ? " selection-intro-complete" : ""}`}
+          d={alert.pathD}
+          aria-hidden="true"
+        />
+      ))}
+    </>
+  );
 }
 
 function hoverIdentityAttributes(alert: MapLineAlert) {

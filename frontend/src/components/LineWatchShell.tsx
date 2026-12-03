@@ -1884,6 +1884,8 @@ export function LineWatchShell({
       setCommutePathPreview(null);
       selectionBackBehaviorRef.current = "clear";
       selectionRef.current = destination.selection;
+      // A new selection, so an alert opened before flashes again.
+      setSelectionAttentionGeneration((current) => current + 1);
       setSelection(destination.selection);
       setMobileInspectorDetent("details-focus");
       setActiveView("map");
@@ -1918,7 +1920,7 @@ export function LineWatchShell({
         navigateForward("commutes");
         return;
     }
-  }, [isMobile, navigateForward, openLineImpacts, pushBrowserNavigationEntry, selectionBackBehaviorRef, selectionRef, setActiveView, setCommutePathPreview, setCommutesFocusedCommuteId, setMobileInspectorDetent, setSelectedStationId, setSelection, setSurfaceNoticeInitialContent]);
+  }, [isMobile, navigateForward, openLineImpacts, pushBrowserNavigationEntry, selectionBackBehaviorRef, selectionRef, setActiveView, setCommutePathPreview, setCommutesFocusedCommuteId, setMobileInspectorDetent, setSelectedStationId, setSelection, setSelectionAttentionGeneration, setSurfaceNoticeInitialContent]);
 
   // An alert card's "Affects <commute>" opens that commute in My Commutes, as a
   // commute notification does.

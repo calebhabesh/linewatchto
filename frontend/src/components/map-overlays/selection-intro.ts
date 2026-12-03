@@ -100,8 +100,11 @@ export function useMapSelectionIntro(
       void Promise.all(intros.map((animation) => animation.ready)).then(() => {
         if (done) return;
         const starts = intros
-          .map((animation) => animation.startTime)
-          .filter((time): time is number => typeof time === "number");
+          // The flash begins after its delay (it follows the raise over a commute's route).
+          .map((animation) => (typeof animation.startTime === "number"
+            ? animation.startTime + Number(animation.effect?.getTiming().delay ?? 0)
+            : null))
+          .filter((time): time is number => time !== null);
         onStartRef.current?.(starts.length > 0 ? Math.min(...starts) : null);
       }, () => undefined);
       window.clearTimeout(timer);

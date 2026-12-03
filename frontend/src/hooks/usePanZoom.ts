@@ -91,6 +91,8 @@ function writeMapFlag(
 
 const DEFAULT_CAMERA_MOTION_DURATION_MS = 800;
 const DEFAULT_CAMERA_MOTION_EASING = "cubic-bezier(0.25, 1, 0.5, 1)";
+/** How far into a flight's time it looks still: its easing has covered 99% of the way. */
+const CAMERA_FLIGHT_RESTING_FRACTION = 0.75;
 
 export function usePanZoom({
   persistenceKey,
@@ -135,6 +137,8 @@ export function usePanZoom({
   const [fitScale, setFitScale] = useState(1);
   const [recenterFeedbackKey, setRecenterFeedbackKey] = useState(0);
   const animTimeoutRef = useRef<number | null>(null);
+  /** When the flight under way looks still (`performance.now()` time). */
+  const flightRestsAtRef = useRef(Infinity);
   const initialEntranceTimeoutRef = useRef<number | null>(null);
   const programmaticAnimationFrameRef = useRef<number | null>(null);
   const buttonZoomEndTimeoutRef = useRef<number | null>(null);
@@ -250,6 +254,7 @@ export function usePanZoom({
   const isProgrammaticCameraMotionRef = useRef(false);
   const setProgrammaticCameraMotion = useCallback((active: boolean) => {
     isProgrammaticCameraMotionRef.current = active;
+    flightRestsAtRef.current = Infinity;
     writeMapFlag(flagRootRef?.current ?? containerRef.current, "mapCameraMoving", active);
   }, [containerRef, flagRootRef, ]);
 
@@ -271,6 +276,13 @@ export function usePanZoom({
   // camera to state, so work deferred while this is true reruns then.
   const isCameraInteracting = useCallback(
     () => isGestureActiveRef.current || isProgrammaticCameraMotionRef.current,
+    [],
+  );
+
+  /** As `isCameraInteracting`, but false once a flight is easing out its last, invisible stretch. */
+  const isCameraVisiblyMoving = useCallback(
+    () => isGestureActiveRef.current
+      || (isProgrammaticCameraMotionRef.current && performance.now() < flightRestsAtRef.current),
     [],
   );
 
@@ -401,6 +413,7 @@ export function usePanZoom({
 
     const easing = DEFAULT_CAMERA_MOTION_EASING;
     setProgrammaticCameraMotion(true);
+    flightRestsAtRef.current = performance.now() + durationMs * CAMERA_FLIGHT_RESTING_FRACTION;
     setMapTransition(`transform ${durationMs}ms ${easing}`);
     // This path only runs after the map has an established transform, so the
     // browser can transition directly from that committed value. Deferring the
@@ -1296,6 +1309,7 @@ export function usePanZoom({
     keepCameraAsAdjusted,
     isGestureActive,
     isCameraInteracting,
+    isCameraVisiblyMoving,
     recenterFeedbackKey,
     containerRef,
     mapRef,
