@@ -71,7 +71,7 @@ for (const feature of ["map-guide", "impact-details", "my-commutes", "my-station
       await request.post("http://127.0.0.1:4194/api/auth/demo");
       await request.put("http://127.0.0.1:4194/api/account/stations/stub-station");
     }
-    if (isMobile && feature.startsWith("my-")) await page.setViewportSize(feature === "my-stations" ? { width: 470, height: 1100 } : { width: 640, height: 1100 });
+    if (isMobile && feature.startsWith("my-")) await page.setViewportSize(feature === "my-stations" ? { width: 470, height: 1100 } : { width: 690, height: 1100 });
     if (!isMobile && feature.startsWith("my-")) await page.setViewportSize({ width: 1440, height: 1200 });
     await prepare(page);
     const name = `${testInfo.project.name}-${feature}${feature.startsWith("my-") ? "-v3" : ""}`;

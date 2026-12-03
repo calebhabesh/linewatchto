@@ -819,7 +819,7 @@ test("commute card footer actions fit on 1 row at 375px and reflow gracefully at
   }
 
   // Check short labels are visible and include View on Map
-  const shortLabels = commuteCard.locator(".commute-action-label-short");
+  const shortLabels = commuteCard.locator(".commute-route-actions .commute-action-label-short");
   expect(await shortLabels.count()).toBeGreaterThanOrEqual(3);
   for (let i = 0; i < await shortLabels.count(); i++) {
     await expect(shortLabels.nth(i)).toBeVisible();
