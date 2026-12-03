@@ -43,7 +43,9 @@ default; use the build-reuse procedure below only when the build matches the
 code being tested.
 
 CI runs fast frontend tests, operational script tool tests (`test:scripts:all`), smoke gate, browser compatibility,
-mobile map fit, map interactions, and the offline snapshot gate. After backend and frontend jobs pass on a `main` push,
+mobile map fit, map interactions, and the offline snapshot gate. A `main` push from a merged
+pull request skips both jobs when that pull request already passed them with exactly the same files
+(`.github/scripts/ci-already-tested.sh`); a direct push, or any doubt, runs them. Starting CI by hand always runs them. Then
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.
 
 The smoke suite stays intentionally small. Add a scenario only when its failure means

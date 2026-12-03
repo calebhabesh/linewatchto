@@ -192,7 +192,7 @@ docker pull ghcr.io/calebhabesh/linewatch-postgres:<full-git-sha>
 
 Merging or pushing to `main` deploys to production. No one has to press a button:
 
-1. **CI** runs on the pushed commit. When it passes, it builds and publishes the ARM64 images under that full SHA, checks them, and saves their digests in the run's release artifact.
+1. **CI** runs on the pushed commit. A merged pull request that already passed with the same files is not tested again; a direct push is. CI then builds and publishes the ARM64 images under that full SHA, checks them, and saves their digests in the run's release artifact.
 2. The finished CI run starts **Deploy Production**. `scripts/prod-select-auto-release.sh` reads the live release from `https://linewatchto.ca/version.json` and picks the newest commit on `main` that is newer than it and has passed CI.
 3. If the commit brings a risky change (migrations, sign-in, push, service worker), the run starts it on staging and [waits for approval](staging.md#approval-for-risky-releases). Nothing else deploys until it is approved or rejected.
 4. That commit is backed up, deployed and smoke-checked as described below. The run's summary says what was deployed, or why it was skipped.
