@@ -531,6 +531,69 @@
     transform: scale(0.99);
   }
 
+  /* Source Status opens in place, matching Notification Diagnostics. */
+  .mobile-source-status {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mobile-source-status-panel {
+    background: var(--light-container);
+    border-radius: 12px;
+    box-shadow: var(--mobile-card-shadow);
+    overflow: hidden;
+  }
+
+  .dark .mobile-source-status-panel {
+    background: #151821;
+  }
+
+  /* The sheet scrolls; the inline panel grows instead of nesting a scroller. */
+  .mobile-source-status-panel .logs-dropdown-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Sits in the Source Status accordion row, left of its chevron. */
+  .mobile-more-source-refresh {
+    align-items: center;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: #64748b; /* slate-500 */
+    cursor: pointer;
+    display: flex;
+    height: 32px;
+    justify-content: center;
+    position: absolute;
+    right: 38px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: background-color 0.15s, color 0.15s;
+    width: 32px;
+    z-index: 1;
+  }
+
+  .dark .mobile-more-source-refresh {
+    color: #94a3b8; /* slate-400 */
+  }
+
+  @media (hover: hover) {
+    .mobile-more-source-refresh:hover {
+      background: #e2e8f0;
+    }
+    .dark .mobile-more-source-refresh:hover {
+      background: #242b3d;
+    }
+  }
+
+  .mobile-more-source-refresh:focus-visible {
+    outline: 2px solid var(--logo-blue, #3b82f6);
+    outline-offset: 1px;
+  }
+
   .mobile-more-row.mobile-more-linked-status {
     color: rgb(21 128 61);
     font-weight: 800;

@@ -84,6 +84,8 @@ type DiagnosticsCapabilities = {
 export interface SourceDiagnosticsBodyProps {
   network?: NetworkId;
   panelMode?: boolean;
+  /** Off where the surrounding control already names the panel and owns refresh. */
+  showSubheader?: boolean;
   onBack?: () => void;
   onClose?: () => void;
 }
@@ -91,6 +93,7 @@ export interface SourceDiagnosticsBodyProps {
 export function SourceDiagnosticsBody({
   network = "ttc",
   panelMode = false,
+  showSubheader = true,
   onBack,
   onClose,
 }: SourceDiagnosticsBodyProps) {
@@ -349,23 +352,33 @@ export function SourceDiagnosticsBody({
 
   return (
     <div className="source-diagnostics-body flex flex-col w-full">
-      <div className="source-diagnostics-subheader flex items-center justify-between p-3 border-b border-black/10 dark:border-white/10">
-        <div className="flex items-center gap-2 min-w-0">
-          <Activity size={16} className={`shrink-0 ${iconColor}`} />
-          <strong className="text-xs font-bold tracking-wide truncate text-slate-800 dark:text-slate-200">
-            {isRegional ? "GO / UP Source Diagnostics" : "TTC Source Diagnostics"}
-          </strong>
-          {partialBadge}
+      {showSubheader ? (
+        <div className="source-diagnostics-subheader flex items-center justify-between p-3 border-b border-black/10 dark:border-white/10">
+          <div className="flex items-center gap-2 min-w-0">
+            <Activity size={16} className={`shrink-0 ${iconColor}`} />
+            <strong className="text-xs font-bold tracking-wide truncate text-slate-800 dark:text-slate-200">
+              {isRegional ? "GO / UP Source Diagnostics" : "TTC Source Diagnostics"}
+            </strong>
+            {partialBadge}
+          </div>
+          {refreshButton}
         </div>
-        {refreshButton}
-      </div>
+      ) : null}
       {tabs}
       {scrollContent}
     </div>
   );
 }
 
-export function SourceStatusRefreshButton({ network }: { network?: NetworkId }) {
+export function SourceStatusRefreshButton({
+  network,
+  className = "panel-header-btn panel-header-refresh",
+  iconSize = 17,
+}: {
+  network?: NetworkId;
+  className?: string;
+  iconSize?: number;
+}) {
   void network;
   const [loading, setLoading] = useState(false);
 
@@ -389,11 +402,11 @@ export function SourceStatusRefreshButton({ network }: { network?: NetworkId }) 
       type="button"
       onClick={handleClick}
       disabled={loading}
-      className="panel-header-btn panel-header-refresh disabled:opacity-50 disabled:cursor-default"
+      className={`${className} disabled:opacity-50 disabled:cursor-default`}
       title="Refresh source status"
       aria-label="Refresh source status"
     >
-      <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+      <RefreshCw size={iconSize} className={loading ? "animate-spin" : ""} />
     </button>
   );
 }
@@ -429,6 +442,11 @@ export function LogsDropdown({ isMobileMore = false, network = "ttc" }: Props) {
   }, [isClosing, isOpen]);
 
   const toggleDropdown = () => {
+    // The More sheet's accordion opens in place, like Notification Diagnostics.
+    if (isMobileMore) {
+      setIsOpen((open) => !open);
+      return;
+    }
     if (isOpen) {
       closeDropdown();
       return;
@@ -442,6 +460,7 @@ export function LogsDropdown({ isMobileMore = false, network = "ttc" }: Props) {
   }, []);
 
   useEffect(() => {
+    if (isMobileMore) return undefined;
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         closeDropdown();
@@ -449,37 +468,59 @@ export function LogsDropdown({ isMobileMore = false, network = "ttc" }: Props) {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [closeDropdown]);
+  }, [closeDropdown, isMobileMore]);
+
+  const trigger = (
+    <button
+      onClick={toggleDropdown}
+      className={
+        isMobileMore
+          ? "mobile-more-row w-full flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+          : "logs-trigger-btn panel flex items-center justify-center w-10 sm:w-14 h-10 sm:h-14 rounded-xl shadow-lg hover:!bg-slate-200 dark:hover:!bg-[#1a1e28] hover:scale-105 active:scale-95 outline-none focus-visible:ring-4 focus-visible:ring-black/10 dark:focus-visible:ring-white/10 transition-all cursor-pointer bg-white dark:bg-[#0a0c10] text-slate-800 dark:text-white"
+      }
+      aria-label="Toggle Source Status"
+      aria-expanded={isOpen && !isClosing}
+    >
+      <span className="flex items-center gap-3">
+        <Activity
+          aria-hidden="true"
+          className={`shrink-0 ${
+            isMobileMore
+              ? "w-[18px] h-[18px] text-slate-500 dark:text-slate-400"
+              : "w-[18px] h-[18px] sm:w-[24px] sm:h-[24px] text-red-600 dark:text-red-400"
+          }`}
+        />
+        {isMobileMore ? <span>{network === "regional" ? "GO / UP Source Status" : "TTC Source Status"}</span> : null}
+      </span>
+      {isMobileMore ? <span className="text-slate-400">{isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span> : null}
+    </button>
+  );
+
+  if (isMobileMore) {
+    return (
+      <div className="mobile-source-status w-full">
+        <div className="relative">
+          {trigger}
+          {isOpen ? (
+            <SourceStatusRefreshButton network={network} className="mobile-more-source-refresh" iconSize={16} />
+          ) : null}
+        </div>
+        {isOpen ? (
+          <div className="mobile-source-status-panel source-status-panel text-slate-800 dark:text-slate-200">
+            <SourceDiagnosticsBody network={network} showSubheader={false} />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
-    <div className={`relative ${isMobileMore ? "w-full" : "pointer-events-auto order-last"}`} ref={dropdownRef}>
-      <button
-        onClick={toggleDropdown}
-        className={
-          isMobileMore
-            ? "mobile-more-row w-full flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            : "logs-trigger-btn panel flex items-center justify-center w-10 sm:w-14 h-10 sm:h-14 rounded-xl shadow-lg hover:!bg-slate-200 dark:hover:!bg-[#1a1e28] hover:scale-105 active:scale-95 outline-none focus-visible:ring-4 focus-visible:ring-black/10 dark:focus-visible:ring-white/10 transition-all cursor-pointer bg-white dark:bg-[#0a0c10] text-slate-800 dark:text-white"
-        }
-        aria-label="Toggle Source Status"
-        aria-expanded={isOpen && !isClosing}
-      >
-        <span className="flex items-center gap-3">
-          <Activity
-            aria-hidden="true"
-            className={`shrink-0 ${
-              isMobileMore
-                ? "w-[18px] h-[18px] text-slate-500 dark:text-slate-400"
-                : "w-[18px] h-[18px] sm:w-[24px] sm:h-[24px] text-red-600 dark:text-red-400"
-            }`}
-          />
-          {isMobileMore ? <span>{network === "regional" ? "GO / UP Source Status" : "TTC Source Status"}</span> : null}
-        </span>
-        {isMobileMore ? <span className="text-slate-400">{isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span> : null}
-      </button>
+    <div className="relative pointer-events-auto order-last" ref={dropdownRef}>
+      {trigger}
 
       {isOpen ? (
         <div
-          className={`logs-dropdown-panel source-status-panel utility-popover ${isClosing ? "utility-popover--closing" : "utility-popover--opening"} absolute top-[48px] sm:top-[64px] ${isMobileMore ? "left-0 right-0 w-full" : "right-0 w-[min(calc(100vw-32px),550px)]"} rounded-2xl shadow-2xl flex flex-col z-50 bg-white/95 dark:bg-[#0a0c10]/95 backdrop-blur-md text-slate-800 dark:text-slate-200`}
+          className={`logs-dropdown-panel source-status-panel utility-popover ${isClosing ? "utility-popover--closing" : "utility-popover--opening"} absolute top-[48px] sm:top-[64px] right-0 w-[min(calc(100vw-32px),550px)] rounded-2xl shadow-2xl flex flex-col z-50 bg-white/95 dark:bg-[#0a0c10]/95 backdrop-blur-md text-slate-800 dark:text-slate-200`}
           data-popover-state={isClosing ? "closing" : "open"}
         >
           <SourceDiagnosticsBody network={network} />
