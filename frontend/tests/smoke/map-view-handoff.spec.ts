@@ -95,6 +95,56 @@ test.describe("System Map and Map View switch", () => {
     }
   });
 
+  test("the toolbar and the Train Markers panel change with the crossfade, not ahead of it", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the desktop toolbar and right-hand panel");
+    type ChromeFrame = { holding: boolean; railLeft: string; panelShown: boolean; panelOpacity: number; panelWidth: number };
+    const record = () => page.evaluate(() => {
+      const frames: ChromeFrame[] = [];
+      (window as unknown as { __chromeFrames: ChromeFrame[] }).__chromeFrames = frames;
+      const sample = () => {
+        const rail = [...document.querySelectorAll<HTMLElement>(".desktop-map-control-rail")]
+          .find(element => element.checkVisibility({ visibilityProperty: true }));
+        const panel = document.querySelector<HTMLElement>(".desktop-train-toggle-btn")!;
+        frames.push({
+          holding: document.querySelector("[data-map-view-handoff=entering]") !== null,
+          railLeft: rail?.style.getPropertyValue("--desktop-rail-left") ?? "",
+          panelShown: !panel.hidden,
+          panelOpacity: Number(getComputedStyle(panel).opacity),
+          // Its laid-out width (offsetWidth ignores the fade's scale).
+          panelWidth: panel.offsetWidth,
+        });
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const frames = () => page.evaluate(() => (window as unknown as { __chromeFrames: ChromeFrame[] }).__chromeFrames.slice());
+    const panel = page.locator(".desktop-train-toggle-btn");
+    const openWidth = await panel.evaluate(element => (element as HTMLElement).offsetWidth);
+    const railLeft = await page.locator(".desktop-map-control-rail:visible").evaluate(element => (element as HTMLElement).style.getPropertyValue("--desktop-rail-left"));
+    await record();
+    await toggle(page).click();
+    await settled(page, "geographic");
+    await expect(panel).toBeHidden();
+    let recorded = await frames();
+    // While the Map View loads behind the System Map, the chrome holds still.
+    expect(recorded.some(frame => frame.holding)).toBe(true);
+    expect(recorded.filter(frame => frame.holding && (frame.railLeft !== railLeft || !frame.panelShown || frame.panelOpacity < 1))).toEqual([]);
+    // The panel fades at its own width (no layout animation), and the toolbar is placed
+    // once against where the panel ends up, not frame by frame as it goes.
+    expect(recorded.filter(frame => frame.panelShown && frame.panelWidth !== openWidth)).toEqual([]);
+    expect(new Set(recorded.map(frame => frame.railLeft).filter(Boolean)).size).toBeLessThanOrEqual(2);
+
+    await record();
+    await toggle(page).click();
+    await settled(page, "diagram");
+    await expect(panel).toBeVisible();
+    await expect.poll(() => panel.evaluate(element => Number(getComputedStyle(element).opacity))).toBe(1);
+    recorded = await frames();
+    expect(recorded.filter(frame => frame.panelShown && frame.panelWidth !== openWidth)).toEqual([]);
+    expect(new Set(recorded.map(frame => frame.railLeft).filter(Boolean)).size).toBeLessThanOrEqual(2);
+    await expect(page.locator(".desktop-map-control-rail:visible")).toHaveCSS("--desktop-rail-left", railLeft);
+  });
+
   test("switching back before the Map View has drawn keeps the same System Map", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the desktop toolbar is out of use during a switch");
     const stage = await page.locator("[data-network-map-layer=ttc] .map-stage").elementHandle();

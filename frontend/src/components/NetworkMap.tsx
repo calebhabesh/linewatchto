@@ -2,6 +2,7 @@ import type { SurfaceMapSelection } from "../app/surface-map-selection";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataProvider, type DashboardData } from "../app/DataContext";
 import { mapViewFocusKey } from "../app/map-view-focus";
+import { holdMapViewSwitch, MAP_VIEW_CROSSFADE } from "../app/map-view-handoff";
 import { isRepeatMapSelection } from "../app/map-repeat-selection";
 import type { GeographicNetworkMapProps } from "./GeographicNetworkMap";
 import type { MapFadeController } from "../app/map-surface-transition";
@@ -62,7 +63,6 @@ type MapViewHandoff = { from: MapViewPreference; to: MapViewPreference; revealed
 
 /** The longest the old view waits for the new one to draw before the switch shows it anyway. */
 const MAP_VIEW_HANDOFF_MAX_HOLD_MS = 2500;
-const MAP_VIEW_HANDOFF_FADE_MS = 240;
 
 const diagramReadySelector = (network: NetworkId) =>
   `.network-diagram-layer[data-network-map-layer="${network}"][data-map-ready="true"] .map-stage[data-raster-map-ready="true"]`;
@@ -173,6 +173,9 @@ export function NetworkMap({
   const diagramLayerRef = useRef<HTMLDivElement | null>(null);
   const geographicLayerRef = useRef<HTMLDivElement | null>(null);
   const holdingFor = handoff && !handoff.revealed ? handoff.to : null;
+  // Chrome that changes with the view waits too, and changes as the maps crossfade.
+  const holding = holdingFor !== null;
+  useLayoutEffect(() => (holding ? holdMapViewSwitch() : undefined), [holding]);
   useEffect(() => {
     if (!holdingFor) return;
     const cap = window.setTimeout(revealIncomingView, MAP_VIEW_HANDOFF_MAX_HOLD_MS);
@@ -201,9 +204,7 @@ export function NetworkMap({
     const finish = () => setHandoff(current => current === fading ? null : current);
     const frames = fading.to === "geographic" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
     const faded = geographicLayerRef.current?.querySelectorAll(".geographic-network-map > :not(.map-control-rail)") ?? [];
-    const animations = [...faded].map(element => element.animate(frames, {
-      duration: MAP_VIEW_HANDOFF_FADE_MS, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "both",
-    }));
+    const animations = [...faded].map(element => element.animate(frames, { ...MAP_VIEW_CROSSFADE, fill: "both" }));
     void Promise.all(animations.map(animation => animation.finished)).then(finish, () => undefined);
     return () => animations.forEach(animation => animation.cancel());
   }, [fading]);

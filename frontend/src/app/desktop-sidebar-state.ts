@@ -262,46 +262,21 @@ export function desktopControlRailFits({
   return left + railWidth <= containerWidth - margin + 1;
 }
 
-/** Keeps a map's desktop toolbar placed by `placeDesktopControlRail` as the layout changes. */
-/** The placement pass of every observed control rail, so a panel about to unfold can settle the layout first. */
-const activeRailPlacements = new Set<() => void>();
+/** The placement pass of every observed control rail, so a panel coming or going can settle the layout first. */
+const activeRailPlacements = new Set<(glide?: KeyframeAnimationOptions) => void>();
 
 /**
  * Runs every control rail's placement now (not on the next frame). The
- * right-hand Train Markers panel calls it before measuring its open width:
- * whether the buttons beside it drop their captions depends on the panel
- * itself, so a width measured first would unfold too wide and then snap.
+ * right-hand Train Markers panel calls it as it comes or goes with a map view
+ * switch, so the toolbar beside it is placed once, against where the panel
+ * ends up, and moves there on `glide` (the maps' crossfade) rather than
+ * following the panel frame by frame.
  */
-export function settleDesktopControlRails(): void {
-  for (const place of activeRailPlacements) place();
+export function settleDesktopControlRails(glide?: KeyframeAnimationOptions): void {
+  for (const place of activeRailPlacements) place(glide);
 }
 
-let railRegistrationWaiters: Array<() => void> = [];
-let lastRailRegisteredAt = -Infinity;
-
-/**
- * Resolves when the next control rail starts being placed (a map view's
- * toolbar mounting), or after `timeoutMs`. The Train Markers panel waits for
- * it when it returns with the System Map, whose toolbar decides whether the
- * buttons beside the panel drop their captions.
- */
-export function nextDesktopControlRail(timeoutMs = 700): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  // A toolbar that mounted in the same update (just before this was asked) counts.
-  if (performance.now() - lastRailRegisteredAt < 100) return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      railRegistrationWaiters = railRegistrationWaiters.filter((waiter) => waiter !== done);
-      resolve();
-    };
-    railRegistrationWaiters.push(done);
-    window.setTimeout(done, timeoutMs);
-  });
-}
-
+/** Keeps a map's desktop toolbar placed by `placeDesktopControlRail` as the layout changes. */
 export function observeDesktopControlRail(rail: HTMLElement | null): () => void {
   if (!rail || typeof window === "undefined") return () => {};
   const container = rail.offsetParent instanceof HTMLElement ? rail.offsetParent : rail.parentElement;
@@ -319,7 +294,7 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     glide = null;
   };
 
-  const place = () => {
+  const place = (glideTiming: KeyframeAnimationOptions = DESKTOP_RAIL_GLIDE) => {
     frame = null;
     if (window.innerWidth < 768) {
       for (const name of ["--desktop-rail-left", "--desktop-rail-top", "--desktop-rail-translate"]) {
@@ -366,9 +341,9 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     // Keep the toolbar on the top row by dropping, in order, its zoom slider and captions,
     // then the right-hand buttons' captions; only then move it to a second row. Each pass
     // starts from the full layout, so the result settles on the same state every time.
-    // While a right-hand panel folds or unfolds (useCollapseWidth), the buttons keep
-    // their captions state: the width it animates to was measured in that state.
-    const clusterHeld = Boolean(clusterElement?.querySelector('[data-collapsing="true"]'));
+    // While a right-hand panel fades in or out (useRowItemFade), the buttons keep
+    // their captions state, so the panel's own caption doesn't come or go mid-fade.
+    const clusterHeld = Boolean(clusterElement?.querySelector('[data-fading="true"]'));
     if (!clusterHeld) setCompact(clusterElement, false);
     setCompact(rail, false);
     delete rail.dataset.hideNetwork;
@@ -416,10 +391,10 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
       workspace.style.setProperty("--desktop-rail-center", `${Math.round(center)}px`);
     }
     // A new place glides there from where the toolbar is drawn, with a transform animation the
-    // compositor runs, so a busy main thread (the sidebar rendering) can't drop its frames. It
-    // starts once per change: an unchanged placement leaves a move in flight alone. The first
-    // placement, a window resize, a change of row, the right-hand buttons folding or unfolding
-    // (followed frame by frame) and reduced motion all land at once.
+    // compositor runs, so a busy main thread (the sidebar rendering, a map loading) can't drop
+    // its frames. It starts once per change: an unchanged placement leaves a move in flight
+    // alone. The first placement, a window resize, a change of row and reduced motion all land
+    // at once.
     const previous = placed;
     const resized = containerRect.width !== placedForWidth;
     placed = placement;
@@ -428,24 +403,20 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     stopGlide();
     const reducedMotion = shell?.classList.contains("motion-paused")
       || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (resized || clusterHeld || reducedMotion || previous.top !== placement.top) return;
+    if (resized || reducedMotion || previous.top !== placement.top) return;
     const offset = drawnLeft - rail.getBoundingClientRect().left;
     if (Math.abs(offset) < 0.5) return;
     glide = rail.animate(
       [{ transform: `translateX(${offset}px)` }, { transform: "translateX(0)" }],
-      DESKTOP_RAIL_GLIDE,
+      glideTiming,
     );
   };
   const schedule = () => {
-    if (frame === null) frame = window.requestAnimationFrame(place);
+    if (frame === null) frame = window.requestAnimationFrame(() => place());
   };
 
   place();
   activeRailPlacements.add(place);
-  lastRailRegisteredAt = performance.now();
-  const waiters = railRegistrationWaiters;
-  railRegistrationWaiters = [];
-  waiters.forEach((resolve) => resolve());
   const resizeObserver = new ResizeObserver(schedule);
   const classObserver = new MutationObserver(schedule);
   resizeObserver.observe(container);

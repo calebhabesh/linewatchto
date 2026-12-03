@@ -859,9 +859,3 @@
     display: none;
   }
 }
-
-/* useCollapseWidth: while a control folds away or back, its contents keep
-   their size and are clipped at its edge instead of squeezing together. */
-[data-collapsing="true"] > * {
-  flex-shrink: 0;
-}

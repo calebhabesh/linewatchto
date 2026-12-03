@@ -4060,7 +4060,8 @@ export function GeographicNetworkMap({
   // The inverse, as the rider leaves the Map View for the System Map, or
   // switches network: the switches fade out right to left, then the deck
   // rolls back up into the toolbar. Resolves when it has finished (at once
-  // without motion).
+  // without motion). It fits in the view toggle's 160 ms glide, so leaving
+  // for the System Map waits for it by a frame at most (handleMapViewChange).
   const playLayerDeckExit = useCallback((): Promise<void> => {
     if (layerDeckExitRef.current) return layerDeckExitRef.current;
     const deck = layerDeckRef.current;
@@ -4074,11 +4075,11 @@ export function GeographicNetworkMap({
       ...items.map((item, index) => item.animate([
         { opacity: 1, transform: "none" },
         { opacity: 0, transform: "translateY(-6px)" },
-      ], { duration: 150, delay: index * 30, easing, fill: "forwards" })),
+      ], { duration: 100, delay: index * 20, easing, fill: "forwards" })),
       deck.animate([
         { clipPath: "inset(0 -12px 0 -12px)", transform: "none" },
         { clipPath: "inset(0 -12px 100% -12px)", transform: "translateY(-4px)" },
-      ], { duration: 200, delay: 70, easing, fill: "forwards" }),
+      ], { duration: 120, delay: 40, easing, fill: "forwards" }),
     ];
     layerDeckExitAnimationsRef.current = animations;
     const done = Promise.all(animations.map((animation) => animation.finished)).then(() => undefined, () => undefined);
@@ -4093,11 +4094,16 @@ export function GeographicNetworkMap({
   const handleMapViewTransitionStart = useCallback((next: MapViewPreference) => {
     if (next !== "geographic") void playLayerDeckExit();
   }, [playLayerDeckExit]);
-  // The switch itself does not wait for the roll-up (begun with the toggle's
-  // glide): this map stays on screen while the System Map is prepared behind
-  // it, and fades out over it (NetworkMap).
+  // Leaving for the System Map waits for the roll-up (begun with the toggle's
+  // glide) to finish: preparing the System Map holds the main thread, and the
+  // deck's clip under the toolbar's drop shadow is drawn there, so a roll-up
+  // still going stalled part-way and then snapped shut. This map stays on
+  // screen while the System Map is prepared behind it, and fades out over it
+  // (NetworkMap).
   const handleMapViewChange = useCallback((next: MapViewPreference) => {
-    onMapViewChange?.(next);
+    const exit = next !== "geographic" ? layerDeckExitRef.current : null;
+    if (exit) void exit.then(() => onMapViewChange?.(next));
+    else onMapViewChange?.(next);
   }, [onMapViewChange]);
   const handleNetworkChange = useCallback((next: NetworkId) => {
     // Each network has its own deck: the old one rolls up alongside the

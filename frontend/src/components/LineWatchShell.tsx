@@ -49,7 +49,6 @@ import { DesktopMorePanel } from "./DesktopMorePanel";
 import {
   computeDesktopLayoutMetrics,
   desktopRailDestinationForView,
-  nextDesktopControlRail,
   settleDesktopControlRails,
   type DesktopRailDestination,
 } from "../app/desktop-sidebar-state";
@@ -111,7 +110,8 @@ import {
   readGoBusLayerPreference,
   writeGoBusLayerPreference,
 } from "../app/go-bus-catalog";
-import { useCollapseWidth } from "../hooks/useCollapseWidth";
+import { useRowItemFade } from "../hooks/useRowItemFade";
+import { MAP_VIEW_CROSSFADE, mapViewSwitchShown } from "../app/map-view-handoff";
 import { SubwayClosedScreen } from "./SubwayClosedScreen";
 import { useSubwayOperatingState } from "../hooks/useSubwayOperatingState";
 import { GoUpClosedScreen } from "./GoUpClosedScreen";
@@ -258,8 +258,14 @@ function leaveEmailedLinkRoute() {
 }
 
 
-/** The right-hand Train Markers panel unfolds once the System Map toolbar is placed (see useCollapseWidth). */
-const TRAIN_PANEL_BEFORE_EXPAND = { ready: () => nextDesktopControlRail(), settle: settleDesktopControlRails };
+/**
+ * The right-hand Train Markers panel comes and goes with the maps' crossfade, and the
+ * toolbar beside it moves once, on the crossfade's timing (see useRowItemFade).
+ */
+const TRAIN_PANEL_FADE = {
+  when: mapViewSwitchShown,
+  settle: () => settleDesktopControlRails(MAP_VIEW_CROSSFADE),
+};
 
 export function LineWatchShell({
   initialData,
@@ -3995,12 +4001,9 @@ export function LineWatchShell({
   // the toolbar's layer deck with the bus switches (the same setting);
   // elsewhere it stays with the right-hand buttons.
   const trainMarkersInLayerDeck = mapViewLayersShown && !isMobile;
-  // It folds away (and back) as the view changes, so the buttons beside it close up smoothly.
+  // It fades out (and back) as the maps crossfade, and the toolbar beside it glides once.
   const desktopTrainToggleRef = useRef<HTMLDivElement | null>(null);
-  // Its open width depends on whether the buttons beside it drop their captions,
-  // which depends on it and on the System Map toolbar: it unfolds once that
-  // toolbar has mounted, and the layout settles before it is measured.
-  useCollapseWidth(desktopTrainToggleRef, trainMarkersInLayerDeck, { reducedMotion, beforeExpand: TRAIN_PANEL_BEFORE_EXPAND });
+  useRowItemFade(desktopTrainToggleRef, trainMarkersInLayerDeck, { reducedMotion, ...TRAIN_PANEL_FADE });
   const trainMarkersControl = useMemo(() => ({
     checked: estimatedTrainsEnabled,
     disabled: !trainNetworkOpen,
