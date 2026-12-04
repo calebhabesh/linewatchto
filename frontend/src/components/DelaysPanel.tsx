@@ -18,6 +18,7 @@ import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
+import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 
 interface Props {
   selection: ImpactSelection;
@@ -200,6 +201,12 @@ export function DelaysPanel({
                 />
 
                 <div className="divider-seam-top mt-3 w-full min-w-0">
+                  {delay.relatedPlannedClosureId ? (
+                    <PlannedAdvisoryProgress
+                      closure={plannedClosures.find((item) => item.id === delay.relatedPlannedClosureId)}
+                      offline={Boolean(dashboard.snapshot)}
+                    />
+                  ) : null}
                   <MetadataGrid
                     className="no-border"
                     cause={delay.cause}

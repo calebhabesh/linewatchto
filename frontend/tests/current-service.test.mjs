@@ -462,7 +462,7 @@ test("GO/UP advisories qualify a running line as TTC Reduced Speed Zones do, nev
   assert.equal(presentation.state, "running");
   assert.equal(presentation.noticeCount, 1);
   assert.equal(presentation.advisoryCount, 1);
-  assert.equal(lineStatusDescription(presentation), "Normal Service, Unverified Notice, + 1 Advisory");
+  assert.equal(lineStatusDescription(presentation), "Normal Service, Possible Impact, + 1 Advisory");
 
   const { affected, remaining } = currentServiceLineGroups(input, summary);
   // A delayed line keeps its card and lists its advisory under it, as TTC lists speed zones.
@@ -483,6 +483,31 @@ test("GO/UP advisories qualify a running line as TTC Reduced Speed Zones do, nev
     assert.equal(result.isNormal, false);
     assert.equal(result.noticeCount, undefined);
   }
+});
+
+test("GO/UP Service Notices add to a line's Other Advisories without changing its status or order", () => {
+  const advised = { ...line("LE"), advisories: [{ id: "a", title: "Dec. 11-12", description: "" }] };
+  const input = data({
+    networkId: "regional",
+    lineStatuses: [line("BR"), line("KI"), advised, line("RH", "ready", "Not Running"), line("MI", "delay", "Service change")],
+    delays: [impact("mi-delay", "MI", { severity: "delay" })],
+  });
+  const summary = currentServiceSummary(input);
+  const counts = new Map([["BR", 4], ["KI", 0], ["LE", 9], ["RH", 4], ["MI", 3]]);
+  const before = currentServiceLineGroups(input, summary);
+  const { affected, remaining } = currentServiceLineGroups(input, summary, undefined, counts);
+  const presented = Object.fromEntries(remaining.map((item) => [item.line.id, item]));
+
+  assert.deepEqual(remaining.map((item) => item.line.id), before.remaining.map((item) => item.line.id));
+  assert.equal(presented.BR.presentation.isNormal, true, "information alone keeps the green check");
+  assert.equal(presented.BR.otherAdvisories, 4);
+  assert.equal(lineStatusDescription(presented.BR.presentation), "Normal Service, + 4 Advisories");
+  assert.equal(presented.KI.otherAdvisories, 0);
+  assert.equal(presented.LE.otherAdvisories, 10);
+  assert.equal(presented.LE.presentation.noticeCount, 1);
+  assert.equal(presented.LE.presentation.serviceNoticeCount, 9);
+  assert.equal(presented.RH.otherAdvisories, 0, "as with speed zones, a line not running lists none");
+  assert.deepEqual(affected.map((item) => [item.line.id, item.serviceNoticeCount, item.otherAdvisories]), [["MI", 3, 3]]);
 });
 
 test("CurrentServicePanel renders individual remaining-line rows with route badges and accurate status text", () => {

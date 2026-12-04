@@ -22,17 +22,20 @@ public class RegionalAccessibilityOutageService {
     private final RegionalAccessibilityOutageReadRepository repository;
     private final RegionalAccessibilityOutageNormalizer normalizer;
     private final RegionalIngestionFreshness freshness;
+    private final MetrolinxProperties properties;
     private final Clock clock;
 
     public RegionalAccessibilityOutageService(
         RegionalAccessibilityOutageReadRepository repository,
         RegionalAccessibilityOutageNormalizer normalizer,
         RegionalIngestionFreshness freshness,
+        MetrolinxProperties properties,
         Clock clock
     ) {
         this.repository = repository;
         this.normalizer = normalizer;
         this.freshness = freshness;
+        this.properties = properties;
         this.clock = clock;
     }
 
@@ -43,7 +46,8 @@ public class RegionalAccessibilityOutageService {
             return new AccessibilityOutagesResponse(now, false, SOURCE, List.of(), List.of());
         }
 
-        List<RegionalAccessibilityOutage> normalized = normalizer.normalize(repository.findActiveGoAmenityRecords());
+        List<RegionalAccessibilityOutage> normalized = normalizer.normalize(
+            repository.findActiveElevatorRecords(now.minus(properties.getMaxDashboardAge())), now);
         List<RegionalAccessibilityOutage> current = currentOutages(normalized).stream()
             .filter(outage -> asset == null || asset.equals(outage.assetType()))
             .toList();

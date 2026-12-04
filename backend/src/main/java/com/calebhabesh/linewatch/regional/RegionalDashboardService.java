@@ -360,6 +360,9 @@ public class RegionalDashboardService {
             : dates + " · " + hours + (serviceResumes == null ? ""
                 : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE))
                     + (timedEnd ? " " + RegionalServiceDateFormatter.clock(serviceResumes) : ""));
+        List<AlertDashboardService.PlannedClosureDto.ScheduledWindow> scheduledWindows = dates == null
+            ? null
+            : List.of(new AlertDashboardService.PlannedClosureDto.ScheduledWindow(start, end, null, null, "suspension"));
         return new AlertDashboardService.PlannedClosureDto(
             alert.id(), alert.lineId(), lineNumber(alert), alert.title(), dates == null ? window(alert) : dates + " · " + hours,
             location(alert),
@@ -371,7 +374,7 @@ public class RegionalDashboardService {
             hours, dates, alert.title(), "bidirectional", alert.stationIds(),
             // Every GO/UP closure is a no-service notice; its effect is established.
             "suspension", span.displayLocation(), start != null && end != null ? 1 : null, serviceResumes
-        );
+        ).withScheduledWindows(scheduledWindows);
     }
 
     /** "Sat, Nov 28 – Sun, Nov 29" for a window from dates the notice states, else null. */

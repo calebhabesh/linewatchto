@@ -20,6 +20,13 @@ public class TtcAlertStore {
     private static final Duration MAX_RECURRING_CLOSURE_WINDOW = Duration.ofHours(18);
     private static final Duration MIN_RECURRING_CLOSURE_WINDOW = Duration.ofHours(1);
     private static final int REQUIRED_CONSECUTIVE_MISSING_POLLS = 2;
+    /**
+     * A poll that misses several alerts at once may be a partial TTC Live Alerts response: it has
+     * answered without its subway alerts for up to about 90 seconds (14 times in 30 days, often near
+     * 3:05 a.m.), which cleared and reopened every alert. Alerts missed together clear only once they
+     * have been missing this long; a lone missing alert still clears on its second missed poll.
+     */
+    static final Duration SEVERAL_MISSING_GRACE = Duration.ofMinutes(3);
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -47,6 +54,17 @@ public class TtcAlertStore {
 
     static boolean shouldDeactivateAfterMissingPoll(int previousMissingPollCount) {
         return previousMissingPollCount + 1 >= REQUIRED_CONSECUTIVE_MISSING_POLLS;
+    }
+
+    /** Whether a missing alert clears on this poll; {@code missingSince} is the first poll that missed it. */
+    static boolean shouldDeactivateMissingAlert(
+        int previousMissingPollCount,
+        OffsetDateTime missingSince,
+        OffsetDateTime now,
+        boolean severalMissing
+    ) {
+        return shouldDeactivateAfterMissingPoll(previousMissingPollCount)
+            && (!severalMissing || !missingSince.plus(SEVERAL_MISSING_GRACE).isAfter(now));
     }
 
     public String upsertSource(
@@ -111,6 +129,7 @@ public class TtcAlertStore {
                 description = excluded.description,
                 active = true,
                 missing_poll_count = 0,
+                missing_since = null,
                 source_alert_type = excluded.source_alert_type,
                 effect = excluded.effect,
                 effect_description = excluded.effect_description,
@@ -139,6 +158,7 @@ public class TtcAlertStore {
 
         replaceAlertStations(alert);
         replaceAlertPeriods(alert, now);
+        linkPlannedNights(alert);
         if (shouldAppendActiveSnapshot(
             existingAlert == null ? null : existingAlert.fingerprint(),
             existingAlert == null ? null : existingAlert.active(),
@@ -146,6 +166,67 @@ public class TtcAlertStore {
         )) {
             appendSnapshot(alert, true, now);
         }
+    }
+
+    /**
+     * Links closure nights to their planned advisory. An advisory's periods name its nights' source
+     * IDs ("There will be no subway service ..., nightly ..." lists each "There is no subway service
+     * ..." night) but drop a night once it has passed, so the night keeps the link for Alert History.
+     * Whichever of the two is stored first, the other's upsert makes the link.
+     */
+    private void linkPlannedNights(NormalizedRouteAlert alert) {
+        if (alert.periods() == null || alert.periods().isEmpty()
+            || TtcSubwayClosureParser.SOURCE_ALERT_TYPE.equals(alert.sourceAlertType())) {
+            return;
+        }
+        List<String> nightSourceIds = alert.periods().stream()
+            .map(NormalizedAlertPeriod::sourcePeriodId)
+            .filter(id -> id != null && !id.isBlank()
+                && !"parent".equalsIgnoreCase(id) && !"fallback".equalsIgnoreCase(id))
+            .distinct()
+            .toList();
+        if (!nightSourceIds.isEmpty()) {
+            jdbc.update("""
+                update alerts
+                set planned_parent_alert_id = :advisoryId
+                where source_id in (:nightSourceIds)
+                  and id <> :advisoryId
+                  and planned_parent_alert_id is distinct from :advisoryId
+                """, new MapSqlParameterSource()
+                    .addValue("advisoryId", alert.id())
+                    .addValue("nightSourceIds", nightSourceIds));
+        }
+        boolean ownPeriod = alert.periods().stream()
+            .anyMatch(period -> "parent".equalsIgnoreCase(period.sourcePeriodId()));
+        if (ownPeriod) {
+            jdbc.update("""
+                update alerts night
+                set planned_parent_alert_id = period.alert_id
+                from alert_active_periods period
+                where night.id = :nightId
+                  and period.source_period_id = :sourceId
+                  and period.alert_id <> :nightId
+                  and night.planned_parent_alert_id is distinct from period.alert_id
+                """, new MapSqlParameterSource()
+                    .addValue("nightId", alert.id())
+                    .addValue("sourceId", alert.sourceId()));
+        }
+    }
+
+    /**
+     * Whether an active TTC Live Alerts or GTFS-RT alert is missing from this poll: one that may
+     * still be listed once the response is whole again.
+     */
+    public boolean anyActiveAlertMissingFrom(Set<String> sourceIds) {
+        return activeFeedAlerts().stream().anyMatch(alert -> !sourceIds.contains(alert.sourceId()));
+    }
+
+    public boolean isActive(String alertId) {
+        List<Boolean> active = jdbc.query(
+            "select active from alerts where id = :id",
+            new MapSqlParameterSource("id", alertId),
+            (resultSet, rowNumber) -> resultSet.getBoolean("active"));
+        return active.stream().findFirst().orElse(false);
     }
 
     public void upsertAccessibilityOutage(
@@ -234,11 +315,47 @@ public class TtcAlertStore {
         }
     }
 
+    /**
+     * Clears the TTC Live Alerts and GTFS-RT alerts this poll did not list. A lone missing alert
+     * clears on its second missed poll; alerts missed together wait {@link #SEVERAL_MISSING_GRACE}
+     * (a partial response). A clearance is dated from the first poll that missed the alert.
+     */
     public void deactivateMissingAlerts(Set<String> sourceIds, OffsetDateTime now) {
-        List<ActiveAlert> activeAlerts = jdbc.query("""
+        List<ActiveAlert> missing = activeFeedAlerts().stream()
+            .filter(alert -> !sourceIds.contains(alert.sourceId()))
+            .toList();
+        boolean severalMissing = missing.size() > 1;
+        for (ActiveAlert alert : missing) {
+            OffsetDateTime missingSince = alert.missingSince() == null ? now : alert.missingSince();
+            if (shouldDeactivateMissingAlert(alert.missingPollCount(), missingSince, now, severalMissing)) {
+                int updated = jdbc.update("""
+                    update alerts
+                    set active = false, missing_poll_count = 0, missing_since = null, updated_at = :now
+                    where id = :id and active = true
+                    """, new MapSqlParameterSource()
+                        .addValue("id", alert.id())
+                        .addValue("now", now));
+                if (updated > 0) {
+                    appendSnapshot(alert, false, missingSince);
+                }
+            } else {
+                jdbc.update("""
+                    update alerts
+                    set missing_poll_count = missing_poll_count + 1,
+                        missing_since = coalesce(missing_since, :now)
+                    where id = :id and active = true
+                    """, new MapSqlParameterSource()
+                        .addValue("id", alert.id())
+                        .addValue("now", now));
+            }
+        }
+    }
+
+    private List<ActiveAlert> activeFeedAlerts() {
+        return jdbc.query("""
             select id, source_id, line_id, severity, title, full_title, description, source_alert_type,
                    impact_kind, start_station_id, end_station_id, direction, cause,
-                   cause_description, source_updated_at, missing_poll_count
+                   cause_description, source_updated_at, missing_poll_count, missing_since
             from alerts
             where active = true
               and id like 'ttc-route-%'
@@ -262,31 +379,9 @@ public class TtcAlertStore {
                 resultSet.getString("cause"),
                 resultSet.getString("cause_description"),
                 resultSet.getObject("source_updated_at", OffsetDateTime.class),
-                resultSet.getInt("missing_poll_count")
+                resultSet.getInt("missing_poll_count"),
+                resultSet.getObject("missing_since", OffsetDateTime.class)
             ));
-
-        for (ActiveAlert alert : activeAlerts) {
-            if (!sourceIds.contains(alert.sourceId())) {
-                if (shouldDeactivateAfterMissingPoll(alert.missingPollCount())) {
-                    int updated = jdbc.update("""
-                        update alerts
-                        set active = false, missing_poll_count = 0, updated_at = :now
-                        where id = :id and active = true
-                        """, new MapSqlParameterSource()
-                            .addValue("id", alert.id())
-                            .addValue("now", now));
-                    if (updated > 0) {
-                        appendSnapshot(alert, false, now);
-                    }
-                } else {
-                    jdbc.update("""
-                        update alerts
-                        set missing_poll_count = missing_poll_count + 1
-                        where id = :id and active = true
-                        """, new MapSqlParameterSource("id", alert.id()));
-                }
-            }
-        }
     }
 
     public void deactivateMissingWebsiteAdvisories(
@@ -318,7 +413,8 @@ public class TtcAlertStore {
                 resultSet.getString("cause"),
                 resultSet.getString("cause_description"),
                 resultSet.getObject("source_updated_at", OffsetDateTime.class),
-                0
+                0,
+                null
             ));
 
         for (ActiveAlert alert : activeAlerts) {
@@ -512,13 +608,14 @@ public class TtcAlertStore {
 
         for (NormalizedAlertPeriod existing : existingPeriods) {
             if (!incomingSourceIds.contains(existing.sourcePeriodId())
-                && isActiveWindow(existing, now)) {
+                && shouldRetainMissingPeriod(existing, now)) {
                 reconciled.add(existing);
             }
         }
 
         return reconciled.stream()
-            .sorted(Comparator.comparingInt(NormalizedAlertPeriod::sortOrder)
+            .sorted(Comparator.comparing(NormalizedAlertPeriod::startsAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(NormalizedAlertPeriod::sortOrder)
                 .thenComparing(NormalizedAlertPeriod::sourcePeriodId))
             .toList();
     }
@@ -577,6 +674,19 @@ public class TtcAlertStore {
             incoming.sortOrder(),
             incoming.sourceCurrentContinuous()
         );
+    }
+
+    private static boolean shouldRetainMissingPeriod(NormalizedAlertPeriod period, OffsetDateTime now) {
+        if (period.startsAt() == null || period.endsAt() == null || !period.endsAt().isAfter(period.startsAt())) {
+            return false;
+        }
+        if (isActiveWindow(period, now)) {
+            return true;
+        }
+        // Keep started child windows after TTC drops past nights from the parent advisory,
+        // so series progress and Alert History still know every night that was scheduled.
+        return !"parent".equalsIgnoreCase(period.sourcePeriodId())
+            && !period.startsAt().isAfter(now);
     }
 
     private static boolean isActiveWindow(NormalizedAlertPeriod period, OffsetDateTime now) {
@@ -749,7 +859,8 @@ public class TtcAlertStore {
         String cause,
         String causeDescription,
         OffsetDateTime sourceUpdatedAt,
-        int missingPollCount
+        int missingPollCount,
+        OffsetDateTime missingSince
     ) {}
 
     public List<RawAlertDto> getRawAlerts(int limit, int offset) {

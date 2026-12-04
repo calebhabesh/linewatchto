@@ -88,6 +88,20 @@ describe("alert history View target", () => {
     );
   });
 
+  it("opens the running closure of a planned advisory, or the copy the map lists it by", () => {
+    const advisory = incident({ status: "active", alertIds: ["ttc-route-night", "ttc-route-1", "ttc-route-copy"] });
+    const running = [segment("line-2", "keele", "dundas-west", [{ kind: "suspension", cardId: "ttc-route-night", travelDirection: "bidirectional", sourceAlertIds: ["ttc-route-night"] }])];
+    const plannedClosures = [{ id: "ttc-route-copy", lineId: "line-2" }];
+    assert.deepEqual(
+      alertHistoryMapTarget(advisory, { ...emptyCards, plannedClosures, networkSegments: running, stations }),
+      { type: "live", selection: { kind: "suspension", id: "ttc-route-night" } },
+    );
+    assert.deepEqual(
+      alertHistoryMapTarget(advisory, { ...emptyCards, plannedClosures, networkSegments: segments, stations }),
+      { type: "live", selection: { kind: "planned-closure", id: "ttc-route-copy" } },
+    );
+  });
+
   it("never opens a live card for a cleared occurrence, and draws an unlisted one from history", () => {
     const plannedClosures = [{ id: "ttc-route-1", lineId: "line-2" }];
     assert.equal(alertHistoryMapTarget(incident(), { ...emptyCards, plannedClosures, networkSegments: segments, stations }).type, "path");

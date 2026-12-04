@@ -36,7 +36,7 @@ class RegionalAccessibilityOutageServiceTest {
     @Test
     void restorationNoticeIsNotShownAsAnOutageOrUsedToClearAnotherSourceRecord() {
         when(freshness.isFresh()).thenReturn(true);
-        when(repository.findActiveGoAmenityRecords()).thenReturn(List.of(
+        when(repository.findActiveElevatorRecords(OffsetDateTime.parse("2026-07-28T15:50:00Z"))).thenReturn(List.of(
             source("M1", "Elevator out of service", "2026-07-28 08:00:00"),
             source("M2", "Elevator back in service", "2026-07-28 09:00:00")
         ));
@@ -54,7 +54,7 @@ class RegionalAccessibilityOutageServiceTest {
     @Test
     void groupsMappedOutageByRegionalCorridorAndStation() {
         when(freshness.isFresh()).thenReturn(true);
-        when(repository.findActiveGoAmenityRecords()).thenReturn(List.of(
+        when(repository.findActiveElevatorRecords(OffsetDateTime.parse("2026-07-28T15:50:00Z"))).thenReturn(List.of(
             new RegionalAccessibilityOutageReadRepository.SourceRecord("M3", """
                 {
                   "Code":"M3",
@@ -94,6 +94,7 @@ class RegionalAccessibilityOutageServiceTest {
             repository,
             new RegionalAccessibilityOutageNormalizer(),
             freshness,
+            new MetrolinxProperties(),
             clock
         );
     }

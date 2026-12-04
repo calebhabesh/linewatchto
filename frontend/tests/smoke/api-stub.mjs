@@ -1386,7 +1386,30 @@ function stubRegionalTrainNoticeIncidents() {
     status: "cleared",
     at: "2026-08-25T09:00:00-04:00",
     firstSeenAt: "2026-08-24T09:00:00-04:00",
-  })];
+  }), {
+    // Recorded with the rail alerts, listed among the notices: no alert kind fits it.
+    ...stubRailHistoryIncidents()[0],
+    incidentId: "regional-go-history-advisory:occurrence:301",
+    alertId: "regional-go-history-advisory",
+    sourceId: "M0000000301",
+    lineId: "regional-le",
+    lineNumber: "LE",
+    lineName: "Lakeshore East",
+    eventType: "advisory",
+    title: "Ride into the new year with free service",
+    location: "",
+    displayDirection: null,
+    source: "Metrolinx Open API",
+    cause: null,
+    latestEventAt: "2026-08-25T08:00:00-04:00",
+    lastUpdatedAt: null,
+    clearedAt: "2026-08-25T08:00:00-04:00",
+    durationMinutes: 1200,
+    events: [
+      { id: -301, state: "cleared", label: "No Longer Listed", happenedAt: "2026-08-25T08:00:00-04:00", title: "Ride into the new year with free service", description: "Scope and effect uncertain. Special late-night trains.", location: "", displayDirection: null, cause: null, source: "Metrolinx Open API" },
+      { id: 301, state: "opened", label: "Alert opened", happenedAt: "2026-08-24T12:00:00-04:00", title: "Ride into the new year with free service", description: "Scope and effect uncertain. Special late-night trains.", location: "", displayDirection: null, cause: null, source: "Metrolinx Open API" },
+    ],
+  }];
 }
 
 function stubGoBusNoticeIncidents() {

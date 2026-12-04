@@ -15,6 +15,7 @@ import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
+import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 import { relatedPlannedClosureId } from "../app/related-planned-closure";
 import { alertCauseReason } from "../app/alert-cause";
 
@@ -216,6 +217,12 @@ export function ActiveAlertsPanel({
                 />
                 
                 <div className="divider-seam-top mt-3 w-full min-w-0">
+                  {closureId ? (
+                    <PlannedAdvisoryProgress
+                      closure={plannedClosures.find((item) => item.id === closureId)}
+                      offline={Boolean(dashboard.snapshot)}
+                    />
+                  ) : null}
                   <MetadataGrid
                     className="no-border"
                     cause={alert.cause}

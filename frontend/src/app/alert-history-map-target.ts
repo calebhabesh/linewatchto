@@ -128,8 +128,11 @@ export function alertHistoryMapTarget(
   data: MapTargetData & Pick<DashboardData, "stations">,
 ): AlertHistoryMapTarget {
   if (incident.status !== "cleared") {
-    const selection = liveImpactSelection(incident.alertId, data);
-    if (selection) return { type: "live", selection };
+    // A planned advisory's live card may be its closure's, its own, or its TTC.ca copy's.
+    for (const alertId of incident.alertIds ?? [incident.alertId]) {
+      const selection = liveImpactSelection(alertId, data);
+      if (selection) return { type: "live", selection };
+    }
   }
   if (!incident.lineId || !incident.stationIds?.length) return NONE;
   const span = alertHistoryLineSpan(incident.lineId, incident.stationIds, data.networkSegments);

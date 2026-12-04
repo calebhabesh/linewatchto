@@ -813,6 +813,371 @@
   padding-top: 0;
 }
 
+/* Planned advisory progress indicator: segmented steps for multi-window / service-day
+   advisories, continuous bar only for active exact-time windows. */
+.planned-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(59, 130, 246, 0.24);
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.planned-progress.is-compact {
+  gap: 5px;
+  margin: 0;
+  padding: 7px 9px;
+}
+
+.planned-progress.is-tone-closure {
+  border-color: rgba(220, 38, 38, 0.28);
+  background: rgba(220, 38, 38, 0.06);
+}
+
+.planned-progress.is-tone-limited-service,
+.planned-progress.is-tone-overdue {
+  border-color: rgba(217, 119, 6, 0.34);
+  background: rgba(217, 119, 6, 0.08);
+}
+
+.planned-progress.is-tone-ended {
+  border-color: rgba(16, 185, 129, 0.25);
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.dark .planned-progress {
+  border-color: rgba(74, 163, 255, 0.28);
+  background: rgba(74, 163, 255, 0.08);
+}
+
+.dark .planned-progress.is-tone-closure {
+  border-color: rgba(255, 69, 69, 0.35);
+  background: rgba(255, 69, 69, 0.09);
+}
+
+.dark .planned-progress.is-tone-limited-service,
+.dark .planned-progress.is-tone-overdue {
+  border-color: rgba(255, 159, 28, 0.38);
+  background: rgba(255, 159, 28, 0.1);
+}
+
+.dark .planned-progress.is-tone-ended {
+  border-color: rgba(110, 231, 183, 0.28);
+  background: rgba(16, 185, 129, 0.09);
+}
+
+.high-contrast .planned-progress {
+  border-color: var(--planned);
+  background: #000000;
+}
+
+.high-contrast .planned-progress.is-tone-closure {
+  border-color: var(--danger);
+}
+
+.high-contrast .planned-progress.is-tone-limited-service,
+.high-contrast .planned-progress.is-tone-overdue {
+  border-color: var(--warning);
+}
+
+.high-contrast .planned-progress.is-tone-ended {
+  border-color: #6ee7b7;
+}
+
+.planned-progress-header,
+.planned-progress-summary-main {
+  align-items: baseline;
+  column-gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-width: 0;
+  row-gap: 2px;
+}
+
+.planned-progress-summary-main {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.planned-progress-headline-wrap {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.planned-progress-headline {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.planned-progress.is-tone-planned .planned-progress-icon {
+  color: var(--planned);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-closure .planned-progress-icon {
+  color: var(--danger);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-limited-service .planned-progress-icon,
+.planned-progress.is-tone-overdue .planned-progress-icon {
+  color: var(--warning);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-ended .planned-progress-icon {
+  color: #059669;
+  flex: 0 0 auto;
+}
+
+.dark .planned-progress.is-tone-ended .planned-progress-icon,
+.high-contrast .planned-progress.is-tone-ended .planned-progress-icon {
+  color: #6ee7b7;
+}
+
+.planned-progress-live-dot {
+  border-radius: 999px;
+  flex: 0 0 auto;
+  height: 7px;
+  width: 7px;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25);
+  animation: live-signal-dot-pulse 2.1s ease-in-out infinite;
+}
+
+.planned-progress.is-tone-limited-service .planned-progress-live-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.28);
+}
+
+.planned-progress-sublabel {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.25;
+  margin-left: auto;
+}
+
+.planned-progress-summary-main .planned-progress-sublabel {
+  margin-left: auto;
+}
+
+.planned-progress-steps {
+  display: grid;
+  gap: 5px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.planned-progress-steps.is-dense {
+  gap: 3px;
+}
+
+.planned-progress-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planned-progress-step-bar {
+  background: rgba(100, 116, 139, 0.22);
+  border-radius: 999px;
+  display: block;
+  height: 6px;
+  width: 100%;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.dark .planned-progress-step-bar {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.high-contrast .planned-progress-step-bar {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.planned-progress-step.is-completed .planned-progress-step-bar,
+.planned-progress-step.is-ended-early .planned-progress-step-bar {
+  background: #10b981;
+}
+
+.dark .planned-progress-step.is-completed .planned-progress-step-bar,
+.dark .planned-progress-step.is-ended-early .planned-progress-step-bar,
+.high-contrast .planned-progress-step.is-completed .planned-progress-step-bar,
+.high-contrast .planned-progress-step.is-ended-early .planned-progress-step-bar {
+  background: #34d399;
+}
+
+.planned-progress-step.is-past .planned-progress-step-bar {
+  background: rgba(59, 130, 246, 0.55);
+}
+
+.dark .planned-progress-step.is-past .planned-progress-step-bar {
+  background: rgba(74, 163, 255, 0.58);
+}
+
+.high-contrast .planned-progress-step.is-past .planned-progress-step-bar {
+  background: var(--planned);
+}
+
+.planned-progress-step.is-active .planned-progress-step-bar {
+  background: var(--danger);
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35);
+}
+
+.planned-progress-step.is-active.is-limited-service .planned-progress-step-bar,
+.planned-progress-step.is-overdue .planned-progress-step-bar {
+  background: var(--warning);
+  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.4);
+}
+
+.planned-progress-step.is-next .planned-progress-step-bar {
+  background: rgba(37, 99, 235, 0.24);
+  box-shadow: inset 0 0 0 1.5px var(--planned);
+}
+
+.dark .planned-progress-step.is-next .planned-progress-step-bar {
+  background: rgba(74, 163, 255, 0.24);
+}
+
+.planned-progress-step-label {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  gap: 2px;
+  justify-content: center;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planned-progress-step.is-active .planned-progress-step-label,
+.planned-progress-step.is-overdue .planned-progress-step-label,
+.planned-progress-step.is-next .planned-progress-step-label {
+  color: var(--text);
+  font-weight: 850;
+}
+
+.planned-progress-step-check {
+  color: #059669;
+  flex: 0 0 auto;
+  stroke-width: 3;
+}
+
+.dark .planned-progress-step-check,
+.high-contrast .planned-progress-step-check {
+  color: #6ee7b7;
+}
+
+.planned-progress-window {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planned-progress-window.is-nested {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(100, 116, 139, 0.28);
+}
+
+.planned-progress-bar-track {
+  background: rgba(100, 116, 139, 0.22);
+  border-radius: 999px;
+  height: 7px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.dark .planned-progress-bar-track {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.high-contrast .planned-progress-bar-track {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.planned-progress-bar-fill {
+  background: var(--planned);
+  border-radius: 999px;
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.planned-progress-bar-track.is-tone-closure .planned-progress-bar-fill {
+  background: var(--danger);
+}
+
+.planned-progress-bar-track.is-tone-limited-service .planned-progress-bar-fill,
+.planned-progress-bar-track.is-overdue .planned-progress-bar-fill {
+  background: var(--warning);
+}
+
+.planned-progress-bar-track.is-overdue .planned-progress-bar-fill {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0.22) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.planned-progress-endpoints {
+  color: var(--muted);
+  column-gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  justify-content: space-between;
+  line-height: 1.25;
+  row-gap: 2px;
+}
+
+.planned-progress-footer {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planned-progress-live-dot {
+    animation: none;
+  }
+
+  .planned-progress-bar-fill,
+  .planned-progress-step-bar {
+    transition: none;
+  }
+}
+
 .impact-metadata-grid > .is-window-row {
   grid-column: 1 / -1;
 }
@@ -996,6 +1361,11 @@
   color: rgb(203, 213, 225);
 }
 
+/* Chips drop their icons when that keeps them on one line (LineImpactsPanel). */
+.line-impact-category-filters[data-compact-chips] button > svg {
+  display: none;
+}
+
 .line-impact-category-filters button[aria-pressed="true"] {
   border-color: rgba(37, 99, 235, 0.55);
   background: rgba(37, 99, 235, 0.1);
@@ -1094,6 +1464,34 @@
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+}
+
+/* A notice section's heading: flush with its cards, 16px from them and 16px from what comes before.
+   Under the toolbar that space is the toolbar's; an impact panel ends 6px below its last card; a
+   notice list ends at its last card. */
+.line-notice-section-heading {
+  margin: 0;
+  padding: 16px 0;
+  color: rgb(100, 116, 139);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.line-notice-section:first-child > .line-notice-section-heading {
+  padding-top: 0;
+}
+
+.embedded-impact-panel + .line-notice-section > .line-notice-section-heading {
+  padding-top: 10px;
+}
+
+.line-notice-section .embedded-line-notices .surface-notices-scroll {
+  padding-block: 0;
+}
+
+.dark .line-notice-section-heading {
+  color: rgb(148, 163, 184);
 }
 
 .embedded-impact-panel {

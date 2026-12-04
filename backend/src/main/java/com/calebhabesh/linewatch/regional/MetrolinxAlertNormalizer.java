@@ -71,7 +71,7 @@ public class MetrolinxAlertNormalizer {
     // Metrolinx closes an incident with a new notice titled "Final", "Final update", or
     // "... Resolved". Like TTC's ENDED EARLY, only that explicit title status can complete it,
     // and only when the body reports the resolution and no continuing impact.
-    private static final Pattern RESOLUTION_TITLE = Pattern.compile(
+    static final Pattern RESOLUTION_TITLE = Pattern.compile(
         "^\\s*final(?:\\s+update)?\\b|\\bresolved\\b|\\bregular service resumes\\b",
         Pattern.CASE_INSENSITIVE
     );

@@ -207,6 +207,11 @@ class RegionalDashboardServiceTest {
             assertThat(closure.activeWindowLabel()).isEqualTo("Tue, Jul 28 – Wed, Jul 29 · All Day · Resumes Thu");
             assertThat(closure.windowCount()).isEqualTo(1);
             assertThat(closure.lastWindowEnd()).isEqualTo(end);
+            assertThat(closure.scheduledWindows()).singleElement().satisfies(window -> {
+                assertThat(window.startsAt()).isEqualTo(start);
+                assertThat(window.endsAt()).isEqualTo(end);
+                assertThat(window.serviceEffect()).isEqualTo("suspension");
+            });
         });
         assertThat(dashboard.incidentDetails().get("regional-go-weekend-st").windowPrecision())
             .isEqualTo(DashboardResponses.IncidentDetails.SERVICE_DAYS);

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, ArrowLeftRight, Bus, ChevronDown, CircleCheck, CircleHelp, Clock, Construction, MapPin, MapPinned } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Bus, CalendarClock, CircleCheck, CircleHelp, Clock, Construction, Info, MapPin, MapPinned } from "lucide-react";
 
 import {
   commuteAlertGroups,
@@ -13,21 +13,24 @@ import {
 import {
   isCrossNetworkCommute,
   type AccountCommuteLeg,
+  type AccountLineNotice,
   type AccountMatchedImpact,
   type AccountSavedCommute,
 } from "../app/commute-data.ts";
 import { reportedRouteCondition } from "../app/commute-duration.ts";
 import { commuteLegStatus, impactDirectionScope } from "../app/commute-leg-status.ts";
+import { commuteLineNoticeFolds, lineNoticeWhen } from "../app/commute-line-notices.ts";
 import { useOptionalDashboardData } from "../app/DataContext";
 import { compactDisruptionWhen, dashboardDisruptionFacts, matchedImpactFacts } from "../app/disruption-row-facts";
 import { regionalLineLabel, type NetworkId } from "../app/regional-data";
 import { parseStationSections } from "../app/station-span";
 import { toTitleCase } from "../app/text-format";
 import { DelayIcon } from "./DelayIcon";
-import { handleAnimatedDisclosureClick } from "./disclosure-motion";
 import { formatCause } from "./ImpactCardFields";
 import { IncidentStationSpan } from "./IncidentStationSpan";
+import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
+import { transitLineName } from "./TransitLineBadge";
 
 /** Planned work that misses the trips keeps the calendar: it is on the route, not on a trip. */
 function ImpactIcon({ impact, quiet }: { impact: AccountMatchedImpact; quiet: boolean }) {
@@ -164,49 +167,21 @@ function Standing({ text }: { text: string }) {
   return <>{dated[1]}<span className="commute-alert-standing-date">{dated[2]}</span></>;
 }
 
-/** A line that opens what it names, in place. Its state is kept per direction. */
-function AlertFold({ label, className, isOpen, onToggle, lead, children }: {
-  label: string;
-  className?: string;
-  isOpen: boolean;
-  onToggle: (isOpen: boolean) => void;
-  /** Shown before the label, in the same line. */
-  lead?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      className={`commute-alert-fold${className ? ` ${className}` : ""}`}
-      open={isOpen}
-      onClick={handleAnimatedDisclosureClick}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
-    >
-      <summary>
-        {lead}
-        <span className="commute-alert-fold-label">
-          {label}
-          <ChevronDown size={14} aria-hidden="true" />
-        </span>
-      </summary>
-      <div className="saved-commute-impact-content-wrapper">
-        <div className="saved-commute-impact-content">{children}</div>
-      </div>
-    </details>
-  );
-}
-
 /**
  * A direction's alerts, one box per answer (commuteAlertGroups): each is headed by how its alerts meet
  * the rider's trips, with how soon or how many beside it. What misses the trips folds into a line.
- * With no box, one line says the direction is clear, or why that is not known.
+ * With no box, one line says the direction is clear, or why that is not known. Last, a line per kind of
+ * notice on the GO/UP lines ridden, which says nothing about the direction's status.
  */
-export function CommuteAlerts({ commute, leg, legs, isFoldOpen, onToggleFold, onView }: {
+export function CommuteAlerts({ commute, leg, legs, lineNotices = [], isFoldOpen, onToggleFold, onView, onViewLineNotice }: {
   commute: AccountSavedCommute;
   leg: AccountCommuteLeg;
   legs: readonly AccountCommuteLeg[];
+  lineNotices?: readonly AccountLineNotice[];
   isFoldOpen: (fold: string) => boolean;
   onToggleFold: (fold: string, isOpen: boolean) => void;
   onView: (impact: AccountMatchedImpact) => void;
+  onViewLineNotice: (notice: AccountLineNotice) => void;
 }) {
   const { groups, laterTrips, folds } = commuteAlertGroups(leg);
   const rows = (items: readonly CommuteAlertRow[], quiet = false) => (
@@ -248,6 +223,31 @@ export function CommuteAlerts({ commute, leg, legs, isFoldOpen, onToggleFold, on
     </AlertFold>
   );
 
+  const noticeFolds = commuteLineNoticeFolds(leg, lineNotices, transitLineName).map(({ key, label, notices }) => {
+    const showLines = new Set(notices.flatMap((notice) => notice.lineIds)).size > 1;
+    return (
+      <AlertFold key={key} label={label} isOpen={isFoldOpen(key)} onToggle={(isOpen) => onToggleFold(key, isOpen)}>
+        <div className="commute-alert-group tone-quiet">
+          <ul className="commute-alert-rows">
+            {notices.map((notice) => (
+              <NoticeRow
+                key={notice.id}
+                kind={notice.kind}
+                icon={notice.kind === "possible-impact"
+                  ? <Info className="is-notice" size={16} /> : <CalendarClock className="is-notice" size={16} />}
+                title={notice.title}
+                // The label named no line, so the row does.
+                place={showLines ? notice.lineIds.map((lineId) => transitLineName(lineId) ?? lineId).join(", ") : null}
+                when={lineNoticeWhen(notice)}
+                onView={() => onViewLineNotice(notice)}
+              />
+            ))}
+          </ul>
+        </div>
+      </AlertFold>
+    );
+  });
+
   if (groups.length === 0) {
     // Unknown impacts are never called clear; with two directions, say which one is clear.
     const status = commuteLegStatus(leg);
@@ -267,6 +267,7 @@ export function CommuteAlerts({ commute, leg, legs, isFoldOpen, onToggleFold, on
     return (
       <div className="commute-alerts is-clear">
         {folds.length > 0 ? folds.map((entry, index) => fold(entry, index === 0 ? line : undefined)) : line}
+        {noticeFolds}
       </div>
     );
   }
@@ -284,6 +285,7 @@ export function CommuteAlerts({ commute, leg, legs, isFoldOpen, onToggleFold, on
         </AlertFold>
       ) : null}
       {folds.map((entry) => fold(entry))}
+      {noticeFolds}
     </div>
   );
 }

@@ -17,9 +17,10 @@ import {
   lineStatusDescription,
   relevantCurrentServiceImpactIds,
 } from "../app/current-service";
+import { lineServiceNoticeCounts } from "../app/line-advisories";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceNoticesButton, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
 import { CardDetailsCue } from "./CardDetailsCue";
@@ -36,7 +37,7 @@ type Props = {
   onNotice: (notice: SurfaceNoticeDetail) => void;
   onImpact: (selection: NonNullable<ImpactSelection>) => void;
   onStatus: () => void;
-  onCategory: (view: "closures" | "reduced-speed-zones" | "line-advisories", lineId?: string) => void;
+  onCategory: (view: "closures" | "reduced-speed-zones" | LineNoticeView, lineId?: string) => void;
   onNotices: () => void;
   /** Saved commutes each impact lies on, by impact id; their cards are tagged and promoted. */
   commutesByImpact?: Map<string, ImpactCommute[]>;
@@ -213,7 +214,12 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
 
   const summary = currentServiceSummary(data, now);
   const relevantImpactIds = relevantCurrentServiceImpactIds(commutesByImpact, savedStationImpactIds);
-  const { affected: affectedLines, remaining: remainingLines } = currentServiceLineGroups(data, summary, relevantImpactIds);
+  const { affected: affectedLines, remaining: remainingLines } = currentServiceLineGroups(
+    data,
+    summary,
+    relevantImpactIds,
+    lineServiceNoticeCounts(data.networkId, data.lineStatuses, notices),
+  );
   const selectUpcoming = (closureId: string) => onImpact({ kind: "planned-closure", id: closureId });
   const activeCount = summary.rows.length;
   const surfaceRows = notices?.fresh && now > 0
@@ -331,9 +337,9 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   savedStationImpactIds={savedStationImpactIds}
                   onSelect={selectUpcoming}
                 />
-                {(item.rszCount > 0 || item.noticeCount > 0) && (
+                {(item.otherAdvisories > 0) && (
                   <div className="current-service-sub-badges">
-                    <LineAdvisorySummary count={item.rszCount + item.noticeCount} />
+                    <LineAdvisorySummary count={item.otherAdvisories} />
                     {item.rszCount > 0 && (
                       <button
                         type="button"
@@ -350,28 +356,27 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                         </span>
                       </button>
                     )}
-                    {item.noticeCount > 0 && (
-                      <LineServiceNoticesButton
-                        lineName={item.line.name}
-                        count={item.noticeCount}
-                        className="current-service-badge-incident-button"
-                        onOpen={() => onCategory("line-advisories", item.line.id)}
-                      />
-                    )}
+                    <LineNoticePills
+                      lineName={item.line.name}
+                      possibleImpacts={item.noticeCount}
+                      serviceNotices={item.serviceNoticeCount}
+                      className="current-service-badge-incident-button"
+                      onOpen={(view) => onCategory(view, item.line.id)}
+                    />
                   </div>
                 )}
               </div>
             </div>
           ))}
 
-          {remainingLines.map(({ line, presentation, upcoming }) => (
+          {remainingLines.map(({ line, presentation, upcoming, otherAdvisories }) => (
             <div
               key={line.id}
               className={`current-service-line current-service-line--${presentation.state}`}
-              data-has-spine={upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)}
+              data-has-spine={upcoming.length > 0 || otherAdvisories > 0}
               {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
             >
-              {(upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)) && <AdvisorySpine lineId={line.id} />}
+              {(upcoming.length > 0 || otherAdvisories > 0) && <AdvisorySpine lineId={line.id} />}
               <div className="current-service-line-badge-wrap" data-spine-start="">
                 <LineBadge lineId={line.id} lineNumber={line.number} size={32} />
               </div>
@@ -418,9 +423,9 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                     />
                   </div>
                 )}
-                {(presentation.hasRsz || Boolean(presentation.noticeCount)) && (
+                {otherAdvisories > 0 && (
                   <div className="current-service-sub-badges current-service-remaining-sub-badges">
-                    <LineAdvisorySummary count={(presentation.rszCount ?? 0) + (presentation.noticeCount ?? 0)} />
+                    <LineAdvisorySummary count={otherAdvisories} />
                     {presentation.hasRsz && (
                       <button
                         type="button"
@@ -437,14 +442,13 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                         </span>
                       </button>
                     )}
-                    {Boolean(presentation.noticeCount) && (
-                      <LineServiceNoticesButton
-                        lineName={line.name}
-                        count={presentation.noticeCount ?? 0}
-                        className="current-service-badge-incident-button"
-                        onOpen={() => onCategory("line-advisories", line.id)}
-                      />
-                    )}
+                    <LineNoticePills
+                      lineName={line.name}
+                      possibleImpacts={presentation.noticeCount}
+                      serviceNotices={presentation.serviceNoticeCount}
+                      className="current-service-badge-incident-button"
+                      onOpen={(view) => onCategory(view, line.id)}
+                    />
                   </div>
                 )}
               </div>

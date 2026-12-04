@@ -1,9 +1,12 @@
 import type { CSSProperties } from "react";
-import { Info, Plus } from "lucide-react";
+import { Info, Megaphone, Plus } from "lucide-react";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
-import { unverifiedNoticeLabel } from "../app/line-advisories";
+import { possibleImpactLabel, serviceNoticeLabel } from "../app/line-advisories";
 import { transitLineBadgeColors } from "./TransitLineBadge";
+
+/** What a line's notice pill opens: its panel on Possible Impacts, or on Service Notices. */
+export type LineNoticeView = "line-advisories" | "line-service-notices";
 
 function LineAdvisoryCount({ count }: { count: number }) {
   return (
@@ -48,7 +51,7 @@ export function AdvisorySpine({ lineId }: { lineId: string }) {
   );
 }
 
-/** Heads a line's Reduced Speed Zone pills, with the line's advisory count at the right. */
+/** Heads a line's Reduced Speed Zone and notice pills, with what they count together at the right. */
 export function LineAdvisorySummary({ count }: { count: number }) {
   return (
     <div className="line-service-advisory-summary">
@@ -59,31 +62,36 @@ export function LineAdvisorySummary({ count }: { count: number }) {
 }
 
 /**
- * A GO/UP line's advisories (Unverified Notices: line-advisories.ts), as a pill under its Other
- * Advisories heading beside any Reduced Speed Zones. Opens the line's panel on those notices.
+ * A GO/UP line's Possible Impacts and Service Notices (line-advisories.ts), as pills under its Other
+ * Advisories heading beside any Reduced Speed Zones. Each opens the line's panel on what it counts.
  */
-export function LineServiceNoticesButton({ lineName, count, className, onOpen }: {
+export function LineNoticePills({ lineName, possibleImpacts = 0, serviceNotices = 0, className, onOpen }: {
   lineName: string;
-  count: number;
+  possibleImpacts?: number;
+  serviceNotices?: number;
   /** The panel's pill button reset: desktop-status- or current-service-badge-incident-button. */
   className: string;
-  onOpen: () => void;
+  onOpen: (view: LineNoticeView) => void;
 }) {
-  const label = unverifiedNoticeLabel(count);
-  return (
+  const pills = [
+    { view: "line-advisories", name: "Possible Impacts", count: possibleImpacts, label: possibleImpactLabel(possibleImpacts), Icon: Info },
+    { view: "line-service-notices", name: "Service Notices", count: serviceNotices, label: serviceNoticeLabel(serviceNotices), Icon: Megaphone },
+  ] as const;
+  return pills.filter(({ count }) => count > 0).map(({ view, name, label, Icon }) => (
     <button
+      key={view}
       type="button"
       className={className}
-      onClick={onOpen}
-      title={`View ${lineName} Unverified Notices`}
+      onClick={() => onOpen(view)}
+      title={`View ${lineName} ${name}`}
       aria-label={`${lineName}: ${label}`}
     >
-      <span className="line-service-notice-pill">
-        <Info size={11} strokeWidth={2.5} aria-hidden="true" />
+      <span className="line-service-notice-pill" data-view={view}>
+        <Icon size={11} strokeWidth={2.5} aria-hidden="true" />
         <span>{label}</span>
       </span>
     </button>
-  );
+  ));
 }
 
 export function LineServiceStatus({ presentation }: { presentation: LineStatusPresentation }) {

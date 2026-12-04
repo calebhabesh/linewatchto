@@ -95,6 +95,7 @@ const TtcAnnouncementsPanel = preloadablePanel(() => import("./TtcAnnouncementsP
 const StationDetailPanel = preloadablePanel(() => import("./StationDetailPanel").then((mod) => mod.StationDetailPanel));
 
 import { useEstimatedTrains } from "../hooks/useEstimatedTrains";
+import { useRegionalAccessibility } from "../hooks/useRegionalAccessibility";
 import { useSavedCommutes } from "../hooks/useSavedCommutes";
 import { useSavedStations } from "../hooks/useSavedStations";
 import { useTtcStationDetail } from "../hooks/useTtcStationDetail";
@@ -142,10 +143,11 @@ import {
   summarizeSavedCommuteStatuses,
   type AccountSavedCommute,
   type AccountCommuteLegId,
+  type AccountLineNotice,
   type AccountMatchedImpact,
   type SavedCommuteSort,
 } from "../app/commute-data";
-import { summarizeSavedStationStatuses } from "../app/saved-stations";
+import { regionalOutageStationIds, summarizeSavedStationStatuses } from "../app/saved-stations";
 import { getCurrentPushSubscription } from "../app/push-browser-state";
 import { hasReleaseNotes } from "../app/release-notes";
 import { resolveCommuteImpactMapSelection } from "./map-impact-normalization";
@@ -536,7 +538,7 @@ export function LineWatchShell({
     },
   });
   const { accountState, setAccountState, userGeneration, userGenerationRef, authConfig } = accountSession;
-  const { accountCommutes, setAccountCommutes, commuteTransferPoints } = useSavedCommutes({ accountState, verifiedAt });
+  const { accountCommutes, setAccountCommutes, commuteTransferPoints, commuteLineNotices } = useSavedCommutes({ accountState, verifiedAt });
 
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [accountActionError, setAccountActionError] = useState<string | null>(null);
@@ -1308,7 +1310,7 @@ export function LineWatchShell({
     onClosureClick: (lineId: string) => openLegendImpactCategory("closures", lineId),
     onAdvisoryClick: (lineId: string) => {
       setLegendExpanded(false);
-      openLineImpacts(lineId, "unverified");
+      openLineImpacts(lineId, "possible-impacts");
     },
   }), [legendExpanded, openLegendImpactCategory, openLineImpacts]);
   const {
@@ -1754,9 +1756,12 @@ export function LineWatchShell({
     [ttcData, regionalData],
   );
 
+  const regionalAccessibility = useRegionalAccessibility();
   const { clear: savedStationsClearCount, affectedNow: savedStationsAffectedCount } = useMemo(
-    () => summarizeSavedStationStatuses(savedStations, stationCatalogs, stationImpactSelections),
-    [savedStations, stationCatalogs, stationImpactSelections],
+    () => summarizeSavedStationStatuses(
+      savedStations, stationCatalogs, stationImpactSelections, regionalOutageStationIds(regionalAccessibility),
+    ),
+    [regionalAccessibility, savedStations, stationCatalogs, stationImpactSelections],
   );
 
   const [pendingNotificationTarget, setPendingNotificationTarget] = useState<{
@@ -2882,7 +2887,9 @@ export function LineWatchShell({
   }, [navigateForward, setCommutePathPreview, setSelectedStationId, setSelection, viewForImpactKind]);
 
   /** Service Notices, narrowed to the notice's route (or stop, or title) and opened at its card. */
-  const openSurfaceNoticeAt = useCallback((notice: SurfaceNoticeDetail) => {
+  const openSurfaceNoticeAt = useCallback((
+    notice: Pick<SurfaceNoticeDetail, "id" | "title" | "routeType" | "routeIds" | "stopIds" | "stops">,
+  ) => {
     const targetQuery = notice.routeIds[0]
       ?? notice.stops?.[0]?.stopName
       ?? notice.stopIds[0]
@@ -2892,6 +2899,23 @@ export function LineWatchShell({
     setSurfaceNoticeInitialContent(regionalNoticeContent(notice));
     navigateForward("surface-notices");
   }, [navigateForward, setSurfaceNoticeInitialContent, setSurfaceNoticeInitialId, setSurfaceNoticeInitialQuery]);
+
+  /** A notice on a saved card opens where GO/UP lists it, whichever network is on screen. */
+  const handleViewRegionalNotice = (notice: Parameters<typeof openSurfaceNoticeAt>[0]) => {
+    switchNetworkForDeepLink("regional");
+    openSurfaceNoticeAt(notice);
+  };
+
+  const handleViewCommuteLineNotice = (notice: AccountLineNotice) => {
+    const lineId = notice.lineIds[0];
+    if (notice.kind === "possible-impact") {
+      switchNetworkForDeepLink("regional");
+      openLineImpacts(lineId, "possible-impacts");
+      return;
+    }
+    const line = regionalData.lineStatuses.find((candidate) => candidate.id === lineId);
+    handleViewRegionalNotice({ ...notice, routeType: "GO / UP", routeIds: [line?.number ?? lineId.replace("regional-", "").toUpperCase()], stopIds: [] });
+  };
 
   const handleSearchOpenSurfaceNotice = useCallback((notice: SurfaceNoticeDetail) => {
     if (searchClosingTimeoutRef.current) {
@@ -3309,6 +3333,7 @@ export function LineWatchShell({
             accountCommutes={accountCommutes}
             setAccountCommutes={setAccountCommutes}
             transferPoints={commuteTransferPoints}
+            lineNotices={commuteLineNotices}
             stationCatalogs={stationCatalogs}
             networkId={selectedNetwork}
             focusedCommuteId={commutesFocusedCommuteId}
@@ -3318,6 +3343,7 @@ export function LineWatchShell({
             viewedPathPreviewNetworkId={commutePathPreview?.networkId ?? null}
             onViewPath={handleViewCommutePath}
             onViewImpactOnPath={handleViewCommuteImpactOnPath}
+            onViewLineNotice={handleViewCommuteLineNotice}
             onClearViewedPath={handleClearCommutePathPreview}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -3359,6 +3385,7 @@ export function LineWatchShell({
             onSelectAccessibilityOutageDetails={handleMyStationsSelectAccessibilityOutageDetails}
             expandedDisruptionStationIds={expandedMyStationDisruptionIds}
             onDisruptionExpandedChange={handleMyStationsDisruptionExpandedChange}
+            onViewNotice={handleViewRegionalNotice}
             onRetry={() => { void refreshSavedStations(); }}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -3832,8 +3859,8 @@ export function LineWatchShell({
                 openLineImpacts(lineId);
                 return;
               }
-              if (view === "line-advisories") {
-                if (lineId) openLineImpacts(lineId, "unverified");
+              if (view === "line-advisories" || view === "line-service-notices") {
+                if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
                 return;
               }
               if (
@@ -4921,8 +4948,8 @@ export function LineWatchShell({
               onImpact={handleMapSelectImpact}
               onStatus={() => navigateForward("status")}
               onCategory={(view, lineId) => {
-                if (view === "line-advisories") {
-                  if (lineId) openLineImpacts(lineId, "unverified");
+                if (view === "line-advisories" || view === "line-service-notices") {
+                  if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
                   return;
                 }
                 openImpactCategory(view, lineId);

@@ -878,8 +878,9 @@
   }
 }
 
-/* A GO/UP line's Service Notices pill (LineServiceNoticesButton): the speed zone pill's shape in the
-   notice colour, in Current Service and the desktop sidebar alike. */
+/* A GO/UP line's notice pills (LineNoticePills): the speed zone pill's shape, in Current Service and
+   the desktop sidebar alike. Possible Impacts take the notice blue; Service Notices stay neutral,
+   as they never change a line's status. */
 .line-service-notice-pill {
   align-items: center;
   background: rgba(2, 132, 199, 0.1);
@@ -922,6 +923,28 @@
 .dark .desktop-status-badge-incident-button:hover .line-service-notice-pill {
   background: rgba(56, 189, 248, 0.22);
   border-color: rgba(56, 189, 248, 0.5);
+}
+
+.line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(100, 116, 139, 0.1);
+  border-color: rgba(100, 116, 139, 0.32);
+  color: #475569;
+}
+
+.dark .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
+}
+
+button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(100, 116, 139, 0.18);
+  border-color: rgba(100, 116, 139, 0.5);
+}
+
+.dark button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(148, 163, 184, 0.5);
 }
 
 @container (max-width: 320px) {

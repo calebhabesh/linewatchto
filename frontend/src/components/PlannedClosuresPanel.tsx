@@ -15,6 +15,7 @@ import { filterAndSortImpacts, type ImpactListSort } from "../app/impact-list-co
 import { ImpactListToolbar } from "./ImpactListToolbar";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { PlannedAdvisoryStatus } from "./PlannedAdvisoryStatus";
+import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 import { PlannedAdvisorySchedule } from "./PlannedAdvisorySchedule";
 import { plannedAdvisorySchedule } from "../app/planned-advisory-schedule";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
@@ -253,6 +254,11 @@ export function PlannedClosuresPanel({
                 />
 
                 <div className="divider-seam-top mt-3 w-full min-w-0">
+                  <PlannedAdvisoryProgress
+                    closure={closure}
+                    offline={Boolean(dashboard.snapshot)}
+                    hideFooter={Boolean(schedule)}
+                  />
                   {schedule ? <PlannedAdvisorySchedule schedule={schedule} /> : null}
                   <MetadataGrid
                     className="no-border planned-closure-metadata"

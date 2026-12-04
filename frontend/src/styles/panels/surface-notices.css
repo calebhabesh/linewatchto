@@ -272,17 +272,28 @@
   margin-left: 2px;
 }
 
-/* GO/UP card heading, as in Alert History: the kicker and category badge run across the top;
-   View sits under the badge, top-aligned with the station and lines, beside them and the title. */
+/* GO/UP card heading: the kicker and category badge run across the top; View sits under the badge,
+   beside the station, lines and title. */
 .surface-notice-route-group:has(> .regional-notice-heading) {
   container: regional-notice-card / inline-size;
 }
 
+/* Spaced as TTC cards are: the station and lines sit 4px under the kicker, View 8px under the
+   category badge. The badge (23px) hangs past the kicker's row (17px) instead of deepening it. */
 .regional-notice-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 8px;
+  gap: 4px 8px;
+}
+
+.regional-notice-heading > .regional-notice-category {
+  grid-row: 1;
+  margin-bottom: -8px;
+}
+
+.regional-notice-heading > .regional-notice-where ~ .regional-notice-title {
+  margin-top: 4px;
 }
 
 .regional-notice-heading > :not(.regional-notice-category, .surface-notice-map-action) {
@@ -295,13 +306,10 @@
   justify-self: end;
 }
 
+/* View starts in the kicker's row, 8px under the badge, whatever the kicker wraps to. */
 .regional-notice-heading > .surface-notice-map-action {
-  grid-row: span 2;
-}
-
-/* No View (a train notice has nothing to frame): the station, lines and title take the card's width. */
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > :is(.regional-notice-where, .regional-notice-title) {
-  grid-column: 1 / -1;
+  grid-row: 1 / span 3;
+  margin-top: 31px;
 }
 
 .regional-notice-where {
@@ -311,10 +319,59 @@
   gap: 8px;
 }
 
+/* A long station name wraps rather than running under the badge or View. */
+.regional-notice-where .truncate {
+  white-space: normal;
+}
+
+/* No View (a train notice has nothing to frame): the station, lines and title take the card's width.
+   The badge floats, so a row level with it wraps before it and the rows below run full width. */
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) {
+  display: flow-root;
+}
+
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-category {
+  float: right;
+  margin: 0 0 8px 8px;
+}
+
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > :is(.regional-notice-where, .regional-notice-title) {
+  margin-top: 4px;
+}
+
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where {
+  display: block;
+}
+
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where ~ .regional-notice-title,
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where > * + * {
+  margin-top: 8px;
+}
+
+/* A flex row cannot wrap around a float, so the lines are inline here, at the same 4px / 20px gaps.
+   Each line's dot sits in its left margin; the clip hides the dot of a line that starts a row. */
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) .regional-notice-routes {
+  display: block;
+  margin-bottom: -4px;
+  margin-left: -20px;
+  overflow: visible;
+  clip-path: inset(-8px -8px -8px 20px);
+  line-height: 0;
+}
+
+.regional-notice-heading:not(:has(> .surface-notice-map-action)) .regional-notice-routes > * {
+  display: inline-flex;
+  max-width: calc(100% - 20px);
+  margin-bottom: 4px;
+  margin-left: 20px;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
 /* Too narrow for the title beside View: the title takes the card's width under it. */
 @container regional-notice-card (max-width: 26rem) {
   .regional-notice-heading > .surface-notice-map-action {
-    grid-row: span 1;
+    grid-row: 1 / span 2;
   }
 
   .regional-notice-heading:has(> .regional-notice-where) > .regional-notice-title {

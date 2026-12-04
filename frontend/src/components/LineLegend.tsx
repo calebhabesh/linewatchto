@@ -4,7 +4,7 @@ import React, { type CSSProperties } from "react";
 import { Check, Info } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
-import { lineAdvisoryCount, unverifiedNoticeLabel } from "../app/line-advisories";
+import { lineAdvisoryCount, possibleImpactLabel } from "../app/line-advisories";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { MapBadgeVectorLabel } from "./MapOverlapIndicator";
 import { transitLineBadgeColors } from "./TransitLineBadge";
@@ -105,7 +105,7 @@ export function LineLegend({
       delayCount: delays.filter((a) => a.lineId === dataLineId).length,
       rszCount: isRegional ? 0 : countReducedSpeedZones(reducedSpeedZones.filter((a) => a.lineId === dataLineId)),
       closureCount: plannedClosures.filter((c) => c.lineId === dataLineId).length,
-      // GO/UP advisories (Unverified Notices): shown as TTC shows its Reduced Speed Zones, so the
+      // GO/UP advisories (Possible Impacts): shown as TTC shows its Reduced Speed Zones, so the
       // line is never drawn as an all-clear.
       noticeCount: lineAdvisoryCount(lineStatuses.find((status) => status.id === dataLineId)),
     };
@@ -126,7 +126,7 @@ export function LineLegend({
 
     const serviceImpactCount = alertCount + delayCount + rszCount + closureCount;
     const totalImpactCount = serviceImpactCount + noticeCount;
-    const noticeLabel = unverifiedNoticeLabel(noticeCount);
+    const noticeLabel = possibleImpactLabel(noticeCount);
     const statusDescription = [
       serviceImpactCount > 0 ? `${serviceImpactCount} service impacts` : null,
       noticeCount > 0 ? noticeLabel : null,
@@ -231,7 +231,7 @@ export function LineLegend({
           className={`pointer-events-auto cursor-pointer text-sky-600 dark:text-sky-400 bg-white/95 dark:bg-[#12151c] rounded-full shadow-lg border border-sky-500/30 hover:bg-sky-50 dark:hover:bg-sky-950/30 hover:scale-110 transition-all flex items-center justify-center relative ${
             isRegional ? "w-6 h-6 shrink-0" : "p-1.5"
           }`}
-          title={`View ${line.name} Unverified Notices`}
+          title={`View ${line.name} Possible Impacts`}
           aria-label={`${line.name}: ${noticeLabel}`}
         >
           <Info size={isRegional ? 15 : 17} strokeWidth={2.5} aria-hidden="true" />

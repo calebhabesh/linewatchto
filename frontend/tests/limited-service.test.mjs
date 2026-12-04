@@ -7,7 +7,7 @@ import { currentAdvisoryBucket, serviceEffectLabel, ALERT_CATEGORIES } from "../
 import { stationImpactSelection } from "../src/app/station-impact-types.ts";
 import { searchDashboardImpacts, matchImpactCategories } from "../src/app/alert-search.ts";
 import { normalizeActiveClosureMapImpact, getEligiblePlannedClosures, plannedAdvisoryStationImpacts } from "../src/app/map-alert-selector.ts";
-import { normalizeEventTypeKey, formatAlertTypeName, isSameEventType, buildAlertHistoryTypeOptions } from "../src/components/alert-history-filters.ts";
+import { normalizeEventTypeKey, formatAlertTypeName, buildAlertHistoryTypeOptions } from "../src/components/alert-history-filters.ts";
 import { getOverlappingImpactRefs } from "../src/components/impact-overlap-refs.ts";
 import { plannedAdvisoryStatus } from "../src/app/planned-advisory-status.ts";
 
@@ -91,7 +91,6 @@ test("legacy and offline payloads retain source-honest compatibility", () => {
 test("limited history retains its effect label within the existing Delays filter", () => {
   assert.equal(normalizeEventTypeKey("limited-service"), "delay");
   assert.equal(formatAlertTypeName("limited-service"), "Limited Service");
-  assert.equal(isSameEventType("limited-service", "delay"), true);
   const options = buildAlertHistoryTypeOptions([{ eventType: "limited-service" }]);
   assert.equal(options.filter(option => option.value === "delay").length, 1);
   assert.ok(!options.some(option => option.value === "limited-service"));

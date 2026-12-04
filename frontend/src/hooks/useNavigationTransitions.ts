@@ -780,7 +780,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   }, [navigateForward, onDesktopSidebarEnsureOpen]);
 
   // Open Line Impacts
-  // A category opens the panel on it: a line's Unverified Notices pill opens on those notices.
+  // A category opens the panel on it: a line's Possible Impacts pill opens on those notices.
   const openLineImpacts = useCallback((lineId: string, category?: LineImpactCategory) => {
     setLineImpactLaunch((current) => ({ lineId, requestId: current.requestId + 1, category }));
     openImpactCategory("line-impacts", lineId);

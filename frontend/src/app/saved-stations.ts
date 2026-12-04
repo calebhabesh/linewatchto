@@ -1,3 +1,4 @@
+import type { AccessibilityOutageResponse } from "./accessibility-outage-data.ts";
 import type { AccountSavedStation } from "./saved-station-data.ts";
 import type { NetworkId } from "./regional-data.ts";
 import type { StationSummary } from "./station-data.ts";
@@ -11,10 +12,22 @@ type SavedStationStatusSummary = {
   affectedNow: number;
 };
 
+/**
+ * The GO/UP stations a fresh read lists an elevator or escalator outage at. Their catalogue stations
+ * carry no outage counts, as TTC's do.
+ */
+export function regionalOutageStationIds(response: AccessibilityOutageResponse | null | undefined): ReadonlySet<string> {
+  if (!response?.fresh) return new Set();
+  return new Set(response.groups.flatMap((group) => group.stations
+    .filter((station) => station.outages.length > 0)
+    .map((station) => station.stationId)));
+}
+
 export function summarizeSavedStationStatuses(
   savedStations: AccountSavedStation[],
   stationCatalogs?: Partial<Record<NetworkId, StationSummary[]>>,
   stationImpactSelections?: Partial<Record<NetworkId, { has: (id: string) => boolean }>>,
+  regionalOutages?: { has: (id: string) => boolean },
 ): SavedStationStatusSummary {
   let affectedNow = 0;
   for (const saved of savedStations) {
@@ -22,7 +35,8 @@ export function summarizeSavedStationStatuses(
     const hasImpact = live.hasActiveImpact || (stationImpactSelections?.[saved.networkId]?.has(saved.station.id) ?? false);
     const counts = live.accessOutageCounts ?? { elevator: 0, escalator: 0 };
     const outageCount = counts.elevator + counts.escalator;
-    if (hasImpact || outageCount > 0 || live.accessStatus === "outage") {
+    const regionalOutage = saved.networkId === "regional" && (regionalOutages?.has(saved.station.id) ?? false);
+    if (hasImpact || outageCount > 0 || live.accessStatus === "outage" || regionalOutage) {
       affectedNow++;
     }
   }

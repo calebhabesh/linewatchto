@@ -148,6 +148,16 @@ public class TtcClosureProjector {
             return List.of();
         }
 
+        Map<String, AlertEntity> allAlertsBySourceId = alerts.stream()
+            .filter(Objects::nonNull)
+            .filter(alert -> !AlertDashboardService.isBlank(alert.getSourceId()))
+            .collect(Collectors.toMap(
+                AlertEntity::getSourceId,
+                Function.identity(),
+                (first, ignored) -> first,
+                LinkedHashMap::new
+            ));
+
         Map<String, AlertEntity> alertsBySourceId = alerts.stream()
             .filter(Objects::nonNull)
             .filter(AlertEntity::isActive)
@@ -178,7 +188,8 @@ public class TtcClosureProjector {
             .filter(alert -> !isRestoration(alert))
             .filter(alert -> !linkedChildSourceIds.contains(alert.getSourceId()))
             .map(alert -> {
-                List<AlertPeriod> periods = safePeriods.get(alert.getId());
+                List<AlertPeriod> originalPeriods = safePeriods.get(alert.getId());
+                List<AlertPeriod> periods = originalPeriods;
                 boolean completedChildWindow = periods != null && periods.stream()
                     .anyMatch(period -> !isParentPeriod(period)
                         && completedSourceIds.contains(period.sourcePeriodId()));
@@ -191,7 +202,8 @@ public class TtcClosureProjector {
                         return Optional.<ClosureProjection>empty();
                     }
                 }
-                WindowState ws = windowState(alert, periods, evaluationTime);
+                WindowState ws = windowState(
+                    alert, periods, originalPeriods, completedSourceIds, allAlertsBySourceId, evaluationTime);
                 if (completedChildWindow && "unknown".equals(ws.timingStatus())) {
                     return Optional.<ClosureProjection>empty();
                 }
@@ -306,6 +318,9 @@ public class TtcClosureProjector {
     private WindowState windowState(
         AlertEntity alert,
         List<AlertPeriod> periods,
+        List<AlertPeriod> originalPeriods,
+        Set<String> completedSourceIds,
+        Map<String, AlertEntity> allAlertsBySourceId,
         OffsetDateTime now
     ) {
         boolean hasStoredPeriods = periods != null && !periods.isEmpty();
@@ -335,6 +350,8 @@ public class TtcClosureProjector {
         boolean nightly = isNightly(alert, reliablePeriods) || recurringParentWindow;
         String windowHours = closureWindowHours(reliablePeriods);
         String windowDates = closureWindowDates(alert, reliablePeriods, nightly, now);
+        List<PlannedClosureDto.ScheduledWindow> scheduledWindows = buildScheduledWindows(
+            alert, reliablePeriods, originalPeriods, completedSourceIds, allAlertsBySourceId, nightly);
 
         OffsetDateTime lastWindowEnd = reliablePeriods.stream()
             .map(AlertPeriod::endsAt)
@@ -362,7 +379,8 @@ public class TtcClosureProjector {
             AlertPeriod period = active.orElseThrow();
             return new WindowState(true, "active-now", nightly,
                 period.startsAt(), period.endsAt(), window(period.startsAt(), period.endsAt(), now),
-                null, null, null, windowHours, windowDates, period.sourcePeriodId(), reliablePeriods.size(), lastWindowEnd, upcomingWindows);
+                null, null, null, windowHours, windowDates, period.sourcePeriodId(), reliablePeriods.size(),
+                lastWindowEnd, upcomingWindows, scheduledWindows);
         }
 
         Optional<AlertPeriod> next = reliablePeriods.stream()
@@ -377,11 +395,80 @@ public class TtcClosureProjector {
             return new WindowState(false, "upcoming", nightly,
                 null, null, null,
                 period.startsAt(), period.endsAt(), window(period.startsAt(), period.endsAt(), now),
-                windowHours, windowDates, null, reliablePeriods.size(), lastWindowEnd, upcomingWindows);
+                windowHours, windowDates, null, reliablePeriods.size(), lastWindowEnd, upcomingWindows, scheduledWindows);
         }
 
         return new WindowState(false, "unknown", nightly,
-            null, null, null, null, null, null, windowHours, windowDates, null, reliablePeriods.size(), lastWindowEnd, upcomingWindows);
+            null, null, null, null, null, null, windowHours, windowDates, null, reliablePeriods.size(),
+            lastWindowEnd, upcomingWindows, null);
+    }
+
+    private List<PlannedClosureDto.ScheduledWindow> buildScheduledWindows(
+        AlertEntity alert,
+        List<AlertPeriod> reliablePeriods,
+        List<AlertPeriod> originalPeriods,
+        Set<String> completedSourceIds,
+        Map<String, AlertEntity> allAlertsBySourceId,
+        boolean nightly
+    ) {
+        if (reliablePeriods.isEmpty()) {
+            return null;
+        }
+        String parentEffect = "limited-service".equals(alert.getImpactKind()) ? "limited-service" : "suspension";
+        Map<String, AlertPeriod> combined = new LinkedHashMap<>();
+        if (originalPeriods != null) {
+            for (AlertPeriod period : originalPeriods) {
+                if (!isParentPeriod(period)
+                    && completedSourceIds.contains(period.sourcePeriodId())
+                    && isReliableClosureWindow(alert, period)) {
+                    combined.putIfAbsent(period.sourcePeriodId(), period);
+                }
+            }
+        }
+        for (AlertPeriod period : reliablePeriods) {
+            combined.put(period.sourcePeriodId(), period);
+        }
+        List<AlertPeriod> ordered = combined.values().stream()
+            .sorted(Comparator.comparing(AlertPeriod::startsAt)
+                .thenComparing(AlertPeriod::endsAt))
+            .toList();
+        List<PlannedClosureDto.ScheduledWindow> windows = new ArrayList<>(ordered.size());
+        Set<LocalDate> coveredStartDates = new LinkedHashSet<>();
+        for (AlertPeriod period : ordered) {
+            boolean endedEarly = !isParentPeriod(period) && completedSourceIds.contains(period.sourcePeriodId());
+            AlertEntity child = isParentPeriod(period) ? null : allAlertsBySourceId.get(period.sourcePeriodId());
+            String windowEffect = child != null && "limited-service".equals(child.getImpactKind())
+                ? "limited-service"
+                : child != null && "suspension".equals(child.getImpactKind())
+                    ? "suspension"
+                    : parentEffect;
+            windows.add(new PlannedClosureDto.ScheduledWindow(
+                period.startsAt(),
+                period.endsAt(),
+                null,
+                endedEarly ? Boolean.TRUE : null,
+                windowEffect
+            ));
+            coveredStartDates.add(period.startsAt().atZoneSameInstant(TORONTO_ZONE).toLocalDate());
+        }
+        if (nightly) {
+            List<LocalDate> published = publishedNightlyDateRange(
+                alert, coveredStartDates.stream().sorted().toList());
+            for (LocalDate date : published) {
+                if (!coveredStartDates.contains(date)) {
+                    windows.add(new PlannedClosureDto.ScheduledWindow(
+                        date.atStartOfDay(TORONTO_ZONE).toOffsetDateTime(),
+                        date.plusDays(1).atStartOfDay(TORONTO_ZONE).toOffsetDateTime(),
+                        Boolean.TRUE,
+                        null,
+                        parentEffect
+                    ));
+                }
+            }
+            windows.sort(Comparator.comparing(PlannedClosureDto.ScheduledWindow::startsAt)
+                .thenComparing(PlannedClosureDto.ScheduledWindow::endsAt));
+        }
+        return List.copyOf(windows);
     }
 
     private boolean isReliableClosureWindow(
@@ -416,7 +503,7 @@ public class TtcClosureProjector {
             && Duration.between(period.startsAt(), period.endsAt()).compareTo(MAX_SINGLE_CLOSURE_WINDOW) <= 0;
     }
 
-    private String closureWindowHours(List<AlertPeriod> periods) {
+    static String closureWindowHours(List<AlertPeriod> periods) {
         LinkedHashSet<String> ranges = new LinkedHashSet<>();
         for (AlertPeriod period : periods) {
             if (period.startsAt() == null || period.endsAt() == null) {
@@ -480,7 +567,7 @@ public class TtcClosureProjector {
         return formattedClosureDate(firstDate, now) + " – " + formattedClosureDate(lastDate, now);
     }
 
-    private static LocalDate lastServiceDate(OffsetDateTime endsAt) {
+    static LocalDate lastServiceDate(OffsetDateTime endsAt) {
         ZonedDateTime end = endsAt.atZoneSameInstant(TORONTO_ZONE);
         return end.toLocalTime().isAfter(LATEST_OVERNIGHT_END) ? end.toLocalDate() : end.toLocalDate().minusDays(1);
     }
@@ -510,10 +597,14 @@ public class TtcClosureProjector {
     // occurrence or changes an active/next window when past periods leave the feed.
     private List<LocalDate> publishedNightlyDateRange(AlertEntity alert, List<LocalDate> occurrenceDates) {
         OffsetDateTime anchor = alert.getActivePeriodEnd() == null ? alert.getActivePeriodStart() : alert.getActivePeriodEnd();
+        String text = AlertDashboardService.nullToEmpty(alert.getTitle()) + " " + AlertDashboardService.nullToEmpty(alert.getDescription());
+        return publishedNightlyDateRange(text, anchor, occurrenceDates);
+    }
+
+    static List<LocalDate> publishedNightlyDateRange(String text, OffsetDateTime anchor, List<LocalDate> occurrenceDates) {
         if (anchor == null && occurrenceDates.isEmpty()) return List.of();
         int anchorYear = occurrenceDates.isEmpty() ? anchor.atZoneSameInstant(TORONTO_ZONE).getYear() : occurrenceDates.getLast().getYear();
-        java.util.regex.Matcher matcher = PUBLISHED_DATE_RANGE.matcher(
-            AlertDashboardService.nullToEmpty(alert.getTitle()) + " " + AlertDashboardService.nullToEmpty(alert.getDescription()));
+        java.util.regex.Matcher matcher = PUBLISHED_DATE_RANGE.matcher(AlertDashboardService.nullToEmpty(text));
         while (matcher.find()) {
             try {
                 int endYear = matcher.group(6) == null ? anchorYear : Integer.parseInt(matcher.group(6));
@@ -532,7 +623,7 @@ public class TtcClosureProjector {
         return List.of();
     }
 
-    private String summarizedDates(List<LocalDate> dates, OffsetDateTime now) {
+    static String summarizedDates(List<LocalDate> dates, OffsetDateTime now) {
         if (dates == null || dates.isEmpty()) {
             return null;
         }
@@ -558,7 +649,7 @@ public class TtcClosureProjector {
         return String.join("; ", formattedSpans);
     }
 
-    private String formattedClosureDate(LocalDate date, OffsetDateTime now) {
+    static String formattedClosureDate(LocalDate date, OffsetDateTime now) {
         int currentTorontoYear = now.atZoneSameInstant(TORONTO_ZONE).getYear();
         DateTimeFormatter formatter = date.getYear() == currentTorontoYear
             ? WINDOW_DATE_FORMATTER
@@ -654,7 +745,8 @@ public class TtcClosureProjector {
             .withPreviewStationIds(previewSegmentIds.isEmpty() ? alert.getStationIds() : List.of())
             .withDisplayLocation(AlertDashboardService.displayLocation(segmentMatcher, alert, segments))
             .withWindowSeries(ws.occurrenceCount() > 0 ? ws.occurrenceCount() : null, ws.lastWindowEnd())
-            .withUpcomingWindows(ws.upcomingWindows());
+            .withUpcomingWindows(ws.upcomingWindows())
+            .withScheduledWindows(ws.scheduledWindows());
     }
 
     private PlannedClosureDto activeClosurePresentation(
@@ -716,7 +808,8 @@ public class TtcClosureProjector {
             .withPreviewStationIds(previewSegmentIds.isEmpty() ? currentSourceAlert.getStationIds() : List.of())
             .withDisplayLocation(AlertDashboardService.displayLocation(segmentMatcher, currentSourceAlert, segments))
             .withWindowSeries(closure.windowCount(), closure.lastWindowEnd())
-            .withUpcomingWindows(closure.upcomingWindows());
+            .withUpcomingWindows(closure.upcomingWindows())
+            .withScheduledWindows(closure.scheduledWindows());
     }
 
     private ActiveAlertDto toActiveClosureAlert(
@@ -1065,7 +1158,8 @@ public class TtcClosureProjector {
         String activeSourcePeriodId,
         int occurrenceCount,
         OffsetDateTime lastWindowEnd,
-        List<PlannedClosureDto.Window> upcomingWindows
+        List<PlannedClosureDto.Window> upcomingWindows,
+        List<PlannedClosureDto.ScheduledWindow> scheduledWindows
     ) {}
 
     /**

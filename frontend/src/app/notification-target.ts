@@ -221,13 +221,14 @@ export function resolveNotificationTarget(
 }
 
 /** The most recent history occurrence of the notified alert, if history recorded it. */
-export function findNotifiedHistoryIncident<T extends { alertId: string; latestEventAt: string }>(
+export function findNotifiedHistoryIncident<T extends { alertId: string; latestEventAt: string; alertIds?: string[] | null }>(
   incidents: readonly T[],
   alertId: string,
 ): T | null {
   let match: T | null = null;
   for (const incident of incidents) {
-    if (incident.alertId !== alertId) continue;
+    // A closure night's alert is told inside its planned advisory's record.
+    if (incident.alertId !== alertId && !incident.alertIds?.includes(alertId)) continue;
     if (!match || Date.parse(incident.latestEventAt) > Date.parse(match.latestEventAt)) match = incident;
   }
   return match;

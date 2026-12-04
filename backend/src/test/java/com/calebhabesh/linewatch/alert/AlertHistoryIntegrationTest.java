@@ -36,7 +36,10 @@ class AlertHistoryIntegrationTest {
     /** Fields N4 added; everything else in a rail response must read as the last release wrote it. */
     private static final List<String> ADDED_RESPONSE_FIELDS = List.of("mode", "noticeHistoryStartedAt");
     private static final List<String> ADDED_INCIDENT_FIELDS = List.of(
-        "mode", "kind", "routeIds", "stops", "routeType", "category", "timing", "url", "beforeHistory");
+        "mode", "kind", "routeIds", "stops", "routeType", "category", "timing", "url", "beforeHistory",
+        "plannedAdvisory", "alsoEventTypes", "closures", "alertIds", "plannedSchedule");
+
+    private static final String TTC_CA = "TTC.ca Subway Service Advisories";
 
     private DataSource dataSource;
     private NamedParameterJdbcTemplate jdbc;
@@ -194,6 +197,168 @@ class AlertHistoryIntegrationTest {
         });
     }
 
+    @Test
+    void anAlertTheFeedLeftOutForAMomentIsOneIncidentAndARealEndStaysOne() {
+        inRolledBackTransaction(database -> {
+            database.ttcAlert("ttc-flap", "line-1");
+            database.ttcSnapshot(960_101, "ttc-flap", "line-1", true, "delay", "union", "union", null, "2031-06-20T07:00:00Z", "Delay");
+            // Recorded before ingestion waited out partial responses: gone and back, unchanged.
+            database.ttcSnapshot(960_102, "ttc-flap", "line-1", false, "delay", "union", "union", null, "2031-06-20T07:10:00Z", "Delay");
+            database.ttcSnapshot(960_103, "ttc-flap", "line-1", true, "delay", "union", "union", null, "2031-06-20T07:10:16Z", "Delay");
+            // Back with new wording: an update.
+            database.ttcSnapshot(960_104, "ttc-flap", "line-1", false, "delay", "union", "union", null, "2031-06-20T07:20:00Z", "Delay");
+            database.ttcSnapshot(960_105, "ttc-flap", "line-1", true, "delay", "union", "union", null, "2031-06-20T07:21:00Z", "Longer delay");
+            database.ttcSnapshot(960_106, "ttc-flap", "line-1", false, "delay", "union", "union", null, "2031-06-20T08:00:00Z", "Longer delay");
+            // Back after the gap: it happened again.
+            database.ttcSnapshot(960_107, "ttc-flap", "line-1", true, "delay", "union", "union", null, "2031-06-20T08:05:01Z", "Longer delay");
+
+            var incidents = service.history("ttc", "today", "rail", 5_000).incidents();
+
+            assertThat(incidents).hasSize(2);
+            assertThat(incidents.get(0).incidentId()).isEqualTo("ttc-flap:occurrence:960107");
+            assertThat(incidents.get(0).status()).isEqualTo("active");
+            assertThat(incidents.get(1).incidentId()).isEqualTo("ttc-flap:occurrence:960101");
+            assertThat(incidents.get(1).status()).isEqualTo("cleared");
+            assertThat(incidents.get(1).durationMinutes()).isEqualTo(60L);
+            assertThat(incidents.get(1).events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::state)
+                .containsExactly("cleared", "updated", "opened");
+        });
+    }
+
+    @Test
+    void aPlannedAdvisoryIsOneRecordWithItsNightsWhateverThePeriod() {
+        inRolledBackTransaction(database -> {
+            String title = "There will be no subway service, nightly";
+            database.planned("ttc-route-80000", "Planned", null, "80002", "2031-06-21T03:59:00Z", "2031-06-21T07:30:00Z", false);
+            database.planned("ttc-route-80001", "Planned", "ttc-route-80000", "parent", "2031-06-20T03:59:00Z", "2031-06-20T07:30:00Z", true);
+            database.planned("ttc-route-ttc-ca-1", TTC_CA, null, "window-0", "2031-06-20T03:59:00Z", "2031-06-20T10:00:00Z", false);
+            // Next week's advisory on the same stretch, only on TTC.ca so far.
+            database.planned("ttc-route-ttc-ca-2", TTC_CA, null, "window-0", "2031-06-27T03:59:00Z", "2031-06-27T10:00:00Z", false);
+
+            database.plannedSnapshot(961_001, "ttc-route-ttc-ca-1", TTC_CA, true, "2031-06-12T14:00:00Z", "On TTC.ca");
+            database.plannedSnapshot(961_002, "ttc-route-80000", "Planned", true, "2031-06-16T08:00:00Z", title);
+            database.plannedSnapshot(961_003, "ttc-route-ttc-ca-1", TTC_CA, false, "2031-06-16T08:00:00Z", "On TTC.ca");
+            database.plannedSnapshot(961_004, "ttc-route-80001", "Planned", true, "2031-06-20T03:59:20Z", "There is no subway service");
+            // TTC.ca stands in while the feed leaves the advisory out.
+            database.plannedSnapshot(961_005, "ttc-route-ttc-ca-1", TTC_CA, true, "2031-06-20T07:03:50Z", "On TTC.ca");
+            database.plannedSnapshot(961_006, "ttc-route-80000", "Planned", false, "2031-06-20T07:04:05Z", title);
+            database.plannedSnapshot(961_007, "ttc-route-80001", "Planned", false, "2031-06-20T07:04:05Z", "There is no subway service");
+            database.plannedSnapshot(961_008, "ttc-route-80000", "Planned", true, "2031-06-20T07:04:21Z", title);
+            database.plannedSnapshot(961_009, "ttc-route-80001", "Planned", true, "2031-06-20T07:04:21Z", "There is no subway service");
+            database.plannedSnapshot(961_010, "ttc-route-ttc-ca-1", TTC_CA, false, "2031-06-20T07:04:21Z", "On TTC.ca");
+            database.plannedSnapshot(961_011, "ttc-route-80001", "Planned", false, "2031-06-20T07:11:20Z", "There is no subway service");
+            // TTC drops the night that passed from the advisory: no word of it changes.
+            database.plannedSnapshot(961_013, "ttc-route-80000", "Planned", true, "2031-06-20T07:23:48Z", title);
+            database.plannedSnapshot(961_012, "ttc-route-ttc-ca-2", TTC_CA, true, "2031-06-18T14:00:00Z", "Next week on TTC.ca");
+
+            var today = service.history("ttc", "today", "rail", 5_000).incidents();
+            assertThat(today).singleElement().satisfies(advisory -> {
+                assertThat(advisory.alertId()).isEqualTo("ttc-route-80000");
+                assertThat(advisory.plannedAdvisory()).isTrue();
+                assertThat(advisory.title()).isEqualTo(title);
+                assertThat(advisory.status()).isEqualTo("active");
+                assertThat(advisory.durationMinutes()).isNull();
+                assertThat(advisory.eventType()).isEqualTo("planned-closure");
+                assertThat(advisory.alsoEventTypes()).containsExactly("suspension");
+                assertThat(advisory.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2031-06-12T14:00:00Z"));
+                assertThat(advisory.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+                    .containsExactly("Closure Ended", "Closure Started", "Advisory Updated", "Advisory Posted");
+                assertThat(advisory.alertIds())
+                    .containsExactly("ttc-route-80000", "ttc-route-80001", "ttc-route-ttc-ca-1");
+                assertThat(advisory.closures()).singleElement().satisfies(night -> {
+                    assertThat(night.alertId()).isEqualTo("ttc-route-80001");
+                    assertThat(night.durationMinutes()).isEqualTo(192L);
+                });
+                assertThat(advisory.plannedSchedule()).isNotNull().satisfies(schedule -> {
+                    assertThat(schedule.windowPrecision()).isEqualTo("exact");
+                    assertThat(schedule.nightly()).isTrue();
+                    assertThat(schedule.serviceEffect()).isEqualTo("suspension");
+                    assertThat(schedule.windows()).hasSize(2);
+                    assertThat(schedule.windows().getFirst().startsAt()).isEqualTo(OffsetDateTime.parse("2031-06-20T03:59:00Z"));
+                    assertThat(schedule.windows().get(1).startsAt()).isEqualTo(OffsetDateTime.parse("2031-06-21T03:59:00Z"));
+                });
+            });
+
+            var week = service.history("ttc", "7d", "rail", 5_000).incidents();
+            assertThat(week).hasSize(2);
+            assertThat(week.get(0)).isEqualTo(today.getFirst());
+            assertThat(week.get(1).alertId()).isEqualTo("ttc-route-ttc-ca-2");
+            assertThat(week.get(1).plannedAdvisory()).isTrue();
+            assertThat(week.get(1).closures()).isEmpty();
+            assertThat(week.get(1).alsoEventTypes()).isEmpty();
+        });
+    }
+
+    @Test
+    void aNightWithoutAnAdvisoryIsAClosureAndUnplannedLimitedServiceStaysAnAlert() {
+        inRolledBackTransaction(database -> {
+            database.planned("ttc-route-80010", "Planned", null, "parent", "2031-06-20T03:59:00Z", "2031-06-20T07:30:00Z", true);
+            database.plannedSnapshot(961_101, "ttc-route-80010", "Planned", true, "2031-06-20T04:00:00Z", "There is no subway service");
+            database.plannedSnapshot(961_102, "ttc-route-80010", "Planned", false, "2031-06-20T07:00:00Z", "There is no subway service");
+            database.ttcAlert("ttc-limited", "line-1");
+            database.ttcSnapshot(961_103, "ttc-limited", "line-1", true, "limited-service", "finch", "finch", null, "2031-06-20T09:00:00Z");
+            database.ttcSnapshot(961_104, "ttc-limited", "line-1", false, "limited-service", "finch", "finch", null, "2031-06-20T10:00:00Z");
+
+            var incidents = service.history("ttc", "today", "rail", 5_000).incidents();
+
+            assertThat(incidents).hasSize(2);
+            assertThat(incidents.get(0)).satisfies(limited -> {
+                assertThat(limited.plannedAdvisory()).isNull();
+                assertThat(limited.eventType()).isEqualTo("limited-service");
+                assertThat(limited.durationMinutes()).isEqualTo(60L);
+                assertThat(limited.events().getFirst().label()).isEqualTo("Service restored");
+            });
+            assertThat(incidents.get(1)).satisfies(night -> {
+                assertThat(night.status()).isEqualTo("cleared");
+                assertThat(night.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+                    .containsExactly("Closure Ended", "Closure Started");
+                assertThat(night.closures()).singleElement()
+                    .satisfies(closure -> assertThat(closure.durationMinutes()).isEqualTo(180L));
+            });
+        });
+    }
+
+    @Test
+    void goUpDatedPlannedClosureCarriesServiceDayScheduleWhileSourcePeriodDoesNot() {
+        inRolledBackTransaction(database -> {
+            OffsetDateTime start = OffsetDateTime.parse("2031-06-20T00:00:00-04:00");
+            OffsetDateTime end = OffsetDateTime.parse("2031-06-22T00:00:00-04:00");
+            database.regionalPlannedAlert("regional-go-900-lw", "M0000000900", "suspension",
+                "June 20-21: Lakeshore West weekend track work", "text-date-range", start, end, true);
+            database.regionalSnapshot(970_901, "regional-go-900-lw", "suspension",
+                "June 20-21: Lakeshore West weekend track work", true, "2031-06-20T12:00:00Z");
+
+            // A day-of copy with only a posted source-active-period must not expose a service-day schedule.
+            database.regionalPlannedAlert("regional-go-901-le", "M0000000901", "suspension",
+                "Today, planned construction adjusts service", "source-active-period",
+                OffsetDateTime.parse("2031-06-20T08:00:00-04:00"), OffsetDateTime.parse("2031-06-20T23:59:00-04:00"), true);
+            database.regionalSnapshot(970_902, "regional-go-901-le", "suspension",
+                "Today, planned construction adjusts service", true, "2031-06-20T11:00:00Z");
+
+            var incidents = service.history("regional", "today", "rail", 5_000).incidents();
+            assertThat(incidents).hasSize(2);
+            assertThat(incidents.get(0)).satisfies(dated -> {
+                assertThat(dated.alertId()).isEqualTo("regional-go-900-lw");
+                assertThat(dated.plannedAdvisory()).isTrue();
+                assertThat(dated.plannedSchedule()).isNotNull().satisfies(schedule -> {
+                    assertThat(schedule.windowPrecision()).isEqualTo("service-days");
+                    assertThat(schedule.nightly()).isFalse();
+                    assertThat(schedule.windowDates()).isEqualTo("Fri, Jun 20 – Sat, Jun 21");
+                    assertThat(schedule.windowHours()).isEqualTo("All Day");
+                    assertThat(schedule.lastWindowEnd()).isEqualTo(end);
+                    assertThat(schedule.windows()).singleElement().satisfies(window -> {
+                        assertThat(window.startsAt()).isEqualTo(start);
+                        assertThat(window.endsAt()).isEqualTo(end);
+                    });
+                });
+            });
+            assertThat(incidents.get(1)).satisfies(sourcePeriod -> {
+                assertThat(sourcePeriod.alertId()).isEqualTo("regional-go-901-le");
+                assertThat(sourcePeriod.plannedSchedule()).isNull();
+            });
+        });
+    }
+
     private static List<String> keys(AlertHistoryResponses.AlertHistoryResponse response) {
         return response.incidents().stream().map(AlertHistoryResponses.AlertHistoryIncidentDto::alertId).toList();
     }
@@ -260,8 +425,45 @@ class AlertHistoryIntegrationTest {
                 """, new MapSqlParameterSource().addValue("id", id).addValue("lineId", lineId));
         }
 
+        /** An advisory, its TTC.ca copy, or a closure night linked to {@code advisoryId}, with one window. */
+        void planned(String id, String sourceType, String advisoryId, String periodId, String startsAt, String endsAt,
+                     boolean current) {
+            var params = new MapSqlParameterSource()
+                .addValue("id", id).addValue("sourceId", id.substring("ttc-route-".length()))
+                .addValue("sourceType", sourceType).addValue("advisoryId", advisoryId).addValue("periodId", periodId)
+                .addValue("startsAt", OffsetDateTime.parse(startsAt)).addValue("endsAt", OffsetDateTime.parse(endsAt))
+                .addValue("current", current);
+            jdbc.update("""
+                insert into alerts (id, source_id, type, severity, title, description, impact_kind, line_id, active,
+                    source_alert_type, start_station_id, end_station_id, planned_parent_alert_id)
+                values (:id, :sourceId, 'planned-closure', 'planned', :id, '', 'planned-closure', 'line-1', false,
+                    :sourceType, 'bloor-yonge', 'osgoode', :advisoryId)
+                """, params);
+            jdbc.update("""
+                insert into alert_active_periods (alert_id, source_period_id, starts_at, ends_at, sort_order,
+                    source_current_continuous)
+                values (:id, :periodId, :startsAt, :endsAt, 0, :current)
+                """, params);
+        }
+
+        void plannedSnapshot(long id, String alertId, String sourceType, boolean active, String at, String title) {
+            jdbc.update("""
+                insert into snapshots (id, alert_id, severity, description, snapshot_time, active, source_id, line_id,
+                    title, event_type, source_alert_type, impact_kind, start_station_id, end_station_id)
+                values (:id, :alertId, 'planned', '', :at, :active, :alertId, 'line-1', :title, 'planned-closure',
+                    :sourceType, 'planned-closure', 'bloor-yonge', 'osgoode')
+                """, new MapSqlParameterSource()
+                    .addValue("id", id).addValue("alertId", alertId).addValue("sourceType", sourceType)
+                    .addValue("active", active).addValue("at", OffsetDateTime.parse(at)).addValue("title", title));
+        }
+
         void ttcSnapshot(long id, String alertId, String lineId, boolean active, String eventType, String start,
                          String end, String direction, String at) {
+            ttcSnapshot(id, alertId, lineId, active, eventType, start, end, direction, at, "Snapshot " + id);
+        }
+
+        void ttcSnapshot(long id, String alertId, String lineId, boolean active, String eventType, String start,
+                         String end, String direction, String at, String title) {
             jdbc.update("""
                 insert into snapshots (id, alert_id, severity, description, snapshot_time, active, source_updated_at,
                     source_id, line_id, title, event_type, source_alert_type, impact_kind, start_station_id,
@@ -273,8 +475,8 @@ class AlertHistoryIntegrationTest {
                     .addValue("active", active).addValue("eventType", eventType).addValue("start", start)
                     .addValue("end", end).addValue("direction", direction)
                     .addValue("at", OffsetDateTime.parse(at))
-                    .addValue("title", "Snapshot " + id)
-                    .addValue("description", "Description " + id));
+                    .addValue("title", title)
+                    .addValue("description", title.replace("Snapshot", "Description")));
         }
 
         void regionalAlert(String id, String sourceId, String impactKind, boolean active, String updatedAt) {
@@ -288,6 +490,21 @@ class AlertHistoryIntegrationTest {
                     .addValue("id", id).addValue("sourceSystem", sourceSystem).addValue("sourceId", sourceId)
                     .addValue("lineId", lineId(id)).addValue("impactKind", impactKind).addValue("active", active)
                     .addValue("updatedAt", OffsetDateTime.parse(updatedAt)));
+        }
+
+        void regionalPlannedAlert(
+            String id, String sourceId, String impactKind, String title, String basis,
+            OffsetDateTime start, OffsetDateTime end, boolean active
+        ) {
+            jdbc.update("""
+                insert into regional_alerts (id, source_system, source_id, line_id, impact_kind, title, description,
+                    cause, active_period_start, active_period_end, active_period_basis, station_ids, active, created_at, updated_at)
+                values (:id, 'metrolinx-go-service-alerts', :sourceId, :lineId, :impactKind, :title, :title,
+                    'Construction', :start, :end, :basis, '["union","oakville"]'::jsonb, :active, :start, :start)
+                """, new MapSqlParameterSource()
+                    .addValue("id", id).addValue("sourceId", sourceId).addValue("lineId", lineId(id))
+                    .addValue("impactKind", impactKind).addValue("title", title).addValue("start", start)
+                    .addValue("end", end).addValue("basis", basis).addValue("active", active));
         }
 
         void regionalSnapshot(long id, String alertId, String impactKind, String title, boolean active, String at) {

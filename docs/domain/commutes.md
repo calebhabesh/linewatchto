@@ -9,15 +9,15 @@ Tests: `CommutePathServiceTest`, `RegionalTimetableRoutingTest`, `CrossNetworkCo
 
 ## Routes and travel time
 
-- Commutes keep account ownership, full-path direction-aware matching, independent outbound and return legs, and Toronto-time days and windows. Route edits keep notification rules and recalculate paths and impacts.
-- Each leg is routed and timed for its own trip times (its notification days and hours; the whole day when unset). The time shown (`estimatedTravelSeconds` = ride + wait + walk) is kept apart from the route-choice cost, whose transfer reluctance and reviewed route penalties are never shown. Transfer walks come from data: GTFS pathways, else the most specific reviewed rule (`replaces_feed` overrides pathways), else the network default.
-- Timing states its basis (`timing.basis`): TTC `trip-times` and GO/UP `timetable` from the window's trips, widening to `all-day` or `any-day` when the window has none, and `static` weights without waits when no schedule is active. A link the schedules do not time stays a low-confidence planning estimate. A TTC via station applies to both legs.
-- Claim no walks outside stations beyond reviewed cross-network transfer points, and no accessibility-personalized matching, alternate-route advice, email delivery, or movement-based prediction.
-- Delay and Reduced Speed Zone extra time is a bounded range on the ride time only, not waits or walks. Suspensions and closures make a trip unreliable, never a fake detour duration. Cancellations never change travel times.
+- Commutes keep account ownership, direction-aware matching, independent outbound and return legs, and Toronto-time days and windows. Route edits keep notification rules.
+- Each leg is routed and timed for its own trip times (its notification days and hours; the whole day when unset). The time shown (`estimatedTravelSeconds` = ride + wait + walk) is kept apart from the route-choice cost, which is never shown. Transfer walks come from data: GTFS pathways, else the most specific reviewed rule (`replaces_feed` overrides pathways), else the network default.
+- Timing states its basis (`timing.basis`): TTC `trip-times` and GO/UP `timetable` from the window's trips, widening to `all-day` or `any-day` when the window has none, and `static` weights without waits when no schedule is active. A link the schedules do not time stays a low-confidence estimate. A TTC via station applies to both legs.
+- Claim no walks outside stations beyond reviewed transfer points, and no accessibility-personalized matching, alternate-route advice, email delivery, or movement-based prediction.
+- Delay and Reduced Speed Zone extra time is a bounded range on ride time only. Suspensions and closures make a trip unreliable, never a detour duration. Cancellations never change travel times.
 
 ## Cross-network commutes
 
-- A commute between networks changes at one reviewed transfer point. Station ids are never paired across networks by id or name (Eglinton GO is not TTC Eglinton; Bloor GO meets Dundas West). The point is the rider's pick or the fastest for the watched legs' trip times, chosen when the route or its trip times are saved and kept through schedule changes.
+- A commute between networks changes at one reviewed transfer point. Station ids are never paired across networks by id or name (Eglinton GO is not TTC Eglinton). The point is the rider's pick or the fastest for the watched legs' trip times, chosen when the route or its trip times are saved and kept through schedule changes.
 - Each part is routed and matched by its own network only. The later part is timed for its window shifted by the earlier part and the walk; a GO/UP part after a TTC part includes the wait for its first train. The walk is a labelled estimate, and street walks say so.
 - A part whose source is stale or missing is unknown, never clear: the leg shows a known current impact as affected and is otherwise unavailable.
 
@@ -38,7 +38,8 @@ Tests: `CommutePathServiceTest`, `RegionalTimetableRoutingTest`, `CrossNetworkCo
 
 ## Cards
 
-- A card groups a direction's matches into one box per standing, in order: affecting this trip (red when service is blocked, else orange), may affect (amber), outside trip times (grey), then one red box per trip planned work first reaches, however far off (`commute-alert-groups.ts`). Every match sits in exactly one place; overflow, outside-trip-time, and filter-ignored matches open from a counted line and are never dropped.
-- A direction's tab shows how its next trip stands; planned work reaching a later trip shows as a dated chip, not a state. Where tabs are not shown (Compact row, search), the status names the direction. An alert is never called one-way against a direction whose impacts are unknown or that has no route.
+- A card groups a direction's matches into one box per standing, in order: affecting this trip (red when service is blocked, else orange), may affect (amber), outside trip times (grey), then one red box per trip planned work first reaches (`commute-alert-groups.ts`). Every match sits in one place; overflow, outside-trip-time, and filter-ignored ones open from a counted line.
+- Counted lines under the boxes open a GO/UP line's Possible Impacts and schedule announcements (`RegionalCommuteLineNotices`): never a match, status, or push.
+- A direction's tab shows how its next trip stands; planned work on a later trip is a dated chip. Without tabs (Compact row, search), the status names the direction. An alert is never called one-way against a direction that is unknown or has no route.
 - A card opens on the direction whose trip is under way, else the next to start, until the rider picks one.
-- My Commutes re-reads with each dashboard read, both networks at once, so a card gains and clears an alert with the map. A failed read keeps the last list, and a re-read never scrolls it.
+- My Commutes re-reads with each dashboard read, both networks at once. A failed read keeps the last list; a re-read never scrolls it.

@@ -25,7 +25,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceNoticesButton, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -49,10 +49,11 @@ import {
   lineStatusDescription,
   relevantCurrentServiceImpactIds,
 } from "../app/current-service";
+import { lineServiceNoticeCounts } from "../app/line-advisories";
 
 type StatusCategory =
   | "line-impacts"
-  | "line-advisories"
+  | LineNoticeView
   | "alerts"
   | "delays"
   | "reduced-speed-zones"
@@ -163,6 +164,7 @@ export function DesktopStatusOverview({
     dashboardData,
     summary,
     relevantImpactIds,
+    lineServiceNoticeCounts(networkId, dashboardData.lineStatuses, surfaceNotices),
   );
 
   const selectUpcoming = (lineId: string) => (closureId: string) => {
@@ -308,9 +310,9 @@ export function DesktopStatusOverview({
                     savedStationImpactIds={savedStationImpactIds}
                     onSelect={selectUpcoming(item.line.id)}
                   />
-                  {(item.rszCount > 0 || item.noticeCount > 0) && (
+                  {(item.otherAdvisories > 0) && (
                     <div className="desktop-status-sub-badges">
-                      <LineAdvisorySummary count={item.rszCount + item.noticeCount} />
+                      <LineAdvisorySummary count={item.otherAdvisories} />
                       {item.rszCount > 0 && (
                         <button
                           type="button"
@@ -327,14 +329,13 @@ export function DesktopStatusOverview({
                           </span>
                         </button>
                       )}
-                      {item.noticeCount > 0 && (
-                        <LineServiceNoticesButton
-                          lineName={item.line.name}
-                          count={item.noticeCount}
-                          className="desktop-status-badge-incident-button"
-                          onOpen={() => onOpenCategory("line-advisories", item.line.id)}
-                        />
-                      )}
+                      <LineNoticePills
+                        lineName={item.line.name}
+                        possibleImpacts={item.noticeCount}
+                        serviceNotices={item.serviceNoticeCount}
+                        className="desktop-status-badge-incident-button"
+                        onOpen={(view) => onOpenCategory(view, item.line.id)}
+                      />
                     </div>
                   )}
                 </div>
@@ -346,14 +347,14 @@ export function DesktopStatusOverview({
         {/* Remaining lines without qualifying incidents */}
         {remainingLines.length > 0 && (
           <div className="desktop-status-remaining-list">
-            {remainingLines.map(({ line, presentation, upcoming }) => (
+            {remainingLines.map(({ line, presentation, upcoming, otherAdvisories }) => (
               <div
                 key={line.id}
                 className="desktop-status-remaining-group"
-                data-has-spine={upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)}
+                data-has-spine={upcoming.length > 0 || otherAdvisories > 0}
                 {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
               >
-                {(upcoming.length > 0 || presentation.hasRsz || Boolean(presentation.noticeCount)) && <AdvisorySpine lineId={line.id} />}
+                {(upcoming.length > 0 || otherAdvisories > 0) && <AdvisorySpine lineId={line.id} />}
                 <button
                   type="button"
                   className="desktop-status-remaining-row"
@@ -407,9 +408,9 @@ export function DesktopStatusOverview({
                     />
                   </div>
                 )}
-                {(presentation.hasRsz || Boolean(presentation.noticeCount)) && (
+                {otherAdvisories > 0 && (
                   <div className="desktop-status-sub-badges desktop-status-remaining-sub-badges">
-                    <LineAdvisorySummary count={(presentation.rszCount ?? 0) + (presentation.noticeCount ?? 0)} />
+                    <LineAdvisorySummary count={otherAdvisories} />
                     {presentation.hasRsz && (
                       <button
                         type="button"
@@ -426,14 +427,13 @@ export function DesktopStatusOverview({
                         </span>
                       </button>
                     )}
-                    {Boolean(presentation.noticeCount) && (
-                      <LineServiceNoticesButton
-                        lineName={line.name}
-                        count={presentation.noticeCount ?? 0}
-                        className="desktop-status-badge-incident-button"
-                        onOpen={() => onOpenCategory("line-advisories", line.id)}
-                      />
-                    )}
+                    <LineNoticePills
+                      lineName={line.name}
+                      possibleImpacts={presentation.noticeCount}
+                      serviceNotices={presentation.serviceNoticeCount}
+                      className="desktop-status-badge-incident-button"
+                      onOpen={(view) => onOpenCategory(view, line.id)}
+                    />
                   </div>
                 )}
               </div>

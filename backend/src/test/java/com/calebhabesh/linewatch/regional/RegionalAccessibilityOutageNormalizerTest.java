@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class RegionalAccessibilityOutageNormalizerTest {
+    private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-07-28T15:00:00Z");
     private final RegionalAccessibilityOutageNormalizer normalizer = new RegionalAccessibilityOutageNormalizer();
 
     @Test
@@ -24,7 +25,7 @@ class RegionalAccessibilityOutageNormalizerTest {
             }
             """));
 
-        assertThat(normalizer.normalize(records)).singleElement().satisfies(outage -> {
+        assertThat(normalizer.normalize(records, NOW)).singleElement().satisfies(outage -> {
             assertThat(outage.id()).isEqualTo("regional-accessibility-lw-scenario-ag-elevator");
             assertThat(outage.assetType()).isEqualTo("elevator");
             assertThat(outage.description()).isEqualTo(
@@ -65,7 +66,7 @@ class RegionalAccessibilityOutageNormalizerTest {
                 """)
         );
 
-        assertThat(normalizer.normalize(records)).singleElement().satisfies(outage -> {
+        assertThat(normalizer.normalize(records, NOW)).singleElement().satisfies(outage -> {
             assertThat(outage.stationIds()).containsExactly("exhibition");
             assertThat(outage.restoration()).isTrue();
         });
@@ -86,11 +87,72 @@ class RegionalAccessibilityOutageNormalizerTest {
             }
             """));
 
-        assertThat(normalizer.normalize(records)).singleElement().satisfies(outage -> {
+        assertThat(normalizer.normalize(records, NOW)).singleElement().satisfies(outage -> {
             assertThat(outage.assetType()).isEqualTo("elevator");
             assertThat(outage.stationIds()).containsExactly("union");
             assertThat(outage.lineIds()).hasSize(7);
         });
+    }
+
+    @Test
+    void readsAnOutageFiledInAnotherCategoryFromItsTitle() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-12-03T17:00:00Z");
+        var outages = normalizer.normalize(List.of(
+            titled("M0000526074", "General Information", "Station General Information", "Elevator closures",
+                "The elevators are out of service, for major repairs and upgrades. Learn more.",
+                "2026-12-02 13:56:16", "LE", "DA"),
+            titled("M0000533857", "General Information", "Station General Information", "Elevators out of service",
+                "From Monday to Sunday, the elevators are out of service between 01:00 and 05:00. They will be back in service daily.",
+                "2026-11-20 13:14:57", "GT", "BR"),
+            titled("M0000527620", "UP Express Station Messages", "UP Station Disruption WEB", "Elevator out of service",
+                "The elevator connecting the north tunnel to platforms 2 and 3 is out of service.",
+                "2026-12-01 20:37:46", "UP", "BL")
+        ), now);
+
+        assertThat(outages).extracting(RegionalAccessibilityOutage::stationIds)
+            .containsExactly(List.of("danforth"), List.of("brampton-innovation-district"), List.of("bloor"));
+        assertThat(outages).extracting(RegionalAccessibilityOutage::lineIds)
+            .containsExactly(List.of("regional-le"), List.of("regional-ki"), List.of("regional-up"));
+        assertThat(outages).allSatisfy(outage -> {
+            assertThat(outage.assetType()).isEqualTo("elevator");
+            assertThat(outage.restoration()).isFalse();
+            // "Station General Information" says nothing about why.
+            assertThat(outage.cause()).isEmpty();
+        });
+    }
+
+    @Test
+    void leavesOtherStationInformationThatMentionsAnElevatorAlone() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-12-03T17:00:00Z");
+        assertThat(normalizer.normalize(List.of(
+            titled("M1", "General Information", "Station General Information", "Elevator back in service",
+                "The elevator was out of service.", "2026-12-02 09:00:00", "LE", "DA"),
+            titled("M2", "General Information", "Station General Information", "North entrance closed, use the elevator",
+                "Use the south entrance.", "2026-12-02 09:00:00", "LE", "DA"),
+            titled("M3", "General Information", "Station General Information", "Tunnel closure",
+                "Use the elevator to the platform. The elevator in the lot is closed.", "2026-12-02 09:00:00", "LE", "DA")
+        ), now)).isEmpty();
+    }
+
+    @Test
+    void anUpcomingClosureIsAnOutageFromTheDayItStates() {
+        var record = List.of(titled("M0000533991", "General Information", "Station General Information",
+            "Nov. 23-24: Elevator at Randolph Avenue station entrance closed",
+            "On Nov. 23 and 24, the elevator at Randolph Avenue station entrance will be closed for emergent repairs.",
+            "2026-11-20 12:00:31", "GT", "BL"));
+
+        assertThat(normalizer.normalize(record, OffsetDateTime.parse("2026-11-22T17:00:00Z"))).isEmpty();
+        assertThat(normalizer.normalize(record, OffsetDateTime.parse("2026-11-23T17:00:00Z"))).hasSize(1);
+    }
+
+    private RegionalAccessibilityOutageReadRepository.SourceRecord titled(
+        String code, String category, String subCategory, String title, String body, String postedAt, String line, String stop
+    ) {
+        return new RegionalAccessibilityOutageReadRepository.SourceRecord(code, """
+            {"Code":"%s","SubjectEnglish":"%s","BodyEnglish":"%s","Category":"%s","SubCategory":"%s",
+             "PostedDateTime":"%s","Lines":[{"Code":"%s"}],"Stops":[{"Code":"%s"}]}
+            """.formatted(code, title, body, category, subCategory, postedAt, line, stop),
+            OffsetDateTime.parse("2026-12-03T17:00:00Z"));
     }
 
     private RegionalAccessibilityOutageReadRepository.SourceRecord source(String payload) {

@@ -4,6 +4,7 @@ import com.calebhabesh.linewatch.commute.CommuteImpactService;
 import com.calebhabesh.linewatch.commute.CommutePathService;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.regional.RegionalCommuteImpactService;
+import com.calebhabesh.linewatch.regional.RegionalCommuteLineNotices;
 import com.calebhabesh.linewatch.regional.RegionalCommutePathService;
 import com.calebhabesh.linewatch.regional.RegionalNetworkCatalog;
 import com.calebhabesh.linewatch.station.StationEntity;
@@ -38,6 +39,7 @@ public class SavedCommuteService {
     private final CommuteImpactService commuteImpactService;
     private final RegionalCommutePathService regionalCommutePathService;
     private final RegionalCommuteImpactService regionalCommuteImpactService;
+    private final RegionalCommuteLineNotices regionalLineNotices;
     private final Clock clock;
 
     @Autowired
@@ -47,11 +49,12 @@ public class SavedCommuteService {
         CommutePathService commutePathService,
         CommuteImpactService commuteImpactService,
         RegionalCommutePathService regionalCommutePathService,
-        RegionalCommuteImpactService regionalCommuteImpactService
+        RegionalCommuteImpactService regionalCommuteImpactService,
+        RegionalCommuteLineNotices regionalLineNotices
     ) {
         this(
             commuteRepository, stationRepository, commutePathService, commuteImpactService,
-            regionalCommutePathService, regionalCommuteImpactService, Clock.systemUTC()
+            regionalCommutePathService, regionalCommuteImpactService, regionalLineNotices, Clock.systemUTC()
         );
     }
 
@@ -62,7 +65,7 @@ public class SavedCommuteService {
         CommuteImpactService commuteImpactService,
         Clock clock
     ) {
-        this(commuteRepository, stationRepository, commutePathService, commuteImpactService, null, null, clock);
+        this(commuteRepository, stationRepository, commutePathService, commuteImpactService, null, null, null, clock);
     }
 
     SavedCommuteService(
@@ -74,12 +77,27 @@ public class SavedCommuteService {
         RegionalCommuteImpactService regionalCommuteImpactService,
         Clock clock
     ) {
+        this(commuteRepository, stationRepository, commutePathService, commuteImpactService,
+            regionalCommutePathService, regionalCommuteImpactService, null, clock);
+    }
+
+    SavedCommuteService(
+        SavedCommuteRepository commuteRepository,
+        StationRepository stationRepository,
+        CommutePathService commutePathService,
+        CommuteImpactService commuteImpactService,
+        RegionalCommutePathService regionalCommutePathService,
+        RegionalCommuteImpactService regionalCommuteImpactService,
+        RegionalCommuteLineNotices regionalLineNotices,
+        Clock clock
+    ) {
         this.commuteRepository = commuteRepository;
         this.stationRepository = stationRepository;
         this.commutePathService = commutePathService;
         this.commuteImpactService = commuteImpactService;
         this.regionalCommutePathService = regionalCommutePathService;
         this.regionalCommuteImpactService = regionalCommuteImpactService;
+        this.regionalLineNotices = regionalLineNotices;
         this.clock = clock;
     }
 
@@ -99,7 +117,9 @@ public class SavedCommuteService {
                 .toList(),
             CrossNetworkTransfers.points().stream()
                 .map(point -> transferPointResponse(point, false, stationNamesByKey))
-                .toList()
+                .toList(),
+            regionalLineNotices != null && commutes.stream().anyMatch(SavedCommuteEntity::involvesRegional)
+                ? regionalLineNotices.current() : List.of()
         );
     }
 

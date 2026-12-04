@@ -219,6 +219,20 @@ export type AccountCommuteNextTrip = {
   impactIds: string[];
 };
 
+/**
+ * A GO/UP line's notice that is no alert: a Possible Impact (its place or dates could not be read) or
+ * a schedule announcement. Shown on commutes riding the line (commute-line-notices.ts).
+ */
+export type AccountLineNotice = {
+  kind: "possible-impact" | "schedule-announcement";
+  id: string;
+  lineIds: string[];
+  title: string;
+  startAt?: string | null;
+  endAt?: string | null;
+  updatedAt?: string | null;
+};
+
 /** A reviewed place where a commute can change between GO/UP and the TTC. */
 export type AccountCommuteTransferPoint = {
   id: string;
@@ -682,6 +696,8 @@ export type AccountSavedCommuteResult = {
   commutes: AccountSavedCommute[];
   /** Where a cross-network commute can change networks (empty from older backends). */
   transferPoints?: AccountCommuteTransferPoint[];
+  /** The GO/UP lines' notices, when a commute rides one (empty from older backends). */
+  lineNotices?: AccountLineNotice[];
   message?: string;
 };
 
@@ -775,11 +791,16 @@ export async function getSavedCommutes(options: AdapterOptions = {}): Promise<Ac
     if (!response.ok) {
       throw await accountRequestError(response, "My Commutes request failed");
     }
-    const body = await readJson<{ commutes: AccountSavedCommute[]; transferPoints?: AccountCommuteTransferPoint[] }>(response);
+    const body = await readJson<{
+      commutes: AccountSavedCommute[];
+      transferPoints?: AccountCommuteTransferPoint[];
+      lineNotices?: AccountLineNotice[];
+    }>(response);
     return {
       source: "backend",
       commutes: body.commutes.map(normalizeSavedCommute),
       transferPoints: body.transferPoints ?? [],
+      lineNotices: body.lineNotices ?? [],
     };
   } catch {
     return {

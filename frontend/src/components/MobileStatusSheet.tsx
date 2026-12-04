@@ -186,7 +186,7 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
                     {lineNotices > 0 ? (
                       <span className="mobile-line-status-impact-label mobile-line-status-btn-notices">
                         <Info size={12} className="text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-                        <span><span className="mobile-line-status-impact-count">{lineNotices}</span>{lineNotices === 1 ? "Unverified Notice" : "Unverified Notices"}</span>
+                        <span><span className="mobile-line-status-impact-count">{lineNotices}</span>{lineNotices === 1 ? "Possible Impact" : "Possible Impacts"}</span>
                       </span>
                     ) : null}
                   </span>

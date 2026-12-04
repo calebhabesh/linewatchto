@@ -5,7 +5,7 @@ import { installDismissedTransientUi, setStubMode } from "./test-support";
 // taps, and View on recorded notices. The API stub serves each mode: rail alerts;
 // TTC notices (one still listed, one past naming two Keele St poles, and 55 older
 // fillers so the past one is on the second page); a past GO/UP train notice in
-// GO/UP's train mode.
+// GO/UP's train mode, with an advisory, both listed once Type picks notices.
 test.use({ serviceWorkers: "block" });
 
 const MODE_KEY = "linewatch-alert-history-mode-v1";
@@ -69,6 +69,11 @@ const historyScroll = (page: Page) => page.locator(".alert-history-scroll");
 const savedModes = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), MODE_KEY);
 const mapSurface = (page: Page) => page.locator(".geographic-network-map > [role='region']");
 const pastChip = (page: Page) => page.locator("[data-past-notice-chip]");
+const typeFilter = (page: Page) => page.getByRole("button", { name: "Alert type", exact: true });
+const pickType = async (page: Page, name: RegExp) => {
+  await typeFilter(page).click();
+  await page.locator(".alert-history-line-filter-options").getByRole("button", { name }).click();
+};
 
 test.describe("Alert History modes", () => {
   test.beforeEach(async ({ page, request, isMobile }) => {
@@ -93,9 +98,10 @@ test.describe("Alert History modes", () => {
     await page.evaluate(() => localStorage.setItem("linewatch-default-network-v1", "regional"));
     await page.reload();
     await openHistory(page, isMobile);
-    // GO/UP has no saved choice: the train mode, with its train notice.
+    // GO/UP has no saved choice: the train mode, its alerts only.
     await expect(modeButton(page, "rail")).toHaveAttribute("aria-pressed", "true");
-    await expect(card(page, "Barrie station construction notice")).toBeVisible();
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+    await expect(card(page, "Barrie station construction notice")).toHaveCount(0);
     await modeButton(page, "all").click();
     await expect(card(page, "Route 31 buses detoured")).toBeVisible();
     expect(await savedModes(page)).toEqual({ ttc: "surface", regional: "all" });
@@ -223,10 +229,75 @@ test.describe("Alert History modes", () => {
     expect(await depth()).toBe(historyDepth);
   });
 
+  test("GO/UP's train mode opens on its alerts, with every notice under Type", async ({ page, isMobile }) => {
+    await start(page, { network: "regional" });
+    await page.goto("/");
+    await openHistory(page, isMobile);
+    const summary = page.locator(".filter-result-count");
+    const options = page.locator(".alert-history-line-filter-options");
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+    await expect(card(page, "Barrie station construction notice")).toHaveCount(0);
+    await expect(card(page, "Ride into the new year")).toHaveCount(0);
+    await expect(summary).toHaveText("Showing 2 of 2 matching GO/UP Rail alerts");
+    await expect(typeFilter(page)).toHaveText("All Alerts2");
+
+    await typeFilter(page).click();
+    await expect(options.locator(".alert-history-type-group-header")).toHaveText(["Alerts", "Notices"]);
+    await expect(options.getByRole("button")).toHaveText([
+      "All Alerts2", "Delay1", "Reduced Speed Zone1", "All Notices2", "Advisory1", "Service Change1",
+    ]);
+    await options.getByRole("button", { name: /^All Notices/ }).click();
+    await expect(typeFilter(page)).toHaveText("All Notices2");
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+    await expect(card(page, "Barrie station construction notice")).toBeVisible();
+    await expect(card(page, "Ride into the new year").locator(".alert-history-status-label")).toHaveText("No Longer Listed");
+    await expect(summary).toHaveText("Showing 2 of 2 matching GO/UP Rail notices");
+
+    // All lists both together, so it has no All Notices: the choice falls back to everything.
+    await modeButton(page, "all").click();
+    await expect(typeFilter(page)).toContainText("All Types");
+    await expect(card(page, "Ride into the new year")).toBeVisible();
+    await expect(card(page, "Track issue at Warden")).toBeVisible();
+    await modeButton(page, "rail").click();
+    await expect(typeFilter(page)).toHaveText("All Alerts2");
+  });
+
+  for (const network of ["ttc", "regional"] as const) {
+    test(`switching the ${network} mode keeps the filters as they are until its records arrive`, async ({ page, isMobile }) => {
+      await start(page, { network });
+      await page.goto("/");
+      await openHistory(page, isMobile);
+      await expect(page.locator(".alert-history-item")).toHaveCount(2);
+      const chips = page.locator(".alert-history-filter-chip");
+      const type = typeFilter(page);
+      const before = { chips: await chips.allTextContents(), type: await type.textContent() };
+      expect(before.chips[0]).toBe("All2");
+
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      await page.route((url) => url.pathname === "/api/alert-history" && url.searchParams.get("mode") === "all", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await modeButton(page, "all").click();
+      await expect(modeButton(page, "all")).toHaveAttribute("aria-pressed", "true");
+      // A slow answer says so in the list; the filters hold their counts and size.
+      await expect(page.locator(".alert-history-loading")).toBeVisible();
+      await expect(page.locator(".alert-history-item")).toHaveCount(0);
+      expect(await chips.allTextContents()).toEqual(before.chips);
+      expect(await type.textContent()).toBe(before.type);
+
+      release();
+      await expect(page.locator(".alert-history-loading")).toHaveCount(0);
+      await expect(chips.first()).not.toHaveText(before.chips[0]);
+    });
+  }
+
   test("GO/UP train notices have no View", async ({ page, isMobile }) => {
     await start(page, { network: "regional" });
     await page.goto("/");
     await openHistory(page, isMobile);
+    await pickType(page, /^All Notices/);
     await expect(card(page, "Barrie station construction notice")).toBeVisible();
     await expect(cardView(page, "Barrie station construction notice")).toHaveCount(0);
   });

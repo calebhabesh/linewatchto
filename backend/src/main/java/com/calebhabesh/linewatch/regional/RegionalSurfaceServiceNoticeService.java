@@ -48,6 +48,7 @@ public class RegionalSurfaceServiceNoticeService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final MetrolinxProperties properties;
+    private final RegionalAccessibilityOutageNormalizer outages;
 
     public RegionalSurfaceServiceNoticeService(
         RegionalSurfaceServiceNoticeReadRepository repository,
@@ -61,6 +62,7 @@ public class RegionalSurfaceServiceNoticeService {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.properties = properties;
+        this.outages = new RegionalAccessibilityOutageNormalizer(objectMapper);
     }
 
     /**
@@ -346,6 +348,7 @@ public class RegionalSurfaceServiceNoticeService {
      * remain. Each repeats the whole source text, so a text naming several dates is still one notice.
      */
     private RecordNotices normalizeAll(SourceRecord record, OffsetDateTime now) {
+        if (isElevatorOutage(record, now)) return new RecordNotices(List.of(), Map.of());
         NoticeDetail ordinary = normalize(record, now);
         List<DisplayNotice> own = ordinary == null ? List.of() : List.of(new DisplayNotice(
             record.sourceSystem(), record.sourceId(), record.lastSeenAt(), ordinary, Set.of()));
@@ -382,11 +385,38 @@ public class RegionalSurfaceServiceNoticeService {
         if (routes.isEmpty()) return new RecordNotices(List.of(), told);
         Map<Boolean, List<RegionalAlertClassification.Impact>> clauses = classification.impacts().stream()
             .filter(impact -> isTimetableClause(impact) || impact.uncertainty() != null)
+            // A clause whose dates have passed tells a rider nothing, as an ended advisory leaves its line.
+            .filter(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(now))
             .collect(Collectors.partitioningBy(RegionalSurfaceServiceNoticeService::isTimetableClause));
+        OffsetDateTime posted = postedAt(record, classification);
         return new RecordNotices(java.util.stream.Stream.of(false, true)
             .filter(timetable -> !clauses.get(timetable).isEmpty())
-            .map(timetable -> clauseNotice(record, classification, routes, clauses.get(timetable), timetable))
+            .map(timetable -> clauseNotice(record, classification, routes, clauses.get(timetable), timetable, posted))
             .toList(), told);
+    }
+
+    /** Listed under Accessibility Outages, at its station, and not again here. */
+    private boolean isElevatorOutage(SourceRecord record, OffsetDateTime now) {
+        if (MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(record.sourceSystem())) return false;
+        try {
+            return outages.normalize(record.sourceId(), objectMapper.readTree(record.rawPayload()), record.lastSeenAt(), now)
+                .filter(outage -> !outage.restoration()).isPresent();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * When Metrolinx posted the record's notice: its own PostedDateTime, else its reading's. A clause
+     * notice is updated then, not each time the record is read, so the newest notices list first.
+     */
+    private OffsetDateTime postedAt(SourceRecord record, RegionalAlertClassification classification) {
+        OffsetDateTime fallback = classification.publishedAt() == null ? record.lastSeenAt() : classification.publishedAt();
+        try {
+            return parseTime(text(objectMapper.readTree(record.rawPayload()), "PostedDateTime"), fallback);
+        } catch (Exception ignored) {
+            return fallback;
+        }
     }
 
     /**
@@ -407,7 +437,7 @@ public class RegionalSurfaceServiceNoticeService {
 
     private static DisplayNotice clauseNotice(
         SourceRecord record, RegionalAlertClassification classification, List<String> routes,
-        List<RegionalAlertClassification.Impact> clauses, boolean timetable
+        List<RegionalAlertClassification.Impact> clauses, boolean timetable, OffsetDateTime posted
     ) {
         String title = (timetable ? "Timetable adjustment — " : "Advisory — ") + classification.title();
         String lead = timetable ? "Separate timetable adjustment mentioned in this Metrolinx notice"
@@ -422,10 +452,10 @@ public class RegionalSurfaceServiceNoticeService {
                 ids.getFirst(), timetable ? "service-change" : "notice", "GO / UP", routes,
                 EnglishClockTextFormatter.toTwelveHourClock(title),
                 EnglishClockTextFormatter.toTwelveHourClock(lead + ". " + classification.description()),
-                "", List.of(), List.of(), null, timetable ? "Timetable" : "Timing or scope unverified",
+                "", List.of(), List.of(), null, timetable ? "Timetable" : "Where or when unclear",
                 spanStart(clauses, RegionalAlertClassification.Impact::start, RegionalAlertClassification.Impact::endExclusive),
                 spanEnd(clauses, RegionalAlertClassification.Impact::start, RegionalAlertClassification.Impact::endExclusive),
-                record.lastSeenAt(), null, SOURCE, timetable, null
+                posted, null, SOURCE, timetable, null
             ),
             new LinkedHashSet<>(ids.subList(1, ids.size()))
         );

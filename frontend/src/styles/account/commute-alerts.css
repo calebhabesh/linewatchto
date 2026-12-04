@@ -6,7 +6,7 @@
  * tone-warning, tone-maybe, tone-quiet), its rows (.commute-alert-rows,
  * .commute-alert-row, .commute-alert-icon, .commute-alert-text, .commute-alert-title,
  * .commute-alert-scope, .commute-alert-place, .commute-alert-view, .commute-alert-facts,
- * .commute-alert-fact-extra for a word narrow cards drop), the lines that open what is folded away
+ * .commute-alert-fact-extra for a word narrow cards drop, .commute-alert-detail), the lines that open what is folded away
  * (.commute-alert-fold, .commute-alert-fold-label), and the line shown with no box
  * (.commute-alerts-clear).
  */
@@ -178,6 +178,11 @@
   color: var(--planned);
 }
 
+/* A line's notice, no alert (LineNoticeRow). */
+.commute-alert-icon .is-notice {
+  color: var(--muted);
+}
+
 
 /* The delay yellow is too pale on a light fill. */
 .commute-alert-icon .delay-tone {
@@ -195,8 +200,9 @@
   min-width: 0;
 }
 
-/* Scoped under the card: `.commute-card p` would otherwise set the card's body size and margin. */
-.commute-card .commute-alert-title {
+/* Scoped under the card: `.commute-card p` would otherwise set the card's body size and margin.
+   My Stations' access closures use the same rows (NoticeRow). */
+:is(.commute-card, .saved-station-board) .commute-alert-title {
   align-items: center;
   color: var(--text);
   display: flex;
@@ -208,7 +214,7 @@
   margin: 0;
 }
 
-.commute-card .commute-alert-place {
+:is(.commute-card, .saved-station-board) .commute-alert-place {
   color: #475569;
   font-size: 12.5px;
   font-weight: 600;
@@ -217,11 +223,11 @@
   overflow-wrap: anywhere;
 }
 
-.dark .commute-card .commute-alert-place {
+.dark :is(.commute-card, .saved-station-board) .commute-alert-place {
   color: #cbd5e1;
 }
 
-.commute-card .commute-alert-facts {
+:is(.commute-card, .saved-station-board) .commute-alert-facts {
   color: #64748b;
   display: flex;
   flex-wrap: wrap;
@@ -233,12 +239,34 @@
   margin: 3px 0 0;
 }
 
-.dark .commute-card .commute-alert-facts {
+.dark :is(.commute-card, .saved-station-board) .commute-alert-facts {
   color: #94a3b8;
 }
 
-.high-contrast .commute-card .commute-alert-place,
-.high-contrast .commute-card .commute-alert-facts {
+.high-contrast :is(.commute-card, .saved-station-board) .commute-alert-place,
+.high-contrast :is(.commute-card, .saved-station-board) .commute-alert-facts {
+  color: #ffffff;
+}
+
+/* A notice's own words, the first three lines: its hours and the way round are near the start. */
+:is(.commute-card, .saved-station-board) .commute-alert-detail {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: #475569;
+  display: -webkit-box;
+  font-size: 12px;
+  font-weight: 500;
+  grid-column: 2 / -1;
+  line-height: 16px;
+  margin: 4px 0 0;
+  overflow: hidden;
+}
+
+.dark :is(.commute-card, .saved-station-board) .commute-alert-detail {
+  color: #cbd5e1;
+}
+
+.high-contrast :is(.commute-card, .saved-station-board) .commute-alert-detail {
   color: #ffffff;
 }
 
@@ -473,17 +501,17 @@
     display: contents;
   }
 
-  .commute-card .commute-alert-title {
+  :is(.commute-card, .saved-station-board) .commute-alert-title {
     grid-column: 2 / -1;
     justify-content: space-between;
   }
 
-  .commute-card .commute-alert-place {
+  :is(.commute-card, .saved-station-board) .commute-alert-place {
     grid-column: 2;
     margin-top: 1px;
   }
 
-  .commute-card .commute-alert-facts {
+  :is(.commute-card, .saved-station-board) .commute-alert-facts {
     grid-column: 2;
   }
 

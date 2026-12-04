@@ -21,6 +21,7 @@ import {
   Layers,
   Loader2,
   MapPin,
+  Megaphone,
   Search,
   Train,
   Wrench,
@@ -35,6 +36,7 @@ import {
   alertHistoryEmptyMessage,
   alertHistoryLineFilterCopy,
   alertHistoryModeSubject,
+  alertHistoryNoticesApart,
   noticeHistoryStartNote,
   type AlertHistoryMode,
 } from "../app/alert-history-mode";
@@ -48,14 +50,19 @@ import { CompactImpactLocation, ImpactCardMapButton, formatCause } from "./Impac
 import { alertHistoryPreviewId, type AlertHistoryMapTarget } from "../app/alert-history-map-target";
 import type { PreparedSurfaceIndex } from "../app/surface-search";
 import { useSurfaceSearchIndex } from "../hooks/useSurfaceSearchIndexes";
+import { useControlReflow } from "../hooks/useControlReflow";
+import { prefersReducedMotion } from "./disclosure-motion";
 import { DelayIcon } from "./DelayIcon";
+import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { DropdownMenuPortal } from "./DropdownMenuPortal";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { NoticeRouteBadge, NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import {
+  ADVISORY_EVENT_TYPE,
   ALL_LINES_VALUE,
+  ALL_NOTICES_VALUE,
   ALL_TYPES_VALUE,
   MOST_RECENT_SORT_VALUE,
   SORT_ACTIVE_FIRST,
@@ -83,6 +90,7 @@ import {
   formatAlertTypeName,
   isNoticeEventType,
   isNoticeIncident,
+  listedAsNotice,
   normalizeEventTypeKey,
   type AlertHistoryStatusFilter,
   type AlertHistoryViewItem,
@@ -90,11 +98,17 @@ import {
 
 import {
   affectedStationLabel,
+  closureInEffect,
+  closureLength,
+  closureSummary,
   historyCategory,
   historyCause,
   historyChangedFields,
+  historyDescribedEvent,
   historyDescription,
+  historyEventTone,
   historyEventsNewestFirst,
+  historyPreviousEvent,
   historyStatusLabel,
   noticeHistoryFacts,
   noticeHistoryPlace,
@@ -119,6 +133,10 @@ const FILTERS: Array<{ value: AlertHistoryStatusFilter; label: string }> = [
 function renderTypeOptionIcon(value: string) {
   if (value === ALL_TYPES_VALUE) {
     return <Layers size={13} className="text-slate-400 shrink-0" aria-hidden="true" />;
+  }
+  // Not the same icon: phones cut both labels to "All…".
+  if (value === ALL_NOTICES_VALUE) {
+    return <Megaphone size={13} className="text-slate-400 shrink-0" aria-hidden="true" />;
   }
   return renderEventTypeIcon(value);
 }
@@ -220,11 +238,19 @@ type SavedHistoryView = {
   pagination: { key: string; visibleCount: number };
   history: AlertHistoryIncident[];
   historyWindow: HistoryWindow;
-  loadedQuery: string | null;
+  loaded: LoadedHistory | null;
   /** The card at the top of the list and how far it sat above the list's top edge. */
   scrollAnchor: { key: string; offset: number } | null;
 };
 let savedHistoryView: SavedHistoryView | null = null;
+
+/** The request the listed records answer. */
+type LoadedHistory = { network: NetworkId; period: AlertHistoryPeriod; mode: AlertHistoryMode };
+
+/** A switched list fades out for this long (alert-history.css) before the next one replaces it. */
+const LIST_EXIT_MS = 120;
+/** A request still out after this long shows the loading message. */
+const SLOW_REQUEST_MS = 400;
 
 type HistoryWindow = {
   since: string;
@@ -237,6 +263,10 @@ type HistoryWindow = {
 /** The mode of the list being returned to (Back), for the panel's selector. */
 export function restoredAlertHistoryMode(network: NetworkId): AlertHistoryMode | null {
   return savedHistoryView?.network === network ? savedHistoryView.mode : null;
+}
+
+function historyQuery({ network, period, mode }: LoadedHistory) {
+  return `${network}:${period}:${mode}`;
 }
 
 export function AlertHistoryTimeline({
@@ -276,17 +306,31 @@ export function AlertHistoryTimeline({
   const [history, setHistory] = useState<AlertHistoryIncident[]>(restored?.history ?? []);
   const [historyWindow, setHistoryWindow] = useState<HistoryWindow>(restored?.historyWindow ?? { since: "", until: "" });
   const [pagination, setPagination] = useState(restored?.pagination ?? { key: "", visibleCount: HISTORY_PAGE_SIZE });
-  const [loadedQuery, setLoadedQuery] = useState<string | null>(restored?.loadedQuery ?? null);
+  const [loaded, setLoaded] = useState<LoadedHistory | null>(restored?.loaded ?? null);
+  const [slow, setSlow] = useState(false);
+  const [clockMs, setClockMs] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => setClockMs(Date.now());
+    update();
+    const timer = window.setInterval(update, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const untilMs = historyWindow.until ? Date.parse(historyWindow.until) : Number.NaN;
+  const effectiveNowMs = clockMs !== null
+    ? (Number.isFinite(untilMs) && Math.abs(clockMs - untilMs) > 60 * 60 * 1000 ? untilMs : clockMs)
+    : (Number.isFinite(untilMs) ? untilMs : null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const lineDropdownRef = useRef<HTMLDivElement>(null);
   const typeDropdownRef = useRef<HTMLDivElement>(null);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const captureControls = useControlReflow(controlsRef, scrollContainerRef, loaded);
   const scrollAnchorRef = useRef(restored?.scrollAnchor ?? null);
   const anchorFrameRef = useRef<number | null>(null);
   // Remember the list as it is, for when the rider comes back to it.
   const viewSnapshot: SavedHistoryView = {
     network, mode, period, filter, searchQuery, selectedLineId, selectedTypeId, selectedSortBy,
-    pagination, history, historyWindow, loadedQuery, scrollAnchor: null,
+    pagination, history, historyWindow, loaded, scrollAnchor: null,
   };
   const viewSnapshotRef = useRef(viewSnapshot);
   useLayoutEffect(() => {
@@ -343,12 +387,20 @@ export function AlertHistoryTimeline({
       : null;
   }, []);
 
-  const requestedQuery = `${network}:${period}:${mode}`;
+  const requestedQuery = historyQuery({ network, period, mode });
 
   useEffect(() => {
     let cancelled = false;
-    getAlertHistory(period, network, mode).then((result) => {
+    const shown = viewSnapshotRef.current.loaded;
+    const switching = shown?.network === network && historyQuery(shown) !== requestedQuery;
+    const listFaded = switching && scrollContainerRef.current && !prefersReducedMotion(scrollContainerRef.current)
+      ? new Promise((resolve) => window.setTimeout(resolve, LIST_EXIT_MS))
+      : null;
+    const slowTimer = window.setTimeout(() => setSlow(true), SLOW_REQUEST_MS);
+    Promise.all([getAlertHistory(period, network, mode), listFaded]).then(([result]) => {
+      window.clearTimeout(slowTimer);
       if (cancelled) return;
+      if (switching) captureControls();
       setHistory(result.data.incidents);
       setHistoryWindow({
         since: result.data.since,
@@ -356,22 +408,34 @@ export function AlertHistoryTimeline({
         noticeHistoryStartedAt: result.data.noticeHistoryStartedAt ?? null,
         fromBackend: result.source === "backend",
       });
-      setLoadedQuery(requestedQuery);
+      setLoaded({ network, period, mode });
+      setSlow(false);
     });
     return () => {
       cancelled = true;
+      window.clearTimeout(slowTimer);
+      setSlow(false);
     };
-  }, [mode, network, period, requestedQuery]);
+  }, [captureControls, mode, network, period, requestedQuery]);
 
-  const loading = loadedQuery !== requestedQuery;
+  const loading = !loaded || historyQuery(loaded) !== requestedQuery;
+  // Switching mode or period keeps the filters as they are until the new records
+  // arrive, then changes them once: blanking their counts in between made them
+  // flash. Another network's records, or a notification's search, are never held.
+  const held = loading && loaded?.network === network && focusSearch === "settled" ? loaded : null;
+  const unloaded = loading && !held;
+  const shownMode = held?.mode ?? mode;
+  const shownPeriod = held?.period ?? period;
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const searchIndex = useMemo(() => buildAlertHistorySearchIndex(history), [history]);
+  // GO/UP Rail lists its alerts until Type picks notices.
+  const noticesApart = alertHistoryNoticesApart(network, shownMode);
 
-  const lineCopy = alertHistoryLineFilterCopy(network, mode);
+  const lineCopy = alertHistoryLineFilterCopy(network, shownMode);
   const lineOptions = useMemo(() => buildAlertHistoryLineOptions(history, network).map((option) => (
     option.value === ALL_LINES_VALUE ? { ...option, label: lineCopy.allLabel } : option
   )), [history, lineCopy.allLabel, network]);
-  const typeOptions = useMemo(() => buildAlertHistoryTypeOptions(history, mode), [history, mode]);
+  const typeOptions = useMemo(() => buildAlertHistoryTypeOptions(history, shownMode, noticesApart), [history, noticesApart, shownMode]);
   const typeOptionsGrouped = alertHistoryTypeOptionsGrouped(typeOptions);
   const sortGroups = useMemo(() => buildAlertHistorySortGroups(), []);
   const sortOptions = useMemo(() => buildAlertHistorySortOptions(history), [history]);
@@ -392,6 +456,8 @@ export function AlertHistoryTimeline({
     }
   } else if (focusSearch !== "settled" && focusIncident) {
     setFocusSearch("settled");
+    // What is left of the notified alert may be an advisory, listed with the notices.
+    if (noticesApart && listedAsNotice(focusIncident)) setSelectedTypeId(ALL_NOTICES_VALUE);
   }
   const focusLineLabel = destination?.lineId
     ? lineOptions.find((option) => option.value === destination.lineId)?.label ?? null
@@ -423,7 +489,8 @@ export function AlertHistoryTimeline({
     since: historyWindow.since,
     until: historyWindow.until,
     network,
-  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, searchIndex, selectedLineId, selectedTypeId, selectedSortBy]);
+    noticesApart,
+  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, noticesApart, searchIndex, selectedLineId, selectedTypeId, selectedSortBy]);
 
   // Every menu count from one pass: refiltering per option made each keystroke
   // cost a pass for every line, route and type (plan 18 N7).
@@ -435,20 +502,21 @@ export function AlertHistoryTimeline({
     since: historyWindow.since,
     until: historyWindow.until,
     network,
-  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, searchIndex, selectedLineId, selectedTypeId]);
+    noticesApart,
+  }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, noticesApart, searchIndex, selectedLineId, selectedTypeId]);
 
   const countHistoryOption = (lineId: string, typeId: string) => {
-    if (loading) return undefined;
+    if (unloaded) return undefined;
     if (lineId === selectedLineId && typeId === selectedTypeId) return visibleItems.length;
     return lineId === selectedLineId ? optionCounts.type(typeId) : optionCounts.line(lineId);
   };
 
-  const statusOptions = FILTERS.map(option => ({ ...option, count: loading ? undefined : optionCounts.status[option.value] }));
+  const statusOptions = FILTERS.map(option => ({ ...option, count: unloaded ? undefined : optionCounts.status[option.value] }));
 
   const resultSetKey = [
     network,
-    mode,
-    period,
+    shownMode,
+    shownPeriod,
     filter,
     selectedLineId,
     selectedTypeId,
@@ -500,9 +568,13 @@ export function AlertHistoryTimeline({
     if (target && target.type !== "none") view?.(target);
   }, []);
 
-  const startNote = loading ? null : noticeHistoryStartNote({
+  const showLoading = unloaded || (held !== null && slow);
+  const noticeTypeSelected = noticesApart && typeOptions.some((option) => option.value === selectedTypeId && option.group === "notices");
+  const startNote = showLoading ? null : noticeHistoryStartNote({
     network,
-    mode,
+    mode: shownMode,
+    // Advisories are recorded with the rail alerts, so notice history's start says nothing of them.
+    notices: noticeTypeSelected && selectedTypeId !== ADVISORY_EVENT_TYPE,
     since: historyWindow.since,
     noticeHistoryStartedAt: historyWindow.noticeHistoryStartedAt,
     fromBackend: Boolean(historyWindow.fromBackend),
@@ -551,7 +623,12 @@ export function AlertHistoryTimeline({
           onDismiss={() => setTapNoticeDismissed(true)}
         />
       ) : null}
-      <div className="alert-history-controls" aria-label="Alert history filters">
+      <div
+        ref={controlsRef}
+        className="alert-history-controls"
+        aria-label="Alert history filters"
+        data-counts-stale={held && slow ? "true" : undefined}
+      >
         <div className="alert-history-chip-group" aria-label="History period">
           {PERIODS.map((option) => (
             <button
@@ -571,6 +648,7 @@ export function AlertHistoryTimeline({
             <button
               key={option.value}
               type="button"
+              data-reflow={`status-${option.value}`}
               className={`alert-history-filter-chip ${filter === option.value ? "active" : ""}`}
               onClick={() => setFilter(option.value)}
               aria-pressed={filter === option.value}
@@ -583,7 +661,7 @@ export function AlertHistoryTimeline({
           <FilterSearchRow active={Boolean(searchQuery || selectedLineId !== ALL_LINES_VALUE || selectedTypeId !== ALL_TYPES_VALUE || filter !== "all")} onReset={() => {
             setSearchQuery(""); setSelectedLineId(ALL_LINES_VALUE); setSelectedTypeId(ALL_TYPES_VALUE); setFilter("all");
           }}>
-          <label className="alert-history-search-field">
+          <label className="alert-history-search-field" data-reflow="search">
             <Search size={14} aria-hidden="true" />
             <input
               type="search"
@@ -787,19 +865,27 @@ export function AlertHistoryTimeline({
         ref={scrollContainerRef}
         className="alert-history-scroll"
         aria-label="Alert history incidents"
+        aria-busy={loading}
+        data-switching={held && !slow ? "true" : undefined}
         onScroll={() => {
           if (anchorFrameRef.current === null) anchorFrameRef.current = window.requestAnimationFrame(recordScrollAnchor);
         }}
       >
         {startNote ? <p className="alert-history-start-note">{startNote}</p> : null}
-        {loading ? (
+        {showLoading ? (
           <p className="notification-settings-message alert-history-loading" role="status">
             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
             Loading alert history...
           </p>
         ) : visibleItems.length === 0 ? (
           <p className="notification-settings-note alert-history-empty">
-            {alertHistoryEmptyMessage(network, mode, period, history.length > 0)}
+            {alertHistoryEmptyMessage(
+              network,
+              shownMode,
+              shownPeriod,
+              history.some((incident) => !noticesApart || listedAsNotice(incident) === noticeTypeSelected),
+              noticeTypeSelected,
+            )}
           </p>
         ) : (
           <>
@@ -807,7 +893,7 @@ export function AlertHistoryTimeline({
               shown={displayedItems.length}
               total={visibleItems.length}
               noun="incidents"
-              subject={alertHistoryModeSubject(network, mode, visibleItems.length)}
+              subject={alertHistoryModeSubject(network, shownMode, visibleItems.length, noticeTypeSelected)}
             />
             <ol className="alert-history-list" aria-busy={searchQuery !== deferredSearchQuery}>
               {displayedItems.map((item) => {
@@ -825,6 +911,7 @@ export function AlertHistoryTimeline({
                   viewing={viewedPreviewId !== null && viewedPreviewId === alertHistoryPreviewId(item.incident)}
                   onView={viewIncident}
                   onClearView={clearView}
+                  nowMs={effectiveNowMs}
                 />
                 );
               })}
@@ -859,6 +946,7 @@ const HistoryIncident = memo(function HistoryIncident({
   viewing = false,
   onView,
   onClearView,
+  nowMs = null,
 }: AlertHistoryViewItem & {
   /** GO/UP: notice routes read as GO/UP lines and GO Bus badges. */
   regional?: boolean;
@@ -872,20 +960,38 @@ const HistoryIncident = memo(function HistoryIncident({
   viewing?: boolean;
   onView?: (incident: AlertHistoryIncident) => void;
   onClearView?: () => void;
+  nowMs?: number | null;
 }) {
   const [lifecycleExpanded, setLifecycleExpanded] = useState(
     incident.events.length <= COLLAPSED_LIFECYCLE_THRESHOLD,
   );
   const time = latestEvent.happenedAt ?? incident.latestEventAt ?? incident.clearedAt ?? incident.firstSeenAt ?? "";
   const title = compactHistoryTitle(incident);
-  const description = historyDescription(latestEvent);
+  const planned = Boolean(incident.plannedAdvisory);
+  const describedEvent = historyDescribedEvent(incident, latestEvent);
+  const description = describedEvent ? historyDescription(describedEvent) : "";
   const cause = historyCause(incident.cause);
   const category = historyCategory(incident);
   const events = historyEventsNewestFirst(incident.events);
   const latestState = historyLifecycleTone(incident.latestState || latestEvent.state);
-  const statusLabel = historyStatusLabel(incident, latestState);
+  const statusLabel = historyStatusLabel(incident, latestState, nowMs);
+  const inEffectNow = planned && closureInEffect(incident, nowMs);
+  const limitedInEffect = inEffectNow && (
+    (incident.closures ?? []).some((c) => !c.endedAt && c.eventType === "limited-service")
+    || incident.plannedSchedule?.serviceEffect === "limited-service"
+  );
+  const plannedStatusClass = !planned || latestState === "cleared"
+    ? ""
+    : statusLabel === "In Effect"
+      ? ` is-planned-in-effect${limitedInEffect ? " is-limited-service" : ""}`
+      : statusLabel === "In Progress"
+        ? " is-planned-in-progress"
+        : statusLabel === "Upcoming"
+          ? " is-planned-upcoming"
+          : "";
   const notice = isNoticeIncident(incident);
   const noticePlace = notice ? noticeHistoryPlace(incident) : null;
+  const closures = planned ? closureSummary(incident.closures) : null;
   const facts = [
     ...(notice ? noticeHistoryFacts(incident) : []),
     incident.displayDirection ? { label: "Direction", value: incident.displayDirection } : null,
@@ -929,9 +1035,16 @@ const HistoryIncident = memo(function HistoryIncident({
           ) : null}
           <div className="alert-history-heading-badges">
             <HistoryAlertType eventType={incident.eventType} />
-            <span className={`alert-history-status-label alert-history-status-${latestState}`}>
+            {(incident.alsoEventTypes ?? []).map((eventType) => <HistoryAlertType key={eventType} eventType={eventType} />)}
+            <span className={`alert-history-status-label alert-history-status-${latestState}${plannedStatusClass}`}>
               {latestState === "cleared" ? (
                 <Check size={12} aria-hidden="true" />
+              ) : planned && statusLabel === "In Effect" ? (
+                <AlertTriangle size={13} aria-hidden="true" />
+              ) : planned && statusLabel === "In Progress" ? (
+                <Activity size={13} aria-hidden="true" />
+              ) : planned ? (
+                <Clock3 size={13} aria-hidden="true" />
               ) : latestState === "updated" ? (
                 <Activity size={13} aria-hidden="true" />
               ) : (
@@ -956,13 +1069,29 @@ const HistoryIncident = memo(function HistoryIncident({
         </div>
         <strong className="alert-history-title">{title}</strong>
         {description ? <p className="alert-history-description">{description}</p> : null}
-        {facts.length > 0 || (cleared && incident.durationMinutes !== null) ? <div className="alert-history-fact-grid" aria-label="Alert summary">
+        {planned ? (
+          <PlannedAdvisoryProgress
+            incident={incident}
+            compact
+            nowOverride={nowMs ?? undefined}
+          />
+        ) : null}
+        {facts.length > 0 || closures || (cleared && incident.durationMinutes !== null) ? <div className="alert-history-fact-grid" aria-label="Alert summary">
           {facts.map((fact) => (
             <span className="alert-history-fact" key={fact.label}>
               <span>{fact.label}</span>
               <strong>{fact.value}</strong>
             </span>
           ))}
+          {closures ? (
+            <span className="alert-history-fact alert-history-duration">
+              <span>{closures.label}</span>
+              <strong>
+                <Clock3 size={13} aria-hidden="true" />
+                {closures.value}
+              </strong>
+            </span>
+          ) : null}
           {cleared && incident.durationMinutes !== null ? (
             <span className="alert-history-fact alert-history-duration">
               <span>Duration</span>
@@ -990,9 +1119,11 @@ const HistoryIncident = memo(function HistoryIncident({
           </summary>
           <ol data-multiple={events.length > 1 ? "true" : undefined}>
             {events.map((event, index) => {
-              const tone = historyLifecycleTone(event.state);
+              const tone = historyEventTone(event, planned);
               const nextEvent = events[index + 1];
-              const nextTone = nextEvent ? historyLifecycleTone(nextEvent.state) : null;
+              const nextTone = nextEvent ? historyEventTone(nextEvent, planned) : null;
+              const changedFields = historyChangedFields(event, historyPreviousEvent(events, index, planned));
+              const length = closureLength(incident.closures, event);
               return (
                 <li
                   key={event.id}
@@ -1006,14 +1137,15 @@ const HistoryIncident = memo(function HistoryIncident({
                       <div className="alert-history-spine-line" />
                     </div>
                   ) : null}
-                  <span>{formatHistoryStatusLabel(event.label)}</span>
+                  <span>
+                    {formatHistoryStatusLabel(event.label)}
+                    {length ? <span className="alert-history-closure-length">{length}</span> : null}
+                  </span>
                   <HistoryTimestamp timestamp={event.happenedAt} />
                   <details className="alert-history-snapshot">
                     <summary>
                       Source details
-                      {historyChangedFields(event, nextEvent).length > 0
-                        ? ` · Changed: ${historyChangedFields(event, nextEvent).join(", ")}`
-                        : ""}
+                      {changedFields.length > 0 ? ` · Changed: ${changedFields.join(", ")}` : ""}
                     </summary>
                     <strong>{event.title}</strong>
                     {historyDescription(event) ? <p className="alert-history-description">{historyDescription(event)}</p> : null}

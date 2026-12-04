@@ -121,7 +121,7 @@ export function MobileLegend({
     if (delayCount > 0) impacts.push({ count: delayCount, kind: "delay", label: "delay" });
     if (zoneCount > 0) impacts.push({ count: zoneCount, kind: "reduced-speed-zone", label: "reduced speed zone" });
     if (closureCount > 0) impacts.push({ count: closureCount, kind: "planned-closure", label: "planned advisory" });
-    if (noticeCount > 0) impacts.push({ count: noticeCount, kind: "service-notice", label: "unverified notice" });
+    if (noticeCount > 0) impacts.push({ count: noticeCount, kind: "service-notice", label: "possible impact" });
 
     return {
       ...line,

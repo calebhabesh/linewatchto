@@ -1,4 +1,5 @@
 import type { AlertHistoryMode } from "./alert-history-mode.ts";
+import type { PlannedScheduledWindow } from "./linewatch-data.ts";
 import type { NetworkId } from "./regional-data";
 
 export type AlertHistoryPeriod = "today" | "7d" | "30d";
@@ -54,6 +55,39 @@ export type AlertHistoryIncident = {
   url?: string | null;
   /** Listed when recording began: no opening time or duration is known. */
   beforeHistory?: boolean | null;
+  /**
+   * A TTC planned advisory, one record for every alert telling it: its events are the advisory's
+   * (`opened`, `updated`, `cleared`) and its closures' (`closure-started`, `-updated`, `-ended`).
+   */
+  plannedAdvisory?: boolean | null;
+  /** Kinds a planned advisory also counts as once a closure has run: `suspension`, `limited-service`. */
+  alsoEventTypes?: string[] | null;
+  /** The closure nights and weekends that have run or are running, newest first. */
+  closures?: AlertHistoryClosure[] | null;
+  /** Every alert a planned advisory tells, those in effect first. */
+  alertIds?: string[] | null;
+  /** Structured planned schedule (TTC exact windows or GO/UP service days) for progress indicators. */
+  plannedSchedule?: AlertHistoryPlannedSchedule | null;
+};
+
+export type AlertHistoryPlannedSchedule = {
+  /** "exact" (TTC clock windows) or "service-days" (GO/UP stated dates). */
+  windowPrecision: "exact" | "service-days" | string;
+  nightly: boolean;
+  serviceEffect?: string | null;
+  windowDates?: string | null;
+  windowHours?: string | null;
+  lastWindowEnd?: string | null;
+  windows: PlannedScheduledWindow[];
+};
+
+/** One closure of a planned advisory; no end or length while it is in effect. */
+export type AlertHistoryClosure = {
+  alertId: string;
+  eventType: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationMinutes: number | null;
 };
 
 export type AlertHistoryStop = { stopId: string | null; stopName: string | null };

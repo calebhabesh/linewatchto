@@ -26,9 +26,18 @@ export function alertHistoryModeName(network: NetworkId, mode: AlertHistoryMode)
   return mode === "rail" ? "Subway & LRT" : "Streetcar & Bus";
 }
 
-/** TTC `rail` is alerts only; GO/UP `rail` also lists train notices. */
-export function alertHistoryModeIncludesNotices(network: NetworkId, mode: AlertHistoryMode) {
-  return mode !== "rail" || network === "regional";
+/**
+ * GO/UP `rail` lists alerts or notices, never both: Metrolinx posts far more
+ * general notices than disruptions, and they would bury the alerts (owner,
+ * 2026-12-03). It opens on the alerts, as TTC's does; the Type menu has the notices.
+ */
+export function alertHistoryNoticesApart(network: NetworkId, mode: AlertHistoryMode) {
+  return network === "regional" && mode === "rail";
+}
+
+/** TTC `rail` is alerts only; GO/UP `rail` lists notices once Type picks them (`notices`). */
+export function alertHistoryModeIncludesNotices(network: NetworkId, mode: AlertHistoryMode, notices = false) {
+  return mode !== "rail" || (alertHistoryNoticesApart(network, mode) && notices);
 }
 
 function browserStorage(): ModeStorage {
@@ -85,12 +94,11 @@ export function initialAlertHistoryMode({ destinationMode = null, restoredMode =
 }
 
 /** What the mode lists, for summaries and empty states ("Streetcar & Bus notices"). */
-export function alertHistoryModeSubject(network: NetworkId, mode: AlertHistoryMode, count: number) {
+export function alertHistoryModeSubject(network: NetworkId, mode: AlertHistoryMode, count: number, notices = false) {
   const one = count === 1;
   if (mode === "all") return one ? "alert or notice" : "alerts and notices";
   const name = alertHistoryModeName(network, mode);
-  if (mode === "surface") return `${name} ${one ? "notice" : "notices"}`;
-  if (network === "regional") return `${name} ${one ? "alert or notice" : "alerts and notices"}`;
+  if (alertHistoryModeIncludesNotices(network, mode, notices)) return `${name} ${one ? "notice" : "notices"}`;
   return `${name} ${one ? "alert" : "alerts"}`;
 }
 
@@ -100,8 +108,14 @@ const PERIOD_PHRASES: Record<AlertHistoryPeriod, string> = {
   "30d": "in the last 30 days",
 };
 
-export function alertHistoryEmptyMessage(network: NetworkId, mode: AlertHistoryMode, period: AlertHistoryPeriod, filtered: boolean) {
-  const subject = mode === "all" ? "alerts or notices" : alertHistoryModeSubject(network, mode, 0).replace(" and ", " or ");
+export function alertHistoryEmptyMessage(
+  network: NetworkId,
+  mode: AlertHistoryMode,
+  period: AlertHistoryPeriod,
+  filtered: boolean,
+  notices = false,
+) {
+  const subject = mode === "all" ? "alerts or notices" : alertHistoryModeSubject(network, mode, 0, notices);
   return filtered
     ? `No ${subject} match the selected filters.`
     : `No ${subject} ${PERIOD_PHRASES[period]}.`;
@@ -110,17 +124,19 @@ export function alertHistoryEmptyMessage(network: NetworkId, mode: AlertHistoryM
 /**
  * Notice history started recording at a known time, without backfill: while
  * the period reaches back before it, say so. Null when the mode lists no
- * notices or the history didn't come from the backend.
+ * recorded notices (GO/UP Rail on its alerts, too) or the history didn't come
+ * from the backend.
  */
-export function noticeHistoryStartNote({ network, mode, since, noticeHistoryStartedAt, fromBackend, now }: {
+export function noticeHistoryStartNote({ network, mode, notices = false, since, noticeHistoryStartedAt, fromBackend, now }: {
   network: NetworkId;
   mode: AlertHistoryMode;
+  notices?: boolean;
   since: string;
   noticeHistoryStartedAt: string | null | undefined;
   fromBackend: boolean;
   now?: Date;
 }): string | null {
-  if (!fromBackend || !alertHistoryModeIncludesNotices(network, mode)) return null;
+  if (!fromBackend || !alertHistoryModeIncludesNotices(network, mode, notices)) return null;
   if (!noticeHistoryStartedAt) return "Notice history hasn't started recording yet.";
   const started = Date.parse(noticeHistoryStartedAt);
   const periodStart = Date.parse(since);

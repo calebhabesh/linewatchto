@@ -735,10 +735,11 @@ export function SurfaceNoticesPanel({
                     // As in Alert History: View sits beside the station and lines, top-aligned with
                     // them, under the category badge (each GO/UP card holds one notice).
                     <div className="regional-notice-heading px-3.5 pt-3 pb-2">
+                      {/* First, so it can float beside the rows that follow when the card has no View. */}
+                      {renderCategoryBadge(group.category, "regional-notice-category")}
                       <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         {group.routeType === "GO Bus" ? "GO Bus routes tagged by source" : group.notices[0].scheduleAnnouncement ? "Schedule Announcement" : "Station / Lines Affected"}
                       </p>
-                      {renderCategoryBadge(group.category, "regional-notice-category")}
                       {(group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement) || group.routeIds.length ? (
                         <div className="regional-notice-where">
                           {group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement ? (

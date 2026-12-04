@@ -510,6 +510,44 @@ class RegionalSurfaceServiceNoticeServiceTest {
     }
 
     @Test
+    void aClauseNoticeIsUpdatedWhenPostedAndLeavesOnceItsDatesPass() {
+        // Metrolinx still served this April notice in December; its clause card was stamped with each
+        // read, so it led the line's notices with "Active Apr 27 to Apr 28".
+        String body = "The elevator connecting the tunnel to the north platform will be out of service from "
+            + "April 27 at 9:00 until April 28 at 11:00 for repairs and will not be accessible to customers "
+            + "requiring a step-free path. Customers must travel through Port Credit GO or Union Station.";
+        OffsetDateTime april = OffsetDateTime.parse("2026-04-25T16:00:00Z");
+        OffsetDateTime december = OffsetDateTime.parse("2026-12-03T23:43:00Z");
+
+        assertThat(displayed(List.of(classified("M0000508874", "2026-04-24 15:51:27",
+            "Elevator back in service", body, "LW", april)), april)).singleElement().satisfies(notice -> {
+            assertThat(notice.detail().title()).isEqualTo("Advisory — Elevator back in service");
+            assertThat(notice.detail().updatedAt()).isEqualTo("2026-04-24T15:51:27-04:00");
+            assertThat(notice.detail().cause()).isEqualTo("Where or when unclear");
+        });
+        assertThat(displayed(List.of(classified("M0000508874", "2026-04-24 15:51:27",
+            "Elevator back in service", body, "LW", december)), december)).isEmpty();
+    }
+
+    @Test
+    void anElevatorClosureIsListedUnderAccessibilityOutagesOnly() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
+        String closure = """
+            {"Code":"M0000526074","PostedDateTime":"2026-12-02 13:56:16","SubjectEnglish":"Elevator closures",
+             "BodyEnglish":"The elevators are out of service, for major repairs and upgrades.",
+             "Category":"General Information","SubCategory":"Station General Information",
+             "Lines":[{"Code":"LE"}],"Stops":[{"Code":"%s"}]}
+            """;
+        assertThat(displayed(List.of(record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000526074",
+            closure.formatted("DA"))), seen)).isEmpty();
+        assertThat(displayed(List.of(classified(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000526075",
+            "2026-12-02 13:56:16", "Elevator closures", "The elevators are out of service.", "LE", seen)), seen))
+            .as("a closure naming no GO station is no outage, so it stays a notice").hasSize(1);
+        assertThat(displayed(List.of(record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000526074",
+            closure.formatted("00736"))), seen)).as("nor is one at a bus terminal").hasSize(1);
+    }
+
+    @Test
     void aNoticeListedInFullIsNotRepeatedByItsOwnClauses() {
         OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
         var listed = classified(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000533882", "2026-11-19 19:32:00",

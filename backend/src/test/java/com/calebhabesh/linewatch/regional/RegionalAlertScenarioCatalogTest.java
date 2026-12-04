@@ -55,7 +55,7 @@ class RegionalAlertScenarioCatalogTest {
         Scenario scenario = parse(fileName);
 
         List<RegionalNormalizedAlert> alerts = alertNormalizer.normalize(scenario.feed());
-        List<RegionalAccessibilityOutage> outages = outageNormalizer.normalize(scenario.sourceRecords());
+        List<RegionalAccessibilityOutage> outages = outageNormalizer.normalize(scenario.sourceRecords(), OffsetDateTime.now());
 
         assertThat(alerts).hasSize(expectedAlerts);
         assertThat(outages).hasSize(expectedOutages);

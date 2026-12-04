@@ -1,19 +1,27 @@
 package com.calebhabesh.linewatch.alert;
 
+import com.calebhabesh.linewatch.alert.AlertDashboardService.PlannedClosureDto.ScheduledWindow;
+import com.calebhabesh.linewatch.alert.AlertHistoryRepository.RegionalPlannedAlertMeta;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryEventDto;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryIncidentDto;
+import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryPlannedScheduleDto;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryResponse;
 import com.calebhabesh.linewatch.alert.AlertHistoryResponses.AlertHistoryStopDto;
 import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository;
 import com.calebhabesh.linewatch.noticehistory.NoticeHistoryReadRepository.NoticeHistoryRow;
+import com.calebhabesh.linewatch.regional.RegionalAdvisoryDelay;
+import com.calebhabesh.linewatch.regional.RegionalPlannedWork;
+import com.calebhabesh.linewatch.regional.RegionalServiceDateFormatter;
 import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService;
 import com.calebhabesh.linewatch.station.StationDisplayNameFormatter;
 import com.calebhabesh.linewatch.regional.RegionalNetworkCatalog;
 import com.calebhabesh.linewatch.ingestion.TtcSubwayClosureParser;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -43,22 +51,28 @@ public class AlertHistoryService {
     public static final String MODE_ALERTS = "alerts";
     static final String KIND_ALERT = "alert";
     static final String KIND_NOTICE = "notice";
+    /** A GO/UP notice whose place or time is unclear; Alert History lists it among the notices. */
+    static final String ADVISORY = "advisory";
     static final String NO_LONGER_LISTED = "No Longer Listed";
     /** A rail alert that opens this soon after a GO/UP notice ended took it over (a late reading). */
     static final Duration FOLD_GAP = Duration.ofMinutes(10);
 
     private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
+    private static final DateTimeFormatter SERVICE_DAY = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH);
+    private static final String TEXT_DATE_RANGE = "text-date-range";
     private static final int MAX_LIMIT = 5_000;
     private static final Pattern METROLINX_NUMBER = Pattern.compile("(?i)^M0*(\\d+)$");
 
     private final AlertHistoryRepository repository;
     private final NoticeHistoryReadRepository notices;
     private final Clock clock;
+    private final TtcPlannedAdvisoryHistory plannedAdvisories;
 
     public AlertHistoryService(AlertHistoryRepository repository, NoticeHistoryReadRepository notices, Clock clock) {
         this.repository = repository;
         this.notices = notices;
         this.clock = clock;
+        this.plannedAdvisories = new TtcPlannedAdvisoryHistory(repository);
     }
 
     public AlertHistoryResponse history(String requestedPeriod, Integer requestedLimit) {
@@ -88,10 +102,9 @@ public class AlertHistoryService {
 
         List<Listed> alerts = List.of();
         if (!MODE_SURFACE.equals(mode)) {
-            List<AlertHistoryRepository.AlertHistoryRow> rows = "regional".equals(network)
-                ? repository.findRegionalLifecycleRows(since, until, limit)
-                : repository.findLifecycleRows(since, until, limit);
-            alerts = group(rows, network);
+            alerts = "regional".equals(network)
+                ? group(repository.findRegionalLifecycleRows(since, until, limit), network)
+                : groupTtc(repository.findLifecycleRows(since, until, limit), since, until);
         }
         Set<String> noticeModes = switch (mode) {
             case MODE_ALL -> Set.of(MODE_RAIL, MODE_SURFACE);
@@ -103,6 +116,7 @@ public class AlertHistoryService {
             : groupNotices(notices.findOccurrenceRows(network, noticeModes, since, until, limit));
         if ("regional".equals(network) && !alerts.isEmpty()) {
             recordedNotices = withoutFolded(recordedNotices, alerts, until);
+            alerts = withRegionalPlannedSchedules(foldedCopies(alerts, until));
         }
 
         List<Listed> merged = new ArrayList<>(alerts);
@@ -163,6 +177,18 @@ public class AlertHistoryService {
             .toList();
     }
 
+    /** TTC rail alerts, each planned advisory told once ({@link TtcPlannedAdvisoryHistory}). */
+    private List<Listed> groupTtc(
+        List<AlertHistoryRepository.AlertHistoryRow> rows,
+        OffsetDateTime since,
+        OffsetDateTime until
+    ) {
+        return plannedAdvisories.incidents(rows, since, until,
+                found -> group(found, "ttc").stream().map(Listed::incident).toList()).stream()
+            .map(incident -> new Listed(incident, incident.events().getLast().happenedAt(), Set.of(), Set.of()))
+            .toList();
+    }
+
     private List<Listed> groupNotices(List<NoticeHistoryRow> rows) {
         Map<Long, List<NoticeHistoryRow>> byOccurrence = new LinkedHashMap<>();
         for (NoticeHistoryRow row : rows) {
@@ -206,6 +232,139 @@ public class AlertHistoryService {
                     && !notice.start().isAfter(alert.end(until))
                     && !alert.start().isAfter(notice.end(until).plus(FOLD_GAP))))
             .toList();
+    }
+
+    /**
+     * GO/UP copies of one disruption, one card each ({@link RegionalAlertHistoryCopies}). Notices
+     * were folded against every copy first. A card no reading could place is still a delay when its
+     * words report one ({@link RegionalAdvisoryDelay}); it ends as No Longer Listed all the same.
+     */
+    private List<Listed> foldedCopies(List<Listed> alerts, OffsetDateTime until) {
+        return RegionalAlertHistoryCopies.fold(alerts.stream().map(Listed::incident).toList(), until).stream()
+            .map(incident -> ADVISORY.equals(incident.eventType()) && incident.events().stream().anyMatch(event ->
+                RegionalAdvisoryDelay.reported(event.title(), event.description(), incident.lineId()))
+                ? incident.withEventType("delay") : incident)
+            .map(incident -> new Listed(incident, incident.events().getLast().happenedAt(),
+                metrolinxNumbers(List.of(incident.sourceId())), texts(incident)))
+            .toList();
+    }
+
+    /**
+     * Enriches GO/UP planned closures in Alert History with their service-day schedule so cards can
+     * show honest day-level progress without inventing clock precision or trusting posted periods.
+     */
+    private List<Listed> withRegionalPlannedSchedules(List<Listed> alerts) {
+        List<String> candidateIds = alerts.stream()
+            .map(Listed::incident)
+            .filter(incident -> "planned-closure".equals(incident.eventType()) || "suspension".equals(incident.eventType()))
+            .map(AlertHistoryIncidentDto::alertId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+        if (candidateIds.isEmpty()) {
+            return alerts;
+        }
+        Map<String, RegionalPlannedAlertMeta> metaById = repository.findRegionalPlannedAlertMeta(candidateIds);
+        if (metaById.isEmpty()) {
+            return alerts;
+        }
+        Set<String> linesWithDatedWindows = new LinkedHashSet<>();
+        for (RegionalPlannedAlertMeta meta : metaById.values()) {
+            if (hasDatedRegionalWindow(meta) && meta.lineId() != null) {
+                linesWithDatedWindows.add(meta.lineId());
+            }
+        }
+        List<RegionalPlannedAlertMeta> activeLineDisruptions = linesWithDatedWindows.isEmpty()
+            ? List.of()
+            : repository.findActiveRegionalLineDisruptions(linesWithDatedWindows);
+
+        return alerts.stream().map(listed -> {
+            AlertHistoryIncidentDto incident = listed.incident();
+            if (!"planned-closure".equals(incident.eventType()) && !"suspension".equals(incident.eventType())) {
+                return listed;
+            }
+            RegionalPlannedAlertMeta meta = metaById.get(incident.alertId());
+            boolean isPlanned = "planned-closure".equals(incident.eventType())
+                || (meta != null && RegionalPlannedWork.planned(
+                    meta.publishedAt(), meta.activePeriodStart(), meta.title(), meta.description(), meta.cause()));
+            if (!isPlanned) {
+                return listed;
+            }
+            AlertHistoryPlannedScheduleDto schedule = meta != null && hasDatedRegionalWindow(meta)
+                ? regionalServiceDaySchedule(meta, activeLineDisruptions)
+                : null;
+            // A day-of copy with only a posted period keeps no schedule and stays a regular suspension card.
+            if (schedule == null && !"planned-closure".equals(incident.eventType())) {
+                return listed;
+            }
+            return new Listed(
+                incident.withPlannedSchedule(Boolean.TRUE, schedule),
+                listed.start(),
+                listed.metrolinxNumbers(),
+                listed.texts()
+            );
+        }).toList();
+    }
+
+    private static boolean hasDatedRegionalWindow(RegionalPlannedAlertMeta meta) {
+        return TEXT_DATE_RANGE.equals(meta.activePeriodBasis())
+            && meta.activePeriodStart() != null
+            && meta.activePeriodEnd() != null
+            && meta.activePeriodEnd().isAfter(meta.activePeriodStart());
+    }
+
+    private static AlertHistoryPlannedScheduleDto regionalServiceDaySchedule(
+        RegionalPlannedAlertMeta meta,
+        List<RegionalPlannedAlertMeta> activeLineDisruptions
+    ) {
+        OffsetDateTime start = meta.activePeriodStart();
+        OffsetDateTime end = meta.activePeriodEnd();
+        LocalDate first = start.atZoneSameInstant(TORONTO_ZONE).toLocalDate();
+        LocalDate last = RegionalServiceDateFormatter.lastServiceDay(end);
+        if (last.isBefore(first)) {
+            return null;
+        }
+        String dates = first.equals(last)
+            ? SERVICE_DAY.format(first)
+            : SERVICE_DAY.format(first) + " – " + SERVICE_DAY.format(last);
+        boolean timedEnd = RegionalServiceDateFormatter.endTime(end) != null;
+        String hours = timedEnd ? "Until " + RegionalServiceDateFormatter.clock(end) : "All Day";
+        OffsetDateTime lastWindowEnd = followedOnRegionalLine(meta, activeLineDisruptions) ? null : end;
+        return new AlertHistoryPlannedScheduleDto(
+            "service-days",
+            false,
+            "suspension",
+            dates,
+            hours,
+            lastWindowEnd,
+            List.of(new ScheduledWindow(start, end, null, null, "suspension"))
+        );
+    }
+
+    private static boolean followedOnRegionalLine(
+        RegionalPlannedAlertMeta meta,
+        List<RegionalPlannedAlertMeta> activeLineDisruptions
+    ) {
+        OffsetDateTime end = meta.activePeriodEnd();
+        if (end == null || meta.lineId() == null) return true;
+        OffsetDateTime returnDayEnds = end.atZoneSameInstant(TORONTO_ZONE).toLocalDate().plusDays(1)
+            .atStartOfDay(TORONTO_ZONE).toOffsetDateTime();
+        return activeLineDisruptions.stream()
+            .filter(other -> !meta.id().equals(other.id()) && meta.lineId().equals(other.lineId()))
+            .filter(other -> !isLikelyDayOfCopyOf(other, meta))
+            .anyMatch(other -> (other.activePeriodStart() == null || other.activePeriodStart().isBefore(returnDayEnds))
+                && (other.activePeriodEnd() == null || other.activePeriodEnd().isAfter(end)));
+    }
+
+    private static boolean isLikelyDayOfCopyOf(RegionalPlannedAlertMeta other, RegionalPlannedAlertMeta announced) {
+        return !TEXT_DATE_RANGE.equals(other.activePeriodBasis())
+            && "suspension".equals(other.impactKind())
+            && RegionalPlannedWork.planned(
+                other.publishedAt(), other.activePeriodStart(), other.title(), other.description(), other.cause())
+            && !RegionalPlannedWork.announcedAhead(other.publishedAt(), other.activePeriodStart())
+            && other.activePeriodStart() != null
+            && other.activePeriodStart().isBefore(announced.activePeriodEnd())
+            && (other.activePeriodEnd() == null || other.activePeriodEnd().isAfter(announced.activePeriodStart()));
     }
 
     private AlertHistoryIncidentDto noticeIncident(List<NoticeHistoryRow> rows) {
@@ -298,7 +457,7 @@ public class AlertHistoryService {
         return "TTC Live Alerts";
     }
 
-    private static Set<String> metrolinxNumbers(List<String> sourceIds) {
+    static Set<String> metrolinxNumbers(List<String> sourceIds) {
         Set<String> numbers = new LinkedHashSet<>();
         for (String sourceId : sourceIds) {
             if (sourceId == null || sourceId.isBlank()) continue;
@@ -347,7 +506,7 @@ public class AlertHistoryService {
             latest.lineId(),
             regionalRoute == null ? latest.lineNumber() : regionalRoute.number(),
             regionalRoute == null ? latest.lineName() : regionalRoute.name(),
-            eventType(latest),
+            eventType(rows),
             firstNonBlank(latest.title(), eventLabel(latest)),
             location(latest),
             displayDirection(latest.direction()),
@@ -417,6 +576,11 @@ public class AlertHistoryService {
         );
     }
 
+    /** The latest kind, or the disruption it was before what is left of it became an advisory. */
+    private String eventType(List<AlertHistoryRepository.AlertHistoryRow> rows) {
+        return rows.stream().map(this::eventType).filter(type -> !ADVISORY.equals(type)).findFirst().orElse(ADVISORY);
+    }
+
     private String eventType(AlertHistoryRepository.AlertHistoryRow row) {
         return firstNonBlank(row.eventType(), row.impactKind(), "service-alert");
     }
@@ -440,7 +604,7 @@ public class AlertHistoryService {
             case "opened" -> "Alert opened";
             case "updated" -> "Alert updated";
             // An advisory never stopped service, so its end isn't a restoration.
-            case "cleared" -> "advisory".equals(row.impactKind()) ? NO_LONGER_LISTED : "Service restored";
+            case "cleared" -> ADVISORY.equals(row.impactKind()) ? NO_LONGER_LISTED : "Service restored";
             default -> "Alert event";
         };
     }

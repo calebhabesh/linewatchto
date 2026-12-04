@@ -41,7 +41,7 @@ describe("alert history timeline UI", () => {
     assert.match(panelSource, /network: NetworkId/);
     assert.match(panelSource, /<AlertHistoryTimeline network=\{network\}/);
     assert.match(timelineSource, /getAlertHistory\(period, network, mode\)/);
-    assert.match(timelineSource, /const requestedQuery = `\$\{network\}:\$\{period\}:\$\{mode\}`/);
+    assert.match(timelineSource, /const requestedQuery = historyQuery\(\{ network, period, mode \}\)/);
     assert.match(shellSource, /<AlertHistoryPanel[\s\S]*network=\{selectedNetwork\}/);
   });
 
@@ -124,7 +124,7 @@ describe("alert history timeline UI", () => {
   });
 
   it("uses a stable latest-state badge instead of changing the card for a filter", () => {
-    assert.match(timelineSource, /historyStatusLabel\(incident, latestState\)/);
+    assert.match(timelineSource, /historyStatusLabel\(incident, latestState(?:, nowMs)?\)/);
     assert.match(timelineSource, /incident\.latestState \|\| latestEvent\.state/);
     assert.match(timelineSource, /alert-history-status-\$\{latestState\}/);
   });
@@ -177,9 +177,7 @@ describe("alert history timeline UI", () => {
   });
 
   it("adds status-colored dots to lifecycle events", () => {
-    assert.match(timelineSource, /historyLifecycleTone\(event\.state\)/);
-    assert.match(timelineSource, /state === "cleared"/);
-    assert.match(timelineSource, /state === "opened"/);
+    assert.match(timelineSource, /historyEventTone\(event, planned\)/);
     assert.match(cssSource, /\.alert-history-lifecycle-event::before/);
     assert.match(cssSource, /\.alert-history-lifecycle-opened::before/);
     assert.match(cssSource, /\.alert-history-lifecycle-cleared::before/);

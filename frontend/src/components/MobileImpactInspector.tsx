@@ -2,6 +2,7 @@
 
 import { serviceEffectLabel } from "../app/alert-categories";
 import { NightlyBadge, PlannedEffectBadge } from "./PlannedEffectBadge";
+import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 import { PlannedAdvisorySchedule } from "./PlannedAdvisorySchedule";
 import { plannedAdvisorySchedule, type PlannedScheduleView } from "../app/planned-advisory-schedule";
 
@@ -10,7 +11,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Bus, ChevronDown, ChevronUp, Cons
 import type { DashboardData } from "../app/DataContext";
 import { impactDirectionLabel } from "../app/entire-line";
 import { useDashboardData } from "../app/DataContext";
-import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
+import type { ImpactKind, ImpactSelection, PlannedClosure } from "../app/linewatch-data";
 import type { AccountCommutePathPreview } from "../app/commute-data";
 import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
@@ -52,6 +53,7 @@ type SelectedImpactDetails = {
   closureTimeLabel?: string;
   serviceEffect?: "suspension" | "delay" | "limited-service" | null;
   plannedSchedule?: PlannedScheduleView | null;
+  plannedClosure?: PlannedClosure | null;
   startedAt?: string | null;
   updatedAt?: string | null;
   updatedAgo?: string | null;
@@ -132,6 +134,10 @@ export function getSelectedImpactDetails(
       reason: alert.reason,
       targetRemoval: alert.targetRemoval,
       relatedPlannedClosureId: relatedPlannedClosureId(alert, data.plannedClosures),
+      plannedClosure: (() => {
+        const id = relatedPlannedClosureId(alert, data.plannedClosures);
+        return id ? data.plannedClosures.find((item) => item.id === id) ?? null : null;
+      })(),
       leadingRows: plannedAdvisoryWindowRows(relatedPlannedClosureId(alert, data.plannedClosures), data.plannedClosures),
       segmentIds: alert.affectedSegmentIds ?? [],
     };
@@ -159,6 +165,9 @@ export function getSelectedImpactDetails(
         cause: delay.cause,
         shuttle: delay.shuttle,
         relatedPlannedClosureId: delay.relatedPlannedClosureId,
+        plannedClosure: delay.relatedPlannedClosureId
+          ? data.plannedClosures.find((item) => item.id === delay.relatedPlannedClosureId) ?? null
+          : null,
         leadingRows: plannedAdvisoryWindowRows(delay.relatedPlannedClosureId, data.plannedClosures),
         segmentIds: delay.affectedSegmentIds ?? [],
       };
@@ -189,6 +198,10 @@ export function getSelectedImpactDetails(
       reason: alertDelay.reason,
       targetRemoval: alertDelay.targetRemoval,
       relatedPlannedClosureId: relatedPlannedClosureId(alertDelay, data.plannedClosures),
+      plannedClosure: (() => {
+        const id = relatedPlannedClosureId(alertDelay, data.plannedClosures);
+        return id ? data.plannedClosures.find((item) => item.id === id) ?? null : null;
+      })(),
       leadingRows: plannedAdvisoryWindowRows(relatedPlannedClosureId(alertDelay, data.plannedClosures), data.plannedClosures),
       segmentIds: alertDelay.affectedSegmentIds ?? [],
     };
@@ -307,6 +320,7 @@ export function getSelectedImpactDetails(
     reason: closure.reason,
     targetRemoval: closure.targetRemoval,
     plannedSchedule: schedule,
+    plannedClosure: closure,
     leadingRows: schedule ? undefined : [
       {
         label: "Advisory Dates",
@@ -500,6 +514,14 @@ export function MobileImpactInspector({
           onSelectImpact={onSelectImpact}
           label="Overlap:"
         />
+
+        {showDetailedMetadata && details.plannedClosure ? (
+          <PlannedAdvisoryProgress
+            closure={details.plannedClosure}
+            offline={Boolean(data.snapshot)}
+            hideFooter={Boolean(details.plannedSchedule)}
+          />
+        ) : null}
 
         {showDetailedMetadata && details.plannedSchedule ? <PlannedAdvisorySchedule schedule={details.plannedSchedule} /> : null}
 
