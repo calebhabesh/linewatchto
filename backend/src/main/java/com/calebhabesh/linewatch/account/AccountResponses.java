@@ -224,9 +224,14 @@ public final class AccountResponses {
      * {@code transferPoints}: where a cross-network commute can change between GO/UP and the TTC,
      * for the route editor's Change At choice.
      */
-    public record SavedCommuteListResponse(List<SavedCommuteResponse> commutes, List<TransferPointResponse> transferPoints) {
+    /** {@code lineNotices}: for the lines of every GO/UP route, when a commute rides one (RegionalCommuteLineNotices). */
+    public record SavedCommuteListResponse(
+        List<SavedCommuteResponse> commutes,
+        List<TransferPointResponse> transferPoints,
+        List<CommuteResponses.LineNoticeResponse> lineNotices
+    ) {
         public SavedCommuteListResponse(List<SavedCommuteResponse> commutes) {
-            this(commutes, List.of());
+            this(commutes, List.of(), List.of());
         }
     }
 

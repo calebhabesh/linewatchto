@@ -205,15 +205,15 @@ test.describe("Notice View", () => {
     await expect(mapSurface(page)).not.toHaveAttribute("data-surface-selection-layers");
   });
 
-  test("a route-wide notice selects the route, and an undrawn one is Not on Map", async ({ page, isMobile }) => {
+  test("a route-wide notice selects the route, and an undrawn one has no View", async ({ page, isMobile }) => {
     await stubTtcNotices(page, [ROUTE_ONLY, NOT_DRAWN]);
     const geoMap = await openMap(page, "ttc");
     await openNotices(page, isMobile);
 
-    const none = action(page, "not-drawn");
-    await expect(none).toHaveText("Not on Map");
-    await expect(none).toHaveAttribute("title", /^In TTC's current schedule, but none of its trips are drawn/);
-    await expect(none).toBeDisabled();
+    // Once the stop index is in, a notice with nothing to frame drops its waiting View.
+    await expect(list(page).getByText(NOT_DRAWN.title, { exact: true })).toBeVisible();
+    await expect(action(page, "route-only")).toBeEnabled();
+    await expect(page.locator('[data-notice-map-action="not-drawn"]')).toHaveCount(0);
 
     await action(page, "route-only").click();
     await expect(mapSurface(page)).toHaveAttribute("data-surface-selection-layers", /transit-bus-selected-line/, { timeout: 15_000 });
@@ -309,14 +309,17 @@ test.describe("Notice View", () => {
     await expect(list(page)).toBeVisible();
   });
 
-  test("GO/UP: a GO Bus notice selects its route and a rail notice has No Map Location", async ({ page, request, isMobile }) => {
+  test("GO/UP: a GO Bus notice selects its route and a rail notice has no View", async ({ page, request, isMobile }) => {
     await setStubMode(request, "regional-live");
     const geoMap = await openMap(page, "regional");
     await openNotices(page, isMobile);
+    const tab = (name: string) => page.getByRole("group", { name: "GO / UP notice content" }).getByRole("button", { name: new RegExp(`^${name}`) });
 
-    await expect(action(page, "regional-notice-smoke")).toHaveText("No Map Location");
-    await expect(action(page, "regional-notice-smoke")).toBeDisabled();
+    await tab("Train & Station").click();
+    await expect(list(page).getByText("Barrie station construction notice")).toBeVisible();
+    await expect(page.locator('[data-notice-map-action="regional-notice-smoke"]')).toHaveCount(0);
 
+    await tab("GO Bus").click();
     await action(page, "regional-go-bus-notice-smoke").click();
     await expect(mapSurface(page)).toHaveAttribute("data-surface-selection-layers", /selected-line/, { timeout: 15_000 });
     await expect(geoMap).not.toHaveAttribute("data-go-buses", "on");
@@ -324,6 +327,7 @@ test.describe("Notice View", () => {
       await expect(strip(page)).toContainText("31");
       await strip(page).getByRole("button", { name: /Back to notices/ }).click();
       await expect(list(page)).toBeVisible();
+      await expect(tab("GO Bus")).toHaveAttribute("aria-pressed", "true");
     } else {
       await action(page, "regional-go-bus-notice-smoke").click();
     }

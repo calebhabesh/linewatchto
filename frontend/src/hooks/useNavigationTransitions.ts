@@ -24,9 +24,11 @@ import {
 import { popViewHistory, pushViewHistory } from "../app/view-navigation";
 import type { ImpactSelection } from "../app/linewatch-data";
 import type { NetworkId } from "../app/regional-data";
+import type { RegionalNoticeContent } from "../app/surface-notice-data";
 import type { AccountCommutePathPreview } from "../app/commute-data";
 import { pathPreviewCommuteId, pathPreviewReturnView } from "../app/path-preview";
 import { currentBrowserLocalPath } from "../components/account-dialog-state";
+import type { LineImpactCategory } from "../components/LineImpactsPanel";
 import { skipNextImpactCardGlow } from "./useScrollSelectedImpactCard";
 import { captureStationPanelPosition, STATION_PANEL_SCROLL_SELECTOR, type StationPanelPosition } from "../app/station-panel-position";
 
@@ -112,11 +114,13 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
 
   // Feature launches & targets
   const [impactListLaunch, setImpactListLaunch] = useState({ lineId: null as string | null, requestId: 0 });
-  const [lineImpactLaunch, setLineImpactLaunch] = useState({ lineId: null as string | null, requestId: 0 });
+  const [lineImpactLaunch, setLineImpactLaunch] = useState({
+    lineId: null as string | null, requestId: 0, category: undefined as LineImpactCategory | undefined,
+  });
   const [accessibilityOutageTarget, setAccessibilityOutageTarget] = useState<AccessibilityOutageTarget | null>(null);
   const [surfaceNoticeInitialQuery, setSurfaceNoticeInitialQuery] = useState("");
   const [surfaceNoticeInitialId, setSurfaceNoticeInitialId] = useState<string | null>(null);
-  const [surfaceNoticeInitialContent, setSurfaceNoticeInitialContent] = useState<"notices" | "trip-changes">("notices");
+  const [surfaceNoticeInitialContent, setSurfaceNoticeInitialContent] = useState<RegionalNoticeContent>("bus");
 
   // Animation & transition states
   const [isClosingPanel, setIsClosingPanel] = useState(false);
@@ -776,8 +780,9 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   }, [navigateForward, onDesktopSidebarEnsureOpen]);
 
   // Open Line Impacts
-  const openLineImpacts = useCallback((lineId: string) => {
-    setLineImpactLaunch((current) => ({ lineId, requestId: current.requestId + 1 }));
+  // A category opens the panel on it: a line's Possible Impacts pill opens on those notices.
+  const openLineImpacts = useCallback((lineId: string, category?: LineImpactCategory) => {
+    setLineImpactLaunch((current) => ({ lineId, requestId: current.requestId + 1, category }));
     openImpactCategory("line-impacts", lineId);
   }, [openImpactCategory]);
 

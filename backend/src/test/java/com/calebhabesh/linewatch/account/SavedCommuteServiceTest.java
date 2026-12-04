@@ -13,6 +13,7 @@ import com.calebhabesh.linewatch.commute.CommutePathService;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.alert.AlertDashboardService;
 import com.calebhabesh.linewatch.regional.RegionalCommuteImpactService;
+import com.calebhabesh.linewatch.regional.RegionalCommuteLineNotices;
 import com.calebhabesh.linewatch.regional.RegionalCommutePathService;
 import com.calebhabesh.linewatch.station.StationEntity;
 import com.calebhabesh.linewatch.station.StationRepository;
@@ -593,6 +594,44 @@ class SavedCommuteServiceTest {
         when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
 
         return serviceWithRealImpactMatching.list(account).commutes().getFirst().outboundLeg().impact();
+    }
+
+    @Test
+    void theListCarriesLineNoticesOnlyForARiderOfGoOrUp() {
+        RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
+        RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);
+        RegionalCommuteLineNotices lineNotices = mock(RegionalCommuteLineNotices.class);
+        SavedCommuteService regionalService = new SavedCommuteService(
+            commuteRepository, stationRepository, commutePathService, commuteImpactService,
+            regionalPathService, regionalImpactService, lineNotices, clock
+        );
+        when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of());
+
+        assertThat(regionalService.list(account).lineNotices()).isEmpty();
+        verify(lineNotices, never()).current();
+
+        CommuteResponses.PathResponse path = new CommuteResponses.PathResponse(
+            "available", List.of("bloor", "pearson-airport"), List.of("segment-up-bloor-mount-dennis"), List.of(),
+            List.of("regional-up"), List.of(), 900, "regional-topology-estimate", "Default regional route"
+        );
+        CommuteResponses.ImpactResponse clear = new CommuteResponses.ImpactResponse(
+            "clear", "clear", "Clear", "No fresh regional impacts match this route.", List.of()
+        );
+        when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(SavedCommuteEntity.create(
+            "commute_1", account, "Airport", "regional", "bloor", "pearson-airport", false,
+            Instant.parse("2026-06-05T14:00:00Z"))));
+        when(regionalPathService.path(leg("bloor", "pearson-airport"))).thenReturn(path);
+        when(regionalImpactService.impactFor(path)).thenReturn(clear);
+        CommuteResponses.LineNoticeResponse notice = new CommuteResponses.LineNoticeResponse(
+            "possible-impact", "regional-go-1-up", List.of("regional-up"), "Dec. 11-12: Service adjustments", null, null, null);
+        when(lineNotices.current()).thenReturn(List.of(notice));
+
+        AccountResponses.SavedCommuteListResponse response = regionalService.list(account);
+
+        assertThat(response.lineNotices()).containsExactly(notice);
+        // Information only: the leg stays as its matches say.
+        assertThat(response.commutes().getFirst().outboundLeg().impact().status()).isEqualTo("clear");
+        assertThat(response.commutes().getFirst().outboundLeg().impact().matchedImpacts()).isEmpty();
     }
 
     @Test

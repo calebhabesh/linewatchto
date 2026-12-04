@@ -813,6 +813,263 @@
   padding-top: 0;
 }
 
+/* Planned advisory progress indicator: flat inline progress (no nested card chrome) with
+   segmented steps for multi-window / service-day advisories and a continuous bar only for
+   active exact-time windows. */
+.planned-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+
+.planned-progress.is-compact {
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  gap: 5px;
+  margin: 2px 0;
+  padding: 8px 0 2px;
+}
+
+.planned-progress-header {
+  align-items: baseline;
+  column-gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-width: 0;
+  row-gap: 2px;
+}
+
+.planned-progress-headline-wrap {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.planned-progress-headline {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.planned-progress.is-tone-planned .planned-progress-icon {
+  color: var(--planned);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-closure .planned-progress-icon {
+  color: var(--danger);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-limited-service .planned-progress-icon,
+.planned-progress.is-tone-overdue .planned-progress-icon {
+  color: var(--warning);
+  flex: 0 0 auto;
+}
+
+.planned-progress.is-tone-ended .planned-progress-icon {
+  color: #059669;
+  flex: 0 0 auto;
+}
+
+.dark .planned-progress.is-tone-ended .planned-progress-icon,
+.high-contrast .planned-progress.is-tone-ended .planned-progress-icon {
+  color: #6ee7b7;
+}
+
+.planned-progress-live-dot {
+  border-radius: 999px;
+  flex: 0 0 auto;
+  height: 7px;
+  width: 7px;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25);
+  animation: live-signal-dot-pulse 2.1s ease-in-out infinite;
+}
+
+.planned-progress.is-tone-limited-service .planned-progress-live-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.28);
+}
+
+.planned-progress-sublabel {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.25;
+  margin-left: auto;
+}
+
+.planned-progress-steps {
+  display: grid;
+  gap: 5px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.planned-progress-steps.is-dense {
+  gap: 3px;
+}
+
+.planned-progress-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planned-progress-step-bar {
+  background: rgba(100, 116, 139, 0.2);
+  border-radius: 999px;
+  display: block;
+  height: 6px;
+  width: 100%;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.dark .planned-progress-step-bar {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.high-contrast .planned-progress-step-bar {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* All elapsed steps share one uniform fill; remaining steps stay clearly unfilled. */
+.planned-progress-step.is-completed .planned-progress-step-bar,
+.planned-progress-step.is-ended-early .planned-progress-step-bar,
+.planned-progress-step.is-past .planned-progress-step-bar {
+  background: var(--planned);
+}
+
+.planned-progress-step.is-active .planned-progress-step-bar {
+  background: var(--danger);
+}
+
+.planned-progress-step.is-active.is-limited-service .planned-progress-step-bar,
+.planned-progress-step.is-overdue .planned-progress-step-bar {
+  background: var(--warning);
+}
+
+.planned-progress-step-label {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  justify-content: center;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planned-progress-step.is-active .planned-progress-step-label,
+.planned-progress-step.is-overdue .planned-progress-step-label,
+.planned-progress-step.is-next .planned-progress-step-label {
+  color: var(--text);
+  font-weight: 850;
+}
+
+.planned-progress-window {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planned-progress-window.is-nested {
+  margin-top: 2px;
+}
+
+.planned-progress-bar-track {
+  background: rgba(100, 116, 139, 0.22);
+  border-radius: 999px;
+  height: 7px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.dark .planned-progress-bar-track {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.high-contrast .planned-progress-bar-track {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.planned-progress-bar-fill {
+  background: var(--planned);
+  border-radius: 999px;
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.planned-progress-bar-track.is-tone-closure .planned-progress-bar-fill {
+  background: var(--danger);
+}
+
+.planned-progress-bar-track.is-tone-limited-service .planned-progress-bar-fill,
+.planned-progress-bar-track.is-overdue .planned-progress-bar-fill {
+  background: var(--warning);
+}
+
+.planned-progress-bar-track.is-overdue .planned-progress-bar-fill {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0.22) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.planned-progress-endpoints {
+  color: var(--muted);
+  column-gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  justify-content: space-between;
+  line-height: 1.25;
+  row-gap: 2px;
+}
+
+.planned-progress-footer {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planned-progress-live-dot {
+    animation: none;
+  }
+
+  .planned-progress-bar-fill,
+  .planned-progress-step-bar {
+    transition: none;
+  }
+}
+
 .impact-metadata-grid > .is-window-row {
   grid-column: 1 / -1;
 }
@@ -996,6 +1253,11 @@
   color: rgb(203, 213, 225);
 }
 
+/* Chips drop their icons when that keeps them on one line (LineImpactsPanel). */
+.line-impact-category-filters[data-compact-chips] button > svg {
+  display: none;
+}
+
 .line-impact-category-filters button[aria-pressed="true"] {
   border-color: rgba(37, 99, 235, 0.55);
   background: rgba(37, 99, 235, 0.1);
@@ -1007,18 +1269,20 @@
   color: rgb(147, 197, 253);
 }
 
+/* Counts: 11px on a 13px line in a 25px box, a pair that centres Switzer figures (whole px, even gap). */
 .line-impact-category-filters button strong {
   display: inline-flex;
-  min-width: 22px;
-  height: 22px;
+  min-width: 25px;
+  height: 25px;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
   background: rgba(100, 116, 139, 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  padding-inline: 5px;
+  padding-inline: 6px;
   color: #334155;
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 13px;
   font-weight: 800;
   font-feature-settings: "tnum";
   font-variant-numeric: tabular-nums;
@@ -1061,10 +1325,10 @@
   }
 
   .line-impact-category-filters button strong {
-    min-width: 21px;
-    height: 21px;
-    padding-inline: 5px;
-    font-size: 9.5px;
+    min-width: 25px;
+    height: 25px;
+    padding-inline: 6px;
+    font-size: 11px;
   }
 }
 
@@ -1092,6 +1356,34 @@
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+}
+
+/* A notice section's heading: flush with its cards, 16px from them and 16px from what comes before.
+   Under the toolbar that space is the toolbar's; an impact panel ends 6px below its last card; a
+   notice list ends at its last card. */
+.line-notice-section-heading {
+  margin: 0;
+  padding: 16px 0;
+  color: rgb(100, 116, 139);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.line-notice-section:first-child > .line-notice-section-heading {
+  padding-top: 0;
+}
+
+.embedded-impact-panel + .line-notice-section > .line-notice-section-heading {
+  padding-top: 10px;
+}
+
+.line-notice-section .embedded-line-notices .surface-notices-scroll {
+  padding-block: 0;
+}
+
+.dark .line-notice-section-heading {
+  color: rgb(148, 163, 184);
 }
 
 .embedded-impact-panel {

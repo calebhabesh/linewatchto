@@ -98,13 +98,17 @@
 .dark .current-service-impact [data-kind="delay"] { color: #fbbf24; }
 .dark .current-service-impact [data-kind="planned-closure"] { color: #60a5fa; }
 
-.current-service-notice [data-category="no-service"] svg { color: #dc2626; }
+.current-service-notice [data-category="no-service"] svg,
+.current-service-notice [data-category="trip-cancelled"] svg { color: #dc2626; }
+.current-service-notice [data-category="delay"] svg { color: #b45309; }
 .current-service-notice [data-category="detour"] svg { color: #9333ea; }
 .current-service-notice [data-category="bypass"] svg { color: #d97706; }
 .current-service-notice [data-category="service-change"] svg { color: #2563eb; }
 .current-service-notice [data-category="notice"] svg { color: #0284c7; }
 
-.dark .current-service-notice [data-category="no-service"] svg { color: #f87171; }
+.dark .current-service-notice [data-category="no-service"] svg,
+.dark .current-service-notice [data-category="trip-cancelled"] svg { color: #f87171; }
+.dark .current-service-notice [data-category="delay"] svg { color: #fbbf24; }
 .dark .current-service-notice [data-category="detour"] svg { color: #c084fc; }
 .dark .current-service-notice [data-category="bypass"] svg { color: #fbbf24; }
 .dark .current-service-notice [data-category="service-change"] svg { color: #60a5fa; }
@@ -576,12 +580,16 @@
 .dark .current-service-impact--compact[data-impact-kind="delay"]::before { background: #fbbf24; }
 .dark .current-service-impact--compact[data-impact-kind="planned-closure"]::before { background: #60a5fa; }
 
-.current-service-notice-copy[data-category="no-service"]::before { background: #dc2626; }
+.current-service-notice-copy[data-category="no-service"]::before,
+.current-service-notice-copy[data-category="trip-cancelled"]::before { background: #dc2626; }
+.current-service-notice-copy[data-category="delay"]::before { background: #b45309; }
 .current-service-notice-copy[data-category="detour"]::before { background: #9333ea; }
 .current-service-notice-copy[data-category="bypass"]::before { background: #d97706; }
 .current-service-notice-copy[data-category="service-change"]::before { background: #2563eb; }
 .current-service-notice-copy[data-category="notice"]::before { background: #0284c7; }
-.dark .current-service-notice-copy[data-category="no-service"]::before { background: #f87171; }
+.dark .current-service-notice-copy[data-category="no-service"]::before,
+.dark .current-service-notice-copy[data-category="trip-cancelled"]::before { background: #f87171; }
+.dark .current-service-notice-copy[data-category="delay"]::before { background: #fbbf24; }
 .dark .current-service-notice-copy[data-category="detour"]::before { background: #c084fc; }
 .dark .current-service-notice-copy[data-category="bypass"]::before { background: #fbbf24; }
 .dark .current-service-notice-copy[data-category="service-change"]::before { background: #60a5fa; }
@@ -865,6 +873,82 @@
 
 @container (max-width: 320px) {
   .current-service-rsz-pill {
+    gap: 2px;
+    padding-inline: 3px;
+  }
+}
+
+/* A GO/UP line's notice pills (LineNoticePills): the speed zone pill's shape, in Current Service and
+   the desktop sidebar alike. Possible Impacts take the notice blue; Service Notices stay neutral,
+   as they never change a line's status. */
+.line-service-notice-pill {
+  align-items: center;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid rgba(2, 132, 199, 0.28);
+  border-radius: 9999px;
+  box-sizing: border-box;
+  color: #0369a1;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: clamp(11.5px, 3.8cqi, 12px);
+  font-weight: 600;
+  gap: 3.5px;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  min-height: 24px;
+  padding: 3px 5px;
+  white-space: nowrap;
+}
+
+.dark .line-service-notice-pill {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
+}
+
+.line-service-notice-pill svg {
+  flex-shrink: 0;
+  height: 12px;
+  opacity: 0.85;
+  width: 12px;
+}
+
+.current-service-badge-incident-button:hover .line-service-notice-pill,
+.desktop-status-badge-incident-button:hover .line-service-notice-pill {
+  background: rgba(2, 132, 199, 0.18);
+  border-color: rgba(2, 132, 199, 0.45);
+}
+
+.dark .current-service-badge-incident-button:hover .line-service-notice-pill,
+.dark .desktop-status-badge-incident-button:hover .line-service-notice-pill {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(100, 116, 139, 0.1);
+  border-color: rgba(100, 116, 139, 0.32);
+  color: #475569;
+}
+
+.dark .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
+}
+
+button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(100, 116, 139, 0.18);
+  border-color: rgba(100, 116, 139, 0.5);
+}
+
+.dark button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(148, 163, 184, 0.5);
+}
+
+@container (max-width: 320px) {
+  .line-service-notice-pill {
     gap: 2px;
     padding-inline: 3px;
   }

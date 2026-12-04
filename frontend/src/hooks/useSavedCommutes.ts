@@ -3,6 +3,7 @@ import type { AccountState } from "../app/auth-data.ts";
 import {
   getSavedCommutes,
   type AccountCommuteTransferPoint,
+  type AccountLineNotice,
   type AccountSavedCommute,
   type AccountSavedCommuteResult,
 } from "../app/commute-data.ts";
@@ -48,7 +49,7 @@ export function createSavedCommuteReader(
 }
 
 /** Keeps the current list when a read brings nothing new, so nothing built from it is rebuilt. */
-export function keepUnchangedCommutes(current: AccountSavedCommute[], next: AccountSavedCommute[]) {
+export function keepUnchangedCommutes<T extends AccountSavedCommute | AccountLineNotice>(current: T[], next: T[]) {
   return JSON.stringify(current) === JSON.stringify(next) ? current : next;
 }
 
@@ -67,9 +68,11 @@ export function useSavedCommutes({
   const [accountCommutes, setCommutes] = useState<AccountSavedCommute[]>([]);
   // Where a cross-network commute can change between GO/UP and the TTC (from the commute list).
   const [commuteTransferPoints, setCommuteTransferPoints] = useState<AccountCommuteTransferPoint[]>([]);
+  const [commuteLineNotices, setCommuteLineNotices] = useState<AccountLineNotice[]>([]);
   const [reader] = useState(() => createSavedCommuteReader((result) => {
     setCommutes((current) => keepUnchangedCommutes(current, result.commutes));
     setCommuteTransferPoints(result.transferPoints ?? []);
+    setCommuteLineNotices((current) => keepUnchangedCommutes(current, result.lineNotices ?? []));
   }));
   const { authenticated } = accountState;
   const userId = accountState.user?.id;
@@ -96,5 +99,5 @@ export function useSavedCommutes({
     void reader.noteLocalChange();
   }, [reader]);
 
-  return { accountCommutes, setAccountCommutes, commuteTransferPoints };
+  return { accountCommutes, setAccountCommutes, commuteTransferPoints, commuteLineNotices };
 }

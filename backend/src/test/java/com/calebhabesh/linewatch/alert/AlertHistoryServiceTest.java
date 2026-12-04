@@ -175,10 +175,11 @@ class AlertHistoryServiceTest {
     }
 
     @Test
-    void aTimetableNoticeBesideAClosureStaysButOneBesideAnAdvisoryFolds() {
+    void everyNoticeOfARailAlertsMetrolinxNoticeFoldsItsClausesIncluded() {
         when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
             regionalRow(1L, "regional-go-533640-lw", "M0000533640", "planned-closure", "opened", "2026-06-23T09:00:00-04:00"),
-            regionalRow(2L, "regional-go-534503-lw", "M0000534503", "advisory", "opened", "2026-06-23T09:00:00-04:00")
+            regionalRow(2L, "regional-go-534503-lw", "M0000534503", "advisory", "opened", "2026-06-23T09:00:00-04:00",
+                "Exhibition GO – Elevator work", "regional-lw")
         ));
         when(notices.findOccurrenceRows("regional", Set.of("rail"), TODAY, NOW, 300)).thenReturn(List.of(
             regionalNotice(90, 90, "regional-notice-533640-timetable-1", "opened", "2026-06-23T09:10:00-04:00", "M0000533640"),
@@ -186,9 +187,34 @@ class AlertHistoryServiceTest {
             regionalNotice(92, 92, "regional-notice-M0000534503", "opened", "2026-06-23T09:10:00-04:00", "M0000534503")
         ));
 
+        // The planned advisory shows the Dec. 4 timetable clause in its text: it is not news of its own.
         assertThat(service.history("regional", "today", "rail", 300).incidents())
             .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
-            .containsExactly("regional-notice-533640-timetable-1", "regional-go-533640-lw", "regional-go-534503-lw");
+            .containsExactly("regional-go-533640-lw", "regional-go-534503-lw");
+    }
+
+    @Test
+    void aGoBusPostOfARailAlertsTextFoldsBesideTheAlertButStaysAmongGoBusNotices() {
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(1L, "regional-go-533640-lw", "M0000533640", "planned-closure", "opened", "2026-06-23T09:00:00-04:00")
+        ));
+        // Recorded under its own number, 533641, with the alert's title and text (spacing aside).
+        NoticeHistoryRow busPost = regionalNotice(95, 95, "regional-notice-533641", "opened", "2026-06-23T09:05:00-04:00",
+            "533641", "surface", "GO Bus", "Lakeshore  West", "Body Sign up for On the GO alerts.");
+        NoticeHistoryRow otherBusNotice = regionalNotice(96, 96, "regional-notice-533700", "opened", "2026-06-23T09:05:00-04:00",
+            "533700", "surface", "GO Bus", "Route 12 detour", "Body");
+        when(notices.findOccurrenceRows("regional", Set.of("rail", "surface"), TODAY, NOW, 300))
+            .thenReturn(List.of(busPost, otherBusNotice));
+        when(notices.findOccurrenceRows("regional", Set.of("surface"), TODAY, NOW, 300))
+            .thenReturn(List.of(busPost, otherBusNotice));
+
+        assertThat(service.history("regional", "today", "all", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-notice-533700", "regional-go-533640-lw");
+        // GO bus panels list the post, as no rail alert shows there; so does the GO Bus history.
+        assertThat(service.history("regional", "today", "surface", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-notice-533641", "regional-notice-533700");
     }
 
     @Test
@@ -206,6 +232,130 @@ class AlertHistoryServiceTest {
         assertThat(incident.durationMinutes()).isEqualTo(120L);
         assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
             .containsExactly("No Longer Listed", "Alert opened");
+    }
+
+    @Test
+    void aGoUpNoticeReadAsSeveralRecordsOnALineIsOneCard() {
+        String title = "Ride into the new year with FREE service";
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            // New reading rules renamed the record at 11:00: one advisory for the notice's unclear clauses.
+            regionalRow(4L, "regional-go-535473-lw-advisory", "M0000535473", "advisory", "opened", "2026-06-23T11:00:00-04:00", title, "regional-lw"),
+            regionalRow(-1L, "regional-go-535473-lw-timing-unknown", "M0000535473", "advisory", "cleared", "2026-06-23T11:00:00-04:00", title, "regional-lw"),
+            regionalRow(1L, "regional-go-535473-lw-timing-unknown", "M0000535473", "advisory", "opened", "2026-06-23T09:00:00-04:00", title, "regional-lw"),
+            regionalRow(-2L, "regional-go-535473-lw-unresolved-0", "M0000535473", "advisory", "cleared", "2026-06-23T11:00:00-04:00", title, "regional-lw"),
+            regionalRow(2L, "regional-go-535473-lw-unresolved-0", "M0000535473", "advisory", "opened", "2026-06-23T09:00:00-04:00", title, "regional-lw"),
+            regionalRow(-3L, "regional-go-535473-lw-unresolved-1", "M0000535473", "advisory", "cleared", "2026-06-23T11:00:00-04:00", title, "regional-lw"),
+            regionalRow(3L, "regional-go-535473-lw-unresolved-1", "M0000535473", "advisory", "opened", "2026-06-23T09:00:00-04:00", title, "regional-lw"),
+            // The same notice on another line is that line's card.
+            regionalRow(5L, "regional-go-535473-le-advisory", "M0000535473", "advisory", "opened", "2026-06-23T09:00:00-04:00", title, "regional-le")
+        ));
+
+        var incidents = service.history("regional", "today", "rail", 300).incidents();
+
+        assertThat(incidents).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-go-535473-lw-advisory", "regional-go-535473-le-advisory");
+        var card = incidents.getFirst();
+        assertThat(card.incidentId()).isEqualTo("regional-go-535473-lw-advisory:occurrence:4");
+        assertThat(card.status()).isEqualTo("active");
+        assertThat(card.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T09:00:00-04:00"));
+        assertThat(card.clearedAt()).isNull();
+        // One opening for the three clause records' poll; the rename is an update, not an ending.
+        assertThat(card.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+            .containsExactly("Alert updated", "Alert opened");
+    }
+
+    @Test
+    void aLateReadingAndRePostsUnderNewNumbersAreOneCardThatNeverRestoresServiceBetweenThem() {
+        String title = "Lakeshore West – Railway crossing issue";
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            // Re-posted as 534050 when 534001 left the feed, with the dash typed differently.
+            regionalRow(21L, "regional-go-534050-lw", "M0000534050", "delay", "cleared", "2026-06-23T11:00:00-04:00",
+                "Lakeshore West - Railway Crossing Issue", "regional-lw"),
+            regionalRow(20L, "regional-go-534050-lw", "M0000534050", "delay", "opened", "2026-06-23T10:05:00-04:00",
+                "Lakeshore West - Railway Crossing Issue", "regional-lw"),
+            regionalRow(11L, "regional-go-534001-lw", "M0000534001", "delay", "cleared", "2026-06-23T10:00:00-04:00", title, "regional-lw"),
+            regionalRow(10L, "regional-go-534001-lw", "M0000534001", "delay", "opened", "2026-06-23T09:02:00-04:00", title, "regional-lw"),
+            // Unread for one poll: an advisory until the reading made it a delay.
+            regionalRow(-9L, "regional-go-534001-lw-timing-unknown", "M0000534001", "advisory", "cleared", "2026-06-23T09:02:00-04:00", title, "regional-lw"),
+            regionalRow(9L, "regional-go-534001-lw-timing-unknown", "M0000534001", "advisory", "opened", "2026-06-23T09:00:00-04:00", title, "regional-lw")
+        ));
+
+        var card = service.history("regional", "today", "rail", 300).incidents();
+
+        assertThat(card).singleElement().satisfies(incident -> {
+            assertThat(incident.alertId()).isEqualTo("regional-go-534050-lw");
+            assertThat(incident.eventType()).isEqualTo("delay");
+            assertThat(incident.status()).isEqualTo("cleared");
+            assertThat(incident.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T09:00:00-04:00"));
+            assertThat(incident.lastUpdatedAt()).isEqualTo(OffsetDateTime.parse("2026-06-23T10:05:00-04:00"));
+            assertThat(incident.durationMinutes()).isEqualTo(120L);
+            assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+                .containsExactly("Service restored", "Alert updated", "Alert updated", "Alert opened");
+            assertThat(incident.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::happenedAt)
+                .extracting(OffsetDateTime::toString)
+                .containsExactly("2026-06-23T11:00-04:00", "2026-06-23T10:05-04:00", "2026-06-23T09:02-04:00", "2026-06-23T09:00-04:00");
+        });
+    }
+
+    @Test
+    void theSameTitleAfterALongerGapAndAFinalFollowUpStayTheirOwnCards() {
+        String title = "Barrie – Railway crossing issue";
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(32L, "regional-go-532966-br", "M0000532966", "delay", "opened", "2026-06-23T11:00:00-04:00",
+                "Final - Barrie – Railway crossing issue", "regional-br"),
+            regionalRow(31L, "regional-go-532900-br", "M0000532900", "delay", "cleared", "2026-06-23T11:00:00-04:00", title, "regional-br"),
+            regionalRow(30L, "regional-go-532900-br", "M0000532900", "delay", "opened", "2026-06-23T10:00:00-04:00", title, "regional-br"),
+            // Over ten minutes before the next one: another incident with the same title.
+            regionalRow(29L, "regional-go-532875-br", "M0000532875", "delay", "cleared", "2026-06-23T09:49:00-04:00", title, "regional-br"),
+            regionalRow(28L, "regional-go-532875-br", "M0000532875", "delay", "opened", "2026-06-23T09:00:00-04:00", title, "regional-br")
+        ));
+
+        assertThat(service.history("regional", "today", "rail", 300).incidents())
+            .extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactlyInAnyOrder("regional-go-532966-br", "regional-go-532900-br", "regional-go-532875-br");
+    }
+
+    @Test
+    void aGoUpAdvisoryThatReportsADelayIsADelayAndAGeneralOneStaysAnAdvisory() {
+        String strike = "Milton line – Vehicle strike";
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            regionalRow(-41L, "regional-go-1-mi", "M0000000001", "advisory", "cleared", "2026-06-23T11:00:00-04:00",
+                strike, "regional-mi", "Trains will not be able to move through the area until given permission."),
+            regionalRow(41L, "regional-go-1-mi", "M0000000001", "advisory", "opened", "2026-06-23T09:00:00-04:00",
+                strike, "regional-mi", "Trains will not be able to move through the area until given permission."),
+            regionalRow(42L, "regional-go-2-mi", "M0000000002", "advisory", "opened", "2026-06-23T08:00:00-04:00",
+                "Ride into the new year with FREE service", "regional-mi", "We've added special late-night train service.")
+        ));
+
+        var incidents = service.history("regional", "today", "rail", 300).incidents();
+
+        assertThat(incidents).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::eventType)
+            .containsExactly("delay", "advisory");
+        // No one said service was restored: it left the feed.
+        assertThat(incidents.getFirst().events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::label)
+            .containsExactly("No Longer Listed", "Alert opened");
+    }
+
+    @Test
+    void aDelayWhoseLastWordIsAnAdvisoryStaysADelay() {
+        String title = "Barrie - Signal issue";
+        when(repository.findRegionalLifecycleRows(TODAY, NOW, 300)).thenReturn(List.of(
+            // One record, then its copy: the advisory is still listed after the delay left.
+            regionalRow(53L, "regional-go-3-br-advisory", "M0000000003", "advisory", "opened", "2026-06-23T10:00:00-04:00", title, "regional-br"),
+            regionalRow(52L, "regional-go-3-br", "M0000000003", "delay", "cleared", "2026-06-23T10:00:00-04:00", title, "regional-br"),
+            regionalRow(51L, "regional-go-3-br", "M0000000003", "delay", "opened", "2026-06-23T09:00:00-04:00", title, "regional-br"),
+            // One record read as both.
+            regionalRow(55L, "regional-go-4-ki", "M0000000004", "advisory", "updated", "2026-06-23T09:30:00-04:00", "Kitchener work", "regional-ki"),
+            regionalRow(54L, "regional-go-4-ki", "M0000000004", "planned-closure", "opened", "2026-06-23T09:00:00-04:00", "Kitchener work", "regional-ki")
+        ));
+
+        var incidents = service.history("regional", "today", "rail", 300).incidents();
+
+        assertThat(incidents).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+            .containsExactly("regional-go-3-br-advisory", "regional-go-4-ki");
+        assertThat(incidents).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::eventType)
+            .containsExactly("delay", "planned-closure");
+        assertThat(incidents).allSatisfy(incident -> assertThat(incident.status()).isEqualTo("active"));
     }
 
     private static NoticeHistoryRow notice(
@@ -226,16 +376,36 @@ class AlertHistoryServiceTest {
     private static NoticeHistoryRow regionalNotice(
         long id, long occurrenceId, String key, String state, String at, String sourceId
     ) {
+        return regionalNotice(id, occurrenceId, key, state, at, sourceId, "rail", "GO / UP", "Notice", "Body");
+    }
+
+    private static NoticeHistoryRow regionalNotice(
+        long id, long occurrenceId, String key, String state, String at, String sourceId,
+        String mode, String routeType, String title, String description
+    ) {
         return new NoticeHistoryRow(id, "regional", key, occurrenceId, state,
-            OffsetDateTime.parse(at), "metrolinx-go-service-alerts", sourceId, "rail", "GO / UP", "notice", null,
-            "Notice", "Body", "", null, "Timetable", null, List.of("LW"), List.of(), null, null, null, null, false);
+            OffsetDateTime.parse(at), "metrolinx-go-service-alerts", sourceId, mode, routeType, "notice", null,
+            title, description, "", null, "Timetable", null, List.of("LW"), List.of(), null, null, null, null, false);
     }
 
     private static AlertHistoryRepository.AlertHistoryRow regionalRow(
         long id, String alertId, String sourceId, String impactKind, String state, String at
     ) {
+        return regionalRow(id, alertId, sourceId, impactKind, state, at, "Lakeshore West", "regional-lw");
+    }
+
+    private static AlertHistoryRepository.AlertHistoryRow regionalRow(
+        long id, String alertId, String sourceId, String impactKind, String state, String at, String title, String lineId
+    ) {
+        return regionalRow(id, alertId, sourceId, impactKind, state, at, title, lineId, "Body");
+    }
+
+    private static AlertHistoryRepository.AlertHistoryRow regionalRow(
+        long id, String alertId, String sourceId, String impactKind, String state, String at, String title, String lineId,
+        String description
+    ) {
         return new AlertHistoryRepository.AlertHistoryRow(
-            id, alertId, sourceId, "regional-lw", null, null, "Lakeshore West", "Body",
+            id, alertId, sourceId, lineId, null, null, title, description,
             OffsetDateTime.parse(at), !"cleared".equals(state), OffsetDateTime.parse(at), impactKind,
             "metrolinx-go-service-alerts", impactKind, "union", "exhibition", null, null, null, state, 1L
         );

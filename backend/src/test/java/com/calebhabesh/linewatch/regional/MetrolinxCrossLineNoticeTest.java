@@ -64,7 +64,7 @@ class MetrolinxCrossLineNoticeTest {
         var normalizer = normalizer();
         var feed = feed(lakeshoreEast(), stouffville(), crossPost(), crossPostGtfs(), banner());
 
-        var events = normalizer.classify(feed);
+        var events = normalizer.settle(feed, normalizer.classify(feed));
         var alerts = normalizer.normalize(feed, events);
 
         assertThat(alerts).noneMatch(alert -> RUNNING_LINES.contains(alert.lineId()));

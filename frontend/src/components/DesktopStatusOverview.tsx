@@ -25,7 +25,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
-import { AdvisorySpine, LineAdvisorySummary, LineServiceStatus, lineGroupWash } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -49,15 +49,18 @@ import {
   lineStatusDescription,
   relevantCurrentServiceImpactIds,
 } from "../app/current-service";
+import { lineServiceNoticeCounts } from "../app/line-advisories";
 
 type StatusCategory =
   | "line-impacts"
+  | LineNoticeView
   | "alerts"
   | "delays"
   | "reduced-speed-zones"
   | "closures"
   | "accessibility-outages"
   | "surface-notices"
+  | "go-bus-notices"
   | "announcements"
   | "trip-changes";
 
@@ -94,6 +97,8 @@ const noticeLabels: Record<string, string> = {
   detour: "Detour",
   bypass: "Bypass",
   "service-change": "Service Change",
+  delay: "Delay",
+  "trip-cancelled": "Cancelled Trip",
 };
 
 export function DesktopStatusOverview({
@@ -159,6 +164,7 @@ export function DesktopStatusOverview({
     dashboardData,
     summary,
     relevantImpactIds,
+    lineServiceNoticeCounts(networkId, dashboardData.lineStatuses, surfaceNotices),
   );
 
   const selectUpcoming = (lineId: string) => (closureId: string) => {
@@ -168,8 +174,9 @@ export function DesktopStatusOverview({
 
   const surfaceRows =
     surfaceNotices?.fresh && now > 0
-      ? currentSurfaceNotices(surfaceNotices.notices, now, !regional)
+      ? currentSurfaceNotices(surfaceNotices.notices, now, networkId)
       : [];
+  const surfaceView = regional ? "go-bus-notices" : "surface-notices";
   const displayedNotices = surfaceRows.slice(0, 3);
   const remainingNoticeCount = surfaceRows.length - displayedNotices.length;
 
@@ -303,9 +310,9 @@ export function DesktopStatusOverview({
                     savedStationImpactIds={savedStationImpactIds}
                     onSelect={selectUpcoming(item.line.id)}
                   />
-                  {item.rszCount > 0 && (
+                  {(item.otherAdvisories > 0) && (
                     <div className="desktop-status-sub-badges">
-                      <LineAdvisorySummary count={item.rszCount} />
+                      <LineAdvisorySummary count={item.otherAdvisories} />
                       {item.rszCount > 0 && (
                         <button
                           type="button"
@@ -322,6 +329,13 @@ export function DesktopStatusOverview({
                           </span>
                         </button>
                       )}
+                      <LineNoticePills
+                        lineName={item.line.name}
+                        possibleImpacts={item.noticeCount}
+                        serviceNotices={item.serviceNoticeCount}
+                        className="desktop-status-badge-incident-button"
+                        onOpen={(view) => onOpenCategory(view, item.line.id)}
+                      />
                     </div>
                   )}
                 </div>
@@ -333,14 +347,14 @@ export function DesktopStatusOverview({
         {/* Remaining lines without qualifying incidents */}
         {remainingLines.length > 0 && (
           <div className="desktop-status-remaining-list">
-            {remainingLines.map(({ line, presentation, upcoming }) => (
+            {remainingLines.map(({ line, presentation, upcoming, otherAdvisories }) => (
               <div
                 key={line.id}
                 className="desktop-status-remaining-group"
-                data-has-spine={upcoming.length > 0 || presentation.hasRsz}
+                data-has-spine={upcoming.length > 0 || otherAdvisories > 0}
                 {...(upcoming.length > 0 ? lineGroupWash(line.id) : {})}
               >
-                {(upcoming.length > 0 || presentation.hasRsz) && <AdvisorySpine lineId={line.id} />}
+                {(upcoming.length > 0 || otherAdvisories > 0) && <AdvisorySpine lineId={line.id} />}
                 <button
                   type="button"
                   className="desktop-status-remaining-row"
@@ -394,9 +408,9 @@ export function DesktopStatusOverview({
                     />
                   </div>
                 )}
-                {presentation.hasRsz && (
+                {otherAdvisories > 0 && (
                   <div className="desktop-status-sub-badges desktop-status-remaining-sub-badges">
-                    <LineAdvisorySummary count={presentation.rszCount ?? 0} />
+                    <LineAdvisorySummary count={otherAdvisories} />
                     {presentation.hasRsz && (
                       <button
                         type="button"
@@ -413,6 +427,13 @@ export function DesktopStatusOverview({
                         </span>
                       </button>
                     )}
+                    <LineNoticePills
+                      lineName={line.name}
+                      possibleImpacts={presentation.noticeCount}
+                      serviceNotices={presentation.serviceNoticeCount}
+                      className="desktop-status-badge-incident-button"
+                      onOpen={(view) => onOpenCategory(view, line.id)}
+                    />
                   </div>
                 )}
               </div>
@@ -424,13 +445,13 @@ export function DesktopStatusOverview({
       {/* Surface Preview Section */}
       <section
         className="desktop-status-surface-section"
-        aria-label={regional ? "Service Notices preview" : "Streetcar / Bus Alerts preview"}
+        aria-label={regional ? "GO Bus Alerts preview" : "Streetcar / Bus Alerts preview"}
       >
         <div className="desktop-status-section-header">
           <span className="desktop-status-section-bar bg-logo-blue" aria-hidden="true" />
           <h3 className="desktop-status-section-title">
             <BusFront size={16} aria-hidden="true" className="shrink-0" />
-            <span>{regional ? "Service Notices" : "Streetcar / Bus Alerts"}</span>
+            <span>{regional ? "GO Bus Alerts" : "Streetcar / Bus Alerts"}</span>
           </h3>
           {surfaceNotices?.fresh && now > 0 && (
             <span
@@ -457,7 +478,7 @@ export function DesktopStatusOverview({
                 if (onSelectSurfaceNotice) {
                   onSelectSurfaceNotice(notice);
                 } else {
-                  onOpenCategory("surface-notices");
+                  onOpenCategory(surfaceView);
                 }
               }}
             >
@@ -468,7 +489,7 @@ export function DesktopStatusOverview({
                     <SurfaceCategoryIcon category={notice.category} size={13} className="shrink-0" />
                     {noticeLabels[notice.category] || "Notice"}
                   </strong>
-                  {surfaceNoticeServiceLabel(notice) && <span className="current-service-notice-service">{surfaceNoticeServiceLabel(notice)}</span>}
+                  {!regional && surfaceNoticeServiceLabel(notice) && <span className="current-service-notice-service">{surfaceNoticeServiceLabel(notice)}</span>}
                 </span>
                 <span className="current-service-notice-text">
                   {surfaceNoticePreviewLocation(notice, !regional)}
@@ -491,10 +512,10 @@ export function DesktopStatusOverview({
         <button
           type="button"
           className="current-service-all"
-          onClick={() => onOpenCategory("surface-notices")}
+          onClick={() => onOpenCategory(surfaceView)}
         >
           {remainingNoticeCount > 0 ? `${remainingNoticeCount} more · ` : ""}
-          All {regional ? "service notices" : "streetcar and bus notices"}
+          All {regional ? "GO Bus notices" : "streetcar and bus notices"}
           <ArrowRight size={12} aria-hidden="true" />
         </button>
       </section>

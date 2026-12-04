@@ -26,17 +26,8 @@ import type { PreparedSurfaceIndex, SurfaceSearchStop } from "./surface-search.t
 export type SurfaceNoticeMapTarget =
   | { kind: "stops"; stopCodes: string[] }
   | { kind: "routes"; routes: SurfaceSelectionRoute[] }
-  | { kind: "none"; reason?: SurfaceNoticeNoMapReason };
-
-/**
- * Why a notice's routes give the map nothing to show:
- * - `not-scheduled`: none of them is in the published schedule the map is
- *   drawn from (TTC drops a suspended seasonal route, such as 203 High Park,
- *   from its periods off).
- * - `not-drawn`: a route is in that schedule, but the map draws none of its
- *   trips (503 Kingston Rd while it runs only as buses).
- */
-export type SurfaceNoticeNoMapReason = "not-scheduled" | "not-drawn";
+  /** Nothing to frame, so the notice has no View. */
+  | { kind: "none" };
 
 const NONE: SurfaceNoticeMapTarget = { kind: "none" };
 const GO_STOP_CODE_LENGTH = 5;
@@ -70,19 +61,6 @@ function stopsNamed(index: PreparedSurfaceIndex, name: string, routes: ReadonlyS
   const named = stopsByName(index).get(name.trim().toLowerCase()) ?? [];
   if (routes.size === 0) return named.length === 1 ? named : [];
   return named.filter((stop) => stop.routes.some((route) => routes.has(route)));
-}
-
-/**
- * The disabled View's label, and why it has nothing to show (its tooltip and
- * accessible name). Both reasons read Not on Map, which says what the button
- * cannot do; the tooltip says why.
- */
-export function surfaceNoticeNoMapCopy(target: SurfaceNoticeMapTarget, network: NetworkId): { label: string; reason?: string } {
-  const reason = target.kind === "none" ? target.reason : undefined;
-  const schedule = network === "regional" ? "the current GO schedule" : "TTC's current schedule";
-  if (reason === "not-scheduled") return { label: "Not on Map", reason: `not in ${schedule}, so there is no route to show` };
-  if (reason === "not-drawn") return { label: "Not on Map", reason: `in ${schedule}, but none of its trips are drawn on the map this period` };
-  return { label: "No Map Location" };
 }
 
 /** A notice belongs to the network that publishes it; GO/UP rail notices have no surface stops or routes. */
@@ -125,15 +103,14 @@ export function surfaceNoticeMapTarget(
   }
   if (stopCodes.size > 0) return { kind: "stops", stopCodes: [...stopCodes] };
 
+  // A route can be missing from the schedule the map is drawn from (TTC drops a suspended
+  // seasonal route such as 203 High Park), or scheduled with no trips drawn (503 Kingston Rd
+  // while it runs only as buses): either way there is nothing to frame.
   const drawn: SurfaceSelectionRoute[] = [];
-  let scheduled = false;
   for (const base of routes) {
     const route = index.routes.find((candidate) => candidate.route === base);
-    if (route) scheduled = true;
     const selection = route ? surfaceRouteSelection(route) : null;
     if (selection) drawn.push(selection);
   }
-  if (drawn.length > 0) return { kind: "routes", routes: drawn };
-  if (routes.size === 0) return NONE;
-  return { kind: "none", reason: scheduled ? "not-drawn" : "not-scheduled" };
+  return drawn.length > 0 ? { kind: "routes", routes: drawn } : NONE;
 }

@@ -1,12 +1,16 @@
 "use client";
 
 import { CalendarClock, CircleX, CornerUpRight, GitBranch, Info } from "lucide-react";
+import { DelayIcon } from "./DelayIcon";
 
 function getSurfaceCategoryColor(category: string): string {
   const cat = category.toLowerCase();
   switch (cat) {
     case "no-service":
+    case "trip-cancelled":
       return "text-red-600 dark:text-red-400";
+    case "delay":
+      return "text-yellow-600 dark:text-yellow-300";
     case "detour":
       return "text-purple-600 dark:text-purple-400";
     case "bypass":
@@ -30,7 +34,10 @@ export function SurfaceCategoryIcon({
   const cat = category.toLowerCase();
   const colorClass = getSurfaceCategoryColor(cat);
   const classes = className ? `${colorClass} ${className}` : colorClass;
-  if (cat === "no-service") {
+  if (cat === "delay") {
+    return <DelayIcon size={size} className={classes} />;
+  }
+  if (cat === "no-service" || cat === "trip-cancelled") {
     return <CircleX size={size} className={classes} aria-hidden="true" />;
   }
   if (cat === "detour") {

@@ -88,6 +88,20 @@ describe("alert history View target", () => {
     );
   });
 
+  it("opens the running closure of a planned advisory, or the copy the map lists it by", () => {
+    const advisory = incident({ status: "active", alertIds: ["ttc-route-night", "ttc-route-1", "ttc-route-copy"] });
+    const running = [segment("line-2", "keele", "dundas-west", [{ kind: "suspension", cardId: "ttc-route-night", travelDirection: "bidirectional", sourceAlertIds: ["ttc-route-night"] }])];
+    const plannedClosures = [{ id: "ttc-route-copy", lineId: "line-2" }];
+    assert.deepEqual(
+      alertHistoryMapTarget(advisory, { ...emptyCards, plannedClosures, networkSegments: running, stations }),
+      { type: "live", selection: { kind: "suspension", id: "ttc-route-night" } },
+    );
+    assert.deepEqual(
+      alertHistoryMapTarget(advisory, { ...emptyCards, plannedClosures, networkSegments: segments, stations }),
+      { type: "live", selection: { kind: "planned-closure", id: "ttc-route-copy" } },
+    );
+  });
+
   it("never opens a live card for a cleared occurrence, and draws an unlisted one from history", () => {
     const plannedClosures = [{ id: "ttc-route-1", lineId: "line-2" }];
     assert.equal(alertHistoryMapTarget(incident(), { ...emptyCards, plannedClosures, networkSegments: segments, stations }).type, "path");
@@ -96,8 +110,8 @@ describe("alert history View target", () => {
   });
 
   it("offers nothing without recorded stations on the line", () => {
-    assert.equal(alertHistoryMapTarget(incident({ stationIds: [] }), { ...emptyCards, networkSegments: segments, stations }), null);
-    assert.equal(alertHistoryMapTarget(incident({ stationIds: undefined }), { ...emptyCards, networkSegments: segments, stations }), null);
+    assert.deepEqual(alertHistoryMapTarget(incident({ stationIds: [] }), { ...emptyCards, networkSegments: segments, stations }), { type: "none" });
+    assert.deepEqual(alertHistoryMapTarget(incident({ stationIds: undefined }), { ...emptyCards, networkSegments: segments, stations }), { type: "none" });
   });
 });
 
@@ -145,24 +159,21 @@ describe("alert history notice View target (plan 18)", () => {
     assert.equal(target.previewId, alertHistoryPreviewId(incident));
   });
 
-  it("frames a past notice's routes when it named no stops, and says why an undrawn one has none", () => {
+  it("frames a past notice's routes when it named no stops, and has nothing for an undrawn one", () => {
     assert.deepEqual(alertHistoryNoticeMapTarget(notice({ routeIds: ["29C"], stops: [] }), "ttc", ttc).target, {
       kind: "routes", routes: [{ layer: "bus", route: "29" }],
     });
-    const undrawn = alertHistoryNoticeMapTarget(notice({ routeType: "Streetcar", routeIds: ["503"], stops: [] }), "ttc", ttc);
-    assert.equal(undrawn.type, "none");
-    assert.equal(undrawn.label, "Not on Map");
-    assert.match(undrawn.reason, /none of its trips are drawn/);
+    assert.deepEqual(alertHistoryNoticeMapTarget(notice({ routeType: "Streetcar", routeIds: ["503"], stops: [] }), "ttc", ttc), { type: "none" });
   });
 
   it("waits for the stop index, and gives up on it when it can't load", () => {
     assert.equal(alertHistoryNoticeMapTarget(notice(), "ttc", { index: null, failed: false }), null);
-    assert.deepEqual(alertHistoryNoticeMapTarget(notice(), "ttc", { index: null, failed: true }), { type: "none", label: "No Map Location" });
+    assert.deepEqual(alertHistoryNoticeMapTarget(notice(), "ttc", { index: null, failed: true }), { type: "none" });
   });
 
-  it("gives a past GO/UP train notice No Map Location, and frames a GO Bus one", () => {
+  it("has nothing for a past GO/UP train notice, and frames a GO Bus one", () => {
     const train = notice({ incidentId: "notice:regional:3", mode: "rail", routeType: "GO / UP", routeIds: ["BR"], stops: [{ stopId: "AU", stopName: "Aurora GO" }] });
-    assert.deepEqual(alertHistoryNoticeMapTarget(train, "regional", go), { type: "none", label: "No Map Location" });
+    assert.deepEqual(alertHistoryNoticeMapTarget(train, "regional", go), { type: "none" });
     const bus = alertHistoryNoticeMapTarget(notice({ routeType: "GO Bus", routeIds: ["31"], stops: [] }), "regional", go);
     assert.equal(bus.type, "past-notice");
     assert.equal(bus.target.kind, "routes");

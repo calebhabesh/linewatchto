@@ -26,7 +26,7 @@ import {
   type TextRange,
 } from "../app/route-stop-filter";
 import { cachedSurfaceSearchIndex, loadSurfaceSearchIndex } from "../app/surface-search-index";
-import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { getSurfaceNotices, routeAndStopNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { surfaceNoticeCategoryLabel } from "../app/surface-notice-groups";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { SurfaceNoticeStartsChip } from "./SurfaceStopImpacts";
@@ -174,7 +174,7 @@ export function SurfaceRoutePanel({
     let active = true;
     void getSurfaceNotices({ networkId: route.network }).then((response) => {
       // Only a fresh list from the server: an old saved one could name cleared notices.
-      if (active) setNotices(response.source === "backend" && response.data.fresh ? response.data.notices : []);
+      if (active) setNotices(response.source === "backend" && response.data.fresh ? routeAndStopNotices(response.data) : []);
     });
     return () => { active = false; };
   }, [route.network]);

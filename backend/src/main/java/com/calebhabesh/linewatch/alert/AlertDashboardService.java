@@ -1218,9 +1218,36 @@ public class AlertDashboardService {
         // End of the advisory's last listed window, when regular service returns for good.
         OffsetDateTime lastWindowEnd,
         // Every listed reliable window not yet over; complete when lastWindowEnd is set.
-        @com.fasterxml.jackson.annotation.JsonIgnore List<Window> upcomingWindows
+        @com.fasterxml.jackson.annotation.JsonIgnore List<Window> upcomingWindows,
+        // Chronological scheduled windows for progress indicators; null when timing is unknown or source-period.
+        List<ScheduledWindow> scheduledWindows
     ) {
         public record Window(OffsetDateTime startsAt, OffsetDateTime endsAt) {}
+
+        public record ScheduledWindow(
+            OffsetDateTime startsAt,
+            OffsetDateTime endsAt,
+            Boolean dateOnly,
+            Boolean endedEarly,
+            String serviceEffect
+        ) {}
+
+        public PlannedClosureDto(
+            String id, String lineId, String lineNumber, String title, String window, String location,
+            String displayDirection, String description, OffsetDateTime startedAt, OffsetDateTime updatedAt,
+            List<String> previewSegmentIds, boolean shuttle, String source, String cause, String resolution,
+            boolean activeNow, String timingStatus, boolean nightly, OffsetDateTime activeWindowStart,
+            OffsetDateTime activeWindowEnd, String activeWindowLabel, OffsetDateTime nextWindowStart,
+            OffsetDateTime nextWindowEnd, String nextWindowLabel, String windowHours, String windowDates,
+            String notificationTitle, String travelDirection, List<String> previewStationIds, String serviceEffect,
+            String displayLocation, Integer windowCount, OffsetDateTime lastWindowEnd, List<Window> upcomingWindows
+        ) {
+            this(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt,
+                updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly,
+                activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd,
+                nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds,
+                serviceEffect, displayLocation, windowCount, lastWindowEnd, upcomingWindows, null);
+        }
 
         public PlannedClosureDto(
             String id, String lineId, String lineNumber, String title, String window, String location,
@@ -1236,11 +1263,15 @@ public class AlertDashboardService {
                 updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly,
                 activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd,
                 nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds,
-                serviceEffect, displayLocation, windowCount, lastWindowEnd, null);
+                serviceEffect, displayLocation, windowCount, lastWindowEnd, null, null);
         }
 
         public PlannedClosureDto withUpcomingWindows(List<Window> windows) {
-            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, displayLocation, windowCount, lastWindowEnd, windows == null ? null : List.copyOf(windows));
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, displayLocation, windowCount, lastWindowEnd, windows == null ? null : List.copyOf(windows), scheduledWindows);
+        }
+
+        public PlannedClosureDto withScheduledWindows(List<ScheduledWindow> windows) {
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, displayLocation, windowCount, lastWindowEnd, upcomingWindows, windows == null ? null : List.copyOf(windows));
         }
 
         public PlannedClosureDto(
@@ -1311,19 +1342,19 @@ public class AlertDashboardService {
         }
 
         public PlannedClosureDto withServiceEffect(String effect) {
-            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, effect, displayLocation, windowCount, lastWindowEnd, upcomingWindows);
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, effect, displayLocation, windowCount, lastWindowEnd, upcomingWindows, scheduledWindows);
         }
 
         public PlannedClosureDto withPreviewStationIds(List<String> stationIds) {
-            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, stationIds, serviceEffect, displayLocation, windowCount, lastWindowEnd, upcomingWindows);
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, stationIds, serviceEffect, displayLocation, windowCount, lastWindowEnd, upcomingWindows, scheduledWindows);
         }
 
         public PlannedClosureDto withWindowSeries(Integer count, OffsetDateTime lastEnd) {
-            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, displayLocation, count, lastEnd, upcomingWindows);
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, displayLocation, count, lastEnd, upcomingWindows, scheduledWindows);
         }
 
         public PlannedClosureDto withDisplayLocation(String value) {
-            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, value, windowCount, lastWindowEnd, upcomingWindows);
+            return new PlannedClosureDto(id, lineId, lineNumber, title, window, location, displayDirection, description, startedAt, updatedAt, previewSegmentIds, shuttle, source, cause, resolution, activeNow, timingStatus, nightly, activeWindowStart, activeWindowEnd, activeWindowLabel, nextWindowStart, nextWindowEnd, nextWindowLabel, windowHours, windowDates, notificationTitle, travelDirection, previewStationIds, serviceEffect, value, windowCount, lastWindowEnd, upcomingWindows, scheduledWindows);
         }
 
         public PlannedClosureDto(

@@ -72,6 +72,18 @@ class TtcAlertStoreTest {
     }
 
     @Test
+    void alertsMissedTogetherWaitOutAPartialResponse() {
+        OffsetDateTime missed = OffsetDateTime.parse("2026-12-03T11:15:54Z");
+
+        assertThat(TtcAlertStore.shouldDeactivateMissingAlert(1, missed, missed.plusSeconds(16), false)).isTrue();
+        assertThat(TtcAlertStore.shouldDeactivateMissingAlert(1, missed, missed.plusSeconds(16), true)).isFalse();
+        // The longest partial response seen lasted about 110 seconds from the first poll to the next whole one.
+        assertThat(TtcAlertStore.shouldDeactivateMissingAlert(7, missed, missed.plusSeconds(110), true)).isFalse();
+        assertThat(TtcAlertStore.shouldDeactivateMissingAlert(11, missed, missed.plusMinutes(3), true)).isTrue();
+        assertThat(TtcAlertStore.shouldDeactivateMissingAlert(0, missed, missed.plusHours(1), true)).isFalse();
+    }
+
+    @Test
     void firstMissingPollOnlyIncrementsConfirmationCount() throws Exception {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         stubActiveAlert(jdbc, 0);
@@ -263,6 +275,42 @@ class TtcAlertStoreTest {
             now,
             true
         )).containsExactly(canonical);
+    }
+
+    @Test
+    void retainsEndedStartedChildWindowsWhileStillAllowingFutureCancellation() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-08-05T15:00:00Z");
+        NormalizedAlertPeriod night1Ended = new NormalizedAlertPeriod(
+            "night-1",
+            OffsetDateTime.parse("2026-08-04T03:59:00Z"),
+            OffsetDateTime.parse("2026-08-04T08:00:00Z"),
+            0
+        );
+        NormalizedAlertPeriod night2Ended = new NormalizedAlertPeriod(
+            "night-2",
+            OffsetDateTime.parse("2026-08-05T03:59:00Z"),
+            OffsetDateTime.parse("2026-08-05T08:00:00Z"),
+            1
+        );
+        NormalizedAlertPeriod night3Future = new NormalizedAlertPeriod(
+            "night-3",
+            OffsetDateTime.parse("2026-08-06T03:59:00Z"),
+            OffsetDateTime.parse("2026-08-06T08:00:00Z"),
+            0
+        );
+        NormalizedAlertPeriod night4Canceled = new NormalizedAlertPeriod(
+            "night-4",
+            OffsetDateTime.parse("2026-08-07T03:59:00Z"),
+            OffsetDateTime.parse("2026-08-07T08:00:00Z"),
+            3
+        );
+
+        assertThat(TtcAlertStore.reconcilePlannedClosurePeriods(
+            List.of(night1Ended, night2Ended, night3Future, night4Canceled),
+            List.of(night3Future),
+            now,
+            true
+        )).containsExactly(night1Ended, night2Ended, night3Future);
     }
 
     @SuppressWarnings("unchecked")

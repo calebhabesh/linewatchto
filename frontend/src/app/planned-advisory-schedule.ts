@@ -51,6 +51,7 @@ type ScheduleInput = Pick<
 const TORONTO_TIME_ZONE = "America/Toronto";
 const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO_TIME_ZONE, weekday: "short", month: "short", day: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO_TIME_ZONE, hour: "numeric", minute: "2-digit", hour12: true });
+const hourMinuteFormat = new Intl.DateTimeFormat("en-US", { timeZone: TORONTO_TIME_ZONE, hour: "numeric", minute: "2-digit", hourCycle: "h23" });
 const dayKeyFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TORONTO_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 const NBSP = " ";
 
@@ -58,6 +59,22 @@ function parseTimestamp(timestamp: string | null | undefined): Date | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * True when an exact TTC end timestamp falls in the overnight subway shutdown
+ * (2:00 AM – 5:29 AM Toronto time, such as TTC Live Alerts' 3:30 AM cutoff),
+ * where the scheduled window ends while trains are still stopped for the night.
+ */
+export function isOvernightShutdownEnd(timestamp: string | null | undefined): boolean {
+  const date = parseTimestamp(timestamp);
+  if (!date) return false;
+  const parts = hourMinuteFormat.formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return false;
+  const totalMinutes = hour * 60 + minute;
+  return totalMinutes >= 2 * 60 && totalMinutes < 5 * 60 + 30;
 }
 
 /** "Mon, Nov 9 · 11:59 PM" in Toronto time, kept on one line. */
@@ -170,16 +187,21 @@ export function plannedAdvisorySchedule(input: ScheduleInput): PlannedScheduleVi
   if (input.windowPrecision === "source-period") return null;
   if (input.windowPrecision === "service-days") return serviceDaySchedule(input);
   const current = Boolean(input.activeNow);
+  const endRaw = current ? input.activeWindowEnd : input.nextWindowEnd;
   const startDate = parseTimestamp(current ? input.activeWindowStart : input.nextWindowStart);
-  const endDate = parseTimestamp(current ? input.activeWindowEnd : input.nextWindowEnd);
+  const endDate = parseTimestamp(endRaw);
   const start = formatScheduleMoment(current ? input.activeWindowStart : input.nextWindowStart);
   if (!start) return null;
-  const end = formatScheduleMoment(current ? input.activeWindowEnd : input.nextWindowEnd);
+  const end = formatScheduleMoment(endRaw);
   const noun = effectNoun(input);
   const windowLabel = `${current ? "Current" : "Next"} ${noun}`;
-  // Only an established closure or limited service may promise regular service afterwards.
+  // Only an established closure or limited service ending during operating hours may promise regular service afterwards.
   const knownEffect = Boolean(plannedAdvisoryEffect(input));
-  const returnLabel = knownEffect ? "Regular Service Resumes" : "Ends";
+  const returnLabel = !knownEffect
+    ? "Ends"
+    : isOvernightShutdownEnd(endRaw)
+      ? "Window Ends"
+      : "Regular Service Resumes";
   const dates = input.windowDates?.trim();
 
   if (!isSeries(input) || !dates) {
@@ -198,6 +220,9 @@ export function plannedAdvisorySchedule(input: ScheduleInput): PlannedScheduleVi
   const nightly = Boolean(input.nightly);
   const hours = input.windowHours?.trim();
   const finalReturn = formatScheduleMoment(input.lastWindowEnd);
+  const seriesReturnLabel = knownEffect && !isOvernightShutdownEnd(input.lastWindowEnd)
+    ? "Regular Service Resumes"
+    : "Final Window Ends";
   return {
     heading: knownEffect ? `${noun} Schedule` : "Advisory Schedule",
     windowLabel,
@@ -205,7 +230,7 @@ export function plannedAdvisorySchedule(input: ScheduleInput): PlannedScheduleVi
       { label: nightly ? "Nights" : "Dates", value: dates },
       ...(hours ? [{ label: nightly ? "Each Night" : "Each Day", value: hoursValue(hours, startDate, endDate) }] : []),
       { label: windowLabel, value: end ? `${start} – ${end}` : `From ${start}`, moment: true },
-      ...(finalReturn ? [{ label: knownEffect ? "Regular Service Resumes" : "Last Window Ends", value: finalReturn, moment: true }] : []),
+      ...(finalReturn ? [{ label: seriesReturnLabel, value: finalReturn, moment: true }] : []),
     ],
   };
 }

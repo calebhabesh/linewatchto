@@ -45,6 +45,12 @@ class TtcClosureProjectorTest {
         assertThat(upcoming.canonicalClosure().upcomingWindows())
             .extracting(PlannedClosureDto.Window::startsAt)
             .containsExactly(start, start.plusDays(1), start.plusDays(2));
+        // Scheduled windows retain the dropped earlier night as a date-only slot for series progress.
+        assertThat(upcoming.canonicalClosure().scheduledWindows()).hasSize(4);
+        assertThat(upcoming.canonicalClosure().scheduledWindows().getFirst().dateOnly()).isTrue();
+        assertThat(upcoming.canonicalClosure().scheduledWindows().getFirst().serviceEffect()).isEqualTo("limited-service");
+        assertThat(upcoming.canonicalClosure().scheduledWindows().get(1).startsAt()).isEqualTo(start);
+        assertThat(upcoming.canonicalClosure().scheduledWindows().get(1).dateOnly()).isNull();
         ClosureProjection active = projector.project(List.of(parent), periods, List.of(), start.plusHours(1)).getFirst();
         assertThat(active.canonicalClosure().windowDates()).isEqualTo(upcoming.canonicalClosure().windowDates());
         assertThat(active.canonicalClosure().activeWindowLabel()).contains("Tue, Sep 29").contains("Wed, Sep 30");
@@ -84,6 +90,7 @@ class TtcClosureProjectorTest {
         assertThat(result.canonicalClosure().timingStatus()).isEqualTo("unknown");
         assertThat(result.canonicalClosure().windowHours()).isNull();
         assertThat(result.canonicalClosure().windowDates()).isEqualTo("Mon, Sep 28 – Thu, Oct 1");
+        assertThat(result.canonicalClosure().scheduledWindows()).isNull();
         assertThat(result.activeSegmentImpacts()).isEmpty();
     }
 
@@ -722,6 +729,10 @@ class TtcClosureProjectorTest {
             assertThat(projection.activeSegmentImpacts()).isEmpty();
             assertThat(projection.canonicalClosure().timingStatus()).isEqualTo("upcoming");
             assertThat(projection.canonicalClosure().nextWindowStart()).isEqualTo(nextStart);
+            assertThat(projection.canonicalClosure().scheduledWindows()).hasSize(2);
+            assertThat(projection.canonicalClosure().scheduledWindows().getFirst().endedEarly()).isTrue();
+            assertThat(projection.canonicalClosure().scheduledWindows().get(1).startsAt()).isEqualTo(nextStart);
+            assertThat(projection.canonicalClosure().scheduledWindows().get(1).endedEarly()).isNull();
         });
     }
 

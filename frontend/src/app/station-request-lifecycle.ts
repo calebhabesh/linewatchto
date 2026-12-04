@@ -22,6 +22,8 @@ import {
   type AccessibilityOutageResponse,
 } from "./accessibility-outage-data.ts";
 
+import { getSurfaceNotices, type SurfaceNoticeDetail } from "./surface-notice-data.ts";
+
 /**
  * Manages monotonic request generations, abort signals, and in-flight tracking
  * for station requests to guarantee that older/stale responses can never
@@ -244,6 +246,34 @@ export function rememberSurfaceSnapshot(networkId: NetworkId, stationId: string,
   if (snapshot.generatedAt !== null) recentSurfaceSnapshots.remember(surfaceSnapshotKey(networkId, stationId), snapshot);
 }
 
+/** The GO/UP Service Notices saved station cards read their access closures from (stationAccessClosures). */
+export const recentRegionalNotices = createRecentResultCache<SurfaceNoticeDetail[]>();
+
+/** Reads them, none from a stale source: an old notice may have ended. */
+export async function refreshRegionalStationNotices(options: { fetcher?: typeof fetch } = {}) {
+  const { data } = await getSurfaceNotices({ networkId: "regional", fetcher: options.fetcher });
+  const notices = data.fresh ? data.notices : [];
+  recentRegionalNotices.remember("regional", notices);
+  return notices;
+}
+
+let latestRegionalAccessibility: AccessibilityOutageResponse | null = null;
+const regionalAccessibilityListeners = new Set<() => void>();
+
+/** Caches a GO/UP outage read and tells useRegionalAccessibility: My Stations is counted with its panel closed too. */
+export function rememberRegionalAccessibility(result: AccessibilityOutageResponse) {
+  recentRegionalAccessibility.remember("regional", result);
+  latestRegionalAccessibility = result;
+  regionalAccessibilityListeners.forEach((listener) => listener());
+}
+
+export function subscribeRegionalAccessibility(listener: () => void) {
+  regionalAccessibilityListeners.add(listener);
+  return () => { regionalAccessibilityListeners.delete(listener); };
+}
+
+export const getLatestRegionalAccessibility = () => latestRegionalAccessibility;
+
 /**
  * Fetches everything a saved station card shows into the shared recent-result
  * caches, so opening My Stations (or a saved station) paints without waiting.
@@ -267,9 +297,10 @@ export async function warmSavedStationCaches(
     regionalIds.length > 0
       ? fetchSavedRegionalStationDetails(regionalIds, options).then(({ arrivals, accessibility }) => {
           for (const [stationId, result] of arrivals) rememberRegionalArrivals(stationId, result);
-          if (accessibility) recentRegionalAccessibility.remember("regional", accessibility);
+          if (accessibility) rememberRegionalAccessibility(accessibility);
         })
       : null,
+    regionalIds.length > 0 ? refreshRegionalStationNotices(options) : null,
     ...stations.map(({ networkId, stationId }) => getSurfaceArrivals(networkId, stationId, options)
       .then((snapshot) => rememberSurfaceSnapshot(networkId, stationId, snapshot))
       .catch(ignoreAbort)),

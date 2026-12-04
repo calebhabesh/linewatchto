@@ -62,6 +62,37 @@ test("a planned advisory Map button centers its preview track", async ({ page })
   await expectTrackFocused(page, id);
 });
 
+test("an alert opened from Status rests centered beside the sidebar it widens", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop sidebar and toolbar");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+  const sidebar = page.locator("#desktop-sidebar-container");
+  await expect(sidebar).toHaveCSS("width", "420px");
+  // Status (420px) becomes Delays (560px) in the commit that frames the alert.
+  await sidebar.getByRole("button", { name: /^Delay Sheppard-Yonge to Don Mills/ }).click();
+  await expect(sidebar).toHaveCSS("width", "560px");
+  const id = "stub-delay-line-4";
+  await expect(page.locator(`[data-selected-impact-emphasis="${id}"]`).first()).toBeAttached();
+  await expect(page.locator("[data-system-map=ttc]")).toHaveAttribute("data-map-camera-moving", "false");
+  // The free map: 24px beside the sidebar, 40px from the right edge, 16px under
+  // the toolbar, above the legend (useMapFraming readMapOccludedInsets).
+  await expect.poll(() => page.evaluate((impactId) => {
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const tracks = [...document.querySelectorAll(`[data-system-map=ttc] [data-map-impact-id="${impactId}"] > .asset-alert-path`)]
+      .map((element) => element.getBoundingClientRect());
+    const view = box("[data-system-map=ttc] .system-map-viewport");
+    const left = box("#desktop-sidebar-container").right + 24;
+    const right = view.right - 40;
+    const top = box(".desktop-map-control-rail").bottom + 16;
+    const bottom = Math.min(view.bottom - 40, box(".desktop-map-legend").top);
+    const trackX = (Math.min(...tracks.map((r) => r.left)) + Math.max(...tracks.map((r) => r.right))) / 2;
+    const trackY = (Math.min(...tracks.map((r) => r.top)) + Math.max(...tracks.map((r) => r.bottom))) / 2;
+    return [Math.round(trackX - (left + right) / 2), Math.round(trackY - (top + bottom) / 2)]
+      .every((offset) => Math.abs(offset) <= 2) || [trackX - (left + right) / 2, trackY - (top + bottom) / 2];
+  }, id), { message: "The track's center should rest on the free map's center (x, y offsets)" }).toBe(true);
+});
+
 test("reduced-motion speed zone focus stays correct when selecting another corridor", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

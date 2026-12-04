@@ -223,39 +223,49 @@ public class RegionalDashboardService {
         boolean fresh,
         boolean alertCoverageIncomplete
     ) {
+        if (!fresh) {
+            return new StatusResponses.LineStatusDto(
+                route.id(), route.number(), route.name(), route.displayName(), route.color(),
+                "ready", "Data unavailable", "Metrolinx realtime data is disabled, unavailable, or stale.", "Not live", List.of()
+            );
+        }
         List<RegionalNormalizedAlert> lineAlerts = alerts.stream()
             .filter(alert -> route.id().equals(alert.lineId()))
             .sorted(Comparator.comparingInt(alert -> impactPriority(alert.impactKind())))
             .toList();
-        if (!fresh) {
-            return new StatusResponses.LineStatusDto(
-                route.id(), route.number(), route.name(), route.displayName(), route.color(),
-                "ready", "Data unavailable", "Metrolinx realtime data is disabled, unavailable, or stale.", "Not live"
-            );
-        }
+        // Advisories claim no impact, so they never set the line's status: it counts them as other
+        // advisories, as a TTC line counts its Reduced Speed Zones, and the client never shows that
+        // line as an all-clear.
+        List<RegionalNormalizedAlert> advisories = lineAlerts.stream()
+            .filter(alert -> "advisory".equals(alert.impactKind())).toList();
+        int advisoryCount = advisories.size();
+        List<StatusResponses.LineAdvisoryDto> listed = advisories.stream()
+            .sorted(Comparator.comparing(RegionalNormalizedAlert::activePeriodStart,
+                    Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(RegionalNormalizedAlert::id))
+            .map(alert -> new StatusResponses.LineAdvisoryDto(alert.id(), alert.title(), alert.description(),
+                alert.activePeriodStart(), alert.activePeriodEnd(),
+                alert.publishedAt() == null ? alert.sourceUpdatedAt() : alert.publishedAt()))
+            .toList();
+        lineAlerts = lineAlerts.stream().filter(alert -> !"advisory".equals(alert.impactKind())).toList();
         if (lineAlerts.isEmpty()) {
             if (alertCoverageIncomplete) {
                 return new StatusResponses.LineStatusDto(
                     route.id(), route.number(), route.name(), route.displayName(), route.color(),
                     "ready", "Alert coverage incomplete",
                     "No confirmed current rail impact; a supplemental Metrolinx alert collection did not refresh.",
-                    "Latest poll"
+                    "Latest poll", listed
                 );
             }
             return new StatusResponses.LineStatusDto(
                 route.id(), route.number(), route.name(), route.displayName(), route.color(),
-                "normal", "Normal", "No current rail service impacts in the latest Metrolinx alert dataset.", "Latest poll"
+                "normal", "Normal", advisories.isEmpty()
+                    ? "No current rail service impacts in the latest Metrolinx alert dataset."
+                    : (advisoryCount == 1 ? advisories.getFirst().title() : advisoryCount + " Metrolinx advisories")
+                        + " — service impact not verified; see Service Notices.",
+                "Latest poll", listed
             );
         }
-        if (lineAlerts.stream().allMatch(alert -> "advisory".equals(alert.impactKind()))) {
-            return new StatusResponses.LineStatusDto(
-                route.id(), route.number(), route.name(), route.displayName(), route.color(),
-                "ready", "Advisory — timing or scope unverified",
-                lineAlerts.getFirst().title() + " — service impact not verified; see Service Notices.",
-                "Latest poll"
-            );
-        }
-        lineAlerts = lineAlerts.stream().filter(alert -> !"advisory".equals(alert.impactKind())).toList();
         RegionalNormalizedAlert primary = lineAlerts.getFirst();
         String state = switch (primary.impactKind()) {
             case "suspension" -> "suspension";
@@ -270,7 +280,7 @@ public class RegionalDashboardService {
         String summary = lineAlerts.size() == 1 ? primary.title() : lineAlerts.size() + " Metrolinx service updates";
         return new StatusResponses.LineStatusDto(
             route.id(), route.number(), route.name(), route.displayName(), route.color(),
-            state, label, summary, "Latest poll"
+            state, label, summary, "Latest poll", listed
         );
     }
 
@@ -350,6 +360,9 @@ public class RegionalDashboardService {
             : dates + " · " + hours + (serviceResumes == null ? ""
                 : " · Resumes " + WEEKDAY.format(serviceResumes.atZoneSameInstant(TORONTO_ZONE))
                     + (timedEnd ? " " + RegionalServiceDateFormatter.clock(serviceResumes) : ""));
+        List<AlertDashboardService.PlannedClosureDto.ScheduledWindow> scheduledWindows = dates == null
+            ? null
+            : List.of(new AlertDashboardService.PlannedClosureDto.ScheduledWindow(start, end, null, null, "suspension"));
         return new AlertDashboardService.PlannedClosureDto(
             alert.id(), alert.lineId(), lineNumber(alert), alert.title(), dates == null ? window(alert) : dates + " · " + hours,
             location(alert),
@@ -361,7 +374,7 @@ public class RegionalDashboardService {
             hours, dates, alert.title(), "bidirectional", alert.stationIds(),
             // Every GO/UP closure is a no-service notice; its effect is established.
             "suspension", span.displayLocation(), start != null && end != null ? 1 : null, serviceResumes
-        );
+        ).withScheduledWindows(scheduledWindows);
     }
 
     /** "Sat, Nov 28 – Sun, Nov 29" for a window from dates the notice states, else null. */

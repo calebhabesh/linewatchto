@@ -17,6 +17,7 @@ const savedCommutesSource = readFileSync(new URL("../src/components/SavedCommute
 const savedCommuteCardSource = readFileSync(new URL("../src/components/SavedCommuteCard.tsx", import.meta.url), "utf8");
 const commuteEndpointsSource = readFileSync(new URL("../src/components/CommuteEndpoints.tsx", import.meta.url), "utf8");
 const commuteAlertsSource = readFileSync(new URL("../src/components/CommuteAlerts.tsx", import.meta.url), "utf8");
+const noticeFoldSource = readFileSync(new URL("../src/components/NoticeFold.tsx", import.meta.url), "utf8");
 const savedCommuteEditorSource = readFileSync(new URL("../src/components/SavedCommuteNotificationRuleEditor.tsx", import.meta.url), "utf8");
 const savedCommuteDraftSource = readFileSync(new URL("../src/components/SavedCommuteRouteDraftEditor.tsx", import.meta.url), "utf8");
 const editModelSource = readFileSync(new URL("../src/app/commute-notification-edit-model.ts", import.meta.url), "utf8");
@@ -260,7 +261,8 @@ describe("account UI source", () => {
     // Unknown impacts are never called clear.
     assert.match(commuteAlertsSource, /const heading = unknown \? status\.label/);
     // What a line opens eases open and shut, and its room is inside the height that eases.
-    assert.match(commuteAlertsSource, /<details[\s\S]*?onClick=\{handleAnimatedDisclosureClick\}/);
+    assert.match(commuteAlertsSource, /<AlertFold/);
+    assert.match(noticeFoldSource, /<details[\s\S]*?onClick=\{handleAnimatedDisclosureClick\}/);
     assert.match(globalCss, /\.commute-alert-fold\[open\]:not\(\.collapsing, \.opening\) > \.saved-commute-impact-content-wrapper\s*\{[^}]*grid-template-rows:\s*1fr;/s);
   });
 

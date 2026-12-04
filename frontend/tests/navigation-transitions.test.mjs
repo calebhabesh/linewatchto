@@ -325,7 +325,7 @@ describe("Navigation Transition Table — Required Rows", () => {
     // Every page goes by the title its own header shows.
     const fromNotices = { activeView: "surface-notices", selectedStationId: null };
     assert.equal(searchReturnDestinationAndLabel({ ...fromNotices, selectedNetwork: "ttc" }).label, "Back to Streetcar & Bus Notices");
-    assert.equal(searchReturnDestinationAndLabel({ ...fromNotices, selectedNetwork: "regional" }).label, "Back to GO / UP Notices");
+    assert.equal(searchReturnDestinationAndLabel({ ...fromNotices, selectedNetwork: "regional" }).label, "Back to Service Notices");
     const fromStatusPage = { activeView: "source-status", selectedStationId: null };
     assert.equal(searchReturnDestinationAndLabel({ ...fromStatusPage, selectedNetwork: "ttc" }).label, "Back to TTC Source Status");
     assert.equal(searchReturnDestinationAndLabel({ ...fromStatusPage, selectedNetwork: "regional" }).label, "Back to GO / UP Source Status");

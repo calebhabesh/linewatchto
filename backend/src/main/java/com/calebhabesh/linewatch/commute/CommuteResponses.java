@@ -204,6 +204,15 @@ public final class CommuteResponses {
         }
     }
 
+    /**
+     * A GO/UP line's notice a rider of it would want to know of, that is no alert: {@code kind}
+     * {@code possible-impact} (its place or dates could not be read) or {@code schedule-announcement}.
+     */
+    public record LineNoticeResponse(
+        String kind, String id, List<String> lineIds, String title,
+        OffsetDateTime startAt, OffsetDateTime endAt, OffsetDateTime updatedAt
+    ) {}
+
     /** One network's stretch of a cross-network leg. */
     public record CommuteLegPartResponse(
         String networkId,

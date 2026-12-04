@@ -162,4 +162,14 @@ public record TtcAlertRecord(
              rszLength, distance, trackPercent, reducedSpeed, averageSpeed, shuttleType,
              shuttleStart, shuttleEnd, elevatorCode, escalatorCode, childAlerts, null);
     }
+
+    /** This record under another ID; see {@code TtcAdvisoryIds}. */
+    public TtcAlertRecord withId(String newId) {
+        return new TtcAlertRecord(
+            newId, alertType, lastUpdated, activePeriod, activePeriodGroup, route, routeBranch,
+            routeType, stopStart, stopEnd, stopIDList, title, description, headerText, url, effect,
+            effectDesc, direction, cause, causeDescription, targetRemoval, rszLength, distance,
+            trackPercent, reducedSpeed, averageSpeed, shuttleType, shuttleStart, shuttleEnd,
+            elevatorCode, escalatorCode, childAlerts, customHeaderText);
+    }
 }

@@ -47,6 +47,7 @@ import { plannedClosuresForStation, stationImpactSelection } from "../app/statio
 import { formatImpactTimestamp } from "../app/impact-time";
 import { suppliedAlertCause } from "../app/alert-cause";
 import { normalizeDashboardSourceLabel } from "../app/dashboard-source-label";
+import { isNoticeLinkedToRegionalStation } from "../app/regional-station-notices";
 import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import {
   cleanRegionalTripNumber,
@@ -184,81 +185,6 @@ function StationAccessOutageBadge({
       <OverlappingCountBadge className="station-access-outage-count" count={count} />
     </span>
   );
-}
-
-const REGIONAL_STOP_CODE_TO_STATION_ID: Record<string, string> = {
-  AC: "acton", AD: "allandale-waterfront", AG: "agincourt", AJ: "ajax",
-  AL: "aldershot", AP: "appleby", AU: "aurora", BA: "barrie-south",
-  BD: "bradford", BE: "bramalea", BL: "bloor", BM: "bloomington",
-  BO: "bronte", BR: "brampton-innovation-district", BU: "burlington",
-  CE: "centennial", CF: "confederation", CL: "clarkson", CO: "cooksville",
-  DA: "danforth", DI: "dixie", DW: "downsview-park", EA: "east-gwillimbury",
-  EG: "eglinton", ER: "erindale", ET: "etobicoke-north", EX: "exhibition",
-  GE: "georgetown", GL: "guelph-central", GO: "gormley", GU: "guildwood",
-  HA: "hamilton", KC: "king-city", KE: "kennedy", KI: "kitchener",
-  KP: "kipling", LA: "langstaff", LI: "lisgar", LO: "long-branch",
-  MA: "maple", MD: "mount-dennis", ME: "meadowvale", MI: "mimico",
-  MK: "markham", ML: "malton", MO: "mount-joy", MP: "mount-pleasant",
-  MQ: "milliken", MT: "milton", NF: "niagara-falls", NM: "newmarket",
-  OR: "oriole", OS: "durham-college-oshawa", PA: "pearson-airport",
-  PC: "port-credit", PK: "pickering", RH: "richmond-hill", RO: "rouge-hill",
-  RU: "rutherford", SC: "scarborough", SR: "stratford", ST: "stouffville",
-  SV: "streetsville", TH: "st-catharines", UN: "union", UI: "unionville",
-  WH: "west-harbour", WR: "whitby", WS: "weston",
-};
-
-function matchesStationStopCode(code: string, targetStationId: string): boolean {
-  const upper = code.trim().toUpperCase();
-  return REGIONAL_STOP_CODE_TO_STATION_ID[upper] === targetStationId;
-}
-
-function isNoticeLinkedToRegionalStation(
-  notice: SurfaceNoticeDetail,
-  stationId: string,
-  stationName: string,
-): boolean {
-  if (notice.routeType === "GO Bus") {
-    return false;
-  }
-
-  const targetId = stationId.toLowerCase();
-  const targetName = stationName.toLowerCase();
-  const targetNameGo = `${targetName} go`;
-
-  if (notice.stopIds && notice.stopIds.some((id) => {
-    const lower = id.trim().toLowerCase();
-    return lower === targetId || lower === targetName || matchesStationStopCode(lower, targetId);
-  })) {
-    return true;
-  }
-
-  if (notice.stops && notice.stops.some((stop) => {
-    const idLower = (stop.stopId || "").trim().toLowerCase();
-    const nameLower = (stop.stopName || "").trim().toLowerCase();
-    if (idLower === targetId || matchesStationStopCode(idLower, targetId)) {
-      return true;
-    }
-    if (nameLower.includes(targetName) || targetName.includes(nameLower.replace(/\s+go$/, ""))) {
-      return true;
-    }
-    return false;
-  })) {
-    return true;
-  }
-
-  if (notice.location) {
-    const locLower = notice.location.trim().toLowerCase();
-    if (locLower.includes(targetName) || locLower.includes(targetId)) {
-      return true;
-    }
-  }
-
-  const text = `${notice.title || ""} ${notice.description || ""}`.toLowerCase();
-  if (text.includes(targetNameGo) || text.includes(`${targetName} station`)) {
-    return true;
-  }
-
-  return false;
 }
 
 function noticeCategoryBadgeColor(cat: string) {

@@ -745,6 +745,26 @@
   grid-template-rows: 1fr;
 }
 
+/* The station's closed tunnels, ramps and entrances: a quiet line (AlertFold) between the same seams,
+   as wide as the card so it is an easy tap. */
+.saved-station-board .saved-station-access-closures {
+  border-bottom: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
+  /* The line's own 8px, above and below its text, is part of the seams' room. */
+  margin: -4px 0 calc(var(--divider-gap) - 8px);
+  padding-bottom: 4px;
+}
+
+.saved-station-board .saved-station-access-closures > summary {
+  gap: 6px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.saved-station-board .saved-station-access-closures .saved-commute-impact-content > * {
+  margin: 2px 0 8px;
+}
+
 .saved-station-disruption-disclosure.is-open .saved-commute-impact-content {
   opacity: 1;
   transform: translateY(0);

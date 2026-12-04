@@ -118,6 +118,8 @@ function deriveDisplayLocation(
 }
 
 export function surfaceNoticePreviewLocation(notice: SurfaceNoticeDetail, includeStopId: boolean): string {
+  // "Bus delay – Route 33" repeats the row's badges; the text says how late.
+  if (notice.category === "delay" && notice.description?.trim()) return firstSentence(notice.description) ?? notice.title;
   const location = notice.location?.trim() || notice.title;
   if (!includeStopId || notice.stops?.length !== 1) return location;
   const stop = notice.stops[0];
@@ -126,20 +128,21 @@ export function surfaceNoticePreviewLocation(notice: SurfaceNoticeDetail, includ
 }
 
 export function deriveSurfaceNoticeCause(notice: SurfaceNoticeDetail): string | null {
-  if (notice.cause && notice.cause.trim()) {
+  // GTFS-RT says "Unknown cause" for most GO buses whose text gives one.
+  const unstated = /^(?:unknown|other) cause$/i.test(notice.cause?.trim() ?? "");
+  if (notice.cause?.trim() && !unstated) {
     return trimSentence(notice.cause);
   }
 
-  const text = [notice.title, notice.description].filter(Boolean).join(" ");
-  const dueToMatch = text.match(/\bdue to\s+([^.;]+[.]?)/i);
-  if (dueToMatch?.[1]) {
-    return trimSentence(dueToMatch[1]);
+  // The title ends where the description starts, with or without a full stop.
+  const text = [notice.title, notice.description].filter(Boolean).join(". ");
+  const stated = text.match(/\bdue to\s+([^.;]+[.]?)/i)?.[1] ?? text.match(/\bwhile\s+([^.;]+[.]?)/i)?.[1];
+  if (stated) {
+    const cause = trimSentence(stated);
+    return cause.charAt(0).toUpperCase() + cause.slice(1);
   }
 
-  const whileMatch = text.match(/\bwhile\s+([^.;]+[.]?)/i);
-  if (whileMatch?.[1]) {
-    return trimSentence(whileMatch[1]);
-  }
+  if (unstated) return null;
 
   return firstSentence(notice.title || notice.description);
 }
@@ -645,13 +648,13 @@ export function compareSurfaceNotices(
   }
 
   const priorities: Record<string, number> = {
-    "no-service": 0, schedule: 1, bypass: 2, detour: 2, "service-change": 3, notice: 4,
+    "no-service": 0, "trip-cancelled": 1, delay: 2, schedule: 3, bypass: 4, detour: 4, "service-change": 5, notice: 6,
   };
   const alertClassPriority = sort === "importance" && preferTtcServiceAlerts
     ? (a.alertClass === "service-alert" ? 0 : 1) - (b.alertClass === "service-alert" ? 0 : 1)
     : 0;
   const priority = sort === "importance"
-    ? (priorities[surfaceNoticeEmphasis(a)] ?? 4) - (priorities[surfaceNoticeEmphasis(b)] ?? 4)
+    ? (priorities[surfaceNoticeEmphasis(a)] ?? 6) - (priorities[surfaceNoticeEmphasis(b)] ?? 6)
     : 0;
   const timestamp = (value: string) => {
     const parsed = Date.parse(value);
@@ -670,6 +673,8 @@ export function surfaceNoticeCategoryLabel(category: string): string {
     case "no-service": return "No Service";
     case "detour": return "Detour";
     case "service-change": return "Service Change";
+    case "delay": return "Delay";
+    case "trip-cancelled": return "Cancelled Trip";
     default: return "Notice";
   }
 }

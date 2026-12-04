@@ -85,12 +85,30 @@ test("delay alerts keep delay navigation and duplicate rows are omitted", () => 
 
 test("surface preview omits future and expired notices and uses stable numeric route order", () => {
   const now = Date.parse("2026-09-09T16:00:00Z");
-  const notice = (id, route, extra = {}) => ({ id, routeIds: [route], ...extra });
+  const notice = (id, route, extra = {}) => ({ id, routeIds: [route], category: "notice", updatedAt: "2026-09-09T15:00:00Z", ...extra });
   assert.deepEqual(currentSurfaceNotices([
     notice("a", "112"), notice("b", "42"),
     notice("future", "1", { startAt: "2026-09-10T16:00:00Z" }),
     notice("expired", "2", { endAt: "2026-09-09T16:00:00Z" }),
-  ], now).map((row) => row.id), ["b", "a"]);
+  ], now, "ttc").map((row) => row.id), ["b", "a"]);
+});
+
+test("the GO/UP surface preview is GO Bus notices in effect, what stops a trip first", () => {
+  const now = Date.parse("2026-12-03T16:00:00Z");
+  const notice = (id, category, extra = {}) => ({
+    id, category, routeType: "GO Bus", routeIds: ["31"], updatedAt: "2026-12-03T15:00:00Z", startAt: "2026-12-03T15:00:00Z", endAt: null, ...extra,
+  });
+  assert.deepEqual(currentSurfaceNotices([
+    notice("station", "no-service", { routeType: "GO / UP", routeIds: ["LW"] }),
+    notice("untagged", "no-service", { routeType: "GO / UP", routeIds: [] }),
+    notice("moved-stop", "notice", { updatedAt: "2026-12-03T15:59:00Z" }),
+    notice("saturday", "detour", { startAt: "2026-12-05T05:00:00Z" }),
+    notice("detour", "detour"),
+    notice("older-delay", "delay", { updatedAt: "2026-12-03T14:00:00Z" }),
+    notice("delay", "delay"),
+    notice("terminal", "notice", { routeType: "GO / UP", routeIds: ["56"], updatedAt: "2026-12-01T15:00:00Z" }),
+    notice("cancelled", "trip-cancelled"),
+  ], now, "regional").map((row) => row.id), ["cancelled", "delay", "older-delay", "detour", "moved-stop", "terminal"]);
 });
 
 test("TTC surface preview fills three slots with service alerts before advisories", () => {
@@ -103,7 +121,7 @@ test("TTC surface preview fills three slots with service alerts before advisorie
     notice("alert-detour", "50", "detour", "service-alert"),
     notice("alert-no-service", "100", "no-service", "service-alert"),
     notice("advisory-bypass", "2", "bypass", "service-advisory"),
-  ], now, true);
+  ], now, "ttc");
 
   assert.deepEqual(rows.slice(0, 3).map((row) => row.id), [
     "alert-no-service",
@@ -207,14 +225,14 @@ test("surface notices button text uses 'streetcar and bus notices' and CSS style
   const panelSource = readFileSync(new URL("../src/components/CurrentServicePanel.tsx", import.meta.url), "utf8");
   const stylesSource = readFileSync(new URL("../src/styles/shell/current-service.css", import.meta.url), "utf8");
 
-  assert.match(panelSource, /data\.networkId === "ttc" \? "streetcar and bus notices" : "service notices"/);
+  assert.match(panelSource, /data\.networkId === "ttc" \? "streetcar and bus notices" : "GO Bus notices"/);
   assert.doesNotMatch(panelSource, /surface alerts/);
 
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*#2563eb;\s*\}/);
   assert.match(stylesSource, /\.dark\s+\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*#60a5fa;\s*\}/);
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="bypass"\]\s+svg\s*\{\s*color:\s*#d97706;\s*\}/);
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="detour"\]\s+svg\s*\{\s*color:\s*#9333ea;\s*\}/);
-  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="no-service"\]\s+svg\s*\{\s*color:\s*#dc2626;\s*\}/);
+  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="no-service"\]\s+svg[^{}]*\{\s*color:\s*#dc2626;\s*\}/);
 });
 
 test("service notices route badges use GO colours in GO/UP mode and TTC route-family colours on TTC", () => {
@@ -423,6 +441,73 @@ test("advisory total sums underlying speed zones and upcoming closure badge coun
   assert.equal(presentation.advisoryCount, 5);
   assert.equal(lineAdvisoryCountLabel(presentation.advisoryCount), "5 Advisories");
   assert.equal(lineAdvisoryCountLabel(1), "1 Advisory");
+});
+
+test("GO/UP advisories qualify a running line as TTC Reduced Speed Zones do, never as an all-clear", () => {
+  const now = Date.parse("2026-12-03T17:00:00Z");
+  const advised = (id, status = "normal", statusLabel = "Normal") => ({
+    ...line(id, status, statusLabel),
+    advisories: [{ id: `regional-go-1-${id}`, title: "Ride into the new year", description: "Scope and effect uncertain." }],
+  });
+  const input = data({
+    networkId: "regional",
+    lineStatuses: [line("BR"), advised("LE"), advised("ST"), advised("MI", "delay", "Service change")],
+    delays: [impact("mi-delay", "MI", { severity: "delay" })],
+    plannedClosures: [impact("st-work", "ST", { nextWindowStart: "2026-12-12T05:00:00Z", nextWindowEnd: "2026-12-14T05:00:00Z" })],
+  });
+  const summary = currentServiceSummary(input, now);
+
+  const presentation = getLineStatusPresentation(input.lineStatuses[1], input, summary);
+  assert.equal(presentation.isNormal, false);
+  assert.equal(presentation.state, "running");
+  assert.equal(presentation.noticeCount, 1);
+  assert.equal(presentation.advisoryCount, 1);
+  assert.equal(lineStatusDescription(presentation), "Normal Service, Possible Impact, + 1 Advisory");
+
+  const { affected, remaining } = currentServiceLineGroups(input, summary);
+  // A delayed line keeps its card and lists its advisory under it, as TTC lists speed zones.
+  assert.deepEqual(affected.map(({ line, noticeCount }) => [line.id, noticeCount]), [["MI", 1]]);
+  // Upcoming work leads, then lines with other advisories, then normal service.
+  assert.deepEqual(remaining.map(({ line }) => line.id), ["ST", "LE", "BR"]);
+  // Beside an upcoming card, the count covers only what has no card: the notice.
+  assert.equal(remaining[0].presentation.advisoryCount, 1);
+  assert.equal(remaining[2].presentation.isNormal, true);
+
+  for (const extra of [
+    { lineStatuses: [advised("LE", "ready", "Alert coverage incomplete")] },
+    { snapshot: { savedAt: 1234 }, lineStatuses: [advised("LE")] },
+    { availability: "unavailable", lineStatuses: [advised("LE")] },
+  ]) {
+    const unknown = data({ networkId: "regional", ...extra });
+    const result = getLineStatusPresentation(unknown.lineStatuses[0], unknown, currentServiceSummary(unknown, now));
+    assert.equal(result.isNormal, false);
+    assert.equal(result.noticeCount, undefined);
+  }
+});
+
+test("GO/UP Service Notices add to a line's Other Advisories without changing its status or order", () => {
+  const advised = { ...line("LE"), advisories: [{ id: "a", title: "Dec. 11-12", description: "" }] };
+  const input = data({
+    networkId: "regional",
+    lineStatuses: [line("BR"), line("KI"), advised, line("RH", "ready", "Not Running"), line("MI", "delay", "Service change")],
+    delays: [impact("mi-delay", "MI", { severity: "delay" })],
+  });
+  const summary = currentServiceSummary(input);
+  const counts = new Map([["BR", 4], ["KI", 0], ["LE", 9], ["RH", 4], ["MI", 3]]);
+  const before = currentServiceLineGroups(input, summary);
+  const { affected, remaining } = currentServiceLineGroups(input, summary, undefined, counts);
+  const presented = Object.fromEntries(remaining.map((item) => [item.line.id, item]));
+
+  assert.deepEqual(remaining.map((item) => item.line.id), before.remaining.map((item) => item.line.id));
+  assert.equal(presented.BR.presentation.isNormal, true, "information alone keeps the green check");
+  assert.equal(presented.BR.otherAdvisories, 4);
+  assert.equal(lineStatusDescription(presented.BR.presentation), "Normal Service, + 4 Advisories");
+  assert.equal(presented.KI.otherAdvisories, 0);
+  assert.equal(presented.LE.otherAdvisories, 10);
+  assert.equal(presented.LE.presentation.noticeCount, 1);
+  assert.equal(presented.LE.presentation.serviceNoticeCount, 9);
+  assert.equal(presented.RH.otherAdvisories, 0, "as with speed zones, a line not running lists none");
+  assert.deepEqual(affected.map((item) => [item.line.id, item.serviceNoticeCount, item.otherAdvisories]), [["MI", 3, 3]]);
 });
 
 test("CurrentServicePanel renders individual remaining-line rows with route badges and accurate status text", () => {

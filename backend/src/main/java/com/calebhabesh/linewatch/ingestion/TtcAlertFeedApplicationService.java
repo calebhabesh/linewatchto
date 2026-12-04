@@ -199,10 +199,16 @@ public class TtcAlertFeedApplicationService {
                     unmatched++;
                 }
             }
+            // While a feed alert is missing but not yet cleared (a partial response, often), the feed
+            // may still tell an advisory: keep its ttc.ca copy as it was rather than list it twice.
+            boolean feedUnsettled = store.anyActiveAlertMissingFrom(seenAlertSourceIds);
             for (NormalizedRouteAlert websiteAlert
                 : TtcPlannedClosureWindowReconciler.reconcile(websiteCandidates, now)) {
                 boolean coveredByFeed = persistedFeedAlerts.stream()
                     .anyMatch(feedAlert -> sameAdvisory(feedAlert, websiteAlert, now));
+                if (!coveredByFeed && feedUnsettled && !store.isActive(websiteAlert.id())) {
+                    continue;
+                }
                 if (!coveredByFeed) {
                     seenWebsiteAlertSourceIds.add(websiteAlert.sourceId());
                     if (isolation.run("route alert", websiteAlert.sourceId(),

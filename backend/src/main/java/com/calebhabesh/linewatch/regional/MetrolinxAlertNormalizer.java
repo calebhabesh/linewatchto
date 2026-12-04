@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -70,7 +71,7 @@ public class MetrolinxAlertNormalizer {
     // Metrolinx closes an incident with a new notice titled "Final", "Final update", or
     // "... Resolved". Like TTC's ENDED EARLY, only that explicit title status can complete it,
     // and only when the body reports the resolution and no continuing impact.
-    private static final Pattern RESOLUTION_TITLE = Pattern.compile(
+    static final Pattern RESOLUTION_TITLE = Pattern.compile(
         "^\\s*final(?:\\s+update)?\\b|\\bresolved\\b|\\bregular service resumes\\b",
         Pattern.CASE_INSENSITIVE
     );
@@ -174,13 +175,14 @@ public class MetrolinxAlertNormalizer {
         List<RegionalNormalizedAlert> alerts = new ArrayList<>();
         Map<String, LineAttributionNote> unconfirmed = new LinkedHashMap<>();
         for (RegionalAlertClassification classification : classifications) {
+            Map<String, List<LineAdvisory>> advisoriesByLine = new LinkedHashMap<>();
             List<RegionalAlertClassification.Impact> impacts = classification.impacts().isEmpty()
                 ? List.of(new RegionalAlertClassification.Impact("main", classification.serviceEffect(),
                     classification.scope(), classification.spanStationIds(), classification.activePeriodStart(),
                     classification.activePeriodEnd(), classification.activePeriodBasis(), "legacy", null))
                 : classification.impacts();
             for (RegionalAlertClassification.Impact impact : impacts) {
-                if (impact.endExclusive() != null && !impact.endExclusive().isAfter(OffsetDateTime.now(clock))) continue;
+                boolean ended = impact.endExclusive() != null && !impact.endExclusive().isAfter(OffsetDateTime.now(clock));
                 if (dashboardImpactKind(impact) == null) continue;
                 for (String lineId : classification.lineIds()) {
                     RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
@@ -190,8 +192,8 @@ public class MetrolinxAlertNormalizer {
                     // delays this one; it stays visible as an advisory that says so.
                     String reason = "advisory".equals(dashboardImpactKind(impact)) ? null
                         : RegionalLineAttribution.unconfirmed(classification.title(), classification.description(), lineId);
-                    if (reason != null) {
-                        lineImpact = impact.withUncertainty(reason);
+                    if (reason != null) lineImpact = impact.withUncertainty(reason);
+                    if (reason != null && !ended) {
                         unconfirmed.putIfAbsent(classification.canonicalEventId() + "/" + lineId,
                             note(classification, List.of(lineId), LineAttributionNote.UNCONFIRMED_LINE));
                     }
@@ -199,9 +201,21 @@ public class MetrolinxAlertNormalizer {
                     List<String> scopedStations = scopedStations(classification, lineImpact, route);
                     if ("segment-span".equals(lineImpact.scope()) && !RegionalSpans.valid(scopedStations)) continue;
                     if ("listed-stations".equals(lineImpact.scope()) && scopedStations.isEmpty()) continue;
-                    alerts.add(normalized(classification, lineImpact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
+                    if ("advisory".equals(impactKind)) {
+                        advisoriesByLine.computeIfAbsent(lineId, ignored -> new ArrayList<>())
+                            .add(new LineAdvisory(lineImpact, scopedStations, ended));
+                    } else if (!ended) {
+                        alerts.add(normalized(classification, lineImpact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
+                    }
                 }
             }
+            advisoriesByLine.forEach((lineId, advisories) -> {
+                LineAdvisory advisory = oneAdvisory(advisories);
+                if (advisory != null) {
+                    alerts.add(normalized(classification, advisory.impact(), RegionalNetworkCatalog.route(lineId).orElseThrow(),
+                        "advisory", advisory.stationIds(), feed.sourceUpdatedAt()));
+                }
+            });
         }
         unconfirmedLineNotes = List.copyOf(unconfirmed.values());
         warnedUnconfirmedLines.retainAll(unconfirmed.keySet());
@@ -212,6 +226,37 @@ public class MetrolinxAlertNormalizer {
             }
         });
         return List.copyOf(alerts);
+    }
+
+    private record LineAdvisory(RegionalAlertClassification.Impact impact, List<String> stationIds, boolean ended) {}
+
+    /**
+     * One advisory per notice and line. An advisory repeats the notice's whole text, so one for each
+     * date the text names reads as the same notice several times: the New Year's notices put four on
+     * each line in Alert History. The one that stays spans the dates still to come, or has none when
+     * part of the notice is undated, and keeps the place if the parts name one. Its ID depends on
+     * every part, past ones too, so it does not change as the dates pass.
+     */
+    private static LineAdvisory oneAdvisory(List<LineAdvisory> advisories) {
+        List<LineAdvisory> current = advisories.stream().filter(advisory -> !advisory.ended()).toList();
+        if (current.isEmpty()) return null;
+        if (advisories.size() == 1) return current.getFirst();
+        RegionalAlertClassification.Impact first = current.getFirst().impact();
+        List<LineAdvisory> placed = current.stream().filter(advisory -> !"unknown".equals(advisory.impact().scope())).toList();
+        LineAdvisory place = !placed.isEmpty() && placed.stream().allMatch(advisory ->
+            Objects.equals(advisory.impact().scope(), placed.getFirst().impact().scope())
+                && advisory.stationIds().equals(placed.getFirst().stationIds())) ? placed.getFirst() : null;
+        boolean dated = current.stream().allMatch(advisory ->
+            advisory.impact().start() != null && advisory.impact().endExclusive() != null);
+        String uncertainty = current.stream().map(advisory -> advisory.impact().uncertainty())
+            .filter(value -> value != null && !value.isBlank()).distinct()
+            .collect(java.util.stream.Collectors.joining(". "));
+        return new LineAdvisory(new RegionalAlertClassification.Impact("advisory", first.serviceEffect(),
+            place == null ? "unknown" : place.impact().scope(), place == null ? List.of() : place.impact().stationIds(),
+            dated ? current.stream().map(advisory -> advisory.impact().start()).min(OffsetDateTime::compareTo).orElseThrow() : null,
+            dated ? current.stream().map(advisory -> advisory.impact().endExclusive()).max(OffsetDateTime::compareTo).orElseThrow() : null,
+            dated ? first.basis() : "unknown", first.evidence(), uncertainty.isEmpty() ? null : uncertainty),
+            place == null ? List.of() : place.stationIds(), false);
     }
 
     /**
@@ -280,7 +325,6 @@ public class MetrolinxAlertNormalizer {
             log.debug("Metrolinx event {} consolidated into {} ({})",
                 merge.absorbedEventId(), merge.leadEventId(), merge.reason());
         }
-        warnNearDuplicates(result);
         crossPostNotes = crossPostNotes(consolidation.classified(), result);
         warnedCrossPosts.retainAll(crossPostNotes.stream().map(LineAttributionNote::eventId).toList());
         for (LineAttributionNote note : crossPostNotes) {
@@ -319,6 +363,26 @@ public class MetrolinxAlertNormalizer {
             bannerEventIds,
             eventIds -> classifyEvent(eventIds.stream().flatMap(eventId -> grouped.get(eventId).stream()).toList())
         ));
+    }
+
+    /**
+     * The poll's final events: folds those that model readings made alike, then reviews what is still
+     * listed separately. The review runs after the readings because riders see their result; before,
+     * it missed two UP Express notices that only a reading made the same delay (Dec. 3).
+     */
+    public List<RegionalAlertClassification> settle(MetrolinxFeed feed, List<RegionalAlertClassification> read) {
+        Set<String> bannerEventIds = feed.records().stream()
+            .map(this::evidence)
+            .filter(evidence -> evidence != null && bannerEvidence(evidence))
+            .map(Evidence::canonicalEventId)
+            .collect(java.util.stream.Collectors.toSet());
+        MetrolinxNoticeConsolidator.Result result = MetrolinxNoticeConsolidator.consolidateRead(read, bannerEventIds);
+        for (MetrolinxNoticeConsolidator.Merge merge : result.merges()) {
+            log.debug("Metrolinx event {} consolidated into {} after readings ({})",
+                merge.absorbedEventId(), merge.leadEventId(), merge.reason());
+        }
+        warnNearDuplicates(result);
+        return result.events();
     }
 
     /** Possible duplicates among the latest poll's events; see {@link PossibleDuplicate}. */
@@ -531,6 +595,11 @@ public class MetrolinxAlertNormalizer {
             && RegionalScheduleAnnouncement.matches(title, description);
         String serviceEffect = scheduleAnnouncement ? "service-adjustment"
             : serviceEffect(searchable, effects, structuredTripCancellation);
+        // Added trains filed under "Train Delay" are delays by category alone: as for retimings, words
+        // that add service and state no disruption make a service adjustment.
+        if ("delay".equals(serviceEffect) && RegionalScheduleAnnouncement.addsServiceOnly(title, description)) {
+            serviceEffect = "service-adjustment";
+        }
         if (!scheduleAnnouncement && !"trip-cancellation".equals(serviceEffect)) {
             String resolution = resolutionEffect(title, description);
             if (resolution != null) serviceEffect = resolution;

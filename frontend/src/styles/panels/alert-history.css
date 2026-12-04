@@ -165,6 +165,48 @@
   padding: 8px var(--mobile-sheet-gutter, 16px) 16px;
 }
 
+/* Switching mode or period: the old list fades out (LIST_EXIT_MS in
+   AlertHistoryTimeline), and the new one fades in (useControlReflow). */
+.alert-history-scroll {
+  transition: opacity 200ms ease-out;
+}
+
+.alert-history-scroll[data-switching="true"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-in;
+}
+
+/* A slow switch: the filters keep their size, their old counts step back. */
+.alert-history-controls .filter-option-count {
+  transition: opacity 160ms ease;
+}
+
+.alert-history-controls[data-counts-stale="true"] .filter-option-count {
+  opacity: 0.4;
+}
+
+.motion-paused .alert-history-scroll,
+.motion-paused .alert-history-controls .filter-option-count {
+  transition: none;
+}
+
+.motion-paused .alert-history-scroll[data-switching="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert-history-scroll,
+  .alert-history-scroll[data-switching="true"],
+  .alert-history-controls .filter-option-count {
+    transition: none;
+  }
+
+  .alert-history-scroll[data-switching="true"] {
+    opacity: 1;
+  }
+}
+
 .alert-history-controls + .alert-history-scroll {
   padding-top: 0;
 }
@@ -489,6 +531,7 @@
   background: #ffffff;
   box-shadow: var(--mobile-card-shadow);
   color: rgb(51, 65, 85);
+  white-space: nowrap; /* one line while its width eases (useControlReflow) */
 }
 
 .dark .alert-history-period-chip,
@@ -632,11 +675,6 @@
   grid-row: 2 / span 2;
 }
 
-/* A notice's "No Map Location" / "Not on Map" takes its words' width, as in Service Notices. */
-.alert-history-map-btn--no-map.impact-card-map-btn--labeled {
-  width: auto;
-}
-
 .alert-history-line-identity {
   align-items: center;
   display: flex;
@@ -683,6 +721,47 @@
   min-height: 1.5rem;
   padding: 0.22rem 0.48rem;
   white-space: nowrap;
+}
+
+.alert-history-status-label.is-planned-in-progress {
+  background: rgba(37, 99, 235, 0.11);
+  border-color: rgba(37, 99, 235, 0.4);
+  color: var(--planned);
+}
+
+.alert-history-status-label.is-planned-in-effect {
+  background: rgba(220, 38, 38, 0.11);
+  border-color: rgba(220, 38, 38, 0.42);
+  color: var(--danger);
+}
+
+.alert-history-status-label.is-planned-in-effect.is-limited-service {
+  background: rgba(217, 119, 6, 0.13);
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #a16207;
+}
+
+.dark .alert-history-status-label.is-planned-in-effect.is-limited-service {
+  background: rgba(255, 159, 28, 0.16);
+  border-color: rgba(255, 159, 28, 0.45);
+  color: var(--warning);
+}
+
+.high-contrast .alert-history-status-label.is-planned-in-effect.is-limited-service {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #000000;
+}
+
+.alert-history-status-label.is-planned-upcoming {
+  background: rgba(100, 116, 139, 0.1);
+  border-color: rgba(100, 116, 139, 0.35);
+  color: rgb(71, 85, 105);
+}
+
+.dark .alert-history-status-label.is-planned-upcoming,
+.high-contrast .alert-history-status-label.is-planned-upcoming {
+  color: rgb(203, 213, 225);
 }
 
 .alert-history-type-label {
@@ -1121,7 +1200,24 @@
   color: rgb(203, 213, 225);
 }
 
+/* How long a planned advisory's closure ran, beside its end. */
+.alert-history-details li .alert-history-closure-length {
+  color: rgb(4, 120, 87);
+  margin-left: 0.4rem;
+}
+
+.dark .alert-history-details li .alert-history-closure-length,
+.high-contrast .alert-history-details li .alert-history-closure-length {
+  color: rgb(167, 243, 208);
+}
+
 @media (max-width: 420px) {
+  /* Under its label, so the closure's end time keeps its place on the right. */
+  .alert-history-details li .alert-history-closure-length {
+    display: block;
+    margin-left: 0;
+  }
+
   .alert-history-primary-time {
     font-size: 0.74rem;
   }

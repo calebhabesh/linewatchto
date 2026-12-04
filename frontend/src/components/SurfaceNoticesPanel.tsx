@@ -7,16 +7,22 @@ import { canonicalNoticeRoute, matchesNoticeFilters, noticeFacetRows, noticeRout
 import { FilterOptionCount } from "./FilterOptionCount";
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useId } from "react";
-import { ArrowRight, ArrowUpDown, CalendarClock, ChevronDown, CircleAlert, ExternalLink, MapPin, Megaphone, Search, Bus } from "lucide-react";
+import { ArrowRight, ArrowUpDown, CalendarClock, ChevronDown, CircleAlert, ExternalLink, MapPin, Megaphone, Search, Bus, TrainFront } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
 import {
   getSurfaceNotices,
+  isGoBusNotice,
+  REGIONAL_NOTICE_TITLES,
+  RegionalNoticeContent,
+  saveServiceNoticesList,
+  scheduleAnnouncementRoutes,
   SurfaceNoticeResponse,
   SurfaceNoticeCategory,
   SurfaceNoticeDetail,
 } from "../app/surface-notice-data";
 import { groupSurfaceNoticesByRoute, compareSurfaceNotices, surfaceNoticeCategoryLabel, surfaceNoticeEmphasis, SurfaceNoticeGroupItem } from "../app/surface-notice-groups";
-import { formatImpactTimestamp, formatOperationalDateTime } from "../app/impact-time";
+import { formatImpactTimestamp, formatNoticeStart, formatNoticeWindow } from "../app/impact-time";
+import { surfaceNoticeTiming } from "../app/surface-route-stops";
 import type { NetworkId } from "../app/regional-data";
 import { REGIONAL_STATION_SEARCH_LINES } from "../app/station-search";
 import { getRegionalTripChanges, type RegionalTripChangeResponse } from "../app/regional-trip-changes";
@@ -27,7 +33,7 @@ import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { ImpactCardMapButton } from "./ImpactCardFields";
 import { NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import { useOverflowFade } from "../hooks/useOverflowFade";
-import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, surfaceNoticeNoMapCopy, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
+import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { useSurfaceSearchIndex } from "../hooks/useSurfaceSearchIndexes";
 
 function NoticeFilter({ label, prefix, value, options, onChange }: {
@@ -117,7 +123,9 @@ interface Props {
   externalQuery?: string;
   externalSort?: "updated" | "type" | "location";
   savedAt?: number;
-  initialRegionalContent?: "notices" | "trip-changes";
+  initialRegionalContent?: RegionalNoticeContent;
+  /** The tab the rider picked, so the rail marks the same one. */
+  onRegionalContentChange?: (content: RegionalNoticeContent) => void;
   networkId?: NetworkId;
   /** Trip change named by a notification tap; highlighted, or explained when no longer listed. */
   focusTripChangeId?: string | null;
@@ -141,10 +149,16 @@ export type SurfaceNoticePlace = {
   timing: string;
   query: string;
   sortOrder: "importance" | "recent" | "route" | "location" | "start";
-  regionalContent: "notices" | "trip-changes";
+  regionalContent: RegionalNoticeContent;
   scrollTop: number;
   data: SurfaceNoticeResponse | null;
 };
+
+/** Service Notices' two lists, in Alert History's order: trains, then buses. Trip Changes has its own entry. */
+const REGIONAL_TABS = [
+  { value: "notices", label: "Train & Station", Icon: TrainFront },
+  { value: "bus", label: "GO Bus", Icon: Bus },
+] as const;
 
 const TRIP_NO_LONGER_LISTED_NOTICE = {
   tone: "unlisted",
@@ -163,6 +177,7 @@ export function SurfaceNoticesPanel({
   externalSort,
   savedAt,
   initialRegionalContent = "notices",
+  onRegionalContentChange,
   networkId = "ttc",
   focusTripChangeId = null,
   onViewOnMap,
@@ -176,7 +191,8 @@ export function SurfaceNoticesPanel({
   const [serviceType, setServiceType] = useState(initialPlace?.serviceType ?? "all");
   const [route, setRoute] = useState(initialPlace?.route ?? "all");
   const [timing, setTiming] = useState(initialPlace?.timing ?? "all");
-  const [regionalContent, setRegionalContent] = useState<"notices" | "trip-changes">(initialPlace?.regionalContent ?? initialRegionalContent);
+  const [regionalContent, setRegionalContent] = useState<RegionalNoticeContent>(initialPlace?.regionalContent ?? initialRegionalContent);
+  const [launchedContent, setLaunchedContent] = useState(initialRegionalContent);
   const [searchQuery, setSearchQuery] = useState(initialPlace?.query ?? initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialPlace?.query ?? initialQuery);
   const [data, setData] = useState<SurfaceNoticeResponse | null>(initialPlace?.data ?? null);
@@ -191,8 +207,9 @@ export function SurfaceNoticesPanel({
     response: RegionalTripChangeResponse;
   } | null>(null);
   const tripChanges = tripChangesState?.query === debouncedQuery ? tripChangesState.response : null;
-  const tripChangesLoading = regional
-    && regionalContent === "trip-changes"
+  const tripChangesShown = regional && regionalContent === "trip-changes";
+  const goBusShown = regional && regionalContent === "bus";
+  const tripChangesLoading = tripChangesShown
     && tripChangesState?.query !== debouncedQuery;
   const selectedNoticeRef = useRef<HTMLElement | null>(null);
   const [tripTapNoticeDismissed, setTripTapNoticeDismissed] = useState(false);
@@ -202,6 +219,22 @@ export function SurfaceNoticesPanel({
     && debouncedQuery === ""
     && tripChanges?.fresh === true
     && !tripChanges.changes.some((change) => change.id === focusTripChangeId);
+
+  const resetFilters = () => {
+    setRoute("all"); setServiceType("all"); setCategory("all"); setTiming("all");
+    setSearchQuery(""); setDebouncedQuery(""); setSortOrder("importance");
+  };
+  // Each tab lists its own routes or lines, so a filter never follows to another tab.
+  const showRegionalContent = (content: RegionalNoticeContent) => {
+    if (content === regionalContent) return;
+    setRegionalContent(content);
+    resetFilters();
+  };
+  // The rail or a shortcut opened another tab while this panel was open.
+  if (launchedContent !== initialRegionalContent) {
+    setLaunchedContent(initialRegionalContent);
+    showRegionalContent(initialRegionalContent);
+  }
 
   useLayoutEffect(() => {
     // Back from the map: the same rows are in place on this first render.
@@ -225,6 +258,13 @@ export function SurfaceNoticesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const shownContentRef = useRef(regionalContent);
+  useLayoutEffect(() => {
+    if (shownContentRef.current === regionalContent) return;
+    shownContentRef.current = regionalContent;
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [regionalContent]);
+
   useEffect(() => {
     if (!initialNoticeId || !selectedNoticeRef.current) return;
     // A card taller than the list starts at its top, where its Back button is.
@@ -239,12 +279,6 @@ export function SurfaceNoticesPanel({
     setSearchQuery(initialQuery);
     setDebouncedQuery(initialQuery);
   }, [initialQuery]);
-
-  useEffect(() => {
-    if (!regional) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRegionalContent(initialRegionalContent);
-  }, [initialRegionalContent, regional]);
 
   // Debounce query
   useEffect(() => {
@@ -262,7 +296,7 @@ export function SurfaceNoticesPanel({
     if (embeddedNotices) return;
     let active = true;
     async function load() {
-      if (regional && regionalContent === "trip-changes") return;
+      if (tripChangesShown) return;
       if (shownNetworkRef.current !== networkId) setLoading(true);
       const res = await getSurfaceNotices({
         networkId,
@@ -281,10 +315,10 @@ export function SurfaceNoticesPanel({
       window.removeEventListener("online", load);
       active = false;
     };
-  }, [networkId, regional, regionalContent, embeddedNotices]);
+  }, [networkId, tripChangesShown, embeddedNotices]);
 
   useEffect(() => {
-    if (!regional || regionalContent !== "trip-changes") return;
+    if (!tripChangesShown) return;
     let active = true;
     void getRegionalTripChanges({ query: debouncedQuery }).then((result) => {
       if (active) {
@@ -292,7 +326,7 @@ export function SurfaceNoticesPanel({
       }
     });
     return () => { active = false; };
-  }, [debouncedQuery, regional, regionalContent]);
+  }, [debouncedQuery, tripChangesShown]);
 
   useEffect(() => {
     // The notice on the map has gone from the source: nothing is left to go back from.
@@ -308,8 +342,11 @@ export function SurfaceNoticesPanel({
 
   const getCategoryBadgeColor = (cat: string) => {
     switch (cat.toLowerCase()) {
+      case "delay":
+        return "bg-yellow-500/20 text-yellow-800 dark:bg-yellow-400/15 dark:text-yellow-200 border border-yellow-600/40 dark:border-yellow-400/30";
       case "bypass":
         return "bg-amber-500/20 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/40 dark:border-amber-500/30";
+      case "trip-cancelled":
       case "no-service":
         return "bg-red-500/20 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-500/40 dark:border-red-500/30";
       case "detour":
@@ -321,9 +358,20 @@ export function SurfaceNoticesPanel({
     }
   };
 
+  const renderCategoryBadge = (category: string, className = "") => (
+    <span className={`${className} inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${getCategoryBadgeColor(category)}`}>
+      <SurfaceCategoryIcon category={category} size={11} className="shrink-0" />
+      {surfaceNoticeCategoryLabel(category)}
+    </span>
+  );
+
   const isFallback = data?.source?.toLowerCase().includes("fixture") || false;
-  const availableNotices = (embeddedNotices ?? (data?.fresh || data?.savedAt ? data.notices : [])).filter(notice =>
-    !scopedRoute || notice.routeIds.some(id => canonicalNoticeRoute(id) === canonicalNoticeRoute(scopedRoute)));
+  const sourceNotices = embeddedNotices ?? (data?.fresh || data?.savedAt ? data.notices : []);
+  const goBusNoticeCount = regional ? sourceNotices.filter(isGoBusNotice).length : 0;
+  const regionalTabCounts = { notices: sourceNotices.length - goBusNoticeCount, bus: goBusNoticeCount };
+  const availableNotices = sourceNotices.filter(notice =>
+    scopedRoute ? notice.routeIds.some(id => canonicalNoticeRoute(id) === canonicalNoticeRoute(scopedRoute))
+      : !regional || Boolean(embeddedNotices) || isGoBusNotice(notice) === goBusShown);
   const query = (externalQuery ?? debouncedQuery).toLocaleLowerCase();
   const expandedQuery = regional ? REGIONAL_STATION_SEARCH_LINES.reduce((text, line) =>
     text.replaceAll(line.name.toLocaleLowerCase(), line.number.toLocaleLowerCase()), query) : query;
@@ -335,7 +383,8 @@ export function SurfaceNoticesPanel({
   const timingRows = noticeFacetRows(availableNotices, filters, "timing", now);
   const getCategoryCount = (cat: string) => categoryRows.filter(notice => notice.category === cat).length;
   const totalCount = categoryRows.length;
-  const visibleCategories = ["service-change", "bypass", "detour", "no-service", "notice"] as SurfaceNoticeCategory[];
+  const visibleCategories: SurfaceNoticeCategory[] = [
+    ...(goBusShown ? ["delay", "trip-cancelled"] as const : []), "service-change", "bypass", "detour", "no-service", "notice"];
   // Retain a selected zero-result value so search/polling never silently clears a filter.
   const routeOptions = [...new Set([...routeRows.flatMap(notice => notice.routeIds.map(canonicalNoticeRoute)),
     ...(route !== "all" && route !== "unspecified" ? [route] : [])])]
@@ -344,10 +393,6 @@ export function SurfaceNoticesPanel({
     ...(serviceType !== "all" ? [serviceType] : [])])].sort();
   const routeLabel = (code: string) => noticeRouteLabel(code, regional);
   const serviceFilteredNotices = availableNotices.filter(notice => matchesNoticeFilters(notice, filters, now));
-  const resetFilters = () => {
-    setRoute("all"); setServiceType("all"); setCategory("all"); setTiming("all");
-    setSearchQuery(""); setDebouncedQuery(""); setSortOrder("importance");
-  };
   const routeGroups = groupSurfaceNoticesByRoute(serviceFilteredNotices);
   const displayRouteGroups = (regional
     ? routeGroups.flatMap((group) => group.notices.map((notice) => ({
@@ -357,6 +402,18 @@ export function SurfaceNoticesPanel({
       })))
     : routeGroups).map((group) => ({ ...group, notices: [...group.notices].sort((a, b) => compareSurfaceNotices(a, b, externalSort === "location" ? "location" : externalSort ? "recent" : sortOrder, externalQuery ?? debouncedQuery, !regional)) }))
     .sort((a, b) => compareSurfaceNotices(a.notices[0], b.notices[0], externalSort === "location" ? "location" : externalSort ? "recent" : sortOrder, externalQuery ?? debouncedQuery, !regional));
+
+  // GO Bus lists what affects a trip now apart from what is announced: most of its notices are for a
+  // later day. Other sort orders are one list.
+  const upcomingGroups = goBusShown && sortOrder === "importance"
+    ? displayRouteGroups.filter((group) => surfaceNoticeTiming(group.notices[0], now) === "upcoming")
+      .sort((a, b) => compareSurfaceNotices(a.notices[0], b.notices[0], "start"))
+    : [];
+  const currentGroups = displayRouteGroups.filter((group) => !upcomingGroups.includes(group));
+  const noticeSections = goBusShown && sortOrder === "importance"
+    ? [{ heading: "In Effect", groups: currentGroups }, { heading: "Upcoming", groups: upcomingGroups }]
+      .filter((section) => section.groups.length > 0)
+    : [{ heading: null, groups: displayRouteGroups }];
 
   const renderCompactField = (
     label: string,
@@ -383,13 +440,15 @@ export function SurfaceNoticesPanel({
     );
   };
 
-  const activeTimeLabel = (notice: SurfaceNoticeGroupItem) => {
-    if (!notice.startAt) {
-      return null;
-    }
-    const start = formatOperationalDateTime(notice.startAt);
-    const end = notice.endAt ? formatOperationalDateTime(notice.endAt) : null;
-    return end ? `${start} to ${end}` : start;
+  const renderActiveTime = (notice: SurfaceNoticeGroupItem) => {
+    // A GO Bus notice stating no day starts when it was posted, which Updated already says.
+    if (!notice.startAt || (!notice.endAt && notice.startAt === notice.updatedAt)) return null;
+    const label = notice.endAt ? "Active" : surfaceNoticeTiming(notice, now) === "upcoming" ? "Starts" : "Started";
+    return renderCompactField(
+      label,
+      notice.endAt ? formatNoticeWindow(notice.startAt, notice.endAt) : formatNoticeStart(notice.startAt),
+      <CalendarClock size={13} className="text-blue-500 dark:text-blue-400" />,
+    );
   };
 
   const stopFieldLabel = (notice: SurfaceNoticeGroupItem) => {
@@ -448,15 +507,14 @@ export function SurfaceNoticesPanel({
     const target: SurfaceNoticeMapTarget | null = !noticeHasSurfaceTarget(notice, networkId) || surfaceIndexFailed
       ? { kind: "none" }
       : surfaceIndex ? surfaceNoticeMapTarget(notice, networkId, surfaceIndex) : null;
-    const unavailable = target?.kind === "none";
-    const noMap = target?.kind === "none" ? surfaceNoticeNoMapCopy(target, networkId) : null;
+    // Nothing to frame (GO/UP train notices, undrawn routes): no View. It waits, disabled, while the stop index loads.
+    if (!onMap && target?.kind === "none") return null;
     return (
       <div className="surface-notice-map-action" data-notice-map-action={notice.id}>
         <ImpactCardMapButton
           title={notice.title}
-          disabled={!onMap && (!target || unavailable)}
-          actionLabel={onMap ? "Back" : noMap ? noMap.label : "View"}
-          disabledReason={!onMap ? noMap?.reason : undefined}
+          disabled={!onMap && !target}
+          actionLabel={onMap ? "Back" : "View"}
           backLabel={mapBackLabel}
           onClick={() => {
             if (onMap) onReturnFromMap?.();
@@ -479,24 +537,42 @@ export function SurfaceNoticesPanel({
   };
 
   const renderRegionalRouteList = (routeIds: string[]) => (
-    routeIds.map((routeId, index) => (
-      <React.Fragment key={routeId}>
-        {index > 0 ? (
-          <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
-        ) : null}
-        {renderRouteBadge(routeId)}
-      </React.Fragment>
+    routeIds.map((routeId) => (
+      <span key={routeId} className="regional-notice-route">{renderRouteBadge(routeId)}</span>
     ))
   );
+
+  // A schedule announcement names the lines it was published for; corridor buses it was also posted
+  // for sit apart, their badges small, so they do not read as routes it changes.
+  const renderRegionalRoutes = (routeIds: string[], scheduleAnnouncement: boolean) => {
+    if (!scheduleAnnouncement) return <div className="regional-notice-routes">{renderRegionalRouteList(routeIds)}</div>;
+    const { published, alsoForGoBus } = scheduleAnnouncementRoutes(routeIds);
+    return (
+      <>
+        <div className="regional-notice-routes">
+          <span className="regional-notice-routes-label text-xs font-semibold text-slate-500 dark:text-slate-400">Published for:</span>
+          {renderRegionalRouteList(published)}
+        </div>
+        {alsoForGoBus.length ? (
+          <p className="regional-notice-also-posted text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Also Posted for GO Bus:
+            {alsoForGoBus.map(renderRouteBadge)}
+          </p>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <section className={embeddedNotices ? "surface-notices-panel embedded-line-notices" : "panel surface-notices-panel min-w-0 border border-transparent rounded-2xl flex flex-col h-full bg-white dark:bg-[#0a0c10]"}>
       {/* Panel Header */}
       {!embeddedNotices && <PanelHeader
-        title={scopedRoute ? `${routeLabel(canonicalNoticeRoute(scopedRoute))} Notices` : regional ? "GO / UP Notices" : "Streetcar & Bus Notices"}
+        title={scopedRoute ? `${routeLabel(canonicalNoticeRoute(scopedRoute))} Notices` : regional ? REGIONAL_NOTICE_TITLES[regionalContent] : "Streetcar & Bus Notices"}
         titleCompact
         icon={
-          regional ? (
+          tripChangesShown ? (
+            <TrainFront className="trip-change-tone w-4 h-4 sm:w-6 sm:h-6 shrink-0" />
+          ) : regional ? (
             <Megaphone className="w-4 h-4 sm:w-6 sm:h-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
           ) : (
             <Bus className="w-4 h-4 sm:w-6 sm:h-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -506,8 +582,8 @@ export function SurfaceNoticesPanel({
         onClose={onClose}
         metadata={
           <>
-            <span className="surface-notices-count-badge panel-header-badge font-bold shrink-0">
-              {regional && regionalContent === "trip-changes"
+            <span className="surface-notices-count-badge panel-header-badge font-bold shrink-0" data-content={tripChangesShown ? "trip-changes" : undefined}>
+              {tripChangesShown
                 ? `${tripChanges?.changes.length ?? 0} ${(tripChanges?.changes.length ?? 0) === 1 ? "Trip Change" : "Trip Changes"}`
                 : `${serviceFilteredNotices?.length ?? (data?.notices.length ?? 0)} ${
                     (serviceFilteredNotices?.length ?? (data?.notices.length ?? 0)) === 1 ? "Notice" : "Notices"
@@ -534,9 +610,9 @@ export function SurfaceNoticesPanel({
               <input
                 type="text"
                 className="submenu-search-input w-full pl-9 pr-4 h-10 rounded-lg border border-transparent bg-slate-50 dark:bg-[#12151c] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                placeholder={regionalContent === "trip-changes"
+                placeholder={tripChangesShown
                   ? "Search train, corridor, or station"
-                  : regional ? "Search line, station, or notice" : "Search route, stop, or notice"}
+                  : goBusShown ? "Search route, stop, or notice" : regional ? "Search line, station, or notice" : "Search route, stop, or notice"}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -544,42 +620,42 @@ export function SurfaceNoticesPanel({
             </FilterSearchRow>
           </div>
 
-          {regional && !scopedRoute ? (
+          {regional && !scopedRoute && !tripChangesShown ? (
             <div role="group" aria-label="GO / UP notice content">
               <div
                 className="account-network-filter regional-notices-filter"
-                data-options-count={2}
+                data-options-count={REGIONAL_TABS.length}
                 data-content={regionalContent}
               >
                 <div className="account-network-glider regional-notices-glider" aria-hidden="true" />
-                {([[
-                  "notices", "Service Notices",
-                ], [
-                  "trip-changes", "Trip Changes",
-                ]] as const).map(([value, label]) => (
+                {REGIONAL_TABS.map(({ value, label, Icon }) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setRegionalContent(value)}
+                    data-content={value}
+                    onClick={() => {
+                      showRegionalContent(value);
+                      saveServiceNoticesList(value);
+                      onRegionalContentChange?.(value);
+                    }}
                     aria-pressed={regionalContent === value}
-
+                    aria-label={data ? `${label}, ${regionalTabCounts[value]} ${regionalTabCounts[value] === 1 ? "notice" : "notices"}` : undefined}
                   >
-                    {label}
+                    <Icon size={15} aria-hidden="true" />
+                    <span className="regional-notices-tab-name">{label}</span>
+                    {data ? <span className="regional-notices-tab-count" aria-hidden="true">{regionalTabCounts[value]}</span> : null}
                   </button>
                 ))}
               </div>
             </div>
           ) : null}
 
-          {(!regional || regionalContent === "notices") ? (
+          {!tripChangesShown ? (
             <div className="alert-history-selects-row surface-notice-filters">
-              {regional ? <NoticeFilter label="Filter GO / UP notices by service" prefix="Service"
-                value={serviceType} onChange={(value) => setServiceType(value as typeof serviceType)}
-                options={[{ value: "all", label: "All Services", count: serviceRows.length }, { value: "train", label: "Train", count: serviceRows.filter((notice) => notice.routeType !== "GO Bus").length }, { value: "bus", label: "Bus", count: serviceRows.filter((notice) => notice.routeType === "GO Bus").length }]} /> : null}
               {!regional ? <NoticeFilter label="Filter notices by service" prefix="Service" value={serviceType}
                 onChange={setServiceType} options={[{ value: "all", label: "All Services", count: serviceRows.length },
                   ...serviceOptions.map(value => ({ value, label: value, count: serviceRows.filter(notice => notice.routeType === value).length }))]} /> : null}
-              {!scopedRoute ? <NoticeFilter label="Filter notices by route or line" prefix={regional ? "Line / route" : "Route"}
+              {!scopedRoute ? <NoticeFilter label="Filter notices by route or line" prefix={regional && !goBusShown ? "Line / route" : "Route"}
                 value={route} onChange={setRoute} options={[{ value: "all", label: "All Routes", count: routeRows.length },
                   ...routeOptions.map(value => ({ value, label: routeLabel(value), icon: renderRouteBadge(value), badgeOnly: true, count: routeRows.filter(notice => notice.routeIds.some(id => canonicalNoticeRoute(id) === value)).length })),
                   { value: "unspecified", label: "No Route Specified", count: routeRows.filter(notice => !notice.routeIds.length).length }]} /> : null}
@@ -606,7 +682,7 @@ export function SurfaceNoticesPanel({
                 ]} />
             </div>
           ) : null}
-          {regionalContent === "notices" && <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          {!tripChangesShown && <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <FilterResultCount shown={serviceFilteredNotices.length} total={availableNotices.length} noun="notices" />
             {sortOrder === "recent" && <span className="sr-only" role="status">Newest Updates First</span>}
           </div>}
@@ -615,7 +691,7 @@ export function SurfaceNoticesPanel({
 
         {/* Notices Content */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto min-w-0 px-3 pb-3 sm:px-4 sm:pb-4 pt-0 surface-notices-scroll">
-          {regional && regionalContent === "trip-changes" ? (
+          {tripChangesShown ? (
             <>
               {tripNoLongerListed && !tripTapNoticeDismissed ? (
                 <NotificationTapNotice
@@ -635,50 +711,65 @@ export function SurfaceNoticesPanel({
             </div>
           ) : (!data && !embeddedNotices) || serviceFilteredNotices.length === 0 ? (
             <div className="text-center py-8 text-slate-500 dark:text-slate-400 text-sm">
-              No active {regional && serviceType !== "all" ? `${serviceType} ` : regional ? "GO / UP " : "streetcar & bus "}notices found matching your filters.
+              No active {goBusShown ? "GO Bus " : regional && !scopedRoute ? "train & station " : regional ? "GO / UP " : "streetcar & bus "}notices found matching your filters.
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {displayRouteGroups.map((group) => (
+              {noticeSections.map(({ heading, groups }) => (
+              <React.Fragment key={heading ?? "all"}>
+              {heading ? (
+                <h3 className="surface-notice-section-heading">
+                  <span aria-hidden="true" />
+                  {heading}
+                  <small>{groups.length}</small>
+                </h3>
+              ) : null}
+              {groups.map((group) => (
                 <section
                   key={group.key}
                   ref={group.notices.some(notice => notice.id === initialNoticeId) ? selectedNoticeRef : undefined}
                   data-emphasis={surfaceNoticeEmphasis(group.notices[0])}
                   className={`surface-notice-route-group overflow-hidden rounded-lg border border-transparent bg-slate-50 dark:border-transparent dark:bg-[#12151c] shadow-sm ${group.notices.some(notice => notice.id === initialNoticeId) ? "surface-notice-selection-glow" : ""}`}
                 >
-                  <div className="flex items-start justify-between gap-2 px-3.5 pt-3 pb-2">
-                    <div className="min-w-0 flex flex-col gap-1">
+                  {regional ? (
+                    // As in Alert History: View sits beside the station and lines, top-aligned with
+                    // them, under the category badge (each GO/UP card holds one notice).
+                    <div className="regional-notice-heading px-3.5 pt-3 pb-2">
+                      {/* First, so it can float beside the rows that follow when the card has no View. */}
+                      {renderCategoryBadge(group.category, "regional-notice-category")}
                       <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        {regional && group.routeType === "GO Bus" ? "GO Bus routes tagged by source" : regional && group.notices[0].scheduleAnnouncement ? "Schedule Announcement" : regional && group.routeType !== "GO Bus" ? "Station / Lines Affected" : "Routes Affected"}
+                        {group.routeType === "GO Bus" ? "GO Bus routes tagged by source" : group.notices[0].scheduleAnnouncement ? "Schedule Announcement" : "Station / Lines Affected"}
                       </p>
-                      {regional ? (
-                        <>
+                      {(group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement) || group.routeIds.length ? (
+                        <div className="regional-notice-where">
                           {group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement ? (
                             <div className="min-w-0 text-sm font-semibold text-slate-900 dark:text-white">
                               {renderStopDisplay(group.notices[0])}
                             </div>
                           ) : null}
-                          {group.routeIds.length ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            {group.notices[0].scheduleAnnouncement && group.routeIds.length ? (
-                              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Published for:</span>
-                            ) : null}
-                            {renderRegionalRouteList(group.routeIds)}
-                          </div> : null}
-                          <p className="text-sm font-bold leading-snug text-slate-900 dark:text-white">
-                            {group.notices[0].title}
-                          </p>
-                        </>
-                      ) : (
-                        <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            {group.routeIds.map(renderRouteBadge)}
-                          </div>
-                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            {group.routeType}
-                          </span>
+                          {group.routeIds.length ? renderRegionalRoutes(group.routeIds, Boolean(group.notices[0].scheduleAnnouncement)) : null}
                         </div>
-                      )}
-                      {!regional && group.routeName && group.routeName.trim() !== "-" && group.routeName.trim() !== "–" && group.routeName.trim() !== "—" ? (
+                      ) : null}
+                      {renderMapAction(group.notices[0])}
+                      <p className="regional-notice-title text-sm font-bold leading-snug text-slate-900 dark:text-white">
+                        {group.notices[0].title}
+                      </p>
+                    </div>
+                  ) : (
+                  <div className="flex items-start justify-between gap-2 px-3.5 pt-3 pb-2">
+                    <div className="min-w-0 flex flex-col gap-1">
+                      <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Routes Affected
+                      </p>
+                      <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {group.routeIds.map(renderRouteBadge)}
+                        </div>
+                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          {group.routeType}
+                        </span>
+                      </div>
+                      {group.routeName && group.routeName.trim() !== "-" && group.routeName.trim() !== "–" && group.routeName.trim() !== "—" ? (
                         <p className="break-words text-xs font-semibold text-slate-600 dark:text-slate-300">
                           {group.routeName}
                         </p>
@@ -686,13 +777,11 @@ export function SurfaceNoticesPanel({
                     </div>
                     {/* A TTC route's only notice puts its View under the badge; several keep one per stop row. */}
                     <div className="flex shrink-0 flex-col items-end gap-2">
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${getCategoryBadgeColor(group.category)}`}>
-                        <SurfaceCategoryIcon category={group.category} size={11} className="shrink-0" />
-                        {surfaceNoticeCategoryLabel(group.category)}
-                      </span>
-                      {!regional && group.notices.length === 1 ? renderMapAction(group.notices[0]) : null}
+                      {renderCategoryBadge(group.category)}
+                      {group.notices.length === 1 ? renderMapAction(group.notices[0]) : null}
                     </div>
                   </div>
+                  )}
 
                   <div className="divide-y divide-black/5 dark:divide-white/5">
                     {group.notices.map((notice) => {
@@ -708,10 +797,6 @@ export function SurfaceNoticesPanel({
                               </span>
                               {group.notices.length > 1 ? renderMapAction(notice) : null}
                             </div>
-                          ) : onViewOnMap ? (
-                            <div className="flex w-full justify-end px-3.5 pb-2">
-                              {renderMapAction(notice)}
-                            </div>
                           ) : null}
 
                           <div className="surface-notice-description mx-3.5 mb-3 divider-seam-bottom">
@@ -724,7 +809,7 @@ export function SurfaceNoticesPanel({
                           </div>
                           <dl className={`grid grid-cols-1 gap-3 px-3.5 pb-3 sm:grid-cols-2 ${regional ? "pt-3" : ""}`}>
                             {!regional ? renderCompactField(stopFieldHeading(notice), stopFieldLabel(notice), <MapPin size={13} className="text-red-500 dark:text-red-400" />) : null}
-                            {renderCompactField("Active", activeTimeLabel(notice), <CalendarClock size={13} className="text-blue-500 dark:text-blue-400" />)}
+                            {renderActiveTime(notice)}
                             {renderCompactField("Updated", formatImpactTimestamp(notice.updatedAt), <CalendarClock size={13} className="text-slate-500 dark:text-slate-400" />)}
                             {renderCompactField("Direction", notice.compactDirection, <ArrowUpDown size={13} className="text-amber-500 dark:text-amber-400" />)}
                             {renderCompactField("Cause", notice.compactCause, <CircleAlert size={13} className="text-orange-500 dark:text-orange-400" />)}
@@ -732,7 +817,7 @@ export function SurfaceNoticesPanel({
 
                           <p className="surface-notice-footnote px-3.5 pb-3 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
                             {regional && notice.scheduleAnnouncement
-                              ? "Corridor tags are source-published. Check the notice for service changes and exceptions."
+                              ? `Corridor tags are source-published${scheduleAnnouncementRoutes(group.routeIds).alsoForGoBus.length ? ", bus routes included" : ""}. Check the notice for service changes and exceptions.`
                               : regional && group.routeType === "GO Bus" ? "Route tags and notice type are supplied by Metrolinx. The text may describe connecting rail service."
                               : "Check the notice for details on affected routes."}
                           </p>
@@ -741,6 +826,8 @@ export function SurfaceNoticesPanel({
                     })}
                   </div>
                 </section>
+              ))}
+              </React.Fragment>
               ))}
             </div>
           )}

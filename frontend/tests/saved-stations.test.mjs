@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { filterAndSortSavedStations } from "../src/app/saved-stations.ts";
+import { filterAndSortSavedStations, regionalOutageStationIds, summarizeSavedStationStatuses } from "../src/app/saved-stations.ts";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 
 function saved(id, name, lineIds, options = {}) {
@@ -69,4 +69,17 @@ test("saved station notice toast uses max-content width so mobile toasts remain 
   const block = noticeRuleMatch[1];
   assert.match(block, /width:\s*max-content;/, "toast specifies width: max-content");
   assert.match(block, /max-width:\s*calc\(100vw\s*-\s*24px\);/, "toast specifies max-width constraint");
+});
+
+test("a GO/UP outage counts its saved station as affected, not clear", () => {
+  const stations = ["danforth", "oshawa"].map((id) => ({ ...saved(id, id, ["regional-le"]), networkId: "regional" }));
+  const response = (fresh) => ({ fresh, groups: [{ lineId: "regional-le", stations: [{ stationId: "danforth", outages: [{ id: "m1" }] }] }] });
+  const catalogs = { regional: stations.map((entry) => entry.station) };
+
+  assert.deepEqual(summarizeSavedStationStatuses(stations, catalogs, {}, regionalOutageStationIds(response(true))), { clear: 1, affectedNow: 1 });
+  // A stale read says nothing, and a TTC station is not the GO station of the same id.
+  assert.equal(regionalOutageStationIds(response(false)).size, 0);
+  assert.equal(regionalOutageStationIds(null).size, 0);
+  const ttc = [{ ...stations[0], networkId: "ttc" }];
+  assert.equal(summarizeSavedStationStatuses(ttc, {}, {}, regionalOutageStationIds(response(true))).affectedNow, 0);
 });

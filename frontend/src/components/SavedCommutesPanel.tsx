@@ -16,6 +16,7 @@ import {
   updateSavedCommuteNotificationRule,
   type AccountCommuteLegId,
   type AccountCommuteTransferPoint,
+  type AccountLineNotice,
   type AccountMatchedImpact,
   type AccountSavedCommute,
   type AccountSavedCommuteNotificationRule,
@@ -85,6 +86,8 @@ interface Props {
   networkId: NetworkId;
   /** Where a cross-network commute can change between GO/UP and the TTC. */
   transferPoints?: AccountCommuteTransferPoint[];
+  /** Notices on the GO/UP lines that are no alert (commute-line-notices.ts). */
+  lineNotices?: readonly AccountLineNotice[];
   viewedCommuteId?: string | null;
   /** The route preview on the map now, whose card's View on Map reads Back. */
   viewedPathPreviewId?: string | null;
@@ -94,6 +97,7 @@ interface Props {
   onFocusedCommuteIdChange?: (id: string | null) => void;
   onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId, networkId?: NetworkId) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
+  onViewLineNotice: (notice: AccountLineNotice) => void;
   onClearViewedPath: (commuteId: string) => void;
   onRequestSignIn: () => void;
   onRequestCreateAccount: () => void;
@@ -132,6 +136,7 @@ export function SavedCommutesPanel({
   stationCatalogs,
   networkId,
   transferPoints = [],
+  lineNotices,
   viewedCommuteId,
   viewedPathPreviewId,
   viewedPathPreviewNetworkId,
@@ -139,6 +144,7 @@ export function SavedCommutesPanel({
   onFocusedCommuteIdChange,
   onViewPath,
   onViewImpactOnPath,
+  onViewLineNotice,
   onClearViewedPath,
   onRequestSignIn,
   onRequestCreateAccount,
@@ -211,6 +217,12 @@ export function SavedCommutesPanel({
     lastInteractedCommuteIdRef.current = commute.id;
     setFocusedCommuteId(commute.id);
     onViewImpactOnPath(commute, legId, impact);
+  };
+
+  const handleViewLineNotice = (commute: AccountSavedCommute, notice: AccountLineNotice) => {
+    lastInteractedCommuteIdRef.current = commute.id;
+    setFocusedCommuteId(commute.id);
+    onViewLineNotice(notice);
   };
 
   const initialDraft = propDraft ?? persistedCommuteDraftStore.current;
@@ -1116,6 +1128,8 @@ export function SavedCommutesPanel({
                           onViewPath(com, legId, partNetworkId);
                         }}
                         onViewImpactOnPath={handleViewImpactOnPath}
+                        lineNotices={lineNotices}
+                        onViewLineNotice={handleViewLineNotice}
                         stopsExpanded={expandedCommuteId === commute.id}
                         onToggleStops={(id) => setExpandedCommuteId((current) => (current === id ? null : id))}
                         isAlertFoldOpen={isAlertFoldOpen}

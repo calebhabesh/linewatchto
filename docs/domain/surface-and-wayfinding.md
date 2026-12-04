@@ -4,8 +4,8 @@ Bus, streetcar, and GO bus layers, stop departures, vehicle positions, search,
 Stops Near Me, and station floor plans. These are wayfinding: they never carry
 rail service status.
 
-Code: `TtcSurfaceStopArrivalService`, `GoBusStopDepartureService`, `TtcStreetcarPositionService`, `TtcBusPositionService`, `GoBusPositionService`, `surface-map-selection.ts`, `surface-notice-stretch.ts`, `stops-near-me.ts`, `generate-search-index.mjs`, `geographic-station-plans.ts`
-Tests: `TtcSurfaceStopArrivalServiceTest`, `GoBusStopDepartureServiceTest`, `TtcStreetcarPositionServiceTest`, `TtcBusPositionServiceTest`, `GoBusPositionServiceTest`, `surface-map-selection.test.mjs`, `surface-notice-stretch.test.mjs`, `stops-near-me.test.mjs`, `search-index.test.mjs`
+Code: `TtcSurfaceStopArrivalService`, `GoBusStopDepartureService`, `TtcStreetcarPositionService`, `TtcBusPositionService`, `GoBusPositionService`, `RegionalNoticeStart`, `surface-map-selection.ts`, `surface-notice-stretch.ts`, `stops-near-me.ts`, `generate-search-index.mjs`, `geographic-station-plans.ts`
+Tests: `TtcSurfaceStopArrivalServiceTest`, `GoBusStopDepartureServiceTest`, `TtcStreetcarPositionServiceTest`, `TtcBusPositionServiceTest`, `GoBusPositionServiceTest`, `RegionalGoBusNoticeTest`, `surface-map-selection.test.mjs`, `surface-notice-stretch.test.mjs`, `stops-near-me.test.mjs`, `search-index.test.mjs`
 
 ## Connections and departures
 
@@ -13,6 +13,11 @@ Tests: `TtcSurfaceStopArrivalServiceTest`, `GoBusStopDepartureServiceTest`, `Ttc
 - TTC stop departures are read by the stop's published `stop_code`; a code missing from the active schedule says so rather than showing an empty stop.
 - GO bus stop departures come from Metrolinx GO Next Service only for stop numbers in the generated GO bus stop list, under regional surface enablement, within a per-minute upstream budget. A time is live only when Metrolinx computed one that differs from the schedule; a computed time equal to the schedule is scheduled, and a row without a scheduled time is hidden.
 - Every surface departure shows whether it is live (fresh trip-update prediction) or scheduled (static GTFS). A stale or disabled source shows that state, never old times as current.
+
+## GO Bus notices
+
+- GO/UP lists GO Bus notices apart from train and station ones, split as Alert History splits them: a notice naming a rail line too stays with the trains. GO GTFS-RT's start is only the posting time and its end a placeholder that moves with every read, so a notice starts on the day its title or first sentence states, when that is after the posting, and claims no end. When the text is unclear it is in effect, never upcoming.
+- Metrolinx files delayed, cancelled, and recovered buses under one effect, so the title decides; a recovery is a plain notice, never a delay.
 
 ## Map layers
 

@@ -8,6 +8,7 @@ import {
   alertHistoryModeIncludesNotices,
   alertHistoryModeName,
   alertHistoryModeSubject,
+  alertHistoryNoticesApart,
   initialAlertHistoryMode,
   noticeHistoryStartNote,
   readAlertHistoryModePreference,
@@ -91,23 +92,35 @@ describe("alert history mode copy", () => {
     assert.deepEqual(ALERT_HISTORY_MODES.map((mode) => alertHistoryModeName("regional", mode)), ["All", "GO/UP Rail", "GO Bus"]);
   });
 
-  it("knows GO/UP rail lists train notices and TTC rail lists only alerts", () => {
+  it("knows GO/UP rail lists notices only once Type picks them, and TTC rail lists only alerts", () => {
     assert.equal(alertHistoryModeIncludesNotices("ttc", "rail"), false);
-    assert.equal(alertHistoryModeIncludesNotices("regional", "rail"), true);
+    assert.equal(alertHistoryModeIncludesNotices("ttc", "rail", true), false);
+    assert.equal(alertHistoryModeIncludesNotices("regional", "rail"), false);
+    assert.equal(alertHistoryModeIncludesNotices("regional", "rail", true), true);
     assert.equal(alertHistoryModeIncludesNotices("ttc", "surface"), true);
     assert.equal(alertHistoryModeIncludesNotices("ttc", "all"), true);
+    assert.equal(alertHistoryModeIncludesNotices("regional", "all"), true);
+  });
+
+  it("lists alerts and notices apart in GO/UP rail only", () => {
+    assert.equal(alertHistoryNoticesApart("regional", "rail"), true);
+    for (const mode of ["all", "surface"]) assert.equal(alertHistoryNoticesApart("regional", mode), false);
+    for (const mode of ALERT_HISTORY_MODES) assert.equal(alertHistoryNoticesApart("ttc", mode), false);
   });
 
   it("names the mode in summaries and empty states", () => {
     assert.equal(alertHistoryModeSubject("ttc", "surface", 3), "Streetcar & Bus notices");
     assert.equal(alertHistoryModeSubject("ttc", "surface", 1), "Streetcar & Bus notice");
     assert.equal(alertHistoryModeSubject("ttc", "rail", 2), "Subway & LRT alerts");
-    assert.equal(alertHistoryModeSubject("regional", "rail", 2), "GO/UP Rail alerts and notices");
+    assert.equal(alertHistoryModeSubject("regional", "rail", 2), "GO/UP Rail alerts");
+    assert.equal(alertHistoryModeSubject("regional", "rail", 2, true), "GO/UP Rail notices");
+    assert.equal(alertHistoryModeSubject("regional", "rail", 1, true), "GO/UP Rail notice");
     assert.equal(alertHistoryModeSubject("ttc", "all", 2), "alerts and notices");
 
     assert.equal(alertHistoryEmptyMessage("ttc", "surface", "today", false), "No Streetcar & Bus notices today.");
     assert.equal(alertHistoryEmptyMessage("regional", "surface", "7d", false), "No GO Bus notices in the last 7 days.");
-    assert.equal(alertHistoryEmptyMessage("regional", "rail", "30d", false), "No GO/UP Rail alerts or notices in the last 30 days.");
+    assert.equal(alertHistoryEmptyMessage("regional", "rail", "30d", false), "No GO/UP Rail alerts in the last 30 days.");
+    assert.equal(alertHistoryEmptyMessage("regional", "rail", "30d", false, true), "No GO/UP Rail notices in the last 30 days.");
     assert.equal(alertHistoryEmptyMessage("ttc", "all", "today", true), "No alerts or notices match the selected filters.");
     assert.equal(alertHistoryEmptyMessage("ttc", "rail", "today", true), "No Subway & LRT alerts match the selected filters.");
   });
@@ -129,15 +142,16 @@ describe("notice history start note", () => {
     const note = noticeHistoryStartNote(base);
     assert.match(note, /^Notice history starts .+; earlier notices aren't recorded\.$/);
     assert.ok(noticeHistoryStartNote({ ...base, mode: "all" }));
-    assert.ok(noticeHistoryStartNote({ ...base, network: "regional", mode: "rail" }));
+    assert.ok(noticeHistoryStartNote({ ...base, network: "regional", mode: "rail", notices: true }));
   });
 
   it("stays quiet once the period starts after recording began", () => {
     assert.equal(noticeHistoryStartNote({ ...base, since: "2026-12-01T00:00:00Z" }), null);
   });
 
-  it("stays quiet for TTC rail alerts and for the offline fallback", () => {
+  it("stays quiet for TTC rail, GO/UP rail on its alerts, and the offline fallback", () => {
     assert.equal(noticeHistoryStartNote({ ...base, mode: "rail" }), null);
+    assert.equal(noticeHistoryStartNote({ ...base, network: "regional", mode: "rail" }), null);
     assert.equal(noticeHistoryStartNote({ ...base, fromBackend: false, noticeHistoryStartedAt: null }), null);
   });
 

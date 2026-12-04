@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { AlertTriangle, ChevronRight, CircleCheck, Construction, Megaphone, X, Bus, TrainFront } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleCheck, Construction, Info, Megaphone, X, Bus, TrainFront } from "lucide-react";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { useDashboardData } from "../app/DataContext";
 import { DelayIcon } from "./DelayIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import type { NetworkId } from "../app/regional-data";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
+import { lineAdvisoryCount } from "../app/line-advisories";
 import {
   clearServiceStatusLabel,
   networkStatusKicker,
@@ -134,7 +135,8 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
             const lineRsz = reducedSpeedZones.filter((zone) => zone.lineId === line.id);
             const lineRszCount = countReducedSpeedZones(lineRsz);
             const lineClosures = plannedClosures.filter((closure) => closure.lineId === line.id);
-            const clear = lineAlerts.length === 0 && lineDelays.length === 0 && lineRsz.length === 0 && lineClosures.length === 0;
+            const lineNotices = lineAdvisoryCount(line);
+            const clear = lineAlerts.length === 0 && lineDelays.length === 0 && lineRsz.length === 0 && lineClosures.length === 0 && lineNotices === 0;
 
             return (
               <article key={line.id} className="mobile-line-status-row">
@@ -179,6 +181,12 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
                       <span className="mobile-line-status-impact-label mobile-line-status-btn-closures">
                         <PlannedClosureIcon size={12} className="text-blue-500 dark:text-blue-400 shrink-0" />
                         <span><span className="mobile-line-status-impact-count">{lineClosures.length}</span>{lineClosures.length === 1 ? "Planned Advisory" : "Planned Advisories"}</span>
+                      </span>
+                    ) : null}
+                    {lineNotices > 0 ? (
+                      <span className="mobile-line-status-impact-label mobile-line-status-btn-notices">
+                        <Info size={12} className="text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+                        <span><span className="mobile-line-status-impact-count">{lineNotices}</span>{lineNotices === 1 ? "Possible Impact" : "Possible Impacts"}</span>
                       </span>
                     ) : null}
                   </span>

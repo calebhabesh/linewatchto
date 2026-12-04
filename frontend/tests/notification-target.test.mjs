@@ -164,5 +164,8 @@ describe("notified history incident", () => {
     ];
     assert.equal(findNotifiedHistoryIncident(incidents, "alert-1").incidentId, "new");
     assert.equal(findNotifiedHistoryIncident(incidents, "missing"), null);
+    // A closure night's alert is told inside its planned advisory.
+    const advisory = { alertId: "advisory", alertIds: ["night-2", "advisory", "night-1"], latestEventAt: "2026-10-20T13:00:00Z" };
+    assert.equal(findNotifiedHistoryIncident([...incidents, advisory], "night-1"), advisory);
   });
 });

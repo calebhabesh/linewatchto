@@ -202,7 +202,7 @@ class DashboardControllerTest {
             new StatusResponses.StatusResponse(
                 new StatusResponses.GeneratedAtDto("Unavailable", "Regional source not configured", false, "not configured"),
                 com.calebhabesh.linewatch.regional.RegionalNetworkCatalog.routes().stream()
-                    .map(route -> new StatusResponses.LineStatusDto(route.id(), route.number(), route.name(), route.name(), route.color(), "ready", "Data unavailable", "Not configured", "Not configured"))
+                    .map(route -> new StatusResponses.LineStatusDto(route.id(), route.number(), route.name(), route.name(), route.color(), "ready", "Data unavailable", "Not configured", "Not configured", List.of()))
                     .toList()
             ),
             List.of(), List.of(), List.of(), List.of(),

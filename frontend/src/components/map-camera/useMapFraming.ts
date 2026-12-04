@@ -76,25 +76,42 @@ export function useDesktopMapInsets(
     const viewport = viewportRef.current;
     if (!viewport) return;
     const surface = viewport.closest<HTMLElement>(".network-map-transition-surface");
-    const rail = railRef.current
-      ?? viewport.closest(".linewatch-shell")?.querySelector<HTMLElement>(".desktop-map-control-rail")
-      ?? null;
+    // The toolbar is found again at every measure: it first mounts inside the
+    // map, then moves to the shared toolbar slot (SharedMapControlRail) as a
+    // new node, and the node read here first is then detached, which measured
+    // a top inset of 0.
+    let observedRail: HTMLElement | null = null;
+    const observer = new ResizeObserver(() => measure());
+    // A wider sidebar can send the toolbar to a second row without resizing it:
+    // placement (observeDesktopControlRail) moves it by its style.
+    const placementObserver = new MutationObserver(() => measure());
     const measure = () => {
+      const rail = railRef.current?.isConnected
+        ? railRef.current
+        : viewport.closest(".linewatch-shell")?.querySelector<HTMLElement>(".desktop-map-control-rail") ?? null;
+      if (rail !== observedRail) {
+        if (observedRail) observer.unobserve(observedRail);
+        placementObserver.disconnect();
+        if (rail) {
+          observer.observe(rail);
+          placementObserver.observe(rail, { attributes: true, attributeFilter: ["style", "data-orientation"] });
+        }
+        observedRail = rail;
+      }
       const next = measureDesktopMapInsets(viewport, rail);
       setInsets((current) => (
         current.top === next.top && current.bottom === next.bottom ? current : next
       ));
     };
     measure();
-    const observer = new ResizeObserver(measure);
     observer.observe(viewport);
     if (surface) observer.observe(surface);
-    if (rail) observer.observe(rail);
     const legend = document.querySelector<HTMLElement>(".desktop-map-legend");
     if (legend) observer.observe(legend);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      placementObserver.disconnect();
       window.removeEventListener("resize", measure);
     };
   }, [chromeVisible, railRef, viewportRef]);

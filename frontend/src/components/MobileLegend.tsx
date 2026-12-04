@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { ImpactKind } from "../app/linewatch-data";
 import { useDashboardData } from "../app/DataContext";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
+import { lineAdvisoryCount } from "../app/line-advisories";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 
 const TTC_LINES = [
@@ -28,7 +29,7 @@ const REGIONAL_LINES = [
 
 type MobileLegendImpact = {
   count: number;
-  kind: ImpactKind;
+  kind: ImpactKind | "service-notice";
   label: string;
 };
 
@@ -98,7 +99,7 @@ export function MobileLegend({
   onLineClick?: (lineId: string) => void;
 }) {
   const legendRef = useRef<HTMLDivElement>(null);
-  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, snapshot } = useDashboardData();
+  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, lineStatuses, snapshot } = useDashboardData();
   const isRegional = mode === "regional";
   const lines = isRegional ? REGIONAL_LINES : TTC_LINES;
   const lineSummaries = lines.map((line) => {
@@ -110,7 +111,9 @@ export function MobileLegend({
       ? 0
       : countReducedSpeedZones(reducedSpeedZones.filter((impact) => impact.lineId === dataLineId));
     const closureCount = plannedClosures.filter((impact) => impact.lineId === dataLineId).length;
-    const tone: MobileLegendTone = snapshot ? "unknown" : alertCount + delayCount + zoneCount + closureCount > 0
+    // GO/UP advisories count as TTC's Reduced Speed Zones do, so the line never reads as an all-clear.
+    const noticeCount = lineAdvisoryCount(lineStatuses.find((status) => status.id === dataLineId));
+    const tone: MobileLegendTone = snapshot ? "unknown" : alertCount + delayCount + zoneCount + closureCount + noticeCount > 0
       ? "affected"
       : "good";
 
@@ -118,6 +121,7 @@ export function MobileLegend({
     if (delayCount > 0) impacts.push({ count: delayCount, kind: "delay", label: "delay" });
     if (zoneCount > 0) impacts.push({ count: zoneCount, kind: "reduced-speed-zone", label: "reduced speed zone" });
     if (closureCount > 0) impacts.push({ count: closureCount, kind: "planned-closure", label: "planned advisory" });
+    if (noticeCount > 0) impacts.push({ count: noticeCount, kind: "service-notice", label: "possible impact" });
 
     return {
       ...line,

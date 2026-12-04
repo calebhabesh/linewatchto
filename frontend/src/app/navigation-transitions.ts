@@ -9,6 +9,7 @@ import { ALERT_CATEGORIES } from "./alert-categories.ts";
 import { popViewHistory, pushViewHistory, resolveInAppBackAction, type InAppBackAction } from "./view-navigation.ts";
 import type { ImpactSelection, ImpactKind } from "./linewatch-data.ts";
 import type { NetworkId } from "./regional-data.ts";
+import type { RegionalNoticeContent } from "./surface-notice-data.ts";
 import type { AccountCommutePathPreview } from "./commute-data.ts";
 import { pathPreviewCommuteId, pathPreviewReturnView } from "./path-preview.ts";
 import { accountOAuthErrorState, type AccountOAuthErrorState } from "./account-oauth-error.ts";
@@ -224,7 +225,7 @@ export const SEARCH_RETURN_LABELS: Record<string, string> = {
   "alert-history": "Alert History",
   "line-impacts": "Line Impacts",
   "accessibility-outages": "Accessibility Outages",
-  "surface-notices": "GO / UP Notices",
+  "surface-notices": "Service Notices",
   announcements: "TTC Announcements",
   analytics: "Reliability Analytics",
   notifications: "Notifications",
@@ -362,7 +363,7 @@ export interface NavigationDeepLinkResult {
   /** `?stop=` (plan 14, U7), when no impact, station or line link comes first. */
   stopDeepLink: SurfaceStopLink | null;
   panelView: ActiveView | null;
-  surfaceNoticeInitialContent?: "notices" | "trip-changes";
+  surfaceNoticeInitialContent?: RegionalNoticeContent;
   cleanedParams: URLSearchParams;
   shouldReplaceUrl: boolean;
 }
@@ -413,7 +414,7 @@ export function parseNavigationDeepLinks(
     panelToView["release-notes"] = "release-notes";
   }
 
-  let surfaceNoticeInitialContent: "notices" | "trip-changes" | undefined;
+  let surfaceNoticeInitialContent: RegionalNoticeContent | undefined;
   if (panel === "trip-changes") {
     surfaceNoticeInitialContent = "trip-changes";
   }

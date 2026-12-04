@@ -308,7 +308,9 @@ curl https://api.linewatchto.ca/api/health/reliability
 
 A non-empty `possibleDuplicates` in the regional-ingestion response lists GO/UP events from the latest poll that may be one rider event published twice. Concurrent incidents can match too, so review the pairs (`scripts/audit-metrolinx-duplicates.sh` against a local copy of the feed shows why each stays separate) rather than treating them as failures.
 
-`lineAttribution` in the same response lists GO/UP events from the latest poll that are shown on other lines than Metrolinx tagged them with. `cross-post-folded` (a notice posted for other lines' riders, folded into the notice its own line published) and `audience-lines-dropped` are routine. Review `cross-post-shown` (the described line published no notice of its own for that time, so the cross-post is shown there) and `unconfirmed-line` (a closure or delay kept off a tagged line because the notice describes other lines): each is a posting shape line attribution did not fully resolve.
+A non-empty `repeatedNotices` in either ingestion response (`/api/health/ingestion` for TTC, `/api/health/regional-ingestion` for GO/UP) lists notices from the latest poll that show riders the same text more than once. Each new repeat is also logged once as a warning. Known repeats are folded before this check, so an entry is either a new way of posting one notice or two notices whose shared words name no place ("Detour via due to construction."); review it rather than treating it as a failure.
+
+`lineAttribution` in the regional-ingestion response lists GO/UP events from the latest poll that are shown on other lines than Metrolinx tagged them with. `cross-post-folded` (a notice posted for other lines' riders, folded into the notice its own line published) and `audience-lines-dropped` are routine. Review `cross-post-shown` (the described line published no notice of its own for that time, so the cross-post is shown there) and `unconfirmed-line` (a closure or delay kept off a tagged line because the notice describes other lines): each is a posting shape line attribution did not fully resolve.
 
 Create a database backup:
 

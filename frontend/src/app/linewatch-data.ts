@@ -84,6 +84,22 @@ export type LineStatus = {
   statusLabel: string;
   summary: string;
   updatedAgo: string;
+  /**
+   * GO/UP advisories on the line: notices whose timing, scope or effect is not verified. They claim
+   * no impact, so the line lists them as other advisories and its panel shows them, as TTC lists and
+   * shows Reduced Speed Zones. Absent from TTC, fixtures and snapshots saved before it was sent.
+   */
+  advisories?: LineAdvisory[];
+};
+
+/** A GO/UP advisory as its line lists it (`LineStatus.advisories`). */
+export type LineAdvisory = {
+  id: string;
+  title: string;
+  description: string;
+  startAt?: string | null;
+  endAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type NetworkSegment = {
@@ -179,6 +195,17 @@ export type DelayAlert = IncidentRiderDetails & {
   shuttle?: boolean;
 };
 
+export type PlannedScheduledWindow = {
+  startsAt: string;
+  endsAt: string;
+  /** True when only the calendar date is known (recovered from published nightly copy). */
+  dateOnly?: boolean | null;
+  /** True when an explicit ENDED EARLY child notice completed this occurrence. */
+  endedEarly?: boolean | null;
+  /** Per-window established effect ("suspension" | "limited-service") when known. */
+  serviceEffect?: string | null;
+};
+
 export type PlannedClosure = IncidentRiderDetails & {
   id: string;
   lineId: string;
@@ -218,6 +245,8 @@ export type PlannedClosure = IncidentRiderDetails & {
   windowCount?: number | null;
   /** End of the last listed window, sent only when it is the last date the card names. */
   lastWindowEnd?: string | null;
+  /** Chronological scheduled windows for progress indicators; absent when timing is unknown or source-period. */
+  scheduledWindows?: PlannedScheduledWindow[] | null;
 };
 
 export type CommuteSummary = {

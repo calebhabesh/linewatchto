@@ -202,31 +202,42 @@ describe("desktop map insets and occlusion helpers", () => {
     globalThis.window = origWindow;
   });
 
-  it("measures desktop left occlusion bounded by minimum visible width", () => {
+  const occlusionViewport = (viewportRect, sidebar) => ({
+    getBoundingClientRect: () => viewportRect,
+    closest: () => ({
+      querySelector: (sel) => (sel.includes(".desktop-sidebar-container") ? {
+        classList: { contains: () => false },
+        getAttribute: () => "false",
+        getBoundingClientRect: () => sidebar.rect,
+        style: { getPropertyValue: (name) => (name === "--desktop-sidebar-width" ? sidebar.width ?? "" : "") },
+      } : null),
+    }),
+  });
+  const withDesktopWindow = (innerWidth, run) => {
     const origWindow = globalThis.window;
-    globalThis.window = {
-      innerWidth: 1280,
-      getComputedStyle: () => ({ display: "block" }),
-    };
+    globalThis.window = { innerWidth, getComputedStyle: () => ({ display: "block", transform: "none" }) };
+    try { run(); } finally { globalThis.window = origWindow; }
+  };
 
-    const mockViewport = {
-      getBoundingClientRect: () => ({ left: 0, right: 1280, width: 1280, top: 0, bottom: 800 }),
-      closest: () => ({
-        querySelector: (sel) => {
-          if (sel.includes(".desktop-sidebar-container")) {
-            return {
-              getAttribute: () => "false",
-              getBoundingClientRect: () => ({ left: 0, right: 380, width: 380 }),
-            };
-          }
-          return null;
-        },
-      }),
-    };
+  it("measures desktop left occlusion bounded by minimum visible width", () => {
+    withDesktopWindow(1280, () => {
+      const viewport = occlusionViewport(
+        { left: 0, right: 1280, width: 1280, top: 0, bottom: 800 },
+        { rect: { left: 0, right: 380, width: 380 } },
+      );
+      assert.equal(readDesktopLeftOcclusion(viewport, 24), 380 + 24); // 404
+    });
+  });
 
-    const occlusion = readDesktopLeftOcclusion(mockViewport, 24);
-    assert.equal(occlusion, 380 + 24); // 404
-
-    globalThis.window = origWindow;
+  it("frames beside the width a widening sidebar is heading to", () => {
+    // An alert opened from Status switches the sidebar from 420px to its 560px
+    // detail width as the camera frames it; this frame still draws 420px.
+    withDesktopWindow(2320, () => {
+      const viewport = occlusionViewport(
+        { left: 80, right: 2320, width: 2240, top: 0, bottom: 1349 },
+        { rect: { left: 80, right: 500, width: 420 }, width: "560px" },
+      );
+      assert.equal(readDesktopLeftOcclusion(viewport, 24), 560 + 24);
+    });
   });
 });

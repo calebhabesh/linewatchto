@@ -1,6 +1,8 @@
-import type { AlertHistoryEvent, AlertHistoryIncident } from "../app/alert-history-data";
+import type { AlertHistoryClosure, AlertHistoryEvent, AlertHistoryIncident } from "../app/alert-history-data";
 import { suppliedAlertCause } from "../app/alert-cause.ts";
+import { formatAlertHistoryDuration } from "../app/alert-history-time.ts";
 import { canonicalNoticeRoute } from "../app/notice-filters.ts";
+import { plannedHistoryInEffect, plannedHistoryStatusLabel } from "../app/planned-advisory-progress.ts";
 
 function comparable(value: string | null | undefined) {
   return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -44,13 +46,85 @@ export function historyEventsNewestFirst(events: AlertHistoryEvent[]) {
   return [...events].sort((a, b) => Date.parse(b.happenedAt) - Date.parse(a.happenedAt) || b.id - a.id);
 }
 
-/** The card's status pill: alerts open and clear; notices are posted and stop being listed. */
-export function historyStatusLabel(incident: Pick<AlertHistoryIncident, "kind" | "beforeHistory">, state: string) {
+/** A closure or service-day window that is running now, of a planned advisory. */
+export function closureInEffect(
+  incident: Pick<AlertHistoryIncident, "status" | "eventType" | "closures" | "plannedSchedule">,
+  nowMs: number | null = null,
+) {
+  if (nowMs !== null && incident.plannedSchedule) {
+    return plannedHistoryInEffect(incident, nowMs);
+  }
+  return (incident.closures ?? []).some((closure) => !closure.endedAt);
+}
+
+/**
+ * The card's status pill: alerts open and clear; notices are posted and stop being listed.
+ * A planned advisory distinguishes Upcoming (before any window), In Progress (between windows
+ * of a series), In Effect (while a window runs), and Ended / No Longer Listed once over.
+ */
+export function historyStatusLabel(
+  incident: Pick<
+    AlertHistoryIncident,
+    "kind" | "status" | "eventType" | "beforeHistory" | "plannedAdvisory" | "closures" | "plannedSchedule" | "clearedAt"
+  >,
+  state: string,
+  nowMs: number | null = null,
+) {
+  if (incident.plannedAdvisory) {
+    return plannedHistoryStatusLabel(incident, state, nowMs);
+  }
   const notice = incident.kind === "notice";
-  if (state === "cleared") return notice ? "No Longer Listed" : "Cleared";
+  // A GO/UP advisory closed or delayed nothing that could clear.
+  if (state === "cleared") return notice || incident.eventType === "advisory" ? "No Longer Listed" : "Cleared";
   if (state === "updated") return "Updated";
   if (!notice) return "Opened";
   return incident.beforeHistory ? "Listed" : "Posted";
+}
+
+const isClosureEvent = (event: Pick<AlertHistoryEvent, "state">) => event.state.startsWith("closure-");
+
+/** A lifecycle row's colour: an advisory being posted or changed is news, not a disruption starting. */
+export function historyEventTone(event: Pick<AlertHistoryEvent, "state">, plannedAdvisory = false) {
+  if (event.state === "cleared" || event.state === "closure-ended") return "cleared";
+  if (event.state === "closure-started" || (event.state === "opened" && !plannedAdvisory)) return "opened";
+  return "updated";
+}
+
+/**
+ * The event a row's changes are read against, from events newest first: the one before it. In a
+ * planned advisory an advisory's event follows its last one, not the closure between them, and a
+ * closure starting or ending changes nothing.
+ */
+export function historyPreviousEvent(events: AlertHistoryEvent[], index: number, plannedAdvisory = false) {
+  const event = events[index];
+  if (!plannedAdvisory) return events[index + 1];
+  if (event.state === "closure-started" || event.state === "closure-ended") return undefined;
+  return events.slice(index + 1).find((earlier) => isClosureEvent(earlier) === isClosureEvent(event));
+}
+
+/** The event whose description the card shows; a planned advisory's own words, never a closure's. */
+export function historyDescribedEvent(incident: AlertHistoryIncident, latestEvent: AlertHistoryEvent) {
+  if (!incident.plannedAdvisory) return latestEvent;
+  return historyEventsNewestFirst(incident.events)
+    .find((event) => !isClosureEvent(event) && comparable(event.title) === comparable(incident.title)) ?? null;
+}
+
+/** How long a closure that ended at this event ran. */
+export function closureLength(closures: AlertHistoryClosure[] | null | undefined, event: AlertHistoryEvent) {
+  if (event.state !== "closure-ended") return null;
+  const closure = (closures ?? []).find((candidate) => candidate.endedAt === event.happenedAt);
+  return closure?.durationMinutes == null ? null : formatAlertHistoryDuration(closure.durationMinutes);
+}
+
+/** "2 Closures: 5 hr 11 min" together; an advisory has no duration of its own. Null until one has ended. */
+export function closureSummary(closures: AlertHistoryClosure[] | null | undefined) {
+  const ended = (closures ?? []).filter((closure) => closure.durationMinutes != null);
+  if (ended.length === 0) return null;
+  const limited = ended.every((closure) => closure.eventType === "limited-service");
+  return {
+    label: limited ? "Limited Service" : ended.length === 1 ? "1 Closure" : `${ended.length} Closures`,
+    value: formatAlertHistoryDuration(ended.reduce((sum, closure) => sum + (closure.durationMinutes ?? 0), 0)),
+  };
 }
 
 export function noticeTimingLabel(timing: string | null | undefined) {

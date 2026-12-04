@@ -16,16 +16,23 @@ public class RegionalAccessibilityOutageReadRepository {
 
     public record SourceRecord(String sourceId, String rawPayload, OffsetDateTime lastSeenAt) {}
 
-    public List<SourceRecord> findActiveGoAmenityRecords() {
+    /**
+     * Active records about an elevator or escalator seen since {@code seenAfter}: Metrolinx's outage
+     * category, and others by their title (see RegionalAccessibilityOutageNormalizer).
+     */
+    public List<SourceRecord> findActiveElevatorRecords(OffsetDateTime seenAfter) {
         return jdbc.query("""
             select source_id, payload::text, last_seen_at
             from metrolinx_alert_source_records
-            where source_system = :sourceSystem
+            where source_system in (:sourceSystems)
               and active = true
-              and lower(payload ->> 'Category') = 'amenity'
-              and lower(payload ->> 'SubCategory') = 'elevator-escalator disruption'
+              and last_seen_at >= :seenAfter
+              and (lower(payload ->> 'SubCategory') = 'elevator-escalator disruption'
+                or payload ->> 'SubjectEnglish' ~* '(elevator|escalator)')
             order by last_seen_at desc, source_id
-            """, new MapSqlParameterSource("sourceSystem", MetrolinxSourceSystem.GO_SERVICE_ALERTS),
+            """, new MapSqlParameterSource("sourceSystems", List.of(
+                MetrolinxSourceSystem.GO_SERVICE_ALERTS, MetrolinxSourceSystem.GO_INFORMATION_ALERTS
+            )).addValue("seenAfter", seenAfter),
             (resultSet, rowNumber) -> new SourceRecord(
                 resultSet.getString("source_id"),
                 resultSet.getString("payload"),

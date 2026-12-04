@@ -340,6 +340,10 @@
     background: rgba(59, 130, 246, 0.1);
     color: #1d4ed8;
   }
+  .mobile-line-status-impact-label.mobile-line-status-btn-notices {
+    background: rgba(2, 132, 199, 0.1);
+    color: #0369a1;
+  }
 
   .dark .mobile-line-status-impact-label.mobile-line-status-btn-alerts {
     background: rgba(239, 68, 68, 0.18);
@@ -356,6 +360,10 @@
   .dark .mobile-line-status-impact-label.mobile-line-status-btn-closures {
     background: rgba(59, 130, 246, 0.18);
     color: #bfdbfe;
+  }
+  .dark .mobile-line-status-impact-label.mobile-line-status-btn-notices {
+    background: rgba(56, 189, 248, 0.14);
+    color: #bae6fd;
   }
 
   .high-contrast .mobile-line-status-impact-label,

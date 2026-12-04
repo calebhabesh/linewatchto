@@ -20,6 +20,7 @@ import {
   buildAlertHistorySortGroups,
   buildAlertHistorySortOptions,
   buildAlertHistoryTypeOptions,
+  countAlertHistoryOptions,
   filterAndSortAlertHistory,
   formatAlertTypeName,
   selectLatestEvent,
@@ -640,6 +641,47 @@ describe("alert history filters by mode (plan 18)", async () => {
     assert.deepEqual(kitchener.map((item) => item.incident.incidentId).sort(), ["alert-1", "notice:ttc:2"]);
   });
 
+  it("lists GO/UP train alerts apart from its notices and advisories, which have their own types", () => {
+    const corridorAlert = { ...alert(1, "regional-ki"), lineNumber: "KI", lineName: "Kitchener" };
+    const advisory = { ...alert(2, "regional-ki", "advisory"), lineNumber: "KI", lineName: "Kitchener" };
+    const incidents = [
+      corridorAlert,
+      advisory,
+      notice(3, ["GT"], { alertId: "regional-notice-3", category: "notice" }),
+      notice(4, ["LW"], { alertId: "regional-notice-4", category: "service-change" }),
+    ];
+    const options = filters.buildAlertHistoryTypeOptions(incidents, "rail", true);
+    assert.deepEqual(options.filter((option) => option.group === "notices").map((option) => [option.value, option.label]), [
+      ["all-notices", "All Notices"], ["advisory", "Advisory"], ["notice-service-change", "Service Change"], ["notice", "Notice"],
+    ]);
+    assert.deepEqual(options.slice(0, 2).map((option) => [option.label, option.group]), [["All Alerts", "alerts"], ["Suspension", "alerts"]]);
+    assert.equal(filters.alertHistoryTypeOptionsGrouped(options), true);
+    // With no notices there is nothing to list apart.
+    assert.equal(filters.alertHistoryTypeOptionsGrouped(filters.buildAlertHistoryTypeOptions([corridorAlert], "rail", true)), false);
+
+    const base = { statusFilter: "all", lineId: ALL_LINES_VALUE, searchQuery: "", network: "regional", noticesApart: true };
+    const ids = (controls) => filterAndSortAlertHistory(incidents, { ...base, ...controls }).map((item) => item.incident.incidentId);
+    assert.deepEqual(ids({}), ["alert-1"]);
+    assert.deepEqual(ids({ typeId: "all-notices" }).sort(), ["alert-2", "notice:ttc:3", "notice:ttc:4"]);
+    assert.deepEqual(ids({ typeId: "advisory" }), ["alert-2"]);
+
+    // Every count is what choosing the option lists.
+    for (const typeId of options.map((option) => option.value)) {
+      for (const lineId of [ALL_LINES_VALUE, "regional-ki", "regional-lw"]) {
+        const counts = countAlertHistoryOptions(incidents, { ...base, typeId, lineId });
+        assert.equal(counts.status.all, ids({ typeId, lineId }).length, `${typeId} ${lineId} status`);
+        assert.equal(counts.line(lineId), ids({ typeId, lineId }).length, `${typeId} ${lineId} line`);
+        for (const option of options) assert.equal(counts.type(option.value), ids({ typeId: option.value, lineId }).length, `${lineId} ${option.value}`);
+      }
+    }
+    // Elsewhere All Types lists everything, advisories under Notices.
+    assert.equal(filterAndSortAlertHistory(incidents, { ...base, noticesApart: false }).length, 4);
+    const all = filters.buildAlertHistoryTypeOptions(incidents, "all");
+    assert.equal(all[0].label, "All Types");
+    assert.equal(all.find((option) => option.value === "advisory").group, "notices");
+    assert.equal(all.some((option) => option.value === "all-notices"), false);
+  });
+
   it("filters a notice under any route it names", () => {
     const incidents = [notice(1, ["504", "505"]), notice(2, ["29"]), alert(3, "line-1")];
     const on505 = filters.filterAndSortAlertHistory(incidents, { statusFilter: "all", lineId: "route:505", searchQuery: "" });
@@ -710,5 +752,39 @@ describe("alert history filters by mode (plan 18)", async () => {
     assert.equal(filters.formatAlertTypeName("notice"), "Notice");
     assert.equal(filters.isNoticeEventType("notice-no-service"), true);
     assert.equal(filters.isNoticeEventType("delay"), false);
+  });
+});
+
+describe("planned advisories in the filters", () => {
+  const advisory = (alertId, closures, alsoEventTypes) => ({
+    ...incident({
+      alertId, lineId: "line-1", lineNumber: "1", lineName: "Yonge-University", eventType: "planned-closure",
+      title: `Advisory ${alertId}`, location: "Bloor-Yonge to Osgoode", status: "active",
+      events: [event({ id: Number(alertId), state: "opened", label: "Advisory Posted", happenedAt: "2026-06-20T12:00:00-04:00" })],
+    }),
+    latestState: "opened", firstSeenAt: "2026-06-20T12:00:00-04:00",
+    plannedAdvisory: true, closures, alsoEventTypes,
+  });
+  const ran = (durationMinutes) => ({ alertId: "night", eventType: "suspension", startedAt: "2026-06-21T00:00:00-04:00", endedAt: "2026-06-21T03:00:00-04:00", durationMinutes });
+  const upcoming = advisory("101", [], []);
+  const twice = advisory("102", [ran(119), ran(192)], ["suspension"]);
+  const limited = advisory("103", [{ ...ran(30), eventType: "limited-service" }], ["limited-service"]);
+  const incidents = [upcoming, twice, limited, clearedLine2Incident];
+  const controls = { statusFilter: "all", lineId: ALL_LINES_VALUE, typeId: ALL_TYPES_VALUE, searchQuery: "" };
+  const ids = (overrides) => filterAndSortAlertHistory(incidents, { ...controls, ...overrides }).map((item) => item.incident.alertId);
+
+  it("lists one whose closures ran under both types, and counts it once in all", () => {
+    assert.deepEqual(ids({ typeId: "planned-closure" }).sort(), ["101", "102", "103"]);
+    assert.deepEqual(ids({ typeId: "suspension" }), ["102"]);
+    assert.deepEqual(ids({ typeId: "delay" }).sort(), ["103", "ttc-route-2-warden"]);
+    const counts = countAlertHistoryOptions(incidents, controls);
+    assert.deepEqual(["planned-closure", "suspension", "delay", ALL_TYPES_VALUE].map(counts.type), [3, 1, 2, 4]);
+    assert.equal(ids({ sortBy: "suspension" })[0], "102");
+    assert.deepEqual(ids({ searchQuery: "suspension" }), ["102"]);
+  });
+
+  it("sorts by how long its closures ran, not how long it was listed", () => {
+    assert.deepEqual(ids({ sortBy: SORT_LONGEST_DURATION }), ["102", "103", "ttc-route-2-warden", "101"]);
+    assert.deepEqual(ids({ sortBy: SORT_SHORTEST_DURATION }), ["ttc-route-2-warden", "103", "102", "101"]);
   });
 });

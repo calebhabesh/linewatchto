@@ -12,9 +12,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+/**
+ * Elevator and escalator outages at GO and UP stations. Metrolinx files most as {@code Amenity}
+ * records, but nightly and long closures as general station information and UP Express ones as
+ * station messages, so a record in another category is an outage when its title says one is out.
+ */
 @Component
 public class RegionalAccessibilityOutageNormalizer {
     private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
@@ -23,6 +29,8 @@ public class RegionalAccessibilityOutageNormalizer {
     private static final List<String> RESTORATION_PHRASES = List.of(
         "back in service", "returned to service", "now in service", "service restored"
     );
+    private static final Pattern TITLE_OUTAGE = Pattern.compile(
+        "(?i)\\b(?:elevator|escalator)s?\\b.*\\b(?:out of (?:service|order)|clos(?:ed|ures?)|outages?|unavailable|maintenance)\\b");
 
     private final ObjectMapper objectMapper;
 
@@ -36,26 +44,30 @@ public class RegionalAccessibilityOutageNormalizer {
     }
 
     public List<RegionalAccessibilityOutage> normalize(
-        List<RegionalAccessibilityOutageReadRepository.SourceRecord> records
+        List<RegionalAccessibilityOutageReadRepository.SourceRecord> records, OffsetDateTime now
     ) {
         List<RegionalAccessibilityOutage> outages = new ArrayList<>();
         for (var record : records) {
-            normalize(record).ifPresent(outages::add);
+            normalize(record.sourceId(), parse(record.rawPayload()), record.lastSeenAt(), now).ifPresent(outages::add);
         }
         return List.copyOf(outages);
     }
 
-    private java.util.Optional<RegionalAccessibilityOutage> normalize(
-        RegionalAccessibilityOutageReadRepository.SourceRecord record
+    /** The outage one record reports, if any. Service Notices leaves out a record this makes an outage of. */
+    java.util.Optional<RegionalAccessibilityOutage> normalize(
+        String sourceId, JsonNode message, OffsetDateTime lastSeenAt, OffsetDateTime now
     ) {
-        JsonNode message = parse(record.rawPayload());
-        if (!"amenity".equalsIgnoreCase(text(message, "Category"))
-            || !"elevator-escalator disruption".equalsIgnoreCase(text(message, "SubCategory"))) {
-            return java.util.Optional.empty();
-        }
-
+        boolean outageCategory = "amenity".equalsIgnoreCase(text(message, "Category"))
+            && "elevator-escalator disruption".equalsIgnoreCase(text(message, "SubCategory"));
         String title = text(message, "SubjectEnglish");
         String description = text(message, "BodyEnglish");
+        OffsetDateTime postedAt = parseTimestamp(text(message, "PostedDateTime"), lastSeenAt);
+        if (!outageCategory) {
+            if (!TITLE_OUTAGE.matcher(title).find()) return java.util.Optional.empty();
+            // "Nov. 23-24: Elevator ... closed", posted on the 20th, is a notice until the 23rd.
+            OffsetDateTime statedStart = RegionalNoticeStart.statedAfter(title, description, postedAt);
+            if (statedStart != null && statedStart.isAfter(now)) return java.util.Optional.empty();
+        }
         String titleSearchable = title.toLowerCase(Locale.CANADA);
         String searchable = (title + " " + description).toLowerCase(Locale.CANADA);
         String assetType = titleSearchable.contains("escalator") ? "escalator"
@@ -85,17 +97,19 @@ public class RegionalAccessibilityOutageNormalizer {
             return java.util.Optional.empty();
         }
 
-        boolean restoration = RESTORATION_PHRASES.stream().anyMatch(searchable::contains);
+        // Such a title is trusted over a body that says when the elevator will be back in service.
+        boolean restoration = RESTORATION_PHRASES.stream()
+            .anyMatch(outageCategory ? searchable::contains : titleSearchable::contains);
         return java.util.Optional.of(new RegionalAccessibilityOutage(
-            "regional-accessibility-" + safeId(record.sourceId()),
-            record.sourceId(),
+            "regional-accessibility-" + safeId(sourceId),
+            sourceId,
             assetType,
             EnglishClockTextFormatter.toTwelveHourClock(
                 title.isBlank() ? humanizeAsset(assetType) + " service update" : title
             ),
             EnglishClockTextFormatter.toTwelveHourClock(description),
-            text(message, "SubCategory"),
-            parseTimestamp(text(message, "PostedDateTime"), record.lastSeenAt()),
+            outageCategory ? text(message, "SubCategory") : "",
+            postedAt,
             List.copyOf(new LinkedHashSet<>(stationIds)),
             List.copyOf(new LinkedHashSet<>(lineIds)),
             restoration

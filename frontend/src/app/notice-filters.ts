@@ -24,11 +24,7 @@ export function matchesNoticeFilters(notice: SurfaceNoticeDetail, filters: {
   const routes = notice.routeIds.map(canonicalNoticeRoute);
   if (filters.route && filters.route !== "all"
     && (filters.route === "unspecified" ? routes.length > 0 : !routes.includes(canonicalNoticeRoute(filters.route)))) return false;
-  if (filters.service && filters.service !== "all") {
-    const matchesService = filters.service === "train" ? notice.routeType !== "GO Bus"
-      : notice.routeType === (filters.service === "bus" ? "GO Bus" : filters.service);
-    if (!matchesService) return false;
-  }
+  if (filters.service && filters.service !== "all" && notice.routeType !== filters.service) return false;
   if (filters.category && filters.category !== "all" && notice.category !== filters.category) return false;
   const start = Date.parse(notice.startAt ?? "");
   const end = Date.parse(notice.endAt ?? "");

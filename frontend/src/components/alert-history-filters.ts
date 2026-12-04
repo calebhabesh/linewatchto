@@ -61,10 +61,14 @@ export type AlertHistoryFilterControls = {
   until?: string;
   /** Which network's routes a notice's route codes name (GO/UP line codes join their corridor). */
   network?: NetworkId;
+  /** All Types lists the alerts only; notices are listed by their own types (`alertHistoryNoticesApart`). */
+  noticesApart?: boolean;
 };
 
 export const ALL_LINES_VALUE = "all";
 export const ALL_TYPES_VALUE = "all";
+/** Every notice, where the alerts are listed apart from them. */
+export const ALL_NOTICES_VALUE = "all-notices";
 export const UNKNOWN_LINE_VALUE = "__unknown";
 export const NO_ROUTE_VALUE = "__no-route";
 const ROUTE_VALUE_PREFIX = "route:";
@@ -112,15 +116,7 @@ export function filterAndSortAlertHistory(
   searchIndex?: AlertHistorySearchIndex,
 ): AlertHistoryViewItem[] {
   const sortBy = controls.sortBy ?? MOST_RECENT_SORT_VALUE;
-  const lineId = controls.lineId;
-  const typeKey = normalizeEventTypeKey(controls.typeId ?? ALL_TYPES_VALUE);
-  const allTypes = (controls.typeId ?? ALL_TYPES_VALUE) === ALL_TYPES_VALUE;
-
-  const filtered = scanAlertHistory(incidents, controls, searchIndex).filter((candidate) => (
-    matchesStatus(candidate, controls.statusFilter)
-    && (lineId === ALL_LINES_VALUE || candidate.lineValues.includes(lineId))
-    && (allTypes || candidate.typeKey === typeKey)
-  ));
+  const filtered = scanAlertHistory(incidents, controls, searchIndex).filter(alertHistoryMatcher(controls));
 
   return filtered.sort((a, b) => {
     const timeA = a.time;
@@ -140,12 +136,8 @@ export function filterAndSortAlertHistory(
       }
 
       case SORT_SHORTEST_DURATION: {
-        const durA = a.incident.durationMinutes != null && a.incident.durationMinutes >= 0
-          ? a.incident.durationMinutes
-          : Number.POSITIVE_INFINITY;
-        const durB = b.incident.durationMinutes != null && b.incident.durationMinutes >= 0
-          ? b.incident.durationMinutes
-          : Number.POSITIVE_INFINITY;
+        const durA = endedDuration(a.incident) ?? Number.POSITIVE_INFINITY;
+        const durB = endedDuration(b.incident) ?? Number.POSITIVE_INFINITY;
         if (durA !== durB) {
           return durA - durB;
         }
@@ -245,10 +237,9 @@ export function filterAndSortAlertHistory(
       case SORT_MOST_RECENT:
       default: {
         if (sortBy !== MOST_RECENT_SORT_VALUE) {
-          const aType = a.incident.eventType || "";
-          const bType = b.incident.eventType || "";
-          const aMatches = isSameEventType(aType, sortBy);
-          const bMatches = isSameEventType(bType, sortBy);
+          const sortKey = normalizeEventTypeKey(sortBy);
+          const aMatches = a.typeKeys.includes(sortKey);
+          const bMatches = b.typeKeys.includes(sortKey);
           if (aMatches && !bMatches) return -1;
           if (!aMatches && bMatches) return 1;
         }
@@ -280,14 +271,14 @@ export function countAlertHistoryOptions(
   const types = new Map<string, number>();
   let linesTotal = 0;
   let typesTotal = 0;
+  let noticesTotal = 0;
   const lineId = controls.lineId;
-  const allTypes = (controls.typeId ?? ALL_TYPES_VALUE) === ALL_TYPES_VALUE;
-  const typeKey = normalizeEventTypeKey(controls.typeId ?? ALL_TYPES_VALUE);
+  const matchesType = typeMatcher(controls);
 
   for (const candidate of scanAlertHistory(incidents, controls, searchIndex)) {
     const statusOk = matchesStatus(candidate, controls.statusFilter);
     const lineOk = lineId === ALL_LINES_VALUE || candidate.lineValues.includes(lineId);
-    const typeOk = allTypes || candidate.typeKey === typeKey;
+    const typeOk = matchesType(candidate);
     if (lineOk && typeOk) {
       status.all += 1;
       status[candidate.cleared ? "cleared" : "active"] += 1;
@@ -297,15 +288,20 @@ export function countAlertHistoryOptions(
       for (const value of candidate.lineValues) lines.set(value, (lines.get(value) ?? 0) + 1);
     }
     if (statusOk && lineOk) {
-      typesTotal += 1;
-      types.set(candidate.typeKey, (types.get(candidate.typeKey) ?? 0) + 1);
+      if (candidate.notice) noticesTotal += 1;
+      if (!candidate.notice || !controls.noticesApart) typesTotal += 1;
+      for (const key of candidate.typeKeys) types.set(key, (types.get(key) ?? 0) + 1);
     }
   }
 
   return {
     status,
     line: (value) => (value === ALL_LINES_VALUE ? linesTotal : lines.get(value) ?? 0),
-    type: (value) => (value === ALL_TYPES_VALUE ? typesTotal : types.get(normalizeEventTypeKey(value)) ?? 0),
+    type: (value) => {
+      if (value === ALL_TYPES_VALUE) return typesTotal;
+      if (value === ALL_NOTICES_VALUE) return noticesTotal;
+      return types.get(normalizeEventTypeKey(value)) ?? 0;
+    },
   };
 }
 
@@ -313,7 +309,9 @@ type AlertHistoryCandidate = AlertHistoryViewItem & {
   /** The latest event's time, for sorting (0 when unreadable). */
   time: number;
   lineValues: string[];
-  typeKey: string;
+  typeKeys: string[];
+  /** Listed among notices (`listedAsNotice`). */
+  notice: boolean;
 };
 
 type IncidentTimes = {
@@ -364,10 +362,31 @@ function scanAlertHistory(
       cleared: latestIncidentState(incident, latestEvent) === "cleared",
       time,
       lineValues: incidentLineValues(incident, controls.network),
-      typeKey: normalizeEventTypeKey(incident.eventType || ""),
+      typeKeys: incidentTypeKeys(incident),
+      notice: listedAsNotice(incident),
     });
   }
   return candidates;
+}
+
+/** The status, Line / Route and Type filters together. */
+function alertHistoryMatcher(controls: AlertHistoryFilterControls) {
+  const lineId = controls.lineId;
+  const matchesType = typeMatcher(controls);
+  return (candidate: AlertHistoryCandidate) => (
+    matchesStatus(candidate, controls.statusFilter)
+    && (lineId === ALL_LINES_VALUE || candidate.lineValues.includes(lineId))
+    && matchesType(candidate)
+  );
+}
+
+function typeMatcher({ typeId = ALL_TYPES_VALUE, noticesApart = false }: AlertHistoryFilterControls) {
+  const typeKey = normalizeEventTypeKey(typeId);
+  return (candidate: AlertHistoryCandidate) => {
+    if (typeId === ALL_TYPES_VALUE) return !noticesApart || !candidate.notice;
+    if (typeId === ALL_NOTICES_VALUE) return candidate.notice;
+    return candidate.typeKeys.includes(typeKey);
+  };
 }
 
 function matchesStatus(candidate: AlertHistoryCandidate, statusFilter: AlertHistoryStatusFilter) {
@@ -382,10 +401,23 @@ export function buildAlertHistorySearchIndex(
   return new Map(incidents.map((incident) => [incident, buildIncidentSearchText(incident)]));
 }
 
-function getIncidentDuration(incident: AlertHistoryIncident): number {
-  if (incident.durationMinutes != null && incident.durationMinutes >= 0) {
-    return incident.durationMinutes;
+/** Every type an incident is listed under: a planned advisory whose closures ran is a suspension too. */
+function incidentTypeKeys(incident: AlertHistoryIncident): string[] {
+  return [...new Set([incident.eventType || "", ...(incident.alsoEventTypes ?? [])].map(normalizeEventTypeKey))];
+}
+
+/** How long it lasted, once over: for a planned advisory, its closures together, never its listing. */
+function endedDuration(incident: AlertHistoryIncident): number | null {
+  if (incident.plannedAdvisory) {
+    const ended = (incident.closures ?? []).filter((closure) => closure.durationMinutes != null);
+    return ended.length ? ended.reduce((sum, closure) => sum + (closure.durationMinutes ?? 0), 0) : null;
   }
+  return incident.durationMinutes != null && incident.durationMinutes >= 0 ? incident.durationMinutes : null;
+}
+
+function getIncidentDuration(incident: AlertHistoryIncident): number {
+  const ended = endedDuration(incident);
+  if (ended !== null || incident.plannedAdvisory) return ended ?? -1;
   if (incident.status === "active" && incident.firstSeenAt) {
     const start = new Date(incident.firstSeenAt).getTime();
     if (!Number.isNaN(start)) {
@@ -487,10 +519,12 @@ export function buildAlertHistoryLineOptions(
  * The rail alert kinds (always offered where the mode lists alerts) and each
  * notice category present. Notice options follow the alert ones; both carry
  * their group so `all` (and GO/UP `rail`) can head them Alerts and Notices.
+ * Where notices are listed apart, each group starts with its own All.
  */
 export function buildAlertHistoryTypeOptions(
   incidents: AlertHistoryIncident[],
   mode: AlertHistoryMode = "rail",
+  noticesApart = false,
 ): AlertHistoryTypeOption[] {
   const alertOptions: AlertHistoryTypeOption[] = [];
   const noticeOptions: AlertHistoryTypeOption[] = [];
@@ -499,7 +533,7 @@ export function buildAlertHistoryTypeOptions(
     const key = normalizeEventTypeKey(eventType);
     if (seen.has(key)) return;
     seen.add(key);
-    const notice = isNoticeEventType(key);
+    const notice = isNoticeEventType(key) || key === ADVISORY_EVENT_TYPE;
     (notice ? noticeOptions : alertOptions).push({
       value: key,
       label: formatAlertTypeName(eventType),
@@ -514,6 +548,14 @@ export function buildAlertHistoryTypeOptions(
   }
   noticeOptions.sort((a, b) => noticeTypeRank(a.value) - noticeTypeRank(b.value) || a.label.localeCompare(b.label));
 
+  if (noticesApart) {
+    return [
+      { value: ALL_TYPES_VALUE, label: "All Alerts", eventType: null, group: "alerts" },
+      ...alertOptions,
+      ...(noticeOptions.length ? [{ value: ALL_NOTICES_VALUE, label: "All Notices", eventType: null, group: "notices" as const }] : []),
+      ...noticeOptions,
+    ];
+  }
   return [
     { value: ALL_TYPES_VALUE, label: "All Types", eventType: null },
     ...alertOptions,
@@ -621,7 +663,10 @@ export function buildAlertHistorySortOptions(
   return options;
 }
 
-const NOTICE_TYPE_ORDER = ["notice-no-service", "notice-detour", "notice-bypass", "notice-service-change", "notice"];
+/** A GO/UP notice Metrolinx posts about a line without a clear place, time or effect: no alert kind fits it. */
+export const ADVISORY_EVENT_TYPE = "advisory";
+
+const NOTICE_TYPE_ORDER = [ADVISORY_EVENT_TYPE, "notice-no-service", "notice-detour", "notice-bypass", "notice-service-change", "notice"];
 
 function noticeTypeRank(key: string) {
   const rank = NOTICE_TYPE_ORDER.indexOf(key);
@@ -631,6 +676,11 @@ function noticeTypeRank(key: string) {
 /** A recorded Service Notice (plan 18), rather than a rail alert. */
 export function isNoticeIncident(incident: AlertHistoryIncident) {
   return incident.kind === "notice";
+}
+
+/** Whether the Type menu lists it under Notices: a Service Notice, or a GO/UP advisory, though recorded with the rail alerts. */
+export function listedAsNotice(incident: AlertHistoryIncident) {
+  return isNoticeIncident(incident) || normalizeEventTypeKey(incident.eventType) === ADVISORY_EVENT_TYPE;
 }
 
 /** Notice event types are `notice` or `notice-<category>`, apart from every rail kind. */
@@ -663,10 +713,6 @@ export function normalizeEventTypeKey(eventType: string): string {
     return "planned-closure";
   }
   return normalized;
-}
-
-export function isSameEventType(typeA: string, typeB: string): boolean {
-  return normalizeEventTypeKey(typeA) === normalizeEventTypeKey(typeB);
 }
 
 export function formatAlertTypeName(eventType: string): string {
@@ -727,6 +773,7 @@ function buildIncidentSearchText(incident: AlertHistoryIncident): string {
     incident.lineName,
     incident.eventType,
     eventTypeLabel,
+    ...(incident.alsoEventTypes ?? []).map(formatAlertTypeName),
     incident.title,
     incident.location,
     incident.displayDirection,

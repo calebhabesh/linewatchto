@@ -248,7 +248,8 @@ public class StatusDashboardService {
                 status,
                 statusLabel,
                 summary,
-                updatedAgo
+                updatedAgo,
+                List.of()
         );
     }
 

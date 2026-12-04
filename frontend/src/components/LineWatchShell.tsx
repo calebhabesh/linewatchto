@@ -72,7 +72,7 @@ import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
 import { savedStationImpactIds, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import type { AccessibilityOutageTarget } from "./AccessibilityOutagesPanel";
 const AccessibilityOutagesPanel = preloadablePanel(() => import("./AccessibilityOutagesPanel").then((mod) => mod.AccessibilityOutagesPanel));
-import { getSurfaceNotices, type SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { getSurfaceNotices, readServiceNoticesList, REGIONAL_NOTICE_TITLES, regionalNoticeContent, type RegionalNoticeContent, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import type { SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import type { SurfaceNoticePlace } from "./SurfaceNoticesPanel";
 import { SurfaceNoticeMapStrip } from "./SurfaceNoticeMapStrip";
@@ -95,6 +95,7 @@ const TtcAnnouncementsPanel = preloadablePanel(() => import("./TtcAnnouncementsP
 const StationDetailPanel = preloadablePanel(() => import("./StationDetailPanel").then((mod) => mod.StationDetailPanel));
 
 import { useEstimatedTrains } from "../hooks/useEstimatedTrains";
+import { useRegionalAccessibility } from "../hooks/useRegionalAccessibility";
 import { useSavedCommutes } from "../hooks/useSavedCommutes";
 import { useSavedStations } from "../hooks/useSavedStations";
 import { useTtcStationDetail } from "../hooks/useTtcStationDetail";
@@ -142,10 +143,11 @@ import {
   summarizeSavedCommuteStatuses,
   type AccountSavedCommute,
   type AccountCommuteLegId,
+  type AccountLineNotice,
   type AccountMatchedImpact,
   type SavedCommuteSort,
 } from "../app/commute-data";
-import { summarizeSavedStationStatuses } from "../app/saved-stations";
+import { regionalOutageStationIds, summarizeSavedStationStatuses } from "../app/saved-stations";
 import { getCurrentPushSubscription } from "../app/push-browser-state";
 import { hasReleaseNotes } from "../app/release-notes";
 import { resolveCommuteImpactMapSelection } from "./map-impact-normalization";
@@ -185,6 +187,7 @@ import {
   alertHistoryMapTarget,
   alertHistoryNoticeMapTarget,
   listedNoticeViewTarget,
+  liveImpactSelection,
   type AlertHistoryMapTarget,
 } from "../app/alert-history-map-target";
 
@@ -535,7 +538,7 @@ export function LineWatchShell({
     },
   });
   const { accountState, setAccountState, userGeneration, userGenerationRef, authConfig } = accountSession;
-  const { accountCommutes, setAccountCommutes, commuteTransferPoints } = useSavedCommutes({ accountState, verifiedAt });
+  const { accountCommutes, setAccountCommutes, commuteTransferPoints, commuteLineNotices } = useSavedCommutes({ accountState, verifiedAt });
 
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [accountActionError, setAccountActionError] = useState<string | null>(null);
@@ -851,13 +854,16 @@ export function LineWatchShell({
   const [surfaceNoticeRestore, setSurfaceNoticeRestore] = useState<SurfaceNoticePlace | null>(null);
   // A Stop Impacts card's View Details: the notice list opens at its card, and any
   // way back returns to the stop as it was. The stop's ways back are kept meanwhile.
+  // A rail alert copy opens its GO/UP alert instead (`alertId`, the alert's card):
+  // the alert's own Back returns to the stop.
   const [surfaceStopNoticeReturn, setSurfaceStopNoticeReturn] = useState<{
     stop: { code: string; view: ActiveView; network: NetworkId };
     noticeId: string;
     returning: boolean;
+    alertId?: string;
   } | null>(null);
   useEffect(() => {
-    if (!surfaceStopNoticeReturn) return;
+    if (!surfaceStopNoticeReturn || surfaceStopNoticeReturn.alertId) return;
     if (surfaceStopNoticeReturn.returning && activeView === surfaceStopNoticeReturn.stop.view) {
       /* eslint-disable react-hooks/set-state-in-effect */
       setSelectedSurfaceStop(surfaceStopNoticeReturn.stop);
@@ -868,6 +874,14 @@ export function LineWatchShell({
       setSurfaceStopNoticeReturn(null);
     }
   }, [activeView, surfaceStopNoticeReturn]);
+  useEffect(() => {
+    const alertId = surfaceStopNoticeReturn?.alertId;
+    if (!alertId || selection?.id === alertId) return;
+    // The alert's Back clears it and restores the stop's view together; anything else ends the return.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!selection && activeView === surfaceStopNoticeReturn.stop.view) setSelectedSurfaceStop(surfaceStopNoticeReturn.stop);
+    setSurfaceStopNoticeReturn(null);
+  }, [activeView, selection, surfaceStopNoticeReturn]);
   // Stops or routes an open panel shows on the Map View (plan 14, U4): a
   // route panel's View on Map (U5) or a notice's View (plan 15). The
   // selection lasts only while its panel is open: closing the route panel, a
@@ -1294,6 +1308,10 @@ export function LineWatchShell({
     onDelayClick: (lineId: string) => openLegendImpactCategory("delays", lineId),
     onReducedSpeedZoneClick: (lineId: string) => openLegendImpactCategory("reduced-speed-zones", lineId),
     onClosureClick: (lineId: string) => openLegendImpactCategory("closures", lineId),
+    onAdvisoryClick: (lineId: string) => {
+      setLegendExpanded(false);
+      openLineImpacts(lineId, "possible-impacts");
+    },
   }), [legendExpanded, openLegendImpactCategory, openLineImpacts]);
   const {
     ttcStationSummaries,
@@ -1414,6 +1432,18 @@ export function LineWatchShell({
     if (surfaceStopNoticeReturn.stop.view !== activeView) handleSubmenuBack();
     else consumeBrowserNavigationEntries(1);
   };
+  /**
+   * A GO bus panel's rail alert copy opens the GO/UP alert that tells it, as
+   * Alert History's View opens a live alert: Service Notices does not list it.
+   * Null once that alert has gone, and the notice opens as any other.
+   */
+  const railAlertCopySelection = (notice: SurfaceNoticeDetail) =>
+    notice.railAlertId ? liveImpactSelection(notice.railAlertId, regionalData) : null;
+  const handleRouteOpenNotice = (notice: SurfaceNoticeDetail) => {
+    const alert = railAlertCopySelection(notice);
+    if (alert) handleSelectImpactDetails(alert);
+    else handleSearchOpenSurfaceNotice(notice);
+  };
   const handleStopOpenNotice = (notice: SurfaceNoticeDetail) => {
     // The notice whose View opened this stop: back to its card, where it was.
     if (surfaceNoticeView?.notice.id === notice.id) {
@@ -1421,6 +1451,12 @@ export function LineWatchShell({
       return;
     }
     if (!selectedSurfaceStop) return;
+    const alert = railAlertCopySelection(notice);
+    if (alert) {
+      setSurfaceStopNoticeReturn({ stop: selectedSurfaceStop, noticeId: notice.id, returning: false, alertId: alert.id });
+      handleSelectImpactDetails(alert);
+      return;
+    }
     setSurfaceStopNoticeReturn({ stop: selectedSurfaceStop, noticeId: notice.id, returning: false });
     setSelectedSurfaceStop(null);
     // Already on the list, opening the card changes no view, so Back needs its own entry.
@@ -1428,7 +1464,8 @@ export function LineWatchShell({
     handleSearchOpenSurfaceNotice(notice);
   };
   const handleSurfaceNoticeEscape = (): boolean => {
-    if (surfaceStopNoticeReturn) {
+    // An alert opened from the stop closes as alerts do; the stop follows.
+    if (surfaceStopNoticeReturn && !surfaceStopNoticeReturn.alertId) {
       handleStopNoticeReturn();
       return true;
     }
@@ -1508,7 +1545,7 @@ export function LineWatchShell({
         setSelectedSurfaceRoute(null);
         handleSelectSurfaceStop(stopCode, activeView);
       }}
-      onOpenNotice={(notice) => handleSearchOpenSurfaceNotice(notice)}
+      onOpenNotice={handleRouteOpenNotice}
     />
   ) : selectedSurfaceStopCode && selectedNetwork === "regional" ? (
     <GoBusStopPanel
@@ -1719,9 +1756,12 @@ export function LineWatchShell({
     [ttcData, regionalData],
   );
 
+  const regionalAccessibility = useRegionalAccessibility();
   const { clear: savedStationsClearCount, affectedNow: savedStationsAffectedCount } = useMemo(
-    () => summarizeSavedStationStatuses(savedStations, stationCatalogs, stationImpactSelections),
-    [savedStations, stationCatalogs, stationImpactSelections],
+    () => summarizeSavedStationStatuses(
+      savedStations, stationCatalogs, stationImpactSelections, regionalOutageStationIds(regionalAccessibility),
+    ),
+    [regionalAccessibility, savedStations, stationCatalogs, stationImpactSelections],
   );
 
   const [pendingNotificationTarget, setPendingNotificationTarget] = useState<{
@@ -2515,7 +2555,7 @@ export function LineWatchShell({
   }, [activeView, handleCloseSearch]);
 
 
-  const openMobileShortcut = (view: ActiveView, noticeContent?: "notices" | "trip-changes") => {
+  const openMobileShortcut = (view: ActiveView, noticeContent?: RegionalNoticeContent) => {
     setSelection(null);
     setSelectedStationId(null);
     setCommutePathPreview(null);
@@ -2847,16 +2887,35 @@ export function LineWatchShell({
   }, [navigateForward, setCommutePathPreview, setSelectedStationId, setSelection, viewForImpactKind]);
 
   /** Service Notices, narrowed to the notice's route (or stop, or title) and opened at its card. */
-  const openSurfaceNoticeAt = useCallback((notice: SurfaceNoticeDetail) => {
+  const openSurfaceNoticeAt = useCallback((
+    notice: Pick<SurfaceNoticeDetail, "id" | "title" | "routeType" | "routeIds" | "stopIds" | "stops">,
+  ) => {
     const targetQuery = notice.routeIds[0]
       ?? notice.stops?.[0]?.stopName
       ?? notice.stopIds[0]
       ?? notice.title;
     setSurfaceNoticeInitialQuery(targetQuery);
     setSurfaceNoticeInitialId(notice.id);
-    setSurfaceNoticeInitialContent("notices");
+    setSurfaceNoticeInitialContent(regionalNoticeContent(notice));
     navigateForward("surface-notices");
   }, [navigateForward, setSurfaceNoticeInitialContent, setSurfaceNoticeInitialId, setSurfaceNoticeInitialQuery]);
+
+  /** A notice on a saved card opens where GO/UP lists it, whichever network is on screen. */
+  const handleViewRegionalNotice = (notice: Parameters<typeof openSurfaceNoticeAt>[0]) => {
+    switchNetworkForDeepLink("regional");
+    openSurfaceNoticeAt(notice);
+  };
+
+  const handleViewCommuteLineNotice = (notice: AccountLineNotice) => {
+    const lineId = notice.lineIds[0];
+    if (notice.kind === "possible-impact") {
+      switchNetworkForDeepLink("regional");
+      openLineImpacts(lineId, "possible-impacts");
+      return;
+    }
+    const line = regionalData.lineStatuses.find((candidate) => candidate.id === lineId);
+    handleViewRegionalNotice({ ...notice, routeType: "GO / UP", routeIds: [line?.number ?? lineId.replace("regional-", "").toUpperCase()], stopIds: [] });
+  };
 
   const handleSearchOpenSurfaceNotice = useCallback((notice: SurfaceNoticeDetail) => {
     if (searchClosingTimeoutRef.current) {
@@ -2878,12 +2937,13 @@ export function LineWatchShell({
     navigateForward("surface-notices");
   }, [navigateForward]);
 
-  const openServiceNotices = useCallback(() => {
+  /** Streetcar & Bus on TTC; on GO/UP, Service Notices on the side last picked, or its GO Bus side for a GO Bus link. */
+  const openServiceNotices = useCallback((entry: "surface-notices" | "go-bus-notices") => {
     setSurfaceNoticeInitialQuery("");
     setSurfaceNoticeInitialId(null);
-    setSurfaceNoticeInitialContent("notices");
+    setSurfaceNoticeInitialContent(entry === "surface-notices" && selectedNetwork === "regional" ? readServiceNoticesList() : "bus");
     navigateForward("surface-notices");
-  }, [navigateForward]);
+  }, [navigateForward, selectedNetwork]);
 
   const handleMyStationsSelectImpactDetails = useCallback((
     nextSelection: NonNullable<ImpactSelection>,
@@ -3128,7 +3188,7 @@ export function LineWatchShell({
       case "privacy-acknowledgements": return "Privacy & Acknowledgements";
       case "release-notes": return "What's New";
       case "accessibility-outages": return "Accessibility outages";
-      case "surface-notices": return selectedNetwork === "regional" ? "GO / UP Notices" : "Streetcar & Bus Notices";
+      case "surface-notices": return selectedNetwork === "regional" ? REGIONAL_NOTICE_TITLES[surfaceNoticeInitialContent] : "Streetcar & Bus Notices";
       case "announcements": return "TTC Announcements";
       default: return "";
     }
@@ -3175,6 +3235,10 @@ export function LineWatchShell({
                 return;
               }
               setSelection(null);
+              if (view === "surface-notices") {
+                openServiceNotices(view);
+                return;
+              }
               navigateForward(view);
             }}
             onClose={handleClosePanel}
@@ -3190,6 +3254,7 @@ export function LineWatchShell({
           <LineImpactsPanel
             key={`line-impacts-${lineImpactLaunch.lineId}-${lineImpactLaunch.requestId}`}
             lineId={lineImpactLaunch.lineId}
+            initialCategory={lineImpactLaunch.category}
             selection={selection}
             onSelectImpact={handleMapSelectImpact}
             onSelectRelatedImpact={handleRelatedImpact}
@@ -3268,6 +3333,7 @@ export function LineWatchShell({
             accountCommutes={accountCommutes}
             setAccountCommutes={setAccountCommutes}
             transferPoints={commuteTransferPoints}
+            lineNotices={commuteLineNotices}
             stationCatalogs={stationCatalogs}
             networkId={selectedNetwork}
             focusedCommuteId={commutesFocusedCommuteId}
@@ -3277,6 +3343,7 @@ export function LineWatchShell({
             viewedPathPreviewNetworkId={commutePathPreview?.networkId ?? null}
             onViewPath={handleViewCommutePath}
             onViewImpactOnPath={handleViewCommuteImpactOnPath}
+            onViewLineNotice={handleViewCommuteLineNotice}
             onClearViewedPath={handleClearCommutePathPreview}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -3318,6 +3385,7 @@ export function LineWatchShell({
             onSelectAccessibilityOutageDetails={handleMyStationsSelectAccessibilityOutageDetails}
             expandedDisruptionStationIds={expandedMyStationDisruptionIds}
             onDisruptionExpandedChange={handleMyStationsDisruptionExpandedChange}
+            onViewNotice={handleViewRegionalNotice}
             onRetry={() => { void refreshSavedStations(); }}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -3368,6 +3436,7 @@ export function LineWatchShell({
             initialQuery={surfaceNoticeInitialQuery}
             initialNoticeId={surfaceNoticeInitialId}
             initialRegionalContent={surfaceNoticeInitialContent}
+            onRegionalContentChange={setSurfaceNoticeInitialContent}
             focusTripChangeId={focusTripChangeId}
             networkId={selectedNetwork}
             onBack={() => {
@@ -3570,9 +3639,17 @@ export function LineWatchShell({
         navigateRoot("accessibility-outages");
         announceDesktop("Accessibility Outages");
         return;
+      // Not a rail item: links to Service Notices' GO Bus list, and the search return to it.
+      case "go-bus-notices":
+        setSurfaceNoticeInitialQuery("");
+        setSurfaceNoticeInitialContent("bus");
+        navigateRoot("surface-notices");
+        announceDesktop("GO Bus Notices");
+        return;
       case "surface-notices":
         setSurfaceNoticeInitialQuery("");
-        setSurfaceNoticeInitialContent("notices");
+        // GO Bus is TTC Streetcar & Bus's counterpart, so a network switch from here opens it.
+        setSurfaceNoticeInitialContent(selectedNetwork === "regional" ? readServiceNoticesList() : "bus");
         navigateRoot("surface-notices");
         announceDesktop(selectedNetwork === "regional" ? "Service Notices" : "Streetcar & Bus");
         return;
@@ -3645,10 +3722,10 @@ export function LineWatchShell({
   ]);
 
 
-  // Trip Changes shares the notices view; the rail tells them apart the same way.
-  const returningToTripChanges = searchReturnDestination === "surface-notices"
-    && selectedNetwork === "regional"
-    && surfaceNoticeInitialContent === "trip-changes";
+  // Trip Changes and Service Notices' GO Bus list share the notices view; search returns to the one left.
+  const returningToRegionalNotices = searchReturnDestination === "surface-notices" && selectedNetwork === "regional";
+  const returningToTripChanges = returningToRegionalNotices && surfaceNoticeInitialContent === "trip-changes";
+  const returningToGoBus = returningToRegionalNotices && surfaceNoticeInitialContent === "bus";
 
   const renderDesktopSidebarContent = () => {
     const renderDesktopActivePanel = () => {
@@ -3718,8 +3795,8 @@ export function LineWatchShell({
             onSelectImpact={handleSearchSelectImpact}
             onOpenImpactCategory={handleSearchOpenImpactCategory}
             onClose={handleCloseSearch}
-            desktopReturnLabel={returningToTripChanges ? "Back to Trip Changes" : searchReturnLabel}
-            desktopReturnDestination={returningToTripChanges ? "trip-changes" : searchReturnDestination}
+            desktopReturnLabel={returningToTripChanges ? "Back to Trip Changes" : returningToGoBus ? "Back to GO Bus Notices" : searchReturnLabel}
+            desktopReturnDestination={returningToTripChanges ? "trip-changes" : returningToGoBus ? "go-bus-notices" : searchReturnDestination}
             onDismiss={handleCloseSearch}
             query={stationSearchQuery}
             onQueryChange={setStationSearchQuery}
@@ -3737,6 +3814,10 @@ export function LineWatchShell({
             savedCommutes={accountCommutes}
             surfaceSearchEnabled
             onOpenDestination={(view) => {
+              if (view === "go-bus-notices" || view === "surface-notices") {
+                openServiceNotices(view);
+                return;
+              }
               if (view === "commutes") {
                 setCommutesActiveTab("saved");
                 setCommutesDraft(null);
@@ -3778,6 +3859,10 @@ export function LineWatchShell({
                 openLineImpacts(lineId);
                 return;
               }
+              if (view === "line-advisories" || view === "line-service-notices") {
+                if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
+                return;
+              }
               if (
                 view === "alerts"
                 || view === "delays"
@@ -3792,6 +3877,10 @@ export function LineWatchShell({
                 return;
               }
               setSelection(null);
+              if (view === "go-bus-notices" || view === "surface-notices") {
+                openServiceNotices(view);
+                return;
+              }
               navigateForward(view);
             }}
             onSelectImpact={(impactSelection) => {
@@ -4098,7 +4187,7 @@ export function LineWatchShell({
                 <button type="button" aria-current={activeView === "analytics" ? "page" : undefined} onClick={() => openMobileShortcut("analytics")}><BarChart3 className="text-purple-500 dark:text-purple-400" size={16} aria-hidden="true" />Reliability Analytics</button>
                 {selectedNetwork === "ttc" && <button type="button" aria-current={activeView === "announcements" ? "page" : undefined} onClick={() => openMobileShortcut("announcements")}><Megaphone className="text-sky-600 dark:text-sky-400" size={16} aria-hidden="true" />TTC Announcements</button>}
                 <button type="button" aria-current={activeView === "accessibility-outages" ? "page" : undefined} onClick={() => openMobileShortcut("accessibility-outages")}><Accessibility className="text-sky-600 dark:text-sky-400" size={16} aria-hidden="true" />Accessibility</button>
-                <button type="button" onClick={() => openMobileShortcut("surface-notices", "notices")}><FileText className="text-emerald-600 dark:text-emerald-400" size={16} aria-hidden="true" />Service Notices</button>
+                <button type="button" onClick={() => openMobileShortcut("surface-notices", selectedNetwork === "regional" ? readServiceNoticesList() : "bus")}><FileText className="text-emerald-600 dark:text-emerald-400" size={16} aria-hidden="true" />Service Notices</button>
               </nav>
             </div>
           )}
@@ -4146,6 +4235,10 @@ export function LineWatchShell({
             savedCommutes={accountCommutes}
             surfaceSearchEnabled
             onOpenDestination={(view) => {
+              if (view === "go-bus-notices" || view === "surface-notices") {
+                openServiceNotices(view);
+                return;
+              }
               if (view === "commutes") {
                 setCommutesActiveTab("saved");
                 setCommutesDraft(null);
@@ -4854,8 +4947,14 @@ export function LineWatchShell({
               onNotice={handleSearchOpenSurfaceNotice}
               onImpact={handleMapSelectImpact}
               onStatus={() => navigateForward("status")}
-              onCategory={(view, lineId) => openImpactCategory(view, lineId)}
-              onNotices={openServiceNotices}
+              onCategory={(view, lineId) => {
+                if (view === "line-advisories" || view === "line-service-notices") {
+                  if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
+                  return;
+                }
+                openImpactCategory(view, lineId);
+              }}
+              onNotices={() => openServiceNotices("go-bus-notices")}
               commutesByImpact={commutesByImpact}
               savedStationImpactIds={currentSavedStationImpactIds}
             />}

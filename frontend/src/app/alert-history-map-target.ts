@@ -9,7 +9,6 @@ import type { PreparedSurfaceIndex } from "./surface-search.ts";
 import {
   noticeHasSurfaceTarget,
   surfaceNoticeMapTarget,
-  surfaceNoticeNoMapCopy,
   type SurfaceNoticeMapTarget,
 } from "./surface-notice-target.ts";
 
@@ -22,8 +21,8 @@ import {
  *
  * Notices (plan 18): one still listed opens its card in Service Notices; one
  * no longer listed frames the stops or routes recorded for it on the Map View
- * (plan 15's notice View, never in service colours). `none` is a notice with
- * nothing to show, and the disabled button's copy.
+ * (plan 15's notice View, never in service colours). `none` is an alert or
+ * notice with nothing to show: its card has no View.
  */
 export type AlertHistoryMapTarget =
   | { type: "live"; selection: NonNullable<ImpactSelection> }
@@ -36,14 +35,21 @@ export type AlertHistoryMapTarget =
     /** The card's View reads Back while this is shown (`alertHistoryPreviewId`). */
     previewId: string;
   }
-  | { type: "none"; label: string; reason?: string };
+  | { type: "none" };
+
+const NONE: AlertHistoryMapTarget = { type: "none" };
 
 type MapTargetData = Pick<
   DashboardData,
   "activeAlerts" | "delays" | "plannedClosures" | "reducedSpeedZones" | "networkSegments"
 >;
 
-function liveSelection(alertId: string, data: MapTargetData): NonNullable<ImpactSelection> | null {
+/**
+ * A rail alert's live card, by the alert's ID or as an alert its card folded
+ * in; null once it has gone. Alert History's View and the GO bus panels' rail
+ * alert copies open it.
+ */
+export function liveImpactSelection(alertId: string, data: MapTargetData): NonNullable<ImpactSelection> | null {
   const listed = stationImpactSelection(alertId, data);
   if (listed) return listed;
   // A card that folded this alert into another still names it on the map.
@@ -120,14 +126,17 @@ function stationName(stationId: string, data: Pick<DashboardData, "stations">): 
 export function alertHistoryMapTarget(
   incident: AlertHistoryIncident,
   data: MapTargetData & Pick<DashboardData, "stations">,
-): AlertHistoryMapTarget | null {
+): AlertHistoryMapTarget {
   if (incident.status !== "cleared") {
-    const selection = liveSelection(incident.alertId, data);
-    if (selection) return { type: "live", selection };
+    // A planned advisory's live card may be its closure's, its own, or its TTC.ca copy's.
+    for (const alertId of incident.alertIds ?? [incident.alertId]) {
+      const selection = liveImpactSelection(alertId, data);
+      if (selection) return { type: "live", selection };
+    }
   }
-  if (!incident.lineId || !incident.stationIds?.length) return null;
+  if (!incident.lineId || !incident.stationIds?.length) return NONE;
   const span = alertHistoryLineSpan(incident.lineId, incident.stationIds, data.networkSegments);
-  if (!span) return null;
+  if (!span) return NONE;
   const first = stationName(span.stationIds[0], data);
   const last = stationName(span.stationIds[span.stationIds.length - 1], data);
   const id = alertHistoryPreviewId(incident);
@@ -183,12 +192,11 @@ export function alertHistoryNoticeMapTarget(
 ): AlertHistoryMapTarget | null {
   const notice = alertHistoryNoticeDetail(incident);
   if (incident.status !== "cleared") return { type: "live-notice", notice, previewId: alertHistoryPreviewId(incident) };
-  const none = (target: SurfaceNoticeMapTarget): AlertHistoryMapTarget => ({ type: "none", ...surfaceNoticeNoMapCopy(target, network) });
   // GO/UP rail notices name stations and lines, not stops or routes the Map View draws.
-  if (!noticeHasSurfaceTarget(notice, network) || surfaceIndex.failed) return none({ kind: "none" });
+  if (!noticeHasSurfaceTarget(notice, network) || surfaceIndex.failed) return NONE;
   if (!surfaceIndex.index) return null;
   const target = surfaceNoticeMapTarget(notice, network, surfaceIndex.index);
-  if (target.kind === "none") return none(target);
+  if (target.kind === "none") return NONE;
   return { type: "past-notice", notice, target, previewId: alertHistoryPreviewId(incident) };
 }
 

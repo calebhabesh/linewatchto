@@ -968,7 +968,10 @@ test("mobile preserves status and station interaction language across network sw
   const statusSheet = page.getByRole("region", { name: "Current service status" });
   await expect(statusSheet).toContainText("GO & UP regional rail");
   await expect(statusSheet.getByRole("button", { name: /Accessibility Outages/ })).toBeVisible();
+  // One Service Notices entry for train, station and GO Bus notices: the grid stays two by three.
   await expect(statusSheet.getByRole("button", { name: /Service Notices/ })).toBeVisible();
+  await expect(statusSheet.getByRole("button", { name: /GO Bus|Train & Station/ })).toHaveCount(0);
+  await expect(statusSheet.locator(".mobile-status-actions > button")).toHaveCount(6);
   await expect(statusSheet.getByRole("button", { name: /Trip Changes/ })).toBeVisible();
   await expect(statusSheet.getByRole("button", { name: /Reduced Speed Zones/ })).toHaveCount(0);
 
@@ -999,6 +1002,14 @@ test("opens fresh regional notices from desktop and mobile navigation", async ({
       description: "There will be no GO train service on Richmond Hill or Milton lines.",
       location: "", stopIds: [], stops: [], updatedAt: data.generatedAt,
       source: "Metrolinx GO service notices", scheduleAnnouncement: true,
+    }, {
+      id: "bus-delay", category: "delay", routeType: "GO Bus", routeIds: ["33"], title: "Bus delay - Route 33",
+      description: "The 10:10 from Guelph is 25 minutes late due to traffic.", location: "", stopIds: [], stops: [],
+      cause: "Unknown cause", startAt: data.generatedAt, endAt: null, updatedAt: data.generatedAt, source: "Metrolinx GO service notices",
+    }, {
+      id: "bus-parade", category: "detour", routeType: "GO Bus", routeIds: ["21"], title: "Route 21 parade detour",
+      description: "On Saturday, buses will detour.", location: "", stopIds: [], stops: [],
+      startAt: "2099-12-05T05:00:00Z", endAt: null, updatedAt: data.generatedAt, source: "Metrolinx GO service notices",
     });
     await route.fulfill({ response, json: data });
   });
@@ -1019,15 +1030,43 @@ test("opens fresh regional notices from desktop and mobile navigation", async ({
       .getByRole("button", { name: "GO/UP", exact: true })
       .click();
     await waitForNetworkTransition(page, "regional");
+    await expect(page.locator('[data-dest="go-bus-notices"]')).toHaveCount(0);
     await page.locator('[data-dest="surface-notices"]').click();
   }
 
-  await expect(page.getByRole("heading", { name: "GO / UP Notices" })).toBeVisible();
+  // One entry: a slider between its train and station list, shown first, and its GO Bus list.
+  const tabs = page.getByRole("group", { name: "GO / UP notice content" });
+  const cards = page.locator(".surface-notice-route-group");
+  await expect(page.getByRole("heading", { name: "Service Notices" })).toBeVisible();
+  await expect(tabs.getByRole("button", { name: "Train & Station, 2 notices" })).toHaveAttribute("aria-pressed", "true");
+  await expect(tabs.getByRole("button", { name: /Trip Changes/ })).toHaveCount(0);
+  await tabs.getByRole("button", { name: "GO Bus, 3 notices" }).click();
+  await expect(page.getByRole("heading", { name: "Service Notices" })).toBeVisible();
+  // What affects a trip now comes first, apart from what is announced for a later day.
+  await expect(page.locator(".surface-notice-section-heading")).toHaveText(["In Effect2", "Upcoming1"]);
+  await expect(cards.nth(0)).toContainText("Bus delay - Route 33");
+  await expect(cards.nth(0)).toHaveAttribute("data-emphasis", "delay");
+  await expect(cards.nth(0)).not.toContainText("Unknown cause");
+  await expect(cards.nth(1)).toContainText("Route 31 buses are detouring");
+  await expect(cards.nth(2)).toContainText("Route 21 parade detour");
+  await expect(cards.nth(2)).toContainText("Dec 5, 2099");
+  await expect(page.getByLabel("GO Bus 31", { exact: true })).toBeVisible();
+  await expect(page.getByText("Barrie station construction notice", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Filter notices by route or line" }).click();
+  await expect(page.getByRole("menuitemradio", { name: /^Barrie/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: /^GO Bus 31/ }).locator(".notice-route-badge")).toHaveCSS("background-color", "rgb(0, 133, 62)");
+  await page.getByRole("menuitemradio", { name: /^GO Bus 31/ }).click();
+  await expect(cards).toHaveCount(1);
+
+  // A route picked under GO Bus does not narrow the train notices.
+  await tabs.getByRole("button", { name: /^Train & Station/ }).click();
+  if (!isMobile) {
+    await expect(page.locator('[data-dest="surface-notices"]')).toHaveAttribute("data-active", "true");
+  }
   await expect(page.getByText("Barrie station construction notice", { exact: true })).toBeVisible();
   await expect(page.getByText("Metrolinx notices", { exact: true })).toBeVisible();
   await expect(page.locator(".surface-notice-route-group").getByText("Barrie", { exact: true }).first()).toBeVisible();
-  await expect(page.getByLabel("GO Bus 31", { exact: true })).toBeVisible();
-  await expect(page.getByText("Route 31 buses are detouring", { exact: true })).toBeVisible();
+  await expect(page.getByText("Route 31 buses are detouring", { exact: true })).toHaveCount(0);
 
   const scheduleCard = page.locator(".surface-notice-route-group").filter({
     hasText: "We are running on a Saturday schedule for Labour Day",
@@ -1055,7 +1094,6 @@ test("opens fresh regional notices from desktop and mobile navigation", async ({
   const menuBox = await page.getByRole("menu", { name: "Filter notices by route or line" }).boundingBox();
   expect(Math.abs(menuBox!.x - controlBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(menuBox!.width - controlBox!.width)).toBeLessThanOrEqual(2);
-  await expect(page.getByRole("menu", { name: "Filter notices by route or line" }).locator(".notice-route-badge").first()).toHaveCSS("background-color", "rgb(0, 133, 62)");
 
   await page.getByRole("menuitemradio", { name: /^Barrie/ }).click();
   await expect(page.getByText("Barrie station construction notice", { exact: true })).toBeVisible();
@@ -1064,39 +1102,22 @@ test("opens fresh regional notices from desktop and mobile navigation", async ({
   const identityBox = await selectedIdentity.boundingBox();
   expect(Math.abs(imageBox!.y + imageBox!.height / 2 - identityBox!.y - identityBox!.height / 2)).toBeLessThanOrEqual(1);
   await expect(scheduleCard).toHaveCount(0);
-  await expect(page.getByText("Route 31 buses are detouring", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(scheduleCard).toBeVisible();
 
-  const serviceFilter = page.getByRole("button", { name: "Filter GO / UP notices by service" });
-  await serviceFilter.click();
+  await routeControl.click();
   await page.screenshot({ path: `/tmp/notices-menu-${isMobile ? "mobile" : "desktop"}.png` });
   await page.keyboard.press("Escape");
-  await expect(serviceFilter).toBeFocused();
-  await expect(page.getByRole("heading", { name: "GO / UP Notices" })).toBeVisible();
-  await serviceFilter.press("ArrowDown");
-  await page.getByRole("menuitemradio", { name: /^Bus(?: \d+)?$/ }).click();
-  await expect(page.getByText("Route 31 buses are detouring", { exact: true })).toBeVisible();
-  await expect(page.getByText("Barrie station construction notice", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Filter notices by route or line" }).click();
-  await expect(page.getByRole("menuitemradio", { name: /^Barrie/ })).toHaveCount(0);
-  await expect(page.getByRole("menuitemradio", { name: /^GO Bus 31/ })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await serviceFilter.click();
-  await page.getByRole("menuitemradio", { name: /^Train(?: \d+)?$/ }).click();
-  await expect(page.getByText("Barrie station construction notice", { exact: true })).toBeVisible();
-  await expect(page.getByText("Route 31 buses are detouring", { exact: true })).toHaveCount(0);
+  await expect(routeControl).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Service Notices" })).toBeVisible();
 
-  await page.getByRole("group", { name: "GO / UP notice content" })
-    .getByRole("button", { name: /Trip changes/i })
-    .click();
-  await expect(page.getByText("Train 681", { exact: true })).toBeVisible();
-  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
-  await expect(page.getByText("Union Station", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Schedule-matched changes include published stop times/)).toBeVisible();
-  await expect(page.locator(
-    '[data-map-impact-id="regional-trip-change-2026-06-04-BR681-cancellation"]',
-  )).toHaveCount(0);
+  // The entry opens on the side last picked on this device.
+  if (!isMobile) {
+    await tabs.getByRole("button", { name: /^GO Bus/ }).click();
+    await page.locator('[data-dest="alerts"]').click();
+    await page.locator('[data-dest="surface-notices"]').click();
+    await expect(tabs.getByRole("button", { name: /^GO Bus/ })).toHaveAttribute("aria-pressed", "true");
+  }
 });
 
 });
@@ -1120,9 +1141,16 @@ test("opens the dedicated regional Trip Changes entry", async ({ page, request, 
     await waitForNetworkTransition(page, "regional");
     await page.locator('[data-dest="trip-changes"]').click();
   }
-  await expect(page.getByRole("group", { name: "GO / UP notice content" })
-    .getByRole("button", { name: "Trip Changes", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // Its own view: no slider to the notices.
+  await expect(page.getByRole("heading", { name: "Trip Changes" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "GO / UP notice content" })).toHaveCount(0);
   await expect(page.getByText("Train 681", { exact: true })).toBeVisible();
+  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(page.getByText("Union Station", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Schedule-matched changes include published stop times/)).toBeVisible();
+  await expect(page.locator(
+    '[data-map-impact-id="regional-trip-change-2026-06-04-BR681-cancellation"]',
+  )).toHaveCount(0);
 });
 
 test("regional segment selections flash quickly then breathe", async ({ page, request, isMobile }) => {

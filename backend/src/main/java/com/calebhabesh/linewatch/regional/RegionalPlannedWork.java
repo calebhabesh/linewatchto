@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * <p>Model readings never decide it: every input is deterministic notice text or source timing.</p>
  */
-final class RegionalPlannedWork {
+public final class RegionalPlannedWork {
     static final Duration ADVANCE_NOTICE = Duration.ofHours(1);
 
     private static final Pattern PLANNED_CAUSE = Pattern.compile("(?i)^\\s*(?:construction|maintenance)\\s*$");
@@ -43,16 +43,26 @@ final class RegionalPlannedWork {
 
     private RegionalPlannedWork() {}
 
-    static boolean planned(RegionalNormalizedAlert alert) {
-        if (announcedAhead(alert.publishedAt(), alert.activePeriodStart())) return true;
-        String text = nullToEmpty(alert.title()) + " " + nullToEmpty(alert.description());
-        if (INCIDENT_WORDING.matcher(text + " " + nullToEmpty(alert.cause())).find()) return false;
-        return PLANNED_CAUSE.matcher(nullToEmpty(alert.cause())).matches()
-            || PLANNED_WORDING.matcher(text).find()
-            || RegionalAlertTextDateParser.statesDates(alert.title());
+    public static boolean planned(RegionalNormalizedAlert alert) {
+        return planned(alert.publishedAt(), alert.activePeriodStart(), alert.title(), alert.description(), alert.cause());
     }
 
-    static boolean announcedAhead(OffsetDateTime publishedAt, OffsetDateTime windowStart) {
+    public static boolean planned(
+        OffsetDateTime publishedAt,
+        OffsetDateTime windowStart,
+        String title,
+        String description,
+        String cause
+    ) {
+        if (announcedAhead(publishedAt, windowStart)) return true;
+        String text = nullToEmpty(title) + " " + nullToEmpty(description);
+        if (INCIDENT_WORDING.matcher(text + " " + nullToEmpty(cause)).find()) return false;
+        return PLANNED_CAUSE.matcher(nullToEmpty(cause)).matches()
+            || PLANNED_WORDING.matcher(text).find()
+            || RegionalAlertTextDateParser.statesDates(title);
+    }
+
+    public static boolean announcedAhead(OffsetDateTime publishedAt, OffsetDateTime windowStart) {
         return publishedAt != null && windowStart != null
             && !windowStart.isBefore(publishedAt.plus(ADVANCE_NOTICE));
     }

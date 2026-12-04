@@ -5,13 +5,14 @@ import { FilterSearchRow } from "./FilterSearchRow";
 
 import { type CSSProperties, startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, Clock3, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
+import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, Clock3, DoorClosed, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
+import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import type { AccountSavedStation } from "../app/saved-station-data";
 import type { AccountState } from "../app/auth-data";
 import { impactDirectionLabel } from "../app/entire-line";
-import { filterAndSortSavedStations, summarizeSavedStationStatuses } from "../app/saved-stations";
+import { filterAndSortSavedStations, regionalOutageStationIds, summarizeSavedStationStatuses } from "../app/saved-stations";
 import { ARRIVAL_COUNTDOWN_TICK_MS } from "../app/station-arrivals";
 import type { StationDataResult, StationDetail, StationSummary } from "../app/station-data";
 import { stationImpactKindsByStation, stationImpactSelection, stationImpactSelectionsByStation } from "../app/station-impact-types";
@@ -19,6 +20,9 @@ import { DataProvider, useDashboardData, type DashboardData } from "../app/DataC
 import { REGIONAL_ROUTE_DEFINITIONS, type NetworkId } from "../app/regional-data";
 import { lineNetworkId, networkOrder } from "../app/station-search";
 import type { RegionalArrivalDataResult } from "../app/regional-arrivals";
+import { accessClosureLabel, stationAccessClosures } from "../app/regional-station-notices";
+import { lineNoticeWhen } from "../app/commute-line-notices";
+import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
 import {
   type AccessibilityOutageDetail,
   type AccessibilityOutageResponse,
@@ -38,7 +42,10 @@ import {
   recentTtcStationDetails,
   recentRegionalArrivals,
   recentRegionalAccessibility,
+  recentRegionalNotices,
+  refreshRegionalStationNotices,
   rememberTtcStationDetail,
+  rememberRegionalAccessibility,
   rememberRegionalArrivals,
 } from "../app/station-request-lifecycle";
 import {
@@ -71,6 +78,8 @@ type Props = {
   onSelectAccessibilityOutageDetails: (assetType: "elevator" | "escalator", stationId: string, networkId: NetworkId) => void;
   expandedDisruptionStationIds: Set<string>;
   onDisruptionExpandedChange: (stationId: string, expanded: boolean) => void;
+  /** Opens a GO/UP notice in Service Notices. */
+  onViewNotice: (notice: SurfaceNoticeDetail) => void;
   onRetry: () => void;
   onBack: () => void;
   onClose: () => void;
@@ -315,6 +324,7 @@ function SavedStationRow({
   detailResult,
   regionalArrivalResult,
   regionalAccessibilityOutages,
+  accessClosures,
   regionalDataLoaded,
   arrivalTick,
   pending,
@@ -325,6 +335,9 @@ function SavedStationRow({
   onSelectAccessibilityOutageDetails,
   disruptionExpanded,
   onDisruptionExpandedChange,
+  accessClosuresExpanded,
+  onAccessClosuresExpandedChange,
+  onViewNotice,
   onRemove,
   routeImpactSelections,
 }: {
@@ -332,6 +345,8 @@ function SavedStationRow({
   detailResult?: StationDataResult<StationDetail | null>;
   regionalArrivalResult?: RegionalArrivalDataResult;
   regionalAccessibilityOutages: AccessibilityOutageDetail[];
+  /** The GO/UP station's closed tunnels, ramps and entrances: listed, never counted as alerts. */
+  accessClosures: SurfaceNoticeDetail[];
   regionalDataLoaded: boolean;
   arrivalTick: number;
   pending: boolean;
@@ -342,6 +357,9 @@ function SavedStationRow({
   onSelectAccessibilityOutageDetails: (assetType: "elevator" | "escalator", stationId: string) => void;
   disruptionExpanded: boolean;
   onDisruptionExpandedChange: (expanded: boolean) => void;
+  accessClosuresExpanded: boolean;
+  onAccessClosuresExpandedChange: (expanded: boolean) => void;
+  onViewNotice: (notice: SurfaceNoticeDetail) => void;
   onRemove: () => void;
   routeImpactSelections: NonNullable<ImpactSelection>[];
 }) {
@@ -518,6 +536,32 @@ function SavedStationRow({
         </div>
       ) : null}
 
+      {accessClosures.length > 0 ? (
+        <AlertFold
+          className="saved-station-access-closures"
+          label={accessClosureLabel(accessClosures.length)}
+          lead={<DoorClosed size={16} aria-hidden="true" />}
+          isOpen={accessClosuresExpanded}
+          onToggle={onAccessClosuresExpandedChange}
+        >
+          <div className="commute-alert-group tone-quiet">
+            <ul className="commute-alert-rows">
+              {accessClosures.map((notice) => (
+                <NoticeRow
+                  key={notice.id}
+                  kind="access-closure"
+                  icon={<DoorClosed className="is-notice" size={16} />}
+                  title={notice.title.replace(/\.$/, "")}
+                  when={lineNoticeWhen(notice)}
+                  detail={notice.description}
+                  onView={() => onViewNotice(notice)}
+                />
+              ))}
+            </ul>
+          </div>
+        </AlertFold>
+      ) : null}
+
       <section className="saved-station-board-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
         {board.state === "loading" ? (
           <SavedStationBoardSkeleton rows={Math.min(4, Math.max(2, saved.station.lineIds.length * 2))} />
@@ -571,6 +615,7 @@ export function MyStationsPanel({
   onSelectAccessibilityOutageDetails,
   expandedDisruptionStationIds,
   onDisruptionExpandedChange,
+  onViewNotice,
   onRetry,
   onBack,
   onClose,
@@ -600,6 +645,7 @@ export function MyStationsPanel({
   const [stationDetails, setStationDetails] = useState<Record<string, StationDataResult<StationDetail | null>>>(() => recentTtcStationDetails.entries());
   const [regionalArrivalDetails, setRegionalArrivalDetails] = useState<Record<string, RegionalArrivalDataResult>>(() => recentRegionalArrivals.entries());
   const [regionalAccessibility, setRegionalAccessibility] = useState<AccessibilityOutageResponse | null>(() => recentRegionalAccessibility.get("regional") ?? null);
+  const [regionalNotices, setRegionalNotices] = useState<SurfaceNoticeDetail[]>(() => recentRegionalNotices.get("regional") ?? []);
   const [arrivalTick, setArrivalTick] = useState(() => Date.now());
   const modeButtonRef = useRef<HTMLButtonElement>(null);
   const savedIds = useMemo(
@@ -653,25 +699,28 @@ export function MyStationsPanel({
   if (lineId !== "all" && !lineOptions.some((option) => option.value === lineId)) {
     setLineId("all");
   }
+  const regionalOutages = useMemo(() => regionalOutageStationIds(regionalAccessibility), [regionalAccessibility]);
   const savedStationsWithRouteImpacts = useMemo(
     () => savedStations
       .filter((saved) => networkFilter === "all" || saved.networkId === networkFilter)
       .map((saved) => stationImpactSelections[saved.networkId].has(saved.station.id)
       ? { ...saved, station: { ...saved.station, hasActiveImpact: true } }
-      : saved),
-    [networkFilter, savedStations, stationImpactSelections],
+      : saved.networkId === "regional" && regionalOutages.has(saved.station.id)
+        ? { ...saved, station: { ...saved.station, accessStatus: "outage" as const } }
+        : saved),
+    [networkFilter, regionalOutages, savedStations, stationImpactSelections],
   );
   const visible = useMemo(
     () => filterAndSortSavedStations(savedStationsWithRouteImpacts, query, lineId, "attention"),
     [savedStationsWithRouteImpacts, query, lineId],
   );
   const { clear: allSavedStationsClearCount, affectedNow: allSavedStationsAffectedCount } = useMemo(
-    () => summarizeSavedStationStatuses(savedStations, stationCatalogs, stationImpactSelections),
-    [savedStations, stationCatalogs, stationImpactSelections],
+    () => summarizeSavedStationStatuses(savedStations, stationCatalogs, stationImpactSelections, regionalOutages),
+    [regionalOutages, savedStations, stationCatalogs, stationImpactSelections],
   );
   const { clear: visibleSavedStationsClearCount, affectedNow: visibleSavedStationsAffectedCount } = useMemo(
-    () => summarizeSavedStationStatuses(visible, stationCatalogs, stationImpactSelections),
-    [visible, stationCatalogs, stationImpactSelections],
+    () => summarizeSavedStationStatuses(visible, stationCatalogs, stationImpactSelections, regionalOutages),
+    [regionalOutages, visible, stationCatalogs, stationImpactSelections],
   );
   const pickerStations = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("en-CA");
@@ -774,13 +823,16 @@ export function MyStationsPanel({
 
     const refresh = async () => {
       const { requestId, signal } = regionalSession.start();
+      void refreshRegionalStationNotices().then((notices) => {
+        if (regionalSession.isCurrent(requestId)) setRegionalNotices(notices);
+      });
       try {
         const { arrivals, accessibility } = await fetchSavedRegionalStationDetails(stationIds, { signal });
         if (regionalSession.isCurrent(requestId)) {
           for (const [stationId, result] of arrivals) rememberRegionalArrivals(stationId, result);
           setRegionalArrivalDetails((current) => applySavedRegionalArrivalUpdates(current, arrivals));
           if (accessibility) {
-            recentRegionalAccessibility.remember("regional", accessibility);
+            rememberRegionalAccessibility(accessibility);
             setRegionalAccessibility(accessibility);
           }
         }
@@ -1158,6 +1210,10 @@ export function MyStationsPanel({
                         onSelectAccessibilityOutageDetails={(assetType, stationId) => onSelectAccessibilityOutageDetails(assetType, stationId, saved.networkId)}
                         disruptionExpanded={expandedDisruptionStationIds.has(`${saved.networkId}:${saved.station.id}`)}
                         onDisruptionExpandedChange={(expanded) => onDisruptionExpandedChange(`${saved.networkId}:${saved.station.id}`, expanded)}
+                        accessClosures={saved.networkId === "regional" ? stationAccessClosures(regionalNotices, saved.station.id, arrivalTick) : []}
+                        accessClosuresExpanded={expandedDisruptionStationIds.has(`${saved.networkId}:${saved.station.id}:access`)}
+                        onAccessClosuresExpandedChange={(expanded) => onDisruptionExpandedChange(`${saved.networkId}:${saved.station.id}:access`, expanded)}
+                        onViewNotice={onViewNotice}
                         onRemove={() => void remove(saved, index)}
                       />
                     </DataProvider>

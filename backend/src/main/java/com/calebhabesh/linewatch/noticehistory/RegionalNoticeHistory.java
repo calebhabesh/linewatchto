@@ -4,10 +4,10 @@ import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
 import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService;
 import com.calebhabesh.linewatch.regional.RegionalSurfaceServiceNoticeService.DisplayNotice;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -20,10 +20,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class RegionalNoticeHistory {
     public static final String NETWORK = "regional";
-    static final String GO_BUS = "GO Bus";
-
-    // GO bus routes are numbered (31, 41, 94); rail lines use their catalog codes (LW, UP).
-    private static final Pattern BUS_ROUTE = Pattern.compile("\\d{1,3}[A-Za-z]?");
 
     private final RegionalSurfaceServiceNoticeService notices;
     private final NoticeHistoryRecorder recorder;
@@ -52,7 +48,9 @@ public class RegionalNoticeHistory {
         // (keyed by the reading's clause) without touching it. Its panel ID switches between the
         // record's code and bare number when an edit makes it a timetable announcement or not.
         Set<String> recordIds = RegionalSurfaceServiceNoticeService.recordNoticeIds(display.sourceId());
-        Set<String> members = recordIds.contains(detail.id()) ? recordIds : Set.of(detail.id());
+        Set<String> members = new LinkedHashSet<>(recordIds.contains(detail.id()) ? recordIds : Set.of(detail.id()));
+        // Repeats listed under this one, any of which can become the listed ID when this one goes.
+        members.addAll(display.absorbedIds());
         return new NoticeHistorySnapshot(
             detail.id(),
             members,
@@ -93,15 +91,8 @@ public class RegionalNoticeHistory {
         return MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(display.sourceSystem()) ? null : display.detail().endAt();
     }
 
-    /**
-     * GO Bus notices are the surface mode. So is a notice from Metrolinx's JSON feeds that names
-     * only GO bus routes ("Highway 407 Bus Terminal - Water shut off", route 56): the panel types
-     * every JSON notice "GO / UP", but nothing in it is about trains.
-     */
     static String mode(String routeType, List<String> routeIds) {
-        if (GO_BUS.equals(routeType)) return NoticeHistorySnapshot.MODE_SURFACE;
-        boolean busRoutesOnly = !routeIds.isEmpty()
-            && routeIds.stream().allMatch(route -> route != null && BUS_ROUTE.matcher(route).matches());
-        return busRoutesOnly ? NoticeHistorySnapshot.MODE_SURFACE : NoticeHistorySnapshot.MODE_RAIL;
+        return RegionalSurfaceServiceNoticeService.isBusNotice(routeType, routeIds)
+            ? NoticeHistorySnapshot.MODE_SURFACE : NoticeHistorySnapshot.MODE_RAIL;
     }
 }

@@ -5,6 +5,9 @@ import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.ingestion.IngestionRunStore;
 import com.calebhabesh.linewatch.ingestion.AlertIngestionProperties;
 import com.calebhabesh.linewatch.ingestion.TtcAlertStore;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryRecorder;
+import com.calebhabesh.linewatch.noticehistory.RepeatedNotice;
+import com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -25,6 +28,7 @@ public class IngestionHealthController {
     private final AlertIngestionProperties ingestionProperties;
     private final TtcFeedAvailabilityService availabilityService;
     private final TtcAlertStore alertStore;
+    private final NoticeHistoryRecorder noticeHistory;
 
     public IngestionHealthController(
         IngestionRunStore store,
@@ -33,7 +37,8 @@ public class IngestionHealthController {
         DashboardCacheProperties cacheProperties,
         AlertIngestionProperties ingestionProperties,
         TtcFeedAvailabilityService availabilityService,
-        TtcAlertStore alertStore
+        TtcAlertStore alertStore,
+        NoticeHistoryRecorder noticeHistory
     ) {
         this.store = store;
         this.ingestionFreshness = ingestionFreshness;
@@ -42,6 +47,7 @@ public class IngestionHealthController {
         this.ingestionProperties = ingestionProperties;
         this.availabilityService = availabilityService;
         this.alertStore = alertStore;
+        this.noticeHistory = noticeHistory;
     }
 
     @GetMapping
@@ -60,7 +66,8 @@ public class IngestionHealthController {
             .orElseGet(() -> new IngestionHealthResponse(
                 "not-run", false, null, null, 0, 0, 0, 0, 0, java.util.List.of(), null,
                 ingestionProperties.isSubwayClosureSupplementEnabled(), false, 0,
-                availabilityService.summarize(), publicSourceEndpoint(), alertStore.cutOffTitles()
+                availabilityService.summarize(), publicSourceEndpoint(), alertStore.cutOffTitles(),
+                noticeHistory.repeatedNotices(TtcNoticeHistory.NETWORK)
             ));
     }
 
@@ -82,7 +89,8 @@ public class IngestionHealthController {
             run.subwayClosureRecordsFetched(),
             availabilityService.summarize(),
             publicSourceEndpoint(),
-            alertStore.cutOffTitles()
+            alertStore.cutOffTitles(),
+            noticeHistory.repeatedNotices(TtcNoticeHistory.NETWORK)
         );
     }
 
@@ -118,6 +126,8 @@ public class IngestionHealthController {
         TtcFeedAvailabilityService.TtcFeedAvailability feedAvailability,
         String sourceEndpoint,
         // Active subway titles TTC cut short: completed from headerText, and source IDs still cut off.
-        TtcAlertStore.CutOffTitles cutOffTitles
+        TtcAlertStore.CutOffTitles cutOffTitles,
+        // Streetcar and bus notices the panel listed more than once in the latest poll; for review.
+        java.util.List<RepeatedNotice> repeatedNotices
     ) {}
 }

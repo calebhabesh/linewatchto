@@ -17,17 +17,27 @@ describe("unified global search", () => {
 
   it("matches app destinations without treating the menu as one flat result list", () => {
     assert.deepEqual(
-      matchGlobalDestinations("accessibility").map((result) => result.view),
+      matchGlobalDestinations("accessibility", "ttc").map((result) => result.view),
       ["accessibility-outages"],
     );
     assert.deepEqual(
-      matchGlobalDestinations("saved").map((result) => result.view),
+      matchGlobalDestinations("saved", "ttc").map((result) => result.view),
       ["commutes", "my-stations"],
     );
     assert.deepEqual(
-      matchGlobalDestinations("streetcar").map((result) => result.view),
+      matchGlobalDestinations("streetcar", "ttc").map((result) => result.view),
       ["surface-notices"],
     );
+  });
+
+  it("names the notices of the network being searched", () => {
+    const labels = (query, network) => matchGlobalDestinations(query, network)
+      .filter((result) => result.view.endsWith("-notices")).map((result) => [result.view, result.label]);
+    assert.deepEqual(labels("bus", "ttc"), [["surface-notices", "Streetcar & Bus Notices"]]);
+    assert.deepEqual(labels("bus", "regional"), [["go-bus-notices", "GO Bus Notices"]]);
+    assert.deepEqual(labels("service notice", "regional"),
+      [["go-bus-notices", "GO Bus Notices"], ["surface-notices", "Service Notices"]]);
+    assert.deepEqual(labels("streetcar", "regional"), []);
   });
 
   it("searches saved commute labels and endpoints", () => {

@@ -27,6 +27,8 @@ final class RegionalAlertExtractionPolicy {
     /** Reading effects the model may decide on its own. */
     private static final Set<String> READING_EFFECTS = Set.of("no-service", "delay", "service-adjustment");
     static final String EXCLUDED_ROLE = "replacement-excluded";
+    /** fieldSources key naming the model and prompt whose reading changed the classification. */
+    static final String MODEL_READING_FIELD = "modelReading";
 
     private RegionalAlertExtractionPolicy() {}
 
@@ -223,7 +225,7 @@ final class RegionalAlertExtractionPolicy {
 
         Map<String, List<String>> fieldSources = new LinkedHashMap<>(classification.fieldSources() == null
             ? Map.of() : classification.fieldSources());
-        fieldSources.put("modelReading", List.of(provenance));
+        fieldSources.put(MODEL_READING_FIELD, List.of(provenance));
 
         return new Refinement(new RegionalAlertClassification(classification.canonicalEventId(), classification.sources(),
             classification.lineIds(), classification.tripNumbers(), classification.timing(), effect,

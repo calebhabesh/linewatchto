@@ -35,16 +35,19 @@ class MetrolinxIngestionServiceTest {
         when(runService.start()).thenReturn(7L);
         when(client.fetchAlerts()).thenReturn(feed);
         when(normalizer.classify(feed)).thenReturn(deterministic);
+        // Events that the readings made alike are folded again before anything is stored.
+        List<RegionalAlertClassification> settled = List.of(mock(RegionalAlertClassification.class));
         when(extractionService.refine(deterministic)).thenReturn(refined);
-        when(normalizer.normalize(feed, refined)).thenReturn(List.of());
-        when(applicationService.apply(feed, List.of(), refined)).thenReturn(new FeedApplicationCounts(0, 0, 0, 0));
+        when(normalizer.settle(feed, refined)).thenReturn(settled);
+        when(normalizer.normalize(feed, settled)).thenReturn(List.of());
+        when(applicationService.apply(feed, List.of(), settled)).thenReturn(new FeedApplicationCounts(0, 0, 0, 0));
 
         service.ingestNow();
 
         verify(extractionService).observe(deterministic);
         verify(extractionService).readNew(deterministic);
-        verify(normalizer).normalize(feed, refined);
-        verify(applicationService).apply(feed, List.of(), refined);
+        verify(normalizer).normalize(feed, settled);
+        verify(applicationService).apply(feed, List.of(), settled);
         verify(runService).succeed(7L, new FeedApplicationCounts(0, 0, 0, 0), feed);
     }
 

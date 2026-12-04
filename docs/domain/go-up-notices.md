@@ -4,8 +4,8 @@ How Metrolinx rail notices become events. Metrolinx tags, notice IDs, categories
 and windows mislead in recurring ways, so these rules read the notice text. How
 events are drawn and named: [alerts and maps](alerts-and-maps.md).
 
-Code: `MetrolinxAlertNormalizer`, `RegionalLineAttribution`, `MetrolinxNoticeConsolidator`, `RegionalAlertClassification`, `RegionalRunningSections`, `RegionalPlannedWork`, `RegionalPlannedWorkLinks`, `RegionalAlertTextDateParser`
-Tests: `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalPlannedWorkLinksTest`, `MetrolinxTimetableAnnouncementTest`
+Code: `MetrolinxAlertNormalizer`, `RegionalLineAttribution`, `MetrolinxNoticeConsolidator`, `RegionalAlertClassification`, `RegionalRunningSections`, `RegionalPlannedWork`, `RegionalPlannedWorkLinks`, `RegionalAlertTextDateParser`, `RegionalSurfaceServiceNoticeService`
+Tests: `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalPlannedWorkLinksTest`, `MetrolinxTimetableAnnouncementTest`, `MetrolinxSameTextNoticeTest`, `RegionalSurfaceServiceNoticeServiceTest`
 Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicates`, `plannedWork`), `scripts/audit-metrolinx-duplicates.sh`
 
 ## Lines
@@ -34,9 +34,11 @@ Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicate
 ## Copies and restatements
 
 - An exact republication under a new notice ID merges into one event referencing every source record: same lines, trips, effect, scope, title, body, period, span, and impacts, with listed stops equal or absent on one side. The highest-priority source supplies the content. The event keeps the lowest notice ID, so a copy is never a new event for push or history. Differing wording or listed stops stay separate.
+- One title and body on the same lines and trips is one event whatever its category (`SAME_TEXT`: UP Express delays come as a delay and as a station disruption). The most severe copy leads. Windows known to be apart, or different listed stops, stay separate.
 - A later line notice restating an earlier one folds into the earliest, which keeps its ID and content. Both need the same lines, trips, effect, scope, span, and period, and compatible stops; the later one may add no window, station, replacement service, or delay. Titles must match, unless both windows come from stated dates and neither title marks `Update`, `Final`, or `Resolved`. Restatements fold before station lists and banners.
 - A station-list copy folds into the line notice with the same line, effect, title, and period when its stops lie within one of that notice's sections; titles of dated closures are compared without dates and line names.
 - A `Top Red Banner` folds into a notice with the same line, effect, scope, and span and an overlapping window when it states no trip, station, replacement service, or delay that notice does not; one on several lines folds line by line. A station list or banner matching several notices, or a banner with no known window, stays separate.
+- After model readings, pairs with a reading are compared again (`settle`).
 - Remaining closures or delays on a shared line with the same trips and overlapping windows and places are logged as possible duplicates, never merged.
 - Every fold, re-attribution, and overruled reading is listed in the ingestion health endpoint, so a new posting shape shows before riders see it.
 
@@ -49,3 +51,6 @@ Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicate
 
 - `Train Cancellation` is a structured trip cancellation only when it lists trip numbers or names a timed trip; line closures filed under it classify from their text.
 - Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category: retimings arrive as "Train Delay" with `SIGNIFICANT_DELAYS`. A closure that also retimes stays a closure.
+- A notice's unplaced or undated clauses are one advisory per line, with one ID as its dates pass.
+- Service Notices never repeats a closure, suspension, or delay: its card shows the whole text, clauses too. On its lines the record lists nothing, and a notice with its title and text under another number is a copy. A GO Bus copy leaves the list and search; GO bus route and stop panels keep it and open the alert. Alert History folds both, except in GO Bus mode.
+- Otherwise a text is listed once: the record's own notice or, lacking one, a card each for its unended timetable and unclear clauses, on lines no alert tells. Copies under other numbers fold into the lowest with every copy's lines; different listed stations stay apart, as do train and GO Bus copies, except a train timetable also posted for bus routes.

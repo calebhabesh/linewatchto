@@ -95,6 +95,8 @@ export function computeDesktopLayoutMetrics({
 /**
  * Reads the left occlusion inside the map viewport caused by the open desktop sidebar.
  * The sidebar overlays the map viewport, which keeps a stable size; collapsed mode has no inset.
+ * It is where the sidebar comes to rest: an alert opened from Status switches the sidebar to its
+ * 560px detail width as the camera frames it, and the edge drawn in that frame is still 420px's.
  */
 export function readDesktopOverlayInsets(viewport: HTMLElement | null): { left: number } {
   if (!viewport || typeof window === "undefined" || window.innerWidth < 768) {
@@ -104,20 +106,11 @@ export function readDesktopOverlayInsets(viewport: HTMLElement | null): { left: 
   const shell = viewport.closest<HTMLElement>(".linewatch-shell");
   if (!shell) return { left: 0 };
 
-  const overlayPanel = shell.querySelector<HTMLElement>(
-    ".desktop-sidebar-container:not(.desktop-sidebar-container--collapsed)",
-  );
-  if (!overlayPanel || overlayPanel.getAttribute("aria-hidden") === "true") {
-    return { left: 0 };
-  }
+  const sidebarRight = restingSidebarRight(shell.querySelector<HTMLElement>(".desktop-sidebar-container"));
+  if (sidebarRight === null) return { left: 0 };
 
-  const viewportRect = viewport.getBoundingClientRect();
-  const rect = overlayPanel.getBoundingClientRect();
-  if (rect.width > 0 && rect.right > viewportRect.left) {
-    return { left: Math.max(0, Math.round(rect.right - viewportRect.left)) };
-  }
-
-  return { left: 0 };
+  const viewportLeft = viewport.getBoundingClientRect().left;
+  return { left: sidebarRight > viewportLeft ? Math.round(sidebarRight - viewportLeft) : 0 };
 }
 
 /**
@@ -519,6 +512,8 @@ export type DesktopRailDestination =
   | "trip-changes"
   | "accessibility-outages"
   | "surface-notices"
+  // Not a rail item: Service Notices opened on its GO Bus list (links, search return).
+  | "go-bus-notices"
   | "announcements"
   | "stations"
   | "commutes"

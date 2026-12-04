@@ -40,6 +40,7 @@ import {
   type AccountCommuteLeg,
   type AccountCommuteLegId,
   type AccountCommuteTravelTimeEstimate,
+  type AccountLineNotice,
   type AccountMatchedImpact,
   type AccountSavedCommute,
   type AccountSavedCommuteNotificationRule,
@@ -529,6 +530,9 @@ export interface SavedCommuteCardProps {
   /** Takes this commute's route off the map, as the map chip's Back does. */
   onClearPath: (commuteId: string) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
+  /** The GO/UP lines' notices; each direction shows those of the lines it rides. */
+  lineNotices?: readonly AccountLineNotice[];
+  onViewLineNotice: (commute: AccountSavedCommute, notice: AccountLineNotice) => void;
   stopsExpanded: boolean;
   onToggleStops: (commuteId: string) => void;
   /** Each direction's folded alerts are open or closed on their own (`fold`, from CommuteAlerts). */
@@ -559,6 +563,8 @@ export function SavedCommuteCard({
   onViewPath,
   onClearPath,
   onViewImpactOnPath,
+  lineNotices,
+  onViewLineNotice,
   stopsExpanded,
   onToggleStops,
   isAlertFoldOpen,
@@ -742,6 +748,8 @@ export function SavedCommuteCard({
                 isFoldOpen={(fold) => isAlertFoldOpen(commute.id, leg.id, fold)}
                 onToggleFold={(fold, isOpen) => onToggleAlertFold(commute.id, leg.id, fold, isOpen)}
                 onView={(impact) => onViewImpactOnPath(commute, leg.id, impact)}
+                lineNotices={lineNotices}
+                onViewLineNotice={(notice) => onViewLineNotice(commute, notice)}
               />
             </>
           )}
