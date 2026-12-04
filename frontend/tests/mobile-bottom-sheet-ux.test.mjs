@@ -273,9 +273,18 @@ describe("mobile bottom sheet UX", () => {
 
   it("prevents iOS input-focus zoom without disabling user page zoom", () => {
     assert.match(globalCss, /input,\s*textarea,\s*select\s*\{[\s\S]*font-size:\s*16px\s*!important/);
-    assert.match(globalCss, /\.saved-commute-form input\s*\{[\s\S]*font-size:\s*16px/);
+    assert.match(globalCss, /\.saved-commute-form input:where\(:not\(\.mobile-display-switch\)\)\s*\{[\s\S]*font-size:\s*16px/);
     assert.match(globalCss, /\.commute-station-search-row input\s*\{[\s\S]*font-size:\s*16px/);
     assert.match(globalCss, /button,\s*a,\s*input,\s*textarea,\s*select\s*\{[\s\S]*touch-action:\s*manipulation/);
+  });
+
+  it("keeps the commute form's text-field styling off its phone switches", () => {
+    // On phones SquishSwitch is a styled checkbox; a bare `.saved-commute-form input`
+    // rule outranks it and draws a rounded square with the knob in a corner.
+    assert.doesNotMatch(
+      globalCss,
+      /\.saved-commute-form input(?!:where\(:not\(\.mobile-display-switch\)\))(?!::placeholder)/,
+    );
   });
 
   it("keeps saved commute station search results visible while the iOS keyboard is open", () => {
