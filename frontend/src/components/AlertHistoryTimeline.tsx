@@ -1141,7 +1141,7 @@ const HistoryIncident = memo(function HistoryIncident({
                     {formatHistoryStatusLabel(event.label)}
                     {length ? <span className="alert-history-closure-length">{length}</span> : null}
                   </span>
-                  <HistoryTimestamp timestamp={event.happenedAt} />
+                  <HistoryTimestamp timestamp={event.happenedAt} includeWeekday />
                   <details className="alert-history-snapshot">
                     <summary>
                       Source details
@@ -1198,7 +1198,15 @@ function historyAlertTypeTone(eventType: string) {
   return "other";
 }
 
-function HistoryTimestamp({ timestamp, primary = false }: { timestamp: string; primary?: boolean }) {
+function HistoryTimestamp({
+  timestamp,
+  primary = false,
+  includeWeekday = false,
+}: {
+  timestamp: string;
+  primary?: boolean;
+  includeWeekday?: boolean;
+}) {
   return (
     <time
       className={`impact-timestamp${primary ? " alert-history-primary-time" : ""}`}
@@ -1207,7 +1215,7 @@ function HistoryTimestamp({ timestamp, primary = false }: { timestamp: string; p
       suppressHydrationWarning
     >
       {primary ? <Clock3 size={13} aria-hidden="true" /> : null}
-      {formatImpactTimestamp(timestamp)}
+      {formatImpactTimestamp(timestamp, { includeWeekday })}
     </time>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { AlertTriangle, Calendar, Check, Clock3 } from "lucide-react";
+import { AlertTriangle, Check, Clock3 } from "lucide-react";
 import type { AlertHistoryIncident } from "../app/alert-history-data";
 import type { PlannedClosure } from "../app/linewatch-data";
 import {
@@ -114,10 +114,9 @@ function ActiveBarTrack({
 }
 
 /**
- * Honest visual progress indicator for TTC and GO/UP planned advisories:
- * - Segmented steppers for multi-window series and GO/UP service-day closures.
+ * Honest visual progress indicator for underway TTC and GO/UP planned advisories:
+ * - Segmented steppers for in-progress multi-window series and active GO/UP service-day closures.
  * - Continuous bars only for active exact-time windows (clamped when overrunning).
- * - Concise schedule/completion summaries for upcoming single windows and ended history cards.
  */
 export function PlannedAdvisoryProgress({
   closure,
@@ -140,27 +139,6 @@ export function PlannedAdvisoryProgress({
 
   const showFooter = Boolean(view.footer && !hideFooter);
   const toneClass = `is-tone-${view.tone}`;
-
-  if (view.kind === "summary") {
-    return (
-      <div
-        className={`planned-progress planned-progress-summary ${toneClass}${compact ? " is-compact" : ""}${className ? ` ${className}` : ""}`}
-        role="group"
-        aria-label={view.ariaLabel}
-      >
-        <div className="planned-progress-summary-main">
-          {view.tone === "ended" ? (
-            <Check size={12} className="planned-progress-icon" aria-hidden="true" />
-          ) : (
-            <Calendar size={12} className="planned-progress-icon" aria-hidden="true" />
-          )}
-          <span className="planned-progress-headline">{view.headline}</span>
-          {view.sublabel ? <span className="planned-progress-sublabel">{view.sublabel}</span> : null}
-        </div>
-        {showFooter ? <div className="planned-progress-footer">{view.footer}</div> : null}
-      </div>
-    );
-  }
 
   return (
     <div
@@ -200,12 +178,7 @@ export function PlannedAdvisoryProgress({
               >
                 <span className="planned-progress-step-bar" aria-hidden="true" />
                 {!view.rangeBounds ? (
-                  <span className="planned-progress-step-label">
-                    {step.state === "completed" || step.state === "ended-early" ? (
-                      <Check size={10} className="planned-progress-step-check" aria-hidden="true" />
-                    ) : null}
-                    <span>{step.shortLabel}</span>
-                  </span>
+                  <span className="planned-progress-step-label">{step.shortLabel}</span>
                 ) : null}
               </li>
             ))}

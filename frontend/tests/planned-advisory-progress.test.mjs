@@ -45,6 +45,16 @@ describe("planned advisory progress", () => {
     assert.deepEqual(view.steps.map((s) => s.shortLabel), ["Mon", "Tue", "Wed", "Thu"]);
     assert.match(view.footer, /Regular Service Resumes/);
     assert.equal(view.liveClock, false);
+
+    // Overnight 3:30 AM TTC Live Alerts cutoff says "Final Window Ends", not "Regular Service Resumes".
+    const overnightEnd = plannedProgressFromHistory({
+      ...incident,
+      plannedSchedule: {
+        ...incident.plannedSchedule,
+        lastWindowEnd: "2026-12-04T03:30:00-05:00",
+      },
+    }, now);
+    assert.match(overnightEnd.footer, /^Final Window Ends Fri,\sDec\s4\s·\s3:30\sAM$/);
   });
 
   it("shows stepper plus live bar when an exact night in a series is actively running", () => {
@@ -230,7 +240,7 @@ describe("planned advisory progress", () => {
     assert.equal(followed.footer, null);
   });
 
-  it("suppresses progress for source-period, unknown schedules, and offline snapshots, and summarizes ended history", () => {
+  it("suppresses progress for source-period, unknown schedules, offline snapshots, upcoming, and ended history", () => {
     const now = Date.parse("2026-12-05T14:00:00-05:00");
     assert.equal(
       plannedProgressFromClosure({
@@ -258,7 +268,7 @@ describe("planned advisory progress", () => {
       null,
     );
 
-    // Completed advisory in Alert History renders compact summary, never a noisy full bar.
+    // Completed advisories in Alert History omit redundant summary containers.
     const endedIncident = {
       status: "cleared",
       eventType: "planned-closure",
@@ -277,10 +287,57 @@ describe("planned advisory progress", () => {
       },
     };
     assert.equal(plannedHistoryStatusLabel(endedIncident, "cleared", now), "Ended");
-    const endedView = plannedProgressFromHistory(endedIncident, now);
-    assert.equal(endedView.kind, "summary");
-    assert.equal(endedView.tone, "ended");
-    assert.equal(endedView.headline, "2 of 4 Nights Recorded");
+    assert.equal(plannedProgressFromHistory(endedIncident, now), null);
+
+    // Ended GO/UP service-day closure and upcoming TTC/GO advisories also omit summary boxes.
+    const endedGoIncident = {
+      status: "cleared",
+      eventType: "planned-closure",
+      plannedAdvisory: true,
+      clearedAt: "2026-12-01T12:05:00-05:00",
+      closures: [],
+      plannedSchedule: {
+        windowPrecision: "service-days",
+        nightly: false,
+        serviceEffect: "suspension",
+        windowDates: "Mon, Nov 30 – Tue, Dec 1",
+        windows: [{ startsAt: "2026-11-30T00:00:00-05:00", endsAt: "2026-12-01T12:00:00-05:00", serviceEffect: "suspension" }],
+      },
+    };
+    assert.equal(plannedProgressFromHistory(endedGoIncident, now), null);
+
+    const upcomingIncident = {
+      status: "active",
+      eventType: "planned-closure",
+      plannedAdvisory: true,
+      closures: [],
+      plannedSchedule: {
+        windowPrecision: "exact",
+        nightly: false,
+        serviceEffect: "suspension",
+        windowDates: "Sat, Dec 12 – Sun, Dec 13",
+        lastWindowEnd: "2026-12-14T06:00:00-05:00",
+        windows: [{ startsAt: "2026-12-12T00:00:00-05:00", endsAt: "2026-12-14T06:00:00-05:00", serviceEffect: "suspension" }],
+      },
+    };
+    assert.equal(plannedHistoryStatusLabel(upcomingIncident, "opened", now), "Upcoming");
+    assert.equal(plannedProgressFromHistory(upcomingIncident, now), null);
+
+    const upcomingSeries = {
+      ...upcomingIncident,
+      plannedSchedule: {
+        windowPrecision: "exact",
+        nightly: true,
+        serviceEffect: "suspension",
+        windowDates: "Mon, Dec 7 – Thu, Dec 10",
+        windows: [
+          { startsAt: "2026-12-07T23:59:00-05:00", endsAt: "2026-12-08T06:00:00-05:00", serviceEffect: "suspension" },
+          { startsAt: "2026-12-08T23:59:00-05:00", endsAt: "2026-12-09T06:00:00-05:00", serviceEffect: "suspension" },
+        ],
+      },
+    };
+    assert.equal(plannedHistoryStatusLabel(upcomingSeries, "opened", now), "Upcoming");
+    assert.equal(plannedProgressFromHistory(upcomingSeries, now), null);
   });
 
   it("handles multi-week non-contiguous schedules with date bounds instead of colliding weekday labels", () => {

@@ -190,7 +190,8 @@ final class TtcPlannedAdvisoryHistory {
         for (Telling telling : tellings) {
             if (telling.night() || telling.copy()) continue;
             addReliablePeriods(collected, telling, metaById.get(telling.incident().alertId()),
-                periodsByAlertId.get(telling.incident().alertId()), defaultEffect, endedEarlySourceIds, effectBySourceId, false);
+                periodsByAlertId.get(telling.incident().alertId()), defaultEffect, endedEarlySourceIds,
+                effectBySourceId, false, null);
         }
         // 2. Child closure night alerts (recovers past nights dropped from parent, or standalone nights).
         for (Telling night : nights) {
@@ -208,11 +209,40 @@ final class TtcPlannedAdvisoryHistory {
                 }
             }
         }
-        // 3. TTC.ca copy periods (covers advisories only on TTC.ca or windows missing from Live Alerts).
-        for (Telling telling : tellings) {
-            if (!telling.copy() || telling.night()) continue;
-            addReliablePeriods(collected, telling, metaById.get(telling.incident().alertId()),
-                periodsByAlertId.get(telling.incident().alertId()), defaultEffect, endedEarlySourceIds, effectBySourceId, true);
+        // 3. TTC.ca copy periods: used when an advisory is only on TTC.ca, or to fill missing
+        // nights that fall inside the Live Alerts advisory's own published nightly date range
+        // (never importing superseded extra dates from an outdated TTC.ca copy).
+        String leadText = String.join(" ",
+            AlertDashboardService.nullToEmpty(lead.title()),
+            AlertDashboardService.nullToEmpty(leadMeta == null ? null : leadMeta.description()),
+            lead.events().stream().findFirst().map(AlertHistoryEventDto::description).orElse("")
+        );
+        Set<LocalDate> allowedCopyDates = null;
+        boolean acceptCopyPeriods = collected.isEmpty();
+        if (!acceptCopyPeriods) {
+            List<AlertPeriod> livePeriods = collected.stream()
+                .map(CollectedWindow::period)
+                .sorted(Comparator.comparing(AlertPeriod::startsAt).thenComparing(AlertPeriod::endsAt))
+                .toList();
+            if (isNightly(leadText, livePeriods)) {
+                List<LocalDate> liveStartDates = livePeriods.stream()
+                    .map(p -> p.startsAt().atZoneSameInstant(TORONTO_ZONE).toLocalDate())
+                    .distinct().sorted().toList();
+                List<LocalDate> livePublished = TtcClosureProjector.publishedNightlyDateRange(
+                    leadText, livePeriods.getLast().endsAt(), liveStartDates);
+                if (!livePublished.isEmpty()) {
+                    allowedCopyDates = new LinkedHashSet<>(livePublished);
+                    acceptCopyPeriods = true;
+                }
+            }
+        }
+        if (acceptCopyPeriods) {
+            for (Telling telling : tellings) {
+                if (!telling.copy() || telling.night()) continue;
+                addReliablePeriods(collected, telling, metaById.get(telling.incident().alertId()),
+                    periodsByAlertId.get(telling.incident().alertId()), defaultEffect, endedEarlySourceIds,
+                    effectBySourceId, true, allowedCopyDates);
+            }
         }
 
         if (collected.isEmpty()) {
@@ -222,11 +252,6 @@ final class TtcPlannedAdvisoryHistory {
             .thenComparing(w -> w.period().endsAt()));
 
         List<AlertPeriod> exactPeriods = collected.stream().map(CollectedWindow::period).toList();
-        String leadText = String.join(" ",
-            AlertDashboardService.nullToEmpty(lead.title()),
-            AlertDashboardService.nullToEmpty(leadMeta == null ? null : leadMeta.description()),
-            lead.events().stream().findFirst().map(AlertHistoryEventDto::description).orElse("")
-        );
         boolean nightly = isNightly(leadText, exactPeriods);
         List<LocalDate> startDates = exactPeriods.stream()
             .map(p -> p.startsAt().atZoneSameInstant(TORONTO_ZONE).toLocalDate())
@@ -310,7 +335,8 @@ final class TtcPlannedAdvisoryHistory {
         String defaultEffect,
         Set<String> endedEarlySourceIds,
         Map<String, String> effectBySourceId,
-        boolean skipOverlapping
+        boolean skipOverlapping,
+        Set<LocalDate> allowedStartDates
     ) {
         if (periods == null || periods.isEmpty()) return;
         boolean hasChildPeriods = periods.stream().anyMatch(p -> !"parent".equalsIgnoreCase(p.sourcePeriodId()));
@@ -319,6 +345,10 @@ final class TtcPlannedAdvisoryHistory {
             : periods;
         for (AlertPeriod period : usable) {
             if (!isReliablePeriod(period, meta, telling)) continue;
+            if (allowedStartDates != null
+                && !allowedStartDates.contains(period.startsAt().atZoneSameInstant(TORONTO_ZONE).toLocalDate())) {
+                continue;
+            }
             if (skipOverlapping && overlapsAny(collected, period.startsAt(), period.endsAt())) continue;
             if (!skipOverlapping && overlapsAny(collected, period.startsAt(), period.endsAt())) continue;
             boolean endedEarly = !"parent".equalsIgnoreCase(period.sourcePeriodId())

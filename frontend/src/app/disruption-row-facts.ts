@@ -47,7 +47,9 @@ export function plannedClosureWhen(closure: ClosureTiming): string | null {
       const hours = closure.windowHours?.trim();
       return `${dates.label} ${dates.value}${hours ? ` · ${hours}` : ""}`;
     }
-    const resumes = schedule.rows.find((row) => row.label === "Regular Service Resumes" || row.label === "Ends");
+    const resumes = schedule.rows.find((row) => (
+      row.label === "Regular Service Resumes" || row.label === "Window Ends" || row.label === "Ends"
+    ));
     if (closure.activeNow && resumes) return `${resumes.label === "Ends" ? "Ends" : "Until"} ${resumes.value}`;
     const starts = schedule.rows.find((row) => row.label === "Starts" || row.label === "Started");
     if (starts) return `${starts.label} ${starts.value}`;

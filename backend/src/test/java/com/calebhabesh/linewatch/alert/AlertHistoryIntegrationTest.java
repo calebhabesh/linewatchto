@@ -290,6 +290,47 @@ class AlertHistoryIntegrationTest {
     }
 
     @Test
+    void supersededTtcCaCopyDoesNotExtendLiveAlertsNightlySchedule() {
+        inRolledBackTransaction(database -> {
+            // June 16-19, 2031 is Mon-Thu in Toronto; the earlier TTC.ca copy listed Mon-Fri (through Jun 20).
+            String liveTitle = "There will be no subway service between Bloor-Yonge and Osgoode stations, "
+                + "starting 11:59 p.m., nightly Monday, June 16 to Thursday, June 19, due to planned track work.";
+            database.planned("ttc-route-80100", "Planned", null, "80103", "2031-06-19T03:59:00Z", "2031-06-19T07:30:00Z", false);
+            database.plannedPeriod("ttc-route-80100", "80104", "2031-06-20T03:59:00Z", "2031-06-20T07:30:00Z", 1, false);
+            database.planned("ttc-route-80101", "Planned", "ttc-route-80100", "parent", "2031-06-17T03:59:00Z", "2031-06-17T07:30:00Z", true);
+            database.planned("ttc-route-ttc-ca-5", TTC_CA, null, "w-0", "2031-06-17T03:59:00Z", "2031-06-17T10:00:00Z", false);
+            database.plannedPeriod("ttc-route-ttc-ca-5", "w-1", "2031-06-18T03:59:00Z", "2031-06-18T10:00:00Z", 1, false);
+            database.plannedPeriod("ttc-route-ttc-ca-5", "w-2", "2031-06-19T03:59:00Z", "2031-06-19T10:00:00Z", 2, false);
+            database.plannedPeriod("ttc-route-ttc-ca-5", "w-3", "2031-06-20T03:59:00Z", "2031-06-20T10:00:00Z", 3, false);
+            // Extra Friday night from the outdated TTC.ca copy must not be imported onto the Mon-Thu Live Alerts series.
+            database.plannedPeriod("ttc-route-ttc-ca-5", "w-4", "2031-06-21T03:59:00Z", "2031-06-21T10:00:00Z", 4, false);
+
+            database.plannedSnapshot(961_501, "ttc-route-ttc-ca-5", TTC_CA, true, "2031-06-13T14:00:00Z", "On TTC.ca Mon-Fri");
+            database.plannedSnapshot(961_502, "ttc-route-80100", "Planned", true, "2031-06-15T14:00:00Z", liveTitle);
+            database.plannedSnapshot(961_503, "ttc-route-ttc-ca-5", TTC_CA, false, "2031-06-15T14:00:00Z", "On TTC.ca Mon-Fri");
+            database.plannedSnapshot(961_504, "ttc-route-80101", "Planned", true, "2031-06-17T03:59:20Z", "There is no subway service");
+            database.plannedSnapshot(961_505, "ttc-route-80101", "Planned", false, "2031-06-17T06:46:00Z", "There is no subway service");
+            database.plannedSnapshot(961_506, "ttc-route-80100", "Planned", false, "2031-06-20T07:35:00Z", liveTitle);
+
+            var incidents = service.history("ttc", "7d", "rail", 5_000).incidents();
+            assertThat(incidents).singleElement().satisfies(advisory -> {
+                assertThat(advisory.plannedSchedule()).isNotNull().satisfies(schedule -> {
+                    assertThat(schedule.nightly()).isTrue();
+                    assertThat(schedule.windows()).hasSize(4);
+                    assertThat(schedule.windows())
+                        .extracting(AlertDashboardService.PlannedClosureDto.ScheduledWindow::startsAt)
+                        .containsExactly(
+                            OffsetDateTime.parse("2031-06-17T03:59:00Z"),
+                            OffsetDateTime.parse("2031-06-18T03:59:00Z"),
+                            OffsetDateTime.parse("2031-06-19T03:59:00Z"),
+                            OffsetDateTime.parse("2031-06-20T03:59:00Z")
+                        );
+                });
+            });
+        });
+    }
+
+    @Test
     void aNightWithoutAnAdvisoryIsAClosureAndUnplannedLimitedServiceStaysAnAlert() {
         inRolledBackTransaction(database -> {
             database.planned("ttc-route-80010", "Planned", null, "parent", "2031-06-20T03:59:00Z", "2031-06-20T07:30:00Z", true);
@@ -444,6 +485,17 @@ class AlertHistoryIntegrationTest {
                     source_current_continuous)
                 values (:id, :periodId, :startsAt, :endsAt, 0, :current)
                 """, params);
+        }
+
+        void plannedPeriod(String id, String periodId, String startsAt, String endsAt, int sortOrder, boolean current) {
+            jdbc.update("""
+                insert into alert_active_periods (alert_id, source_period_id, starts_at, ends_at, sort_order,
+                    source_current_continuous)
+                values (:id, :periodId, :startsAt, :endsAt, :sortOrder, :current)
+                """, new MapSqlParameterSource()
+                    .addValue("id", id).addValue("periodId", periodId)
+                    .addValue("startsAt", OffsetDateTime.parse(startsAt)).addValue("endsAt", OffsetDateTime.parse(endsAt))
+                    .addValue("sortOrder", sortOrder).addValue("current", current));
         }
 
         void plannedSnapshot(long id, String alertId, String sourceType, boolean active, String at, String title) {

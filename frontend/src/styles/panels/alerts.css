@@ -813,83 +813,26 @@
   padding-top: 0;
 }
 
-/* Planned advisory progress indicator: segmented steps for multi-window / service-day
-   advisories, continuous bar only for active exact-time windows. */
+/* Planned advisory progress indicator: flat inline progress (no nested card chrome) with
+   segmented steps for multi-window / service-day advisories and a continuous bar only for
+   active exact-time windows. */
 .planned-progress {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(59, 130, 246, 0.24);
-  background: rgba(59, 130, 246, 0.06);
 }
 
 .planned-progress.is-compact {
+  border-top: 1px solid var(--divider-color);
+  border-image: var(--divider-seam) 1;
   gap: 5px;
-  margin: 0;
-  padding: 7px 9px;
+  margin: 2px 0;
+  padding: 8px 0 2px;
 }
 
-.planned-progress.is-tone-closure {
-  border-color: rgba(220, 38, 38, 0.28);
-  background: rgba(220, 38, 38, 0.06);
-}
-
-.planned-progress.is-tone-limited-service,
-.planned-progress.is-tone-overdue {
-  border-color: rgba(217, 119, 6, 0.34);
-  background: rgba(217, 119, 6, 0.08);
-}
-
-.planned-progress.is-tone-ended {
-  border-color: rgba(16, 185, 129, 0.25);
-  background: rgba(16, 185, 129, 0.06);
-}
-
-.dark .planned-progress {
-  border-color: rgba(74, 163, 255, 0.28);
-  background: rgba(74, 163, 255, 0.08);
-}
-
-.dark .planned-progress.is-tone-closure {
-  border-color: rgba(255, 69, 69, 0.35);
-  background: rgba(255, 69, 69, 0.09);
-}
-
-.dark .planned-progress.is-tone-limited-service,
-.dark .planned-progress.is-tone-overdue {
-  border-color: rgba(255, 159, 28, 0.38);
-  background: rgba(255, 159, 28, 0.1);
-}
-
-.dark .planned-progress.is-tone-ended {
-  border-color: rgba(110, 231, 183, 0.28);
-  background: rgba(16, 185, 129, 0.09);
-}
-
-.high-contrast .planned-progress {
-  border-color: var(--planned);
-  background: #000000;
-}
-
-.high-contrast .planned-progress.is-tone-closure {
-  border-color: var(--danger);
-}
-
-.high-contrast .planned-progress.is-tone-limited-service,
-.high-contrast .planned-progress.is-tone-overdue {
-  border-color: var(--warning);
-}
-
-.high-contrast .planned-progress.is-tone-ended {
-  border-color: #6ee7b7;
-}
-
-.planned-progress-header,
-.planned-progress-summary-main {
+.planned-progress-header {
   align-items: baseline;
   column-gap: 8px;
   display: flex;
@@ -897,11 +840,6 @@
   justify-content: space-between;
   min-width: 0;
   row-gap: 2px;
-}
-
-.planned-progress-summary-main {
-  justify-content: flex-start;
-  align-items: center;
 }
 
 .planned-progress-headline-wrap {
@@ -969,10 +907,6 @@
   margin-left: auto;
 }
 
-.planned-progress-summary-main .planned-progress-sublabel {
-  margin-left: auto;
-}
-
 .planned-progress-steps {
   display: grid;
   gap: 5px;
@@ -996,7 +930,7 @@
 }
 
 .planned-progress-step-bar {
-  background: rgba(100, 116, 139, 0.22);
+  background: rgba(100, 116, 139, 0.2);
   border-radius: 999px;
   display: block;
   height: 6px;
@@ -1005,56 +939,28 @@
 }
 
 .dark .planned-progress-step-bar {
-  background: rgba(148, 163, 184, 0.24);
+  background: rgba(148, 163, 184, 0.22);
 }
 
 .high-contrast .planned-progress-step-bar {
-  background: rgba(255, 255, 255, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.5);
 }
 
+/* All elapsed steps share one uniform fill; remaining steps stay clearly unfilled. */
 .planned-progress-step.is-completed .planned-progress-step-bar,
-.planned-progress-step.is-ended-early .planned-progress-step-bar {
-  background: #10b981;
-}
-
-.dark .planned-progress-step.is-completed .planned-progress-step-bar,
-.dark .planned-progress-step.is-ended-early .planned-progress-step-bar,
-.high-contrast .planned-progress-step.is-completed .planned-progress-step-bar,
-.high-contrast .planned-progress-step.is-ended-early .planned-progress-step-bar {
-  background: #34d399;
-}
-
+.planned-progress-step.is-ended-early .planned-progress-step-bar,
 .planned-progress-step.is-past .planned-progress-step-bar {
-  background: rgba(59, 130, 246, 0.55);
-}
-
-.dark .planned-progress-step.is-past .planned-progress-step-bar {
-  background: rgba(74, 163, 255, 0.58);
-}
-
-.high-contrast .planned-progress-step.is-past .planned-progress-step-bar {
   background: var(--planned);
 }
 
 .planned-progress-step.is-active .planned-progress-step-bar {
   background: var(--danger);
-  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35);
 }
 
 .planned-progress-step.is-active.is-limited-service .planned-progress-step-bar,
 .planned-progress-step.is-overdue .planned-progress-step-bar {
   background: var(--warning);
-  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.4);
-}
-
-.planned-progress-step.is-next .planned-progress-step-bar {
-  background: rgba(37, 99, 235, 0.24);
-  box-shadow: inset 0 0 0 1.5px var(--planned);
-}
-
-.dark .planned-progress-step.is-next .planned-progress-step-bar {
-  background: rgba(74, 163, 255, 0.24);
 }
 
 .planned-progress-step-label {
@@ -1064,7 +970,6 @@
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  gap: 2px;
   justify-content: center;
   line-height: 1.15;
   overflow: hidden;
@@ -1079,17 +984,6 @@
   font-weight: 850;
 }
 
-.planned-progress-step-check {
-  color: #059669;
-  flex: 0 0 auto;
-  stroke-width: 3;
-}
-
-.dark .planned-progress-step-check,
-.high-contrast .planned-progress-step-check {
-  color: #6ee7b7;
-}
-
 .planned-progress-window {
   display: flex;
   flex-direction: column;
@@ -1099,8 +993,6 @@
 
 .planned-progress-window.is-nested {
   margin-top: 2px;
-  padding-top: 6px;
-  border-top: 1px dashed rgba(100, 116, 139, 0.28);
 }
 
 .planned-progress-bar-track {

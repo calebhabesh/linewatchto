@@ -2,7 +2,7 @@ import { plannedAdvisoryEffect } from "./alert-categories.ts";
 import type { AlertHistoryClosure, AlertHistoryIncident } from "./alert-history-data.ts";
 import { formatAlertHistoryDuration } from "./alert-history-time.ts";
 import type { PlannedClosure, PlannedScheduledWindow } from "./linewatch-data.ts";
-import { formatScheduleMoment, formatServiceDay, serviceEndTime } from "./planned-advisory-schedule.ts";
+import { formatScheduleMoment, formatServiceDay, isOvernightShutdownEnd, serviceEndTime } from "./planned-advisory-schedule.ts";
 
 export type PlannedProgressTone = "closure" | "limited-service" | "planned" | "overdue" | "ended";
 
@@ -36,11 +36,10 @@ export type PlannedProgressActiveBar = {
 
 export type PlannedProgressView = {
   /**
-   * - `stepper`: discrete windows/nights/service days (multi-window series or GO/UP service days).
+   * - `stepper`: discrete windows/nights/service days (underway multi-window series or GO/UP service days).
    * - `bar`: active single exact-time window with continuous elapsed progress.
-   * - `summary`: concise schedule or completion note (upcoming single window or ended advisory in Alert History).
    */
-  kind: "stepper" | "bar" | "summary";
+  kind: "stepper" | "bar";
   tone: PlannedProgressTone;
   headline: string;
   sublabel?: string | null;
@@ -202,7 +201,9 @@ function resumptionFooter(
   }
   const moment = formatScheduleMoment(lastWindowEnd);
   if (!moment) return null;
-  return knownEffect ? `Regular Service Resumes ${moment}` : `Last Window Ends ${moment}`;
+  return knownEffect && !isOvernightShutdownEnd(lastWindowEnd)
+    ? `Regular Service Resumes ${moment}`
+    : `Final Window Ends ${moment}`;
 }
 
 type ParsedWindow = {
@@ -327,7 +328,7 @@ function buildActiveExactBar(
     : compactClockOnly
       ? `${formatClock(window.endMs)}`
       : formatScheduleMoment(window.raw.endsAt) ?? formatClock(window.endMs);
-  const isResumption = isFinalWindow && Boolean(lastWindowEnd) && knownEffect;
+  const isResumption = isFinalWindow && Boolean(lastWindowEnd) && knownEffect && !isOvernightShutdownEnd(window.raw.endsAt);
   const startLabel = compactClockOnly ? `Started ${startMoment}` : `Started ${startMoment}`;
   const endLabel = isResumption
     ? `Regular Service Resumes ${endMoment}`
@@ -353,59 +354,9 @@ function computeServiceDayProgress(
     ? { start: formatMonthDay(dayNoons[0]), end: formatMonthDay(dayNoons[totalDays - 1]) }
     : null;
 
-  // Completed GO/UP planned closure in Alert History: compact summary, no 100% bar.
-  if (!input.listed) {
-    if (input.surface !== "history") return null;
-    const datesText = input.windowDates?.trim()
-      || (totalDays === 1
-        ? formatServiceDay(dayNoons[0]) ?? firstKey
-        : `${formatServiceDay(dayNoons[0]) ?? firstKey} – ${formatServiceDay(dayNoons[totalDays - 1]) ?? lastKey}`);
-    const unit = totalDays === 1 ? "Service Day" : "Service Days";
-    return {
-      kind: "summary",
-      tone: "ended",
-      headline: `${totalDays} ${unit}`,
-      sublabel: endTimeText ? `${datesText} · Until ${endTimeText}` : datesText,
-      footer: null,
-      ariaLabel: `Scheduled for ${totalDays} ${unit.toLowerCase()}, ${datesText}.`,
-      liveClock: false,
-    };
-  }
-
-  // Upcoming (before first service day).
-  if (!input.inEffect && todayKey < firstKey) {
-    if (input.surface === "card") return null;
-    const firstDayText = formatServiceDay(dayNoons[0]) ?? firstKey;
-    if (totalDays === 1) {
-      return {
-        kind: "summary",
-        tone: "planned",
-        headline: `Starts ${firstDayText}`,
-        sublabel: endTimeText ? `Until ${endTimeText}` : "All Day",
-        footer,
-        ariaLabel: `Upcoming planned advisory starting ${firstDayText}.`,
-        liveClock: false,
-      };
-    }
-    const steps: PlannedProgressStep[] = dayKeys.map((key, index) => ({
-      key,
-      shortLabel: labels[index],
-      detailLabel: `${formatServiceDay(dayNoons[index]) ?? key} · ${index === 0 ? "Starts First" : "Scheduled"}`,
-      state: index === 0 ? "next" : "upcoming",
-      serviceEffect: input.serviceEffect ?? null,
-    }));
-    return {
-      kind: "stepper",
-      tone: "planned",
-      headline: `Upcoming · ${totalDays} Service Days`,
-      sublabel: `Starts ${firstDayText}`,
-      footer,
-      steps,
-      rangeBounds,
-      ariaLabel: `Upcoming ${totalDays}-day planned advisory starting ${firstDayText}.`,
-      liveClock: false,
-    };
-  }
+  // Only show day-level progress while the advisory is listed and underway.
+  if (!input.listed) return null;
+  if (!input.inEffect && todayKey < firstKey) return null;
 
   // Overrunning past last service day (or past an explicit stated end time on the last day) while still active.
   const pastTimedEnd = Boolean(endTimeText) && nowMs >= window.endMs;
@@ -498,102 +449,34 @@ function computeSingleExactProgress(
   window: ParsedWindow,
   nowMs: number,
 ): PlannedProgressView | null {
+  if (!input.listed || !input.inEffect) return null;
+
   const effectiveServiceEffect = window.serviceEffect ?? input.serviceEffect ?? null;
   const noun = effectDisplayNoun(effectiveServiceEffect);
-  const footer = resumptionFooter(input.lastWindowEnd, effectiveServiceEffect, false);
-
-  // Ended single-window advisory in Alert History.
-  if (!input.listed) {
-    if (input.surface !== "history") return null;
-    if (window.endedEarly) {
-      return {
-        kind: "summary",
-        tone: "ended",
-        headline: "Ended Early",
-        sublabel: input.windowDates?.trim() ?? formatScheduleMoment(window.raw.startsAt),
-        footer: null,
-        ariaLabel: `Planned ${noun.toLowerCase()} ended early.`,
-        liveClock: false,
-      };
-    }
-    const startText = formatScheduleMoment(window.raw.startsAt);
-    const endText = formatScheduleMoment(window.raw.endsAt);
-    if (!startText) return null;
-    return {
-      kind: "summary",
-      tone: "ended",
-      headline: "Scheduled Window",
-      sublabel: endText ? `${startText} – ${endText}` : startText,
-      footer: null,
-      ariaLabel: `Scheduled window was ${startText}${endText ? ` to ${endText}` : ""}.`,
-      liveClock: false,
-    };
-  }
-
-  // Upcoming single-window advisory.
-  if (!input.inEffect && nowMs < window.startMs) {
-    if (input.surface === "card") return null;
-    const startText = formatScheduleMoment(window.raw.startsAt);
-    if (!startText) return null;
-    return {
-      kind: "summary",
-      tone: "planned",
-      headline: `Starts ${startText}`,
-      sublabel: input.windowDates?.trim() && input.windowDates.includes("–")
-        ? input.windowDates.trim()
-        : null,
-      footer,
-      ariaLabel: `Upcoming planned ${noun.toLowerCase()} starting ${startText}.`,
-      liveClock: false,
-    };
-  }
-
-  // Active single-window advisory (continuous bar).
-  if (input.inEffect) {
-    const activeBar = buildActiveExactBar(
-      window,
-      nowMs,
-      true,
-      input.lastWindowEnd,
-      effectiveServiceEffect,
-      false,
-    );
-    const tone = activeBar.overdue ? "overdue" : activeToneForEffect(effectiveServiceEffect);
-    const headline = activeBar.overdue
-      ? `${noun} Past Scheduled End`
-      : `${noun} In Progress`;
-    return {
-      kind: "bar",
-      tone,
-      headline,
-      sublabel: activeBar.overdue ? "Still Active" : `${activeBar.percent}% · ${activeBar.statusText}`,
-      footer: null,
-      activeBar,
-      ariaLabel: activeBar.overdue
-        ? `${noun} is still active past its scheduled end.`
-        : `${noun} in progress, ${activeBar.percent}% elapsed, ${activeBar.statusText}.`,
-      liveClock: true,
-    };
-  }
-
-  // Not in effect, window started or passed (e.g. overnight alert cleared early before scheduled end).
-  if (input.surface === "history") {
-    const matching = findMatchingClosure(window, input.closures);
-    if (matching?.endedAt || window.endedEarly || nowMs >= window.endMs) {
-      return {
-        kind: "summary",
-        tone: "ended",
-        headline: window.endedEarly ? "Ended Early" : `${noun} Ended`,
-        sublabel: matching?.durationMinutes != null
-          ? formatAlertHistoryDuration(matching.durationMinutes)
-          : input.windowDates?.trim() ?? null,
-        footer: null,
-        ariaLabel: `${noun} ended.`,
-        liveClock: false,
-      };
-    }
-  }
-  return null;
+  const activeBar = buildActiveExactBar(
+    window,
+    nowMs,
+    true,
+    input.lastWindowEnd,
+    effectiveServiceEffect,
+    false,
+  );
+  const tone = activeBar.overdue ? "overdue" : activeToneForEffect(effectiveServiceEffect);
+  const headline = activeBar.overdue
+    ? `${noun} Past Scheduled End`
+    : `${noun} In Progress`;
+  return {
+    kind: "bar",
+    tone,
+    headline,
+    sublabel: activeBar.overdue ? "Still Active" : `${activeBar.percent}% · ${activeBar.statusText}`,
+    footer: null,
+    activeBar,
+    ariaLabel: activeBar.overdue
+      ? `${noun} is still active past its scheduled end.`
+      : `${noun} in progress, ${activeBar.percent}% elapsed, ${activeBar.statusText}.`,
+    liveClock: true,
+  };
 }
 
 function computeSeriesProgress(
@@ -601,18 +484,19 @@ function computeSeriesProgress(
   windows: ParsedWindow[],
   nowMs: number,
 ): PlannedProgressView | null {
+  if (!input.listed) return null;
+
   const total = windows.length;
   const units = unitNouns(Boolean(input.nightly), false, windows);
   const labels = chooseStepLabels(windows.map((w) => w.startMs));
   const todayKey = torontoDayKey(nowMs);
-  const clearedMs = parseMs(input.clearedAt);
   const rangeBounds = total > 7
     ? { start: formatMonthDay(windows[0].startMs), end: formatMonthDay(windows[total - 1].startMs) }
     : null;
 
   // Classify each window into its honest step state.
   let activeIndex = -1;
-  if (input.listed && input.inEffect) {
+  if (input.inEffect) {
     activeIndex = windows.findIndex(
       (w) => !w.dateOnly && !w.endedEarly && nowMs >= w.startMs && nowMs < w.endMs,
     );
@@ -632,7 +516,7 @@ function computeSeriesProgress(
   }
 
   let nextIndex = -1;
-  if (input.listed && activeIndex < 0) {
+  if (activeIndex < 0) {
     nextIndex = windows.findIndex((w) => {
       if (w.endedEarly) return false;
       const matching = findMatchingClosure(w, input.closures);
@@ -658,19 +542,6 @@ function computeSeriesProgress(
       detailStatus = overdue
         ? "Past Scheduled End · Still Active"
         : `In Effect (${formatClock(w.startMs)} – ${formatClock(w.endMs)})`;
-    } else if (!input.listed) {
-      if (matching?.endedAt) {
-        state = "completed";
-        detailStatus = matching.durationMinutes != null
-          ? `Completed (${formatAlertHistoryDuration(matching.durationMinutes)})`
-          : "Completed";
-      } else if (clearedMs !== null ? w.startMs < clearedMs : w.endMs <= nowMs) {
-        state = "past";
-        detailStatus = `Past Scheduled ${units.singular}`;
-      } else {
-        state = "upcoming";
-        detailStatus = "Did Not Run";
-      }
     } else if (matching?.endedAt) {
       state = "completed";
       detailStatus = matching.durationMinutes != null
@@ -681,7 +552,7 @@ function computeSeriesProgress(
       detailStatus = w.dateOnly ? "Next Scheduled" : `Next (${formatClock(w.startMs)} – ${formatClock(w.endMs)})`;
     } else if (w.dateOnly ? w.startDayKey < todayKey : w.endMs <= nowMs) {
       state = input.surface === "history" && input.closures !== undefined ? "past" : "completed";
-      detailStatus = state === "past" ? `Past Scheduled ${units.singular}` : "Completed";
+      detailStatus = state === "past" ? `Scheduled ${units.singular} Passed` : "Completed";
     } else if (!w.dateOnly && nowMs >= w.startMs && nowMs < w.endMs) {
       // Clock is inside window but feed reports it inactive (e.g., alert cleared overnight before 6 AM).
       state = "past";
@@ -702,26 +573,6 @@ function computeSeriesProgress(
 
   const endedEarlyCount = steps.filter((s) => s.state === "ended-early").length;
   const doneCount = steps.filter((s) => s.state === "completed" || s.state === "ended-early" || s.state === "past").length;
-  const recordedCount = (input.closures ?? []).filter((c) => c.endedAt != null).length;
-
-  // Completed series in Alert History: compact summary, no noisy full bar.
-  if (!input.listed) {
-    if (input.surface !== "history") return null;
-    const headline = endedEarlyCount > 0
-      ? `Ended Early · ${doneCount} of ${total} ${units.plural}`
-      : recordedCount > 0 && recordedCount < total
-        ? `${recordedCount} of ${total} ${units.plural} Recorded`
-        : `${doneCount} of ${total} ${units.plural}`;
-    return {
-      kind: "summary",
-      tone: "ended",
-      headline,
-      sublabel: input.windowDates?.trim() ?? null,
-      footer: null,
-      ariaLabel: `${headline}.`,
-      liveClock: false,
-    };
-  }
 
   const footerBase = resumptionFooter(input.lastWindowEnd, input.serviceEffect, false);
   const earlyNote = endedEarlyCount > 0
@@ -769,24 +620,9 @@ function computeSeriesProgress(
     };
   }
 
-  // 2. Upcoming before the first window has started.
+  // 2. Upcoming before the first window has started: omit 0% stepper (status pill & schedule already cover it).
   if (doneCount === 0) {
-    if (input.surface === "card") return null;
-    const firstExact = windows.find((w) => !w.dateOnly);
-    const sublabel = firstExact
-      ? nextTimingSublabel(firstExact.startMs, nowMs, Boolean(input.nightly), false, units.singular)
-      : input.windowDates?.trim() ?? null;
-    return {
-      kind: "stepper",
-      tone: "planned",
-      headline: `Upcoming · ${total} ${units.plural}`,
-      sublabel,
-      footer: footerBase,
-      steps,
-      rangeBounds,
-      ariaLabel: `Upcoming series of ${total} ${units.plural.toLowerCase()}.${sublabel ? ` ${sublabel}.` : ""}`,
-      liveClock: false,
-    };
+    return null;
   }
 
   // 3. Mid-series between windows (at least one done/passed, at least one remaining).

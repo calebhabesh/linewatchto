@@ -26,6 +26,23 @@ describe("impact timestamp formatting", () => {
     );
   });
 
+  it("includes short weekday when requested for lifecycle details timestamps", () => {
+    const now = new Date("2026-12-03T21:11:00-05:00");
+
+    assert.equal(
+      formatImpactTimestamp("2026-12-03T03:11:00-05:00", { now, includeWeekday: true }),
+      "Thu, 3:11 AM (18h ago)",
+    );
+    assert.equal(
+      formatImpactTimestamp("2026-12-02T23:59:00-05:00", { now, includeWeekday: true }),
+      "Wed, Dec 2, 11:59 PM (21h ago)",
+    );
+    assert.equal(
+      formatImpactTimestamp("2025-06-25T07:00:00-04:00", { now, includeWeekday: true }),
+      "Wed, Jun 25, 2025, 7:00 AM (1y ago)",
+    );
+  });
+
   it("formats exact operational windows with clock time and year only when needed", () => {
     const now = new Date("2026-06-30T12:00:00-04:00");
 

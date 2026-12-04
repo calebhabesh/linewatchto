@@ -9,6 +9,7 @@ const YEAR_MS = 365 * DAY_MS;
 type ImpactTimestampOptions = {
   now?: Date;
   timeZone?: string;
+  includeWeekday?: boolean;
 };
 
 function parseImpactDate(timestamp: string): Date | null {
@@ -71,12 +72,18 @@ function formatClockTime(date: Date, timeZone: string): string {
   );
 }
 
-function formatDateAnchor(date: Date, now: Date, timeZone: string): string {
+function formatDateAnchor(date: Date, now: Date, timeZone: string, includeWeekday = false): string {
   const options: Intl.DateTimeFormatOptions = isSameZonedYear(date, now, timeZone)
-    ? { day: "numeric", month: "short", timeZone }
-    : { day: "numeric", month: "short", timeZone, year: "numeric" };
+    ? { day: "numeric", month: "short", timeZone, ...(includeWeekday ? { weekday: "short" } : {}) }
+    : { day: "numeric", month: "short", timeZone, year: "numeric", ...(includeWeekday ? { weekday: "short" } : {}) };
 
   return normalizeIntlSpacing(dateTimeFormat("en-US", options).format(date));
+}
+
+function formatShortWeekday(date: Date, timeZone: string): string {
+  return normalizeIntlSpacing(
+    dateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date),
+  );
 }
 
 function formatCompactAge(timestamp: Date, now: Date): string {
@@ -124,9 +131,12 @@ export function formatImpactTimestamp(
   const options = nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
   const now = options.now ?? new Date();
   const timeZone = options.timeZone ?? DEFAULT_TIME_ZONE;
+  const includeWeekday = Boolean(options.includeWeekday);
   const anchor = isSameZonedDay(date, now, timeZone)
-    ? formatClockTime(date, timeZone)
-    : `${formatDateAnchor(date, now, timeZone)}, ${formatClockTime(date, timeZone)}`;
+    ? includeWeekday
+      ? `${formatShortWeekday(date, timeZone)}, ${formatClockTime(date, timeZone)}`
+      : formatClockTime(date, timeZone)
+    : `${formatDateAnchor(date, now, timeZone, includeWeekday)}, ${formatClockTime(date, timeZone)}`;
 
   return `${anchor} (${formatCompactAge(date, now)})`;
 }
@@ -222,6 +232,7 @@ export function formatFullImpactTimestamp(
       month: "short",
       timeZone: options.timeZone ?? DEFAULT_TIME_ZONE,
       timeZoneName: "short",
+      weekday: "short",
       year: "numeric",
     }).format(date),
   );

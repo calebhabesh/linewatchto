@@ -25,7 +25,7 @@ describe("planned advisory schedule", () => {
     assert.equal(formatScheduleMoment("not a date"), null);
   });
 
-  it("shows a nightly series before its next night, and when regular service returns after the last night", () => {
+  it("shows a nightly series before its next night, without claiming regular service resumes during overnight shutdown", () => {
     const view = plannedAdvisorySchedule(nightlySeries);
     assert.equal(view.heading, "Closure Schedule");
     assert.equal(view.windowLabel, "Next Closure");
@@ -33,8 +33,15 @@ describe("planned advisory schedule", () => {
       ["Nights", "Mon, Nov 9 – Thu, Nov 12"],
       ["Each Night", "11:59 PM – 3:30 AM the next morning"],
       ["Next Closure", `${moment("Mon, Nov 9 · 11:59 PM")} – ${moment("Tue, Nov 10 · 3:30 AM")}`],
-      ["Regular Service Resumes", moment("Fri, Nov 13 · 3:30 AM")],
+      ["Final Window Ends", moment("Fri, Nov 13 · 3:30 AM")],
     ]);
+
+    const resumesAtSix = plannedAdvisorySchedule({
+      ...nightlySeries,
+      windowHours: "11:59 PM – 6:00 AM",
+      lastWindowEnd: "2026-11-13T11:00:00Z",
+    });
+    assert.deepEqual(rows(resumesAtSix).at(-1), ["Regular Service Resumes", moment("Fri, Nov 13 · 6:00 AM")]);
   });
 
   it("never names the next night's end as the return to regular service", () => {
