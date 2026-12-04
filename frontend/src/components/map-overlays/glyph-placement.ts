@@ -4,7 +4,8 @@
  * passes through, and every pill station (GO/UP's Union) it runs into. The clear stretch between two stops (from one dot's edge to
  * the next's) gets as many glyphs as fit at about the lane's step, spread
  * evenly and centred, so no glyph sits under a station dot and every gap
- * reads the same however its stations are spaced. Two alerts over the same
+ * reads the same however its stations are spaced; in a gap too short for
+ * them, a lane's glyphs close up and then shrink rather than overlap. Two alerts over the same
  * stations place the same glyphs at the same points.
  * Pure geometry over the path's polylines; nothing here reads the DOM.
  */
@@ -17,47 +18,124 @@ import {
 } from "../../app/map-geometry.ts";
 import type { MapOverlayCutout, MapOverlayDot } from "./overlay-plane.ts";
 
-/** One glyph's resting place: its centre and the lane's heading there, in degrees. */
-export type LaneGlyph = { x: number; y: number; rotation: number };
+/** One glyph's resting place: its centre, the lane's heading there in degrees, and its size (1 is full size). */
+export type LaneGlyph = { x: number; y: number; rotation: number; scale: number };
 
 /** A station dot on a path: its centre's distance along the path and its radius. */
 export type GlyphStop = { along: number; radius: number };
 
+/** How far a glyph's art reaches along its lane behind its centre and ahead of it, the travel way. */
+export type GlyphReach = { back: number; ahead: number };
+
 /**
- * Distances along a stretch of `length` at which its glyphs rest, in order.
+ * The room a slot's glyphs need, in the lane's units: each glyph's reach in
+ * `pattern`'s order, the gap kept between neighbours in a slot, and the
+ * clearance kept from the slot's ends (a station dot's edge, or the next slot).
+ */
+export type GlyphFit = { reaches: readonly GlyphReach[]; gap: number; clearance: number };
+
+/** Where a glyph rests along a stretch, and its size. */
+export type GlyphPlacement = { along: number; scale: number };
+
+const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
+
+/**
+ * What a slot of `count` glyphs needs: each one's reach, the closest spacing
+ * between neighbours' centres, and the room taken past the outer centres
+ * (the outer reaches and both clearances).
+ */
+function slotNeeds(count: number, fit: GlyphFit) {
+  const reaches = Array.from({ length: count }, (_, index) => fit.reaches[Math.min(index, fit.reaches.length - 1)]);
+  const least = reaches.slice(1).map((reach, index) => reaches[index].ahead + fit.gap + reach.back);
+  const ends = reaches[0].back + reaches[reaches.length - 1].ahead + 2 * fit.clearance;
+  return { reaches, least, ends };
+}
+
+/**
+ * A slot's glyphs as offsets the travel way from its start. Without a fit they
+ * sit at `pattern`'s fractions of it. With one, they keep at least their
+ * pattern's spacing and are centred together; in a slot too short for that,
+ * neighbours close up to their gap, and the glyphs shrink together only when
+ * even that does not fit, so none overlaps another or a station dot.
+ */
+function slotLayout(span: number, pattern: readonly number[], fit?: GlyphFit): { offset: number; scale: number }[] {
+  const natural = pattern.map((fraction) => fraction * span);
+  if (!fit || fit.reaches.length === 0) return natural.map((offset) => ({ offset, scale: 1 }));
+  const { reaches, least, ends } = slotNeeds(pattern.length, fit);
+  const first = reaches[0];
+  const last = reaches[reaches.length - 1];
+  const wanted = natural.slice(1).map((offset, index) => Math.max(offset - natural[index], least[index]));
+  const room = span - ends;
+  let scale = 1;
+  let spacings = wanted;
+  if (total(wanted) > room) {
+    if (total(least) <= room) {
+      const close = (room - total(least)) / (total(wanted) - total(least));
+      spacings = least.map((spacing, index) => spacing + (wanted[index] - spacing) * close);
+    } else {
+      scale = span / (total(least) + ends);
+      spacings = least.map((spacing) => spacing * scale);
+    }
+  }
+  const footprint = scale * (first.back + last.ahead) + total(spacings);
+  let offset = (span - footprint) / 2 + scale * first.back;
+  return reaches.map((_, index) => {
+    if (index > 0) offset += spacings[index - 1];
+    return { offset, scale };
+  });
+}
+
+/**
+ * Where along a stretch of `length` its glyphs rest, in order, and their size.
  * `stops` are the station dots on it; its ends are stops too. Each clear
  * stretch between stops is cut into equal slots about `step` long, and each
- * slot holds a glyph at each of `pattern`'s fractions of it (one centred
- * glyph by default; an icon and its arrow for paired lanes). A clear stretch
- * shorter than half a step (between a station's two dots, or a dot and a
- * corner) has no room for a glyph and gets none.
+ * slot holds a glyph at each of `pattern`'s fractions of it, the travel way
+ * (one centred glyph by default; an icon and its arrow for paired lanes). A
+ * `fit` keeps the glyphs clear of each other and of the dots: a stretch gets
+ * fewer slots rather than slots too short for full-size glyphs, and a slot's
+ * glyphs close up, then shrink, to fit a short one (`slotLayout`). A clear
+ * stretch shorter than half a step (between a station's two dots, or a dot
+ * and a corner) has no room for a glyph and gets none.
  */
-export function glyphDistances(
+export function glyphPlacements(
   length: number,
   stops: readonly GlyphStop[],
   step: number,
-  pattern: readonly number[] = [0.5],
-): number[] {
+  { pattern = [0.5], fit, reverse = false }: { pattern?: readonly number[]; fit?: GlyphFit; reverse?: boolean } = {},
+): GlyphPlacement[] {
   if (!(length > 0) || !(step > 0)) return [];
   const marks = [
     { along: 0, radius: 0 },
     ...stops.filter(({ along }) => along >= 0 && along <= length),
     { along: length, radius: 0 },
   ].sort((a, b) => a.along - b.along);
-  const slots: { from: number; span: number }[] = [];
+  const fractions = [...pattern].sort((a, b) => a - b);
+  // The shortest slot that holds the pattern's glyphs at full size.
+  const needs = fit && fit.reaches.length > 0 ? slotNeeds(fractions.length, fit) : null;
+  const fullSlot = needs ? total(needs.least) + needs.ends : 0;
+  const stretches: { from: number; clear: number }[] = [];
   for (let index = 1; index < marks.length; index++) {
     // A stop's dot reaches back over the stops before it, too.
     const from = Math.max(...marks.slice(0, index).map(({ along, radius }) => along + radius));
     const to = Math.min(...marks.slice(index).map(({ along, radius }) => along - radius));
-    const clear = to - from;
+    stretches.push({ from, clear: to - from });
+  }
+  const slots: { from: number; span: number }[] = [];
+  for (const { from, clear } of stretches) {
     if (clear < step / 2) continue;
-    const count = Math.max(1, Math.round(clear / step));
+    const fitting = fullSlot > 0 ? Math.floor(clear / fullSlot) : Infinity;
+    const count = Math.max(1, Math.min(Math.round(clear / step), fitting));
     for (let slot = 0; slot < count; slot++) slots.push({ from: from + slot * clear / count, span: clear / count });
   }
-  // An alert too short to clear its stations still shows a glyph.
-  if (slots.length === 0) slots.push({ from: 0, span: length });
-  const fractions = [...pattern].sort((a, b) => a - b);
-  return slots.flatMap(({ from, span }) => fractions.map((fraction) => from + fraction * span));
+  // An alert too short to clear its stations still shows its glyphs: in its
+  // longest clear stretch, or along its whole length where it has none.
+  if (slots.length === 0) {
+    const longest = stretches.reduce((best, stretch) => stretch.clear > best.clear ? stretch : best, { from: 0, clear: 0 });
+    slots.push(longest.clear > 0 ? { from: longest.from, span: longest.clear } : { from: 0, span: length });
+  }
+  return slots.flatMap(({ from, span }) => slotLayout(span, fractions, fit)
+    .map(({ offset, scale }) => ({ along: reverse ? from + span - offset : from + offset, scale }))
+    .sort((a, b) => a.along - b.along));
 }
 
 /**
@@ -158,9 +236,9 @@ export function pathSubpathPolylines(pathD: string): MapPoint[][] {
 /**
  * An alert lane's glyphs, in travel order: forward from each subpath's start,
  * reverse from its end (heading turned around). `pattern` is each slot's
- * glyphs as fractions of it in travel order (`glyphDistances`). `offset`
- * moves the lane to one side of the path (a two-way lane's rows), along each
- * glyph's normal.
+ * glyphs as fractions of it in travel order, and `fit` the room they need
+ * (`glyphPlacements`). `offset` moves the lane to one side of the path (a
+ * two-way lane's rows), along each glyph's normal.
  */
 export function laneGlyphs(pathD: string, {
   step,
@@ -169,6 +247,7 @@ export function laneGlyphs(pathD: string, {
   offset = 0,
   direction = "forward",
   pattern = [0.5],
+  fit,
 }: {
   step: number;
   dots?: readonly MapOverlayDot[];
@@ -176,9 +255,10 @@ export function laneGlyphs(pathD: string, {
   offset?: number;
   direction?: "forward" | "reverse";
   pattern?: readonly number[];
+  fit?: GlyphFit;
 }): LaneGlyph[] {
   // Laid out along the path, then read the travel way.
-  const pathPattern = direction === "reverse" ? pattern.map((fraction) => 1 - fraction) : pattern;
+  const reverse = direction === "reverse";
   const polylines = pathSubpathPolylines(pathD);
   const forks = forkStops(polylines, step / 4);
   const subpaths = polylines.map((points, index) => {
@@ -189,7 +269,7 @@ export function laneGlyphs(pathD: string, {
       ...forks[index],
       ...cornerStops(points, step / 4),
     ];
-    return glyphDistances(length, stops, step, pathPattern).map((distance) => {
+    return glyphPlacements(length, stops, step, { pattern, fit, reverse }).map(({ along: distance, scale }) => {
       const before = pointAlongPolyline(points, Math.max(0, distance - 1));
       const after = pointAlongPolyline(points, Math.min(length, distance + 1));
       const point = pointAlongPolyline(points, distance);
@@ -197,11 +277,12 @@ export function laneGlyphs(pathD: string, {
       return {
         x: point.x - offset * Math.sin(angle),
         y: point.y + offset * Math.cos(angle),
-        rotation: angle * (180 / Math.PI) + (direction === "reverse" ? 180 : 0),
+        rotation: angle * (180 / Math.PI) + (reverse ? 180 : 0),
+        scale,
       };
     });
   });
-  return direction === "reverse" ? subpaths.reverse().flatMap((glyphs) => glyphs.reverse()) : subpaths.flat();
+  return reverse ? subpaths.reverse().flatMap((glyphs) => glyphs.reverse()) : subpaths.flat();
 }
 
 /**

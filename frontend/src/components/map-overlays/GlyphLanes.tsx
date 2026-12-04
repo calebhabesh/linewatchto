@@ -11,12 +11,46 @@ function scaled(unit: number) {
   return unit === 1 ? "" : ` scale(${unit})`;
 }
 
+/*
+ * How far each glyph's art reaches along its lane, behind its centre and
+ * ahead of it (TTC overlay units), so placement can fit it between stations
+ * (glyph-placement.ts): the chevron's 6-unit round stroke, the no-entry
+ * sign's ring, the hourglass's caps and the calendar's box.
+ */
+type Reach = { back: number; ahead: number };
+const ARROW_REACH: Reach = { back: 12 + 3, ahead: 8 + 3 };
+const noEntryReach = (scale: number): Reach => ({ back: (10.5 + 3.2 / 2) * scale, ahead: (10.5 + 3.2 / 2) * scale });
+const NO_ENTRY_SCALE = 2.2;
+const WIDE_NO_ENTRY_SCALE = 2.65;
+const HOURGLASS_REACH: Reach = { back: (550 - 256) * 0.09, ahead: (550 - 256) * 0.09 };
+const CALENDAR_REACH: Reach = { back: (9 + 2.25 / 2) * 3, ahead: (9 + 2.25 / 2) * 3 };
+/** Kept between an icon and its arrow, and between a glyph and a station dot or the next slot's glyph. */
+const GLYPH_GAP = 6;
+const GLYPH_CLEARANCE = 4;
+
+/** The room a lane's glyphs need, in its map's units. */
+function glyphFit(reaches: readonly Reach[], unit: number) {
+  return {
+    reaches: reaches.map(({ back, ahead }) => ({ back: back * unit, ahead: ahead * unit })),
+    gap: GLYPH_GAP * unit,
+    clearance: GLYPH_CLEARANCE * unit,
+  };
+}
+
 /**
  * Paired lanes' slots: an icon a quarter of the way in, then its arrow three
  * quarters in, so the pairs alternate evenly and every gap between stations
  * holds whole pairs.
  */
 const ICON_THEN_ARROW = [0.25, 0.75];
+/** Each lane's glyph reaches, in its pattern's order. */
+const ARROW_ONLY = [ARROW_REACH];
+const NO_ENTRY_THEN_ARROW = [noEntryReach(NO_ENTRY_SCALE), ARROW_REACH];
+const WIDE_NO_ENTRY_ONLY = [noEntryReach(WIDE_NO_ENTRY_SCALE)];
+const HOURGLASS_ONLY = [HOURGLASS_REACH];
+const HOURGLASS_THEN_ARROW = [HOURGLASS_REACH, ARROW_REACH];
+const CALENDAR_ONLY = [CALENDAR_REACH];
+const CALENDAR_THEN_ARROW = [CALENDAR_REACH, ARROW_REACH];
 /** The stations a lane lays its glyphs out between: the map's dots and pill stations. */
 export type GlyphLaneStations = Pick<MapOverlayPlane, "outlineDots" | "outlineCutouts">;
 const NO_STATIONS: GlyphLaneStations = { outlineDots: [], outlineCutouts: [] };
@@ -33,8 +67,8 @@ function useMounted() {
 
 function glyphTransform(glyph: LaneGlyph, rotate: boolean, unit: number): string {
   return rotate
-    ? `translate(${glyph.x} ${glyph.y}) rotate(${glyph.rotation})${scaled(unit)}`
-    : `translate(${glyph.x} ${glyph.y})${scaled(unit)}`;
+    ? `translate(${glyph.x} ${glyph.y}) rotate(${glyph.rotation})${scaled(unit * glyph.scale)}`
+    : `translate(${glyph.x} ${glyph.y})${scaled(unit * glyph.scale)}`;
 }
 
 /**
@@ -72,6 +106,7 @@ function GlyphLane({
   unit,
   stations,
   pattern,
+  reaches,
   ripplePhase,
 }: {
   pathD: string;
@@ -83,6 +118,8 @@ function GlyphLane({
   unit: number;
   stations: GlyphLaneStations;
   pattern?: readonly number[];
+  /** How far each of a slot's glyphs reaches along the lane, in `pattern`'s order. */
+  reaches: readonly Reach[];
   /** Each ripple arrow's order along travel, null for icons (glyph-motion.ts). */
   ripplePhase?: (index: number) => number | null;
 }) {
@@ -106,8 +143,9 @@ function GlyphLane({
       offset,
       direction,
       pattern,
+      fit: glyphFit(reaches, unit),
     }) : null,
-    [direction, mounted, offset, pathD, pattern, stations, step, unit],
+    [direction, mounted, offset, pathD, pattern, reaches, stations, step, unit],
   );
 
   const rippleArrows = glyphs && ripplePhase
@@ -168,6 +206,7 @@ export function ChevronGlyphLane({
       travelDirection={travelDirection}
       unit={unit}
       stations={stations}
+      reaches={ARROW_ONLY}
       ripplePhase={still ? undefined : everyGlyph}
       renderGlyph={() => <DirectionChevron kind="rsz" />}
     />
@@ -202,6 +241,7 @@ export function SuspensionGlyphLane({
       unit={unit}
       stations={stations}
       pattern={ICON_THEN_ARROW}
+      reaches={NO_ENTRY_THEN_ARROW}
       rotateGlyph={(index) => index % 2 !== 0}
       ripplePhase={still ? undefined : oddGlyphs}
       renderGlyph={(index) => index % 2 === 0 ? (
@@ -215,7 +255,7 @@ export function SuspensionGlyphLane({
 
 function SuspensionNoEntryGlyph({
   className = "",
-  scale = 2.2,
+  scale = NO_ENTRY_SCALE,
 }: {
   className?: string;
   scale?: number;
@@ -251,6 +291,7 @@ export function SuspensionNoEntryLane({
       step: step * unit,
       dots: stations.outlineDots,
       cutouts: stations.outlineCutouts,
+      fit: glyphFit(WIDE_NO_ENTRY_ONLY, unit),
     }) : [],
     [mounted, pathD, stations, step, unit],
   );
@@ -262,9 +303,9 @@ export function SuspensionNoEntryLane({
       {glyphs.map((point, index) => (
         <g
           key={`${point.x}-${point.y}-${index}`}
-          transform={`translate(${point.x} ${point.y})${scaled(unit)}`}
+          transform={`translate(${point.x} ${point.y})${scaled(unit * point.scale)}`}
         >
-          <SuspensionNoEntryGlyph scale={2.65} />
+          <SuspensionNoEntryGlyph scale={WIDE_NO_ENTRY_SCALE} />
         </g>
       ))}
     </g>
@@ -301,6 +342,7 @@ export function HourglassGlyphLane({
       unit={unit}
       stations={stations}
       pattern={onlyHourglasses ? undefined : ICON_THEN_ARROW}
+      reaches={onlyHourglasses ? HOURGLASS_ONLY : HOURGLASS_THEN_ARROW}
       ripplePhase={onlyHourglasses || still ? undefined : oddGlyphs}
       renderGlyph={(index) => {
         const isHourglass = onlyHourglasses || index % 2 === 0;
@@ -371,6 +413,7 @@ export function PlannedClosureIconLane({
       cutouts: stations.outlineCutouts,
       direction: direction ?? "forward",
       pattern: direction ? ICON_THEN_ARROW : undefined,
+      fit: glyphFit(direction ? CALENDAR_THEN_ARROW : CALENDAR_ONLY, unit),
     });
     if (!direction) return glyphs.map((icon) => ({ icon, arrow: null }));
     return glyphs.flatMap((icon, index) => index % 2 === 0 ? [{ icon, arrow: glyphs[index + 1] ?? null }] : []);
@@ -399,7 +442,7 @@ export function PlannedClosureIconLane({
       {pairs.map(({ icon, arrow }, index) => {
         if (!direction) {
           return (
-            <g key={`${icon.x}-${icon.y}-${index}`} transform={`translate(${icon.x} ${icon.y})${scaled(unit)}`}>
+            <g key={`${icon.x}-${icon.y}-${index}`} transform={`translate(${icon.x} ${icon.y})${scaled(unit * icon.scale)}`}>
               <PlannedClosureIcon
                 className="planned-closure-map-icon planned-closure-map-icon--static"
                 x={-36}
@@ -419,7 +462,7 @@ export function PlannedClosureIconLane({
             data-ripple-phase=""
             style={{ "--glyph-ripple-phase": glyphRipplePhase(index) } as CSSProperties}
           >
-            <g transform={`translate(${icon.x} ${icon.y})${scaled(unit)}`}>
+            <g transform={`translate(${icon.x} ${icon.y})${scaled(unit * icon.scale)}`}>
               <PlannedClosureIcon
                 className="planned-closure-map-icon"
                 x={-36}
@@ -430,7 +473,7 @@ export function PlannedClosureIconLane({
               />
             </g>
             {arrow ? (
-              <g transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.rotation})${scaled(unit)}`}>
+              <g transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.rotation})${scaled(unit * arrow.scale)}`}>
                 <DirectionChevron kind="planned" />
               </g>
             ) : null}

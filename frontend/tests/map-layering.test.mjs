@@ -271,7 +271,7 @@ describe("asset-backed map layering", () => {
     // One-way closures draw the shared direction chevron (the speed-zone design).
     assert.match(ttcGlyphLanesSource, /planned: "planned-closure-direction-chevron"/);
     assert.match(ttcGlyphLanesSource, /<DirectionChevron kind="planned" \/>/);
-    assert.match(ttcGlyphLanesSource, /transform=\{`translate\(\$\{arrow\.x\} \$\{arrow\.y\}\) rotate\(\$\{arrow\.rotation\}\)\$\{scaled\(unit\)\}`\}/);
+    assert.match(ttcGlyphLanesSource, /transform=\{`translate\(\$\{arrow\.x\} \$\{arrow\.y\}\) rotate\(\$\{arrow\.rotation\}\)\$\{scaled\(unit \* arrow\.scale\)\}`\}/);
     assert.match(ttcGlyphLanesSource, /x=\{-36\}[\s\S]*?y=\{-36\}[\s\S]*?width=\{72\}[\s\S]*?height=\{72\}/);
     assert.match(interactiveMapSource, /<PlannedClosureIconLane pathD=\{pathD\} travelDirection=\{travelDirection\} unit=\{unit\} stations=\{plane\} \/>/);
     assert.match(interactiveMapSource, /closure\?\.travelDirection \?\? segmentImpact\?\.travelDirection \?\? "bidirectional"/);
@@ -518,11 +518,13 @@ describe("asset-backed map layering", () => {
     assert.doesNotMatch(ttcMapRendererSource, /fixedStripePathDForPath/);
     assert.match(ttcGlyphLanesSource, /className="suspension-no-entry-lane"/);
     assert.match(ttcGlyphLanesSource, /className=\{\`suspension-no-entry-glyph/);
-    assert.match(ttcGlyphLanesSource, /function SuspensionNoEntryGlyph\(\{[\s\S]*scale = 2\.2,/);
+    assert.match(ttcGlyphLanesSource, /const NO_ENTRY_SCALE = 2\.2;/);
+    assert.match(ttcGlyphLanesSource, /function SuspensionNoEntryGlyph\(\{[\s\S]*scale = NO_ENTRY_SCALE,/);
     assert.match(suspensionBlock, /step=\{88\}/);
-    assert.match(ttcGlyphLanesSource, /<SuspensionNoEntryGlyph scale=\{2\.65\} \/>/);
+    assert.match(ttcGlyphLanesSource, /const WIDE_NO_ENTRY_SCALE = 2\.65;/);
+    assert.match(ttcGlyphLanesSource, /<SuspensionNoEntryGlyph scale=\{WIDE_NO_ENTRY_SCALE\} \/>/);
     assert.doesNotMatch(ttcMapRendererSource, /rotate\(\$\{point\.angle\}\)/);
-    assert.match(ttcGlyphLanesSource, /transform=\{`translate\(\$\{point\.x\} \$\{point\.y\}\)\$\{scaled\(unit\)\}`\}/);
+    assert.match(ttcGlyphLanesSource, /transform=\{`translate\(\$\{point\.x\} \$\{point\.y\}\)\$\{scaled\(unit \* point\.scale\)\}`\}/);
     assert.match(ttcGlyphLanesSource, /circle cx="12" cy="12" r="10\.5"/);
     assert.match(ttcGlyphLanesSource, /line x1="19\.64" y1="4\.36" x2="4\.36" y2="19\.64"/);
     assert.doesNotMatch(ttcMapRendererSource, /d="M 0 -58 L 0 58"/);
