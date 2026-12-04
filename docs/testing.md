@@ -45,7 +45,9 @@ code being tested.
 CI runs fast frontend tests, operational script tool tests (`test:scripts:all`), smoke gate, browser compatibility,
 mobile map fit, map interactions, and the offline snapshot gate. A `main` push from a merged
 pull request skips both jobs when that pull request already passed them with exactly the same files
-(`.github/scripts/ci-already-tested.sh`); a direct push, or any doubt, runs them. Starting CI by hand always runs them. Then
+(`.github/scripts/ci-already-tested.sh`); a direct push, or any doubt, runs them. Starting CI by hand always runs them.
+In an emergency, a pushed commit can skip them with a line reading exactly `[skip tests]` in its message
+([production runbook](production-vps.md#emergency-deploy-without-tests)). Then
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.
 
 The smoke suite stays intentionally small. Add a scenario only when its failure means

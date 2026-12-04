@@ -71,10 +71,26 @@ check() {
 }
 
 passing
-check "skips the tests a merged pull request already passed" $'run=101\nreason=pull request #7 already passed'
+check "skips the tests a merged pull request already passed" \
+  $'run=101\nreason=pull request #7 already passed CI with exactly these files\nskip=true'
 
 passing; api "commits/$MAIN/pulls" '[]'
-check "tests a direct push" $'run=\nreason=the commit did not come from'
+check "tests a direct push" $'run=\nreason=the commit did not come from a merged pull request\nskip='
+
+# message TEXT: the pushed commit's message, for a direct push.
+message() {
+  passing; api "commits/$MAIN/pulls" '[]'
+  api "git/commits/$MAIN" "$(jq -n --arg tree "$TREE" --arg message "$1" '{tree: {sha: $tree}, message: $message}')"
+}
+skipped=$'run=\nreason=the pushed commit asked to skip them with a [skip tests] line\nskip=true'
+message $'Fix the outage\n\n[skip tests]\n'
+check "skips the tests when the commit asks on a line of its own" "$skipped"
+message $'Fix the outage\n\n  [Skip Tests] \n\nCo-authored-by: someone'
+check "reads the request in any case, with spaces around it" "$skipped"
+message $'Add the [skip tests] lane\n\nA line reading [skip tests] skips the tests.'
+check "tests a commit that only mentions the request" $'run=\nreason=the commit did not come from a merged pull request\nskip='
+message $'Fix the outage\n\n[skip tests] please'
+check "tests a request line with more on it" $'run=\nreason=the commit did not come from a merged pull request\nskip='
 passing; api "commits/$MAIN/pulls" "$(pulls null)"
 check "tests a commit whose pull request is still open" $'run=\nreason=the commit did not come from'
 passing; api "commits/$MAIN/pulls" "$(pulls '"2026-12-03T10:32:21Z"' "$(sha e)")"

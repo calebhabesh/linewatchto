@@ -210,6 +210,14 @@ Anything a release needs on the VPS (a new `.env.production` value, an external 
 
 To deploy by hand, open **Actions → Deploy Production → Run workflow**, select `main`, and leave `sha` blank to deploy the selected main commit. Enter a full SHA to deploy another commit on `main`. A manual run skips none of the CI or digest checks, but ignores the pause and the skip rules.
 
+#### Emergency deploy without tests
+
+For a fix that cannot wait for the full CI run, put a line reading exactly `[skip tests]` in the message of the last commit you push to `main`, for example `git commit -m "Fix the outage" -m "[skip tests]"`. CI then skips Backend and Frontend, builds and publishes the images, and the deploy goes ahead as usual: about 7-10 minutes from push to live instead of about 35-40. The staging rehearsal, the backup, the smoke check and the approval for [risky releases](staging.md#approval-for-risky-releases) all still run.
+
+- Only the last pushed commit's message counts, and the skip covers every commit in that push. The line must be on its own; a mention inside a sentence runs the tests.
+- Don't use GitHub's own `[skip ci]` or `[ci skip]`: they skip CI entirely, so nothing publishes or deploys.
+- Run the skipped checks soon after, locally or with **Actions → CI → Run workflow** on `main` (a manual run always tests and never publishes).
+
 #### Pause and roll back
 
 There is no automatic rollback. A failed deploy or smoke check leaves the run red; GitHub notifies whoever triggered it according to their notification settings. To roll back:

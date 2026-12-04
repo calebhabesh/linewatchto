@@ -10,7 +10,9 @@ on:
 
 jobs:
   # A merged pull request already ran Backend and Frontend on the same files, so main only builds its
-  # images. A direct push, a difference or a failed lookup leaves `run` empty and runs both here.
+  # images. A pushed commit with a line reading exactly "[skip tests]" in its message skips them too:
+  # an emergency lane, which still publishes, rehearses on staging and waits for risky-release approval.
+  # A direct push, a difference or a failed lookup leaves `skip` empty and runs both here.
   # It never fails the run: a failed CI run on main would block the deploy.
   tested:
     name: Already tested
@@ -24,6 +26,7 @@ jobs:
       pull-requests: read
     outputs:
       run: ${{ steps.check.outputs.run }}
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -40,8 +43,12 @@ jobs:
           cat "$RUNNER_TEMP/tested" >> "$GITHUB_OUTPUT"
           run="$(sed -n 's/^run=//p' "$RUNNER_TEMP/tested")"
           reason="$(sed -n 's/^reason=//p' "$RUNNER_TEMP/tested")"
-          if [[ -n "$run" ]]; then
+          skip="$(sed -n 's/^skip=//p' "$RUNNER_TEMP/tested")"
+          if [[ "$skip" == true && -n "$run" ]]; then
             echo "Tests skipped: $reason ([run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run))." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$skip" == true ]]; then
+            echo "::warning title=Tests skipped::$reason. Backend and Frontend did not run for this release."
+            echo "**Tests skipped:** $reason. Backend and Frontend did not run for this release." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Tests run on main: $reason." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -50,7 +57,7 @@ jobs:
   backend:
     name: Backend
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -83,7 +90,7 @@ jobs:
   frontend:
     name: Frontend
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     # The job takes 27-33 minutes. Without a limit a hung step runs for GitHub's
     # six-hour default (the browser install once hung for over 40 minutes).
@@ -188,7 +195,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
       && ((needs.backend.result == 'success' && needs.frontend.result == 'success')
-      || (needs.tested.outputs.run != '' && needs.backend.result == 'skipped' && needs.frontend.result == 'skipped')) }}
+      || (needs.tested.outputs.skip == 'true' && needs.backend.result == 'skipped' && needs.frontend.result == 'skipped')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     concurrency:

@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Finds the pull request CI run that already tested a commit pushed to main.
+# Decides whether CI on main skips Backend and Frontend for a pushed commit: a merged pull request
+# already tested it, or the commit asks to skip them.
 #
 # Usage: ci-already-tested.sh PUSHED_SHA PREVIOUS_MAIN_SHA   (needs GH_TOKEN and GITHUB_REPOSITORY)
 #
-# Prints run=<run id, or empty to run the tests> and reason=<text>. A run counts only when:
+# Prints run=<run id, or empty>, reason=<text> and skip=<true to skip the tests, or empty>.
+#
+# A pushed commit whose message has a line reading exactly "[skip tests]" skips them by request: the
+# emergency lane for a fix that cannot wait for the full run. Images still build, and the deploy still
+# rehearses on staging and waits for approval when the release is risky.
+#
+# Otherwise a pull request run counts only when:
 #   - the commit is a merged pull request into main,
 #   - the pull request's head has exactly the files main has now,
 #   - that head already contained the previous main, so what CI tested is what was merged, and
 #   - its latest CI run passed, with Backend and Frontend both run and green.
-# Anything else, a failed GitHub request included, prints an empty run: the tests then run on main.
+# Anything else, a failed GitHub request included, prints an empty skip: the tests then run on main.
 set -uo pipefail
 
 SHA="${1:?pushed SHA is required}"
@@ -17,13 +24,22 @@ REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 ATTEMPTS="${CI_ALREADY_TESTED_ATTEMPTS:-3}"
 RETRY_SECONDS="${CI_ALREADY_TESTED_RETRY_SECONDS:-5}"
 
+# result RUN REASON [SKIP]: SKIP defaults to true when a passing run was found.
 result() {
-  printf 'run=%s\nreason=%s\n' "$1" "$2"
+  local skip="${3-}"
+  [[ -n "$1" && -z "$skip" ]] && skip=true
+  printf 'run=%s\nreason=%s\nskip=%s\n' "$1" "$2" "$skip"
   exit 0
 }
 
 # get PATH JQ_FILTER: one value from the GitHub API; fails when it cannot be read.
 get() { gh api "repos/$REPO/$1" 2>/dev/null | jq -er "$2" 2>/dev/null; }
+
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || result '' 'the push has no readable commit'
+message="$(get "git/commits/$SHA" .message)" || message=""
+if grep -qixE '[[:space:]]*\[skip tests\][[:space:]]*' <<< "$message"; then
+  result '' 'the pushed commit asked to skip them with a [skip tests] line' true
+fi
 
 for sha in "$SHA" "$BEFORE"; do
   [[ "$sha" =~ ^[0-9a-f]{40}$ && ! "$sha" =~ ^0+$ ]] || result '' 'the push has no readable commit range'
