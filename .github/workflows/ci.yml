@@ -85,6 +85,9 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
+    # The job takes 27-33 minutes. Without a limit a hung step runs for GitHub's
+    # six-hour default (the browser install once hung for over 40 minutes).
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -124,8 +127,10 @@ jobs:
           NEXT_PUBLIC_LINEWATCH_API_BASE_URL: http://127.0.0.1:4174
           LINEWATCH_TEST_HARNESS: "true"
 
+      # Usually under a minute; a hung download fails fast so the job can be re-run.
       - name: Install cross-browser Playwright runtimes
         working-directory: frontend
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Browser smoke tests
