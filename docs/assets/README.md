@@ -1,6 +1,6 @@
 # README screenshots
 
-Captured and reviewed: December 1, 2026 at 13:48 EST.
+Captured and reviewed: December 3, 2026 at 22:48 EST.
 
 Every image in the README is a screenshot of the public production application at [linewatchto.ca](https://linewatchto.ca), using actual source-backed data. They are historical snapshots of a running product, not current service information or evidence of user counts or performance. Source labels distinguish live predictions from scheduled departures.
 

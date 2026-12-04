@@ -11,26 +11,26 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "1:48 PM",
-        "date": "Dec 1, 2026",
+        "time": "10:48 PM",
+        "date": "Dec 3, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-01T18:48:16.383Z"
+      "capturedAt": "2026-12-04T03:48:56.061Z"
     },
     {
       "network": "ttc",
       "file": "station-details.png",
-      "viewport": "1920x1000",
+      "viewport": "1920x1080",
       "pixelRatio": 2,
       "framing": "Union station panel / Train Arrivals section",
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "1:48 PM",
-        "date": "Dec 1, 2026",
+        "time": "10:50 PM",
+        "date": "Dec 3, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-01T18:48:18.812Z"
+      "capturedAt": "2026-12-04T03:50:59.785Z"
     },
     {
       "network": "regional",
@@ -41,11 +41,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "1:46 p.m.",
-        "date": "Dec 1, 2026",
+        "time": "10:47 p.m.",
+        "date": "Dec 3, 2026",
         "lastPoll": "succeeded 1 min ago"
       },
-      "capturedAt": "2026-12-01T18:48:23.954Z"
+      "capturedAt": "2026-12-04T03:49:03.964Z"
     },
     {
       "network": "ttc",
@@ -56,11 +56,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "1:48 PM",
-        "date": "Dec 1, 2026",
+        "time": "10:48 PM",
+        "date": "Dec 3, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-01T18:48:27.828Z"
+      "capturedAt": "2026-12-04T03:49:07.964Z"
     }
   ]
 }

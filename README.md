@@ -8,7 +8,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
 
 [![TTC desktop dashboard with live service status and the full subway/LRT network in view](docs/assets/ttc-desktop.png)](docs/assets/ttc-desktop.png)
 
-*Captured from [linewatchto.ca](https://linewatchto.ca) on December 1, 2026 at 1:48 p.m. EST, with fresh TTC service data. Screenshots are dated snapshots; open the dashboard for current conditions. Click any image to view it at full resolution.*
+*Captured from [linewatchto.ca](https://linewatchto.ca) on December 3, 2026 at 10:48 p.m. EST, with fresh TTC service data. Screenshots are dated snapshots; open the dashboard for current conditions. Click any image to view it at full resolution.*
 
 ## What riders can do
 
@@ -28,7 +28,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
   </tr>
   <tr>
     <td><a href="docs/assets/ttc-mobile.png"><img src="docs/assets/ttc-mobile.png" width="260" alt="Live TTC phone dashboard showing the map, current impact categories, and bottom navigation"></a></td>
-    <td><a href="docs/assets/station-details.png"><img src="docs/assets/station-details.png" width="440" alt="Union station details with a disruption summary, connected GO, UP Express, and VIA Rail networks, amenities, and source-labeled TTC subway arrivals"></a></td>
+    <td><a href="docs/assets/station-details.png"><img src="docs/assets/station-details.png" width="440" alt="Union station details with disruption and access outage summaries, connected GO, UP Express, and VIA Rail networks, amenities, and source-labeled TTC subway arrivals"></a></td>
   </tr>
 </table>
 
@@ -39,7 +39,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
 
 [![GO and UP regional dashboard with the full rail network and live network-specific status](docs/assets/regional-desktop.png)](docs/assets/regional-desktop.png)
 
-*Captured at 1:48 p.m. EST with fresh regional service data. TTC and regional source availability were checked independently.*
+*Captured at 10:48 p.m. EST with fresh regional service data. TTC and regional source availability were checked independently.*
 
 </details>
 
