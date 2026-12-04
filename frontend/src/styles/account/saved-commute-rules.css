@@ -40,7 +40,7 @@
    Saved Commute Creation / Edit Form & Sort Controls
    ========================================================================== */
 
-.saved-commute-form input,
+.saved-commute-form input:where(:not(.mobile-display-switch)),
 .saved-commute-form select {
   background: rgba(255, 255, 255, 0.9);
   border: 1px solid transparent;
@@ -51,7 +51,7 @@
   scroll-margin-bottom: 2rem;
 }
 
-.saved-commute-form input:focus,
+.saved-commute-form input:where(:not(.mobile-display-switch)):focus,
 .saved-commute-form select:focus {
   outline: none;
   border-color: rgba(37, 99, 235, 0.58);
@@ -60,7 +60,7 @@
 
 /* Match the sidebar search field: weight 600, 14px on desktop; 16px on phones
    keeps iOS from zooming on focus. */
-.saved-commute-form input,
+.saved-commute-form input:where(:not(.mobile-display-switch)),
 .saved-commute-form select {
   font-weight: 600;
 }
@@ -71,12 +71,12 @@
   opacity: 1;
 }
 
-.saved-commute-form input {
+.saved-commute-form input:where(:not(.mobile-display-switch)) {
   font-size: 16px;
 }
 
 @media (min-width: 768px) {
-  .saved-commute-form input {
+  .saved-commute-form input:where(:not(.mobile-display-switch)) {
     font-size: 14px;
   }
 }
@@ -212,7 +212,7 @@
   color: #000000;
 }
 
-.dark .saved-commute-form input,
+.dark .saved-commute-form input:where(:not(.mobile-display-switch)),
 .dark .saved-commute-form select {
   background: rgba(18, 21, 28, 0.92);
   border: 1px solid transparent;
@@ -224,7 +224,7 @@
   color: rgb(148, 163, 184);
 }
 
-.high-contrast .saved-commute-form input,
+.high-contrast .saved-commute-form input:where(:not(.mobile-display-switch)),
 .high-contrast .saved-commute-form select {
   background: #000000;
   border: 1px solid #ffffff;
