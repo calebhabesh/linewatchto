@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { cutoutStopsAlong, dotStopsAlong, glyphDistances, laneGlyphs } from "../src/components/map-overlays/glyph-placement.ts";
+import { cutoutStopsAlong, dotStopsAlong, glyphPlacements, laneGlyphs } from "../src/components/map-overlays/glyph-placement.ts";
 
 const round = (values) => values.map((value) => Math.round(value * 100) / 100);
+const glyphDistances = (length, stops, step, pattern) => glyphPlacements(length, stops, step, { pattern }).map(({ along }) => along);
 const dot = (x, y, radius = 20) => ({ x, y, radius });
 
 describe("alert glyph placement", () => {
@@ -53,6 +54,93 @@ describe("alert glyph placement", () => {
   it("puts whole icon-and-arrow pairs in every gap", () => {
     assert.deepEqual(round(glyphDistances(224, [], 112, [0.25, 0.75])), [28, 84, 140, 196]);
     assert.deepEqual(round(glyphDistances(186, stops(93), 112, [0.25, 0.75])), [23.25, 69.75, 116.25, 162.75]);
+  });
+
+  describe("fitting glyphs into short gaps", () => {
+    // TTC's art (GlyphLanes.tsx): the paired no-entry sign, the arrow, the hourglass.
+    const sign = { back: 26.62, ahead: 26.62 };
+    const arrow = { back: 15, ahead: 11 };
+    const hourglass = { back: 26.46, ahead: 26.46 };
+    const fit = (...reaches) => ({ reaches, gap: 6, clearance: 4 });
+    const pair = { pattern: [0.25, 0.75], fit: fit(sign, arrow) };
+    // Two large dots (66.34 to their outer edge) with `clear` between them.
+    const between = (clear) => {
+      const length = clear + 2 * 66.34;
+      return { length, dots: [{ along: 0, radius: 66.34 }, { along: length, radius: 66.34 }], from: 66.34, to: length - 66.34 };
+    };
+    const edges = (placement, reach, reverse = false) => {
+      const [behind, ahead] = reverse ? [reach.ahead, reach.back] : [reach.back, reach.ahead];
+      return [placement.along - behind * placement.scale, placement.along + ahead * placement.scale];
+    };
+
+    it("shrinks an icon and its arrow together in a gap too short for them, clear of both dots", () => {
+      // Line 6's Jane and Finch to Norfinch Oakdale: 64 units between dots.
+      // Laid out at a quarter and three quarters, the sign covered its arrow and a dot.
+      for (const reverse of [false, true]) {
+        const { length, dots, from, to } = between(64);
+        const [first, second] = glyphPlacements(length, dots, 112, { ...pair, reverse });
+        const [icon, head] = reverse ? [second, first] : [first, second];
+        assert.ok(icon.scale < 1 && icon.scale > 0.6, `scale ${icon.scale}`);
+        assert.equal(head.scale, icon.scale);
+        // Each glyph's lowest and highest point along the path.
+        const [iconLow, iconHigh] = edges(icon, sign, reverse);
+        const [arrowLow, arrowHigh] = edges(head, arrow, reverse);
+        assert.ok(Math.min(iconLow, arrowLow) >= from - 1e-9);
+        assert.ok(Math.max(iconHigh, arrowHigh) <= to + 1e-9);
+        // The arrow sits ahead of its sign the travel way, a gap apart.
+        const apart = reverse ? iconLow - arrowHigh : arrowLow - iconHigh;
+        assert.ok(reverse ? icon.along > head.along : icon.along < head.along);
+        assert.ok(Math.abs(apart - 6 * icon.scale) < 1e-6, `apart ${apart}`);
+      }
+    });
+
+    it("closes a pair up before shrinking it, and keeps full size where it fits", () => {
+      const { length, dots, from, to } = between(100);
+      const [icon, head] = glyphPlacements(length, dots, 112, pair);
+      assert.equal(icon.scale, 1);
+      assert.ok(edges(icon, sign)[0] >= from + 4 - 1e-9 && edges(head, arrow)[1] <= to - 4 + 1e-9);
+      assert.ok(edges(head, arrow)[0] - edges(icon, sign)[1] >= 6 - 1e-9);
+      // A full 112-unit slot keeps its pair half a slot apart, centred.
+      const wide = between(112);
+      const [a, b] = glyphPlacements(wide.length, wide.dots, 112, pair);
+      assert.ok(Math.abs(b.along - a.along - 56) < 1e-9);
+      assert.ok(Math.abs((edges(a, sign)[0] - wide.from) - (wide.to - edges(b, arrow)[1])) < 1e-9);
+    });
+
+    it("puts fewer glyphs in a gap rather than overlap them", () => {
+      // A two-way delay's hourglasses, 56 apart: an 84-unit gap held two 53-unit hourglasses in 42-unit slots.
+      const { length, dots, from, to } = between(84);
+      const placements = glyphPlacements(length, dots, 56, { fit: fit(hourglass) });
+      assert.equal(placements.length, 1);
+      assert.equal(placements[0].scale, 1);
+      assert.ok(edges(placements[0], hourglass)[0] >= from && edges(placements[0], hourglass)[1] <= to);
+      // Without a fit, the old even slots stay as they were.
+      assert.equal(glyphDistances(length, dots, 56).length, 2);
+    });
+
+    it("keeps a medium gap's two pairs, a little smaller, rather than one sparse pair", () => {
+      // Line 1's Yonge stations: about 175 units between dots. The old layout
+      // fit two pairs there with signs nicking the dots; a full-size-only rule
+      // halved them.
+      const { length, dots, from, to } = between(175);
+      const placements = glyphPlacements(length, dots, 112, pair);
+      assert.equal(placements.length, 4);
+      for (const placement of placements) assert.ok(placement.scale >= 0.8 && placement.scale < 1);
+      const [firstIcon, , , lastArrow] = placements;
+      assert.ok(edges(firstIcon, sign)[0] >= from && edges(lastArrow, arrow)[1] <= to);
+    });
+
+    it("draws a single short gap's glyphs between its dots, not under them", () => {
+      // GO/UP's Barrie line: 47 units between dots, less than half a paired step.
+      const { length, dots, from, to } = between(47);
+      const [icon, head] = glyphPlacements(length, dots, 112, pair);
+      assert.ok(edges(icon, sign)[0] >= from - 1e-9 && edges(head, arrow)[1] <= to + 1e-9);
+      assert.ok(icon.scale < 1);
+      // A longer alert still leaves such a gap empty.
+      const dot = (along) => ({ along, radius: 66.34 });
+      const longer = glyphPlacements(47 + 300 + 3 * 132.68, [dot(0), dot(47 + 132.68), dot(47 + 300 + 2 * 132.68), dot(47 + 300 + 3 * 132.68)], 112, pair);
+      assert.ok(longer.every(({ along }) => along > 47 + 132.68));
+    });
   });
 
   it("finds the station dots a path passes through", () => {
