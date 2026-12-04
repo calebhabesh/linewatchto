@@ -118,6 +118,18 @@ describe("alert glyph placement", () => {
       assert.equal(glyphDistances(length, dots, 56).length, 2);
     });
 
+    it("keeps a medium gap's two pairs, a little smaller, rather than one sparse pair", () => {
+      // Line 1's Yonge stations: about 175 units between dots. The old layout
+      // fit two pairs there with signs nicking the dots; a full-size-only rule
+      // halved them.
+      const { length, dots, from, to } = between(175);
+      const placements = glyphPlacements(length, dots, 112, pair);
+      assert.equal(placements.length, 4);
+      for (const placement of placements) assert.ok(placement.scale >= 0.8 && placement.scale < 1);
+      const [firstIcon, , , lastArrow] = placements;
+      assert.ok(edges(firstIcon, sign)[0] >= from && edges(lastArrow, arrow)[1] <= to);
+    });
+
     it("draws a single short gap's glyphs between its dots, not under them", () => {
       // GO/UP's Barrie line: 47 units between dots, less than half a paired step.
       const { length, dots, from, to } = between(47);

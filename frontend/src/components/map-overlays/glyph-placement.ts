@@ -40,6 +40,13 @@ export type GlyphPlacement = { along: number; scale: number };
 const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
 /**
+ * How far a slot's glyphs may shrink before its stretch drops a slot. A medium
+ * gap (Line 1's Yonge stations, about one and a half steps) keeps its two pairs
+ * a little smaller rather than one sparse pair; a short one shrinks further.
+ */
+const SHRINK_BEFORE_DROPPING_A_SLOT = 0.8;
+
+/**
  * What a slot of `count` glyphs needs: each one's reach, the closest spacing
  * between neighbours' centres, and the room taken past the outer centres
  * (the outer reaches and both clearances).
@@ -91,9 +98,9 @@ function slotLayout(span: number, pattern: readonly number[], fit?: GlyphFit): {
  * stretch between stops is cut into equal slots about `step` long, and each
  * slot holds a glyph at each of `pattern`'s fractions of it, the travel way
  * (one centred glyph by default; an icon and its arrow for paired lanes). A
- * `fit` keeps the glyphs clear of each other and of the dots: a stretch gets
- * fewer slots rather than slots too short for full-size glyphs, and a slot's
- * glyphs close up, then shrink, to fit a short one (`slotLayout`). A clear
+ * `fit` keeps the glyphs clear of each other and of the dots: a slot's glyphs
+ * close up, then shrink, to fit a short one (`slotLayout`), and a stretch gets
+ * fewer slots rather than glyphs shrunk past `SHRINK_BEFORE_DROPPING_A_SLOT`. A clear
  * stretch shorter than half a step (between a station's two dots, or a dot
  * and a corner) has no room for a glyph and gets none.
  */
@@ -110,9 +117,9 @@ export function glyphPlacements(
     { along: length, radius: 0 },
   ].sort((a, b) => a.along - b.along);
   const fractions = [...pattern].sort((a, b) => a - b);
-  // The shortest slot that holds the pattern's glyphs at full size.
+  // The shortest slot that keeps a stretch's slots: its glyphs at full size, shrunk as far as allowed.
   const needs = fit && fit.reaches.length > 0 ? slotNeeds(fractions.length, fit) : null;
-  const fullSlot = needs ? total(needs.least) + needs.ends : 0;
+  const shortestSlot = needs ? (total(needs.least) + needs.ends) * SHRINK_BEFORE_DROPPING_A_SLOT : 0;
   const stretches: { from: number; clear: number }[] = [];
   for (let index = 1; index < marks.length; index++) {
     // A stop's dot reaches back over the stops before it, too.
@@ -123,7 +130,7 @@ export function glyphPlacements(
   const slots: { from: number; span: number }[] = [];
   for (const { from, clear } of stretches) {
     if (clear < step / 2) continue;
-    const fitting = fullSlot > 0 ? Math.floor(clear / fullSlot) : Infinity;
+    const fitting = shortestSlot > 0 ? Math.floor(clear / shortestSlot) : Infinity;
     const count = Math.max(1, Math.min(Math.round(clear / step), fitting));
     for (let slot = 0; slot < count; slot++) slots.push({ from: from + slot * clear / count, span: clear / count });
   }
