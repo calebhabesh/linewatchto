@@ -575,7 +575,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-cancellations-bar i[data-unmatched] { opacity: 0.4; }
 
 .reliability-official { display: flex; flex-direction: column; gap: 9px; }
-.reliability-official + .reliability-official { border-top: 1px solid var(--divider-color); border-image: var(--divider-seam) 1; margin-top: calc(var(--divider-gap) - 10px); padding-top: var(--divider-gap); }
+.reliability-official + .reliability-official { border-top: 1px solid var(--divider-color); border-image: var(--divider-seam) 1; margin-top: calc(var(--divider-gap) - 10px); /* Less the h5 half-leading, so the visible gap matches the 12px above. */ padding-top: calc(var(--divider-gap) - 4px); }
 .reliability-official h5 { align-items: center; display: flex; gap: 7px; font-size: 13px; font-weight: 800; }
 
 .reliability-official-row {
