@@ -170,19 +170,31 @@ test.describe("still at rest", () => {
   });
 
   test("a selected station and its arrivals", async ({ page, browserName }) => {
-    // The stub serves details only for its own station: give Union those, so the
-    // details panel shows arrivals instead of "unavailable".
+    // The stub's catalog and details know only its own stations. The catalog
+    // replaces TTC's built-in one shortly after load, and the map then has no
+    // Union target (on a slow runner, before the press). Add Union to both,
+    // from the stub station.
+    await page.route("**/api/stations", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const stub = body.stations.find((station: { id: string }) => station.id === "stub-station");
+      await route.fulfill({ response, json: { ...body, stations: [...body.stations, { ...stub, id: "union", name: "Union" }] } });
+    });
     await page.route("**/api/stations/union", async route => {
       const response = await route.fetch({ url: route.request().url().replace(/union$/, "stub-station") });
       await route.fulfill({ response, json: { ...await response.json(), id: "union", name: "Union" } });
     });
+    const catalog = page.waitForResponse(response => new URL(response.url()).pathname === "/api/stations");
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-    // Activated like a selected alert above: on CI an Enter press here selects
-    // nothing (no details request), and keyboard selection is map-parity.spec.ts's job.
-    await page.locator('.station-hit-target[data-station-id="union"]').dispatchEvent("click");
-    await expect(page.locator("[data-map-selected-station-id]").first()).toBeAttached();
+    await catalog;
+    const union = page.locator('[data-system-map=ttc] .station-hit-target[data-station-id="union"]');
+    await expect(union).toBeAttached();
+    await union.press("Enter");
+    const marker = page.locator('[data-system-map=ttc] [data-map-selected-station-id="union"]');
+    await expect(marker).toBeAttached();
     await expectStillAtRest(page, browserName);
+    await expect(marker).toBeAttached();
   });
 
   test("the GO/UP System Map with a selected alert", async ({ page, request, browserName, isMobile }) => {
