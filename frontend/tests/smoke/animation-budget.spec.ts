@@ -178,7 +178,9 @@ test.describe("still at rest", () => {
     });
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-    await page.locator('.station-hit-target[data-station-id="union"]').press("Enter");
+    // Activated like a selected alert above: on CI an Enter press here selects
+    // nothing (no details request), and keyboard selection is map-parity.spec.ts's job.
+    await page.locator('.station-hit-target[data-station-id="union"]').dispatchEvent("click");
     await expect(page.locator("[data-map-selected-station-id]").first()).toBeAttached();
     await expectStillAtRest(page, browserName);
   });
