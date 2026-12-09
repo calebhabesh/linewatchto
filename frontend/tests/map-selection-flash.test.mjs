@@ -28,17 +28,18 @@ describe("map selection flash", () => {
     assert.match(css, /\.map-impact-hover-foreground\[data-map-hover-selected="true"\] > use\s*\{\s*display: none;/);
   });
 
-  it("hands the intro to breathing without a jump", () => {
+  it("ends the intro on the resting highlight and stops animating", () => {
     // Finishing the intro adds .selection-intro-complete to the nodes that
-    // played it, whose breathe keeps running. Its delay must move by exactly
-    // one breathe cycle (there and back): a 0s delay after a 1.2s intro
-    // jumped the breathe from its trough to its peak.
+    // played it. Nothing runs after it: a breathe that looped forever redrew
+    // the map every display frame (map-renderer-parity.md rule 6). The
+    // intro's last keyframe is the resting opacity, so removing it never jumps.
     const themes = source("../src/styles/foundation/themes.css");
-    assert.match(themes, /--selection-breathe-duration: 1\.2s;/);
+    assert.doesNotMatch(themes, /--selection-breathe-duration/);
     assert.match(themes, /--selection-intro-duration: 2s;/);
     assert.match(introSource, /export const MAP_SELECTION_INTRO_MS = 2000;/);
     const css = source("../src/styles/map/map-selection.css");
-    assert.match(css, /\.map-selection-attention\.selection-intro-complete \{[^}]*animation-delay: calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\) - 2 \* var\(--selection-breathe-duration\)\);/);
+    assert.match(css, /\.map-selection-attention\.selection-intro-complete \{\s*animation: none;\s*\}/);
+    assert.doesNotMatch(css, /@keyframes map-selection-(?:path|station)-breathe/);
     // The band is the alert tube's width and only its opacity animates, so a
     // selected alert brightens but its edge never moves (a wider band whose
     // width and glow pulsed made selecting look like the alert grew).
@@ -48,18 +49,17 @@ describe("map selection flash", () => {
     // Selecting never resizes the alert's own tube either: a selected planned
     // advisory's rail grew from 96 to 118 units under the flash.
     assert.doesNotMatch(source("../src/styles/map/impact-overlays.css"), /\.asset-alert-path\.selected\s*\{[^}]*stroke-width/);
-    for (const name of ["intro", "breathe"]) {
-      const block = css.match(new RegExp(`@keyframes map-selection-path-${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
-      assert.deepEqual([...new Set([...block.matchAll(/([a-z-]+):/g)].map((match) => match[1]))], ["opacity"], name);
-    }
-    const breatheFrom = css.match(/@keyframes map-selection-path-breathe \{\s*from \{([^}]*)\}/)?.[1] ?? "";
+    const pathIntro = css.match(/@keyframes map-selection-path-intro \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    assert.deepEqual([...new Set([...pathIntro.matchAll(/([a-z-]+):/g)].map((match) => match[1]))], ["opacity"]);
     for (const name of ["path", "station"]) {
       const block = css.match(new RegExp(`@keyframes map-selection-${name}-intro \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
-      const breathe = css.match(new RegExp(`@keyframes map-selection-${name}-breathe \\{\\s*from \\{([^}]*)\\}`))?.[1] ?? "";
-      // It eases in from nothing and ends where the breathe starts.
+      // It eases in from nothing and ends where the node rests.
       assert.match(block, /\b0% \{\s*opacity: 0;/, name);
-      const end = block.match(/(?:^|\s)(?:[0-9.]+%, )?100% \{\s*opacity: ([0-9.]+);/)?.[1];
-      assert.equal(end, breatheFrom && breathe.match(/opacity: ([0-9.]+)/)?.[1], name);
+      assert.match(block, /(?:^|\s)100% \{\s*opacity: var\(--selection-rest-opacity\);/, name);
+    }
+    for (const selector of [/\n\.asset-alert-path\.map-selection-flash \{/, /\n\.station-selection-flash \{/]) {
+      const rule = css.slice(css.search(selector)).split("}")[0];
+      assert.match(rule, /opacity: var\(--selection-rest-opacity\);/, String(selector));
     }
   });
 
@@ -70,7 +70,7 @@ describe("map selection flash", () => {
     assert.match(css, /\.after-commute-alert-raise \{\s*--selection-intro-delay: var\(--commute-alert-flash-delay\);/);
     const themes = source("../src/styles/foundation/themes.css");
     const ms = (name) => Number(themes.match(new RegExp(`--${name}: (\\d+)ms;`))?.[1]);
-    // The reveal finishes first; past 400ms a flash remounted while breathing would start late, at full strength.
+    // The reveal finishes first; past 400ms a flash remounted at rest would start late, at full strength.
     assert.ok(ms("commute-alert-flash-delay") > ms("commute-alert-raise-duration"));
     assert.ok(ms("commute-alert-flash-delay") <= 400);
     for (const still of [/\.motion-paused \.commute-alert-raise,/, /\.mobile-performance-mode \.commute-alert-raise \{\s*animation: none;/, /prefers-reduced-motion: reduce\) \{\s*\.commute-alert-raise \{\s*animation: none;/]) {
@@ -93,7 +93,7 @@ describe("map selection flash", () => {
   it("plays each line alert's intro with its own flash: the line intro key settles with the selection", () => {
     // The shell's key switches at once; the flash only once the camera lands.
     // Keyed by the shell, the previous alert's flash finished the new key's
-    // intro and the new alert went straight to breathing.
+    // intro and the new alert went straight to rest.
     assert.match(maps.ttc, /const settled = useSettledMapSelection\(\s*selection,\s*linkedSelectionIntroKey,\s*commutePreviewActive \? isCameraVisiblyMoving : isCameraInteracting,\s*\);/);
     assert.match(maps.ttc, /useMapSelectionIntro\(settledSelection \? mapSelectionIntroKey\(\{\s*selection: settledSelection,\s*linkedSelectionIntroKey: settled\.introKey,[\s\S]*?LINE_ALERT_INTRO_SCOPE, reportLineIntroStart, inheritsSelection\);/);
     assert.match(maps.ttc, /<MapLineAlertSelection[\s\S]*?introComplete=\{lineSelectionIntroComplete\}/);

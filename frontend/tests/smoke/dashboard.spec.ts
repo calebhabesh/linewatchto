@@ -260,14 +260,26 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("foreground recovery restarts the constellation animation with stale visibility state", async ({ page, request }) => {
+test("foreground recovery redraws the still constellation with stale visibility state", async ({ page, request }) => {
   await setStubMode(request, "seeded");
+  // Each constellation draw reallocates the canvas and starts with setTransform.
+  await page.addInitScript(() => {
+    const original = CanvasRenderingContext2D.prototype.setTransform;
+    CanvasRenderingContext2D.prototype.setTransform = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof original>) {
+      if (this.canvas.classList.contains("constellation-background-canvas")) {
+        this.canvas.dataset.testDraws = String(Number(this.canvas.dataset.testDraws ?? 0) + 1);
+      }
+      return original.apply(this, args);
+    } as typeof original;
+  });
   await page.goto("/");
 
   const chevrons = page.locator(".rsz-chevron");
   const constellation = page.locator(".constellation-background-canvas");
   await expect(chevrons.first()).toBeAttached();
   await expect(constellation).toBeVisible();
+  await expect(constellation).toHaveAttribute("data-test-draws", /[1-9]/);
+  const draws = async () => Number(await constellation.getAttribute("data-test-draws"));
   const chevronTransforms = () => chevrons.evaluateAll((paths) => (
     paths.map((path) => {
       const matrix = (path.parentElement as SVGGElement | null)?.getCTM();
@@ -277,6 +289,7 @@ test("foreground recovery restarts the constellation animation with stale visibi
         : null;
     })
   ));
+  const pausedTransforms = await chevronTransforms();
 
   await page.evaluate(() => {
     const lifecycleWindow = window as Window & { smokeVisibilityState?: DocumentVisibilityState };
@@ -288,30 +301,22 @@ test("foreground recovery restarts the constellation animation with stale visibi
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   });
-
   await page.waitForTimeout(100);
-  const pausedTransforms = await chevronTransforms();
-  await page.waitForTimeout(150);
-  expect(await chevronTransforms()).toEqual(pausedTransforms);
+  const hiddenDraws = await draws();
 
   // Reproduce the iOS standalone-PWA race: pageshow arrives while the public
   // visibilityState property still reports the pre-suspension hidden value.
+  // The resumed page reallocates the canvas (WebKit may have dropped its
+  // tiles) and draws it once, then stays still.
   await page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   });
+  await expect.poll(draws).toBe(hiddenDraws + 1);
+  await page.waitForTimeout(300);
+  expect(await draws()).toBe(hiddenDraws + 1);
 
-  // Alert glyphs never move (docs/map-renderer-parity.md); only the background animates.
+  // Alert glyphs never move (docs/map-renderer-parity.md).
   expect(await chevronTransforms()).toEqual(pausedTransforms);
-
-  // Phones in performance mode draw a still background, so there is nothing to restart.
-  const staticBackground = await page.locator(".linewatch-shell")
-    .evaluate((shell) => shell.classList.contains("mobile-performance-mode"));
-  if (staticBackground) return;
-  await expect.poll(async () => {
-    const first = await constellation.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
-    await page.waitForTimeout(150);
-    return (await constellation.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL())) !== first;
-  }).toBe(true);
 });
 
 test("introduces first-time riders before showing the unofficial-project notice", async ({ page, request, isMobile }) => {
@@ -1153,7 +1158,7 @@ test("opens the dedicated regional Trip Changes entry", async ({ page, request, 
   )).toHaveCount(0);
 });
 
-test("regional segment selections flash quickly then breathe", async ({ page, request, isMobile }) => {
+test("regional segment selections flash quickly then rest", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "network selection is desktop-only");
   await setStubMode(request, "regional-live");
 
@@ -1199,10 +1204,10 @@ test("regional segment selections flash quickly then breathe", async ({ page, re
       animationDelay: style.animationDelay,
     };
   })).toEqual({
-    // --selection-intro-duration (themes.css): three flashes in 2s, then the breathe.
-    animationName: "map-selection-path-intro, map-selection-path-breathe",
-    animationDuration: "2s, 1.2s",
-    animationDelay: "0s, 2s",
+    // --selection-intro-duration (themes.css): three flashes in 2s, then still.
+    animationName: "map-selection-path-intro",
+    animationDuration: "2s",
+    animationDelay: "0s",
   });
   await expect(selectedDelayGlow).toHaveCSS("stroke", "rgb(2, 132, 199)");
   expect(Number(await selectedDelayGlow.evaluate(
@@ -1876,9 +1881,10 @@ test("keeps transformed regional junction selection aligned with its station dot
     expect(Math.abs(selectionCenters[index].y - dotCenters[index].y)).toBeLessThan(3);
   }
   await expect(bloorTopSelection).toHaveClass(/selection-intro-complete/, { timeout: 4_000 });
+  // Then it rests: nothing animates at rest (map-renderer-parity.md rule 6).
   await expect.poll(() => bloorTopSelection.evaluate(
     (element) => getComputedStyle(element).animationName,
-  )).toBe("map-selection-station-breathe");
+  )).toBe("none");
 });
 
 test("uses one station selection animation in both map modes", async ({ page, request, isMobile }) => {

@@ -11,7 +11,6 @@ const connection = (overrides) => serviceConnectionNotice({
   availability: "available",
   requestState: "ready",
   snapshotClock: 0,
-  offline: false,
   ...overrides,
 });
 
@@ -21,28 +20,31 @@ describe("shell connection notice", () => {
     assert.equal(connection({ snapshot: { savedAt: 0, reason: "refreshing" }, availability: "degraded" }), null);
   });
 
-  it("labels saved snapshots and hides the spinner while offline", () => {
-    const notice = connection({ snapshot: { savedAt: null, reason: "offline" }, offline: true });
+  it("labels saved snapshots while offline", () => {
+    const notice = connection({ snapshot: { savedAt: null, reason: "offline" } });
     assert.deepEqual(notice, {
       snapshot: true,
       hasSavedSnapshot: false,
       message: "Offline — No saved dashboard for this network. Current status unknown.",
-      showSpinner: false,
       reason: "offline",
     });
   });
 
-  it("shows no reconnect spinner when the server answered but the source is unavailable", () => {
+  it("names a source that is unavailable although the server answered", () => {
     const notice = connection({ snapshot: { savedAt: 0, reason: "stale" }, requestState: "source-unavailable", snapshotClock: 60_000 });
-    assert.equal(notice.showSpinner, false);
     assert.match(notice.message, /^Updates Unavailable — /);
-    assert.equal(connection({ snapshot: { savedAt: 0, reason: "reconnecting" }, requestState: "reconnecting" }).showSpinner, true);
+  });
+
+  it("carries no spinner, since a connection notice can stay up through an outage", () => {
+    for (const notice of [
+      connection({ snapshot: { savedAt: 0, reason: "reconnecting" }, requestState: "reconnecting" }),
+      connection({ requestState: "reconnecting" }),
+    ]) assert.equal("showSpinner" in notice, false);
   });
 
   it("orders reconnecting before degraded and unavailable sources", () => {
     assert.deepEqual(connection({ requestState: "reconnecting", availability: "unavailable" }), {
       message: "Connection issue — Showing cached snapshot",
-      showSpinner: true,
       reason: "reconnecting",
     });
     assert.equal(connection({ availability: "degraded" })?.message, "Source refresh issue — Showing last successful update");

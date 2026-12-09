@@ -226,6 +226,9 @@ test("a panel hover raises its alert on the map and survives a chooser hover end
     const attributes = new Set();
     return {
       dataset: { mapHoverImpactKind: kind, mapHoverImpactId: id },
+      classList: { contains: (name) => name === "map-impact-hover-foreground" },
+      style: {},
+      closest: () => null,
       removeAttribute(name) {
         attributes.delete(name);
         if (name === "data-map-impact-hovered") delete this.dataset.mapImpactHovered;

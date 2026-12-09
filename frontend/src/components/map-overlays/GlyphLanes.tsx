@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TravelDirection } from "../../app/linewatch-data";
 import { PlannedClosureIcon } from "../PlannedClosureIcon";
-import { glyphRipplePhase, installGlyphMotion, registerGlyphRippleLane } from "./glyph-motion";
 import { laneGlyphs, type LaneGlyph } from "./glyph-placement";
 import type { MapOverlayPlane } from "./overlay-plane";
 
@@ -87,11 +86,6 @@ function DirectionChevron({ kind }: { kind: "rsz" | "delay" | "suspension" | "pl
   return <path d="M -12 -10 L 8 0 L -12 10" className={`map-direction-chevron ${kindClass}`} aria-hidden="true" />;
 }
 
-// Ripple phases: every glyph is an arrow, or arrows alternate with
-// icons from the second glyph. Lane indexes already count the travel way.
-const everyGlyph = (index: number) => index;
-const oddGlyphs = (index: number) => (index % 2 === 1 ? (index - 1) / 2 : null);
-
 /**
  * Alert glyphs at rest along a lane, laid out between the stations it passes
  * (glyph-placement.ts); alert overlays never move (map-renderer-parity.md).
@@ -107,7 +101,6 @@ function GlyphLane({
   stations,
   pattern,
   reaches,
-  ripplePhase,
 }: {
   pathD: string;
   step: number;
@@ -120,16 +113,8 @@ function GlyphLane({
   pattern?: readonly number[];
   /** How far each of a slot's glyphs reaches along the lane, in `pattern`'s order. */
   reaches: readonly Reach[];
-  /** Each ripple arrow's order along travel, null for icons (glyph-motion.ts). */
-  ripplePhase?: (index: number) => number | null;
 }) {
   const mounted = useMounted();
-  const laneRef = useRef<SVGGElement>(null);
-
-  const ripple = ripplePhase !== undefined;
-  useEffect(() => {
-    if (ripple) installGlyphMotion();
-  }, [ripple]);
 
   // A two-way lane's rows run either side of the rail.
   const offset = travelDirection === "bidirectional"
@@ -148,27 +133,16 @@ function GlyphLane({
     [direction, mounted, offset, pathD, pattern, reaches, stations, step, unit],
   );
 
-  const rippleArrows = glyphs && ripplePhase
-    ? glyphs.filter((_, index) => ripplePhase(index) !== null).length
-    : 0;
-  useEffect(() => {
-    if (rippleArrows === 0 || !laneRef.current) return;
-    return registerGlyphRippleLane(laneRef.current, rippleArrows);
-  }, [rippleArrows]);
-
   if (!glyphs) return null;
 
   return (
-    <g ref={laneRef} data-glyph-lane data-glyph-ripple={ripple ? "" : undefined}>
+    <g data-glyph-lane>
       {glyphs.map((glyph, index) => {
         const shouldRotate = typeof rotateGlyph === "function" ? rotateGlyph(index) : rotateGlyph;
-        const phase = ripplePhase?.(index) ?? null;
         return (
           <g
             key={index}
             data-index={index}
-            data-ripple-phase={phase === null ? undefined : ""}
-            style={phase === null ? undefined : { "--glyph-ripple-phase": glyphRipplePhase(phase) } as CSSProperties}
             transform={glyphTransform(glyph, shouldRotate, unit)}
           >
             {renderGlyph(index)}
@@ -186,7 +160,6 @@ export function ChevronGlyphLane({
   travelDirection,
   unit = 1,
   stations = NO_STATIONS,
-  still = false,
 }: {
   pathD: string;
   step: number;
@@ -195,8 +168,6 @@ export function ChevronGlyphLane({
   unit?: number;
   /** The map's stations, which glyphs are laid out between (glyph-placement.ts). */
   stations?: GlyphLaneStations;
-  /** Never ripples (the site guide's still samples). */
-  still?: boolean;
 }) {
   return (
     <GlyphLane
@@ -207,7 +178,6 @@ export function ChevronGlyphLane({
       unit={unit}
       stations={stations}
       reaches={ARROW_ONLY}
-      ripplePhase={still ? undefined : everyGlyph}
       renderGlyph={() => <DirectionChevron kind="rsz" />}
     />
   );
@@ -220,7 +190,6 @@ export function SuspensionGlyphLane({
   travelDirection,
   unit = 1,
   stations = NO_STATIONS,
-  still = false,
 }: {
   pathD: string;
   /** One no-entry sign and its arrow. */
@@ -229,8 +198,6 @@ export function SuspensionGlyphLane({
   travelDirection: string;
   unit?: number;
   stations?: GlyphLaneStations;
-  /** Never ripples (the site guide's still samples). */
-  still?: boolean;
 }) {
   return (
     <GlyphLane
@@ -243,7 +210,6 @@ export function SuspensionGlyphLane({
       pattern={ICON_THEN_ARROW}
       reaches={NO_ENTRY_THEN_ARROW}
       rotateGlyph={(index) => index % 2 !== 0}
-      ripplePhase={still ? undefined : oddGlyphs}
       renderGlyph={(index) => index % 2 === 0 ? (
         <SuspensionNoEntryGlyph />
       ) : (
@@ -320,7 +286,6 @@ export function HourglassGlyphLane({
   onlyHourglasses = false,
   unit = 1,
   stations = NO_STATIONS,
-  still = false,
 }: {
   pathD: string;
   /** One hourglass and its arrow; one hourglass with `onlyHourglasses`. */
@@ -330,8 +295,6 @@ export function HourglassGlyphLane({
   onlyHourglasses?: boolean;
   unit?: number;
   stations?: GlyphLaneStations;
-  /** Never ripples (the site guide's still samples). */
-  still?: boolean;
 }) {
   return (
     <GlyphLane
@@ -343,7 +306,6 @@ export function HourglassGlyphLane({
       stations={stations}
       pattern={onlyHourglasses ? undefined : ICON_THEN_ARROW}
       reaches={onlyHourglasses ? HOURGLASS_ONLY : HOURGLASS_THEN_ARROW}
-      ripplePhase={onlyHourglasses || still ? undefined : oddGlyphs}
       renderGlyph={(index) => {
         const isHourglass = onlyHourglasses || index % 2 === 0;
         return isHourglass ? (
@@ -392,14 +354,11 @@ export function PlannedClosureIconLane({
   travelDirection,
   unit = 1,
   stations = NO_STATIONS,
-  still = false,
 }: {
   pathD: string;
   travelDirection: TravelDirection;
   unit?: number;
   stations?: GlyphLaneStations;
-  /** Never ripples (the site guide's still samples). */
-  still?: boolean;
 }) {
   const mounted = useMounted();
   const direction = travelDirection === "bidirectional" ? null : travelDirection;
@@ -419,26 +378,10 @@ export function PlannedClosureIconLane({
     return glyphs.flatMap((icon, index) => index % 2 === 0 ? [{ icon, arrow: glyphs[index + 1] ?? null }] : []);
   }, [direction, mounted, pathD, stations, unit]);
 
-  // Ripple: a one-way closure's arrows, counted the travel way.
-  const laneRef = useRef<SVGGElement>(null);
-  const rippleArrows = !still && direction ? pairs.length : 0;
-  useEffect(() => {
-    if (rippleArrows > 0) installGlyphMotion();
-  }, [rippleArrows]);
-  useEffect(() => {
-    if (rippleArrows === 0 || !laneRef.current) return;
-    return registerGlyphRippleLane(laneRef.current, rippleArrows);
-  }, [rippleArrows]);
-
   if (pairs.length === 0) return null;
 
   return (
-    <g
-      ref={laneRef}
-      className="planned-closure-icon-lane"
-      aria-hidden="true"
-      data-glyph-ripple={rippleArrows > 0 ? "" : undefined}
-    >
+    <g className="planned-closure-icon-lane" aria-hidden="true">
       {pairs.map(({ icon, arrow }, index) => {
         if (!direction) {
           return (
@@ -459,8 +402,6 @@ export function PlannedClosureIconLane({
           <g
             key={`${icon.x}-${icon.y}-${index}`}
             className={`planned-closure-lane-glyph planned-closure-lane-glyph--${direction}`}
-            data-ripple-phase=""
-            style={{ "--glyph-ripple-phase": glyphRipplePhase(index) } as CSSProperties}
           >
             <g transform={`translate(${icon.x} ${icon.y})${scaled(unit * icon.scale)}`}>
               <PlannedClosureIcon

@@ -27,7 +27,7 @@ export function LineStatusPanel() {
     <section className="panel min-w-0 bg-[#12151c]/90 border border-black/10 dark:border-white/10 rounded-lg shadow-lg">
       <div className="panel-heading border-b border-black/10 dark:border-white/10 px-4 py-3 flex items-center justify-between">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white flex min-w-0 items-center gap-2">
-          <Activity size={18} className="text-blue-500 animate-pulse" />
+          <Activity size={18} className="text-blue-500" />
           {networkId === "regional" ? "GO & UP Corridors" : "Subway & LRT Lines"}
         </h2>
       </div>

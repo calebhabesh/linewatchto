@@ -155,7 +155,7 @@ describe("stylesheet-graph helper", () => {
     assert.ok(files.some(f => f.endsWith("tokens.css")), "tokens.css must be in graph files");
     const tokenContent = readStylesheet(new URL("../src/styles/foundation/tokens.css", import.meta.url));
     assert.match(tokenContent, /@theme\s*\{[^}]*--font-sans:/);
-    assert.match(tokenContent, /:root\s*\{[^}]*--map-pulse-offset:/);
+    assert.match(tokenContent, /:root\s*\{[^}]*--map-alert-rail-width:/);
     assert.match(tokenContent, /--line-up:\s*#4084cd;/);
     assert.match(tokenContent, /html\[data-safe-area-debug="iphone-dynamic-island"\]/);
   });
@@ -272,7 +272,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(mapSelectionContent, /@keyframes map-selection-station-intro/);
     assert.match(mapSelectionContent, /\.asset-alert-path\.map-selection-flash/);
     assert.match(mapSelectionContent, /\.station-selection-flash/);
-    assert.match(mapSelectionContent, /\.station-selection-flash\.map-selection-attention/);
+    assert.match(mapSelectionContent, /\.map-selection-attention\.selection-intro-complete/);
   });
 
   it("resolves the extracted map/overlap-chooser.css in the application stylesheet graph", () => {
@@ -994,7 +994,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.network-diagram-layer\[data-preparing\]/);
     assert.match(content, /data-map-surface-transition="leaving"/);
     assert.match(content, /\.live-signal-icon/);
-    assert.match(content, /@keyframes live-signal-wave-inner/);
+    assert.doesNotMatch(content, /@keyframes live-signal-wave-inner/);
     assert.match(content, /\.desktop-view-content-wrapper/);
     assert.match(content, /\.desktop-view-content-wrapper\s*\{[^}]*panel-container-root 220ms/s);
     assert.match(content, /\.mobile-view-content-wrapper/);
@@ -1009,8 +1009,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /@keyframes floating-panel-exit-desktop/);
     assert.match(content, /@keyframes panel-container-root/);
     assert.match(content, /\.linewatch-shell button:not\(:disabled\)/);
-    assert.match(content, /@keyframes terminating-blink/);
-    assert.match(content, /\.animate-terminating-blink/);
+    assert.doesNotMatch(content, /terminating-blink/);
   });
 
   it("resolves the extracted shell/header-flare.css in the application stylesheet graph", () => {

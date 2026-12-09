@@ -79,7 +79,7 @@ export function ArrivalTerminatingBadge({
 }) {
   return (
     <span
-      className={`animate-terminating-blink inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 ${className}`.trim()}
+      className={`inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 ${className}`.trim()}
     >
       <ArrowDownToLine size={size} aria-hidden="true" className="shrink-0" />
       <span className="arrival-terminating-label">Terminating</span>

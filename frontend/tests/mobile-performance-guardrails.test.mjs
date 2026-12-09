@@ -49,7 +49,7 @@ describe("mobile performance guardrails", () => {
     assert.match(shellSource, /mobile-performance-mode/);
     assert.match(backgroundSource, /disabled/);
     assert.match(backgroundSource, /if \(disabled\)/);
-    assert.match(backgroundSource, /interactive=\{!reducedMotion\}/);
+    assert.match(backgroundSource, /<ConstellationBackground isDark=\{isDark\} \/>/);
     assert.doesNotMatch(shellSource, /<DynamicBackground[^>]*disabled=\{mobilePerformanceMode\}/s);
   });
 

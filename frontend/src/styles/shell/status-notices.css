@@ -9,13 +9,9 @@
    Section 1: Dashboard Availability Notice
    ========================================================================== */
 
-/* Slow amber blink on the caution icon */
-@keyframes notice-icon-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.28; }
-}
-
-/* Slow reconnecting spinner — matches the grey/muted palette */
+/* Spinner for a refresh in flight — matches the grey/muted palette. Spinners
+   turn only while something loads; a notice that can stay up through an
+   outage (the caution icon, "Connection issue") is still. */
 @keyframes notice-spinner-rotate {
   to { transform: rotate(360deg); }
 }
@@ -66,10 +62,9 @@
   width: 28px;
   height: 28px;
   color: #fbbf24;
-  animation: notice-icon-blink 2.4s ease-in-out infinite;
 }
 
-/* Inline reconnecting spinner — slow, grey/muted */
+/* Refreshing spinner — slow, grey/muted */
 .dashboard-availability-notice-spinner {
   display: inline-block;
   vertical-align: text-bottom;
@@ -157,11 +152,6 @@
 }
 
 /* Reduce-motion: kill animations */
-.motion-paused .dashboard-availability-notice-icon,
-.reduced-motion .dashboard-availability-notice-icon {
-  animation: none;
-}
-
 .motion-paused .dashboard-availability-notice-spinner,
 .reduced-motion .dashboard-availability-notice-spinner {
   animation: none;
@@ -681,7 +671,6 @@ div.desktop-operating-notice:active {
   color: #fbbf24;
   width: 13px;
   height: 13px;
-  animation: notice-icon-blink 2.4s ease-in-out infinite;
   flex-shrink: 0;
   margin: 0;
 }

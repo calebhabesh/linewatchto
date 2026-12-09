@@ -374,7 +374,7 @@ describe("CSS architecture guardrails", () => {
         [],
         `Duplicate @keyframes names detected across the stylesheet graph: ${duplicates.join(", ")}`,
       );
-      assert.equal(keyframeNames.length, 85, "Expected exactly 85 unique @keyframes definitions across graph");
+      assert.equal(keyframeNames.length, 70, "Expected exactly 70 unique @keyframes definitions across graph");
     });
   });
 

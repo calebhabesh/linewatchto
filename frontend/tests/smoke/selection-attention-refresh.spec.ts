@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await installDismissedTransientUi(page);
 });
 
-test("TTC diagram selection keeps breathing after a dashboard refresh", async ({ page, request, isMobile }) => {
+test("TTC diagram selection stays at rest after a dashboard refresh", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "Animated diagram attention is verified on desktop");
   await setStubMode(request, "seeded");
   await page.goto("/");
@@ -13,16 +13,17 @@ test("TTC diagram selection keeps breathing after a dashboard refresh", async ({
 
   const highlight = page.locator('[data-selected-impact-emphasis="stub-delay-line-4"]');
   await expect(highlight).toHaveClass(/selection-intro-complete/, { timeout: 5_000 });
-  await expect(highlight).toHaveCSS("animation-name", "map-selection-path-breathe");
+  await expect(highlight).toHaveCSS("animation-name", "none");
 
   const refreshed = page.waitForResponse((response) => response.url().includes("/api/dashboard?network=ttc"));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await refreshed;
+  // A refresh neither replays the intro nor starts anything running.
   await expect(highlight).toHaveClass(/selection-intro-complete/);
-  await expect(highlight).toHaveCSS("animation-name", "map-selection-path-breathe");
+  await expect(highlight).toHaveCSS("animation-name", "none");
 });
 
-test("GO/UP diagram selection keeps breathing after a dashboard refresh", async ({ page, request, isMobile }) => {
+test("GO/UP diagram selection stays at rest after a dashboard refresh", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "Animated diagram attention is verified on desktop");
   await setStubMode(request, "regional-live");
   await page.goto("/");
@@ -38,15 +39,15 @@ test("GO/UP diagram selection keeps breathing after a dashboard refresh", async 
   await expect(target).toHaveCount(1);
   await target.dispatchEvent("click");
   const glow = page.locator('#regional-dynamic-selected-segment-layer [data-selected-impact-emphasis="regional-demo-delay"]').first();
-  await expect(glow).toHaveClass(/map-selection-attention/, { timeout: 5_000 });
-  await expect(glow).toHaveCSS("animation-name", /map-selection-path-(intro|breathe)/);
+  await expect(glow).toHaveClass(/selection-intro-complete/, { timeout: 5_000 });
+  await expect(glow).toHaveCSS("animation-name", "none");
   const glowNode = await glow.elementHandle();
 
   const refreshed = page.waitForResponse((response) => response.url().includes("/api/dashboard?network=regional"));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await refreshed;
-  await expect(glow).toHaveClass(/map-selection-attention/);
-  await expect(glow).toHaveCSS("animation-name", /map-selection-path-(intro|breathe)/);
-  // The emphasis keeps its node across the refresh, so its breathing never restarts.
+  await expect(glow).toHaveClass(/selection-intro-complete/);
+  await expect(glow).toHaveCSS("animation-name", "none");
+  // The emphasis keeps its node across the refresh, so its intro never replays.
   expect(await glowNode!.evaluate((node) => node.isConnected)).toBe(true);
 });

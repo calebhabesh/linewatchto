@@ -520,6 +520,7 @@ export function LineWatchShell({
     estimatedTrainStatusLabel,
     estimatedTrainControlUnavailableReason,
     estimatedTrainDisplayPending,
+    estimatedTrainLoading,
     estimatedTrainPendingLabel,
   } = useEstimatedTrains({
     selectedNetwork,
@@ -3691,14 +3692,12 @@ export function LineWatchShell({
       availability: displayData.availability,
       requestState: dashboardRequestState,
       snapshotClock,
-      offline: connectionOffline,
     });
     if (connection) {
       return {
         kind: "connection",
         message: connection.message,
         snapshot: connection.snapshot,
-        showSpinner: connection.showSpinner,
       };
     }
     return serviceOperatingNotice({
@@ -3713,7 +3712,6 @@ export function LineWatchShell({
     displayData.snapshot,
     displayData.availability,
     snapshotClock,
-    connectionOffline,
     dashboardRequestState,
     selectedNetwork,
     subwayOperatingState,
@@ -4097,8 +4095,7 @@ export function LineWatchShell({
     availability: displayData.availability,
     requestState: dashboardRequestState,
     snapshotClock,
-    offline: connectionOffline,
-  }), [dashboardRequestState, displayData.availability, displayData.snapshot, snapshotClock, connectionOffline]);
+  }), [dashboardRequestState, displayData.availability, displayData.snapshot, snapshotClock]);
 
   const mobileMapPerformanceMode = mobilePerformanceMode || rotatedMapMode;
 
@@ -4146,7 +4143,7 @@ export function LineWatchShell({
           {selectedNetwork === "ttc" ? "LineWatchTO TTC subway and LRT reliability dashboard" : "LineWatchTO GO and UP regional rail reliability dashboard"}
         </h1>
         {/* Background */}
-        <DynamicBackground reducedMotion={reducedMotion} isDark={isDark || highContrast} disabled={!dotBackgroundEnabled} />
+        <DynamicBackground isDark={isDark || highContrast} disabled={!dotBackgroundEnabled} />
 
       {isMobile && !showClosedScreen && !rotatedMapMode && (
         <div className="mobile-app-topbar" data-map-chooser-keepout data-searching={activeView === "search" || isClosingSearch} data-closing-search={isClosingSearch ? "true" : undefined}>
@@ -4281,7 +4278,7 @@ export function LineWatchShell({
           >
             <div className="shrink-0 flex items-center justify-center">
               {estimatedTrainDisplayPending ? (
-                <Loader2 className="estimated-train-pending-indicator animate-spin text-blue-500" size={21} aria-hidden="true" />
+                <Loader2 className={`estimated-train-pending-indicator text-blue-500${estimatedTrainLoading ? " animate-spin" : ""}`} size={21} aria-hidden="true" />
               ) : (
                 <Train
                   size={21}
@@ -4754,7 +4751,7 @@ export function LineWatchShell({
             </span>
             {estimatedTrainDisplayPending ? (
               <Loader2
-                className="mobile-train-pending-spinner animate-spin"
+                className={`mobile-train-pending-spinner${estimatedTrainLoading ? " animate-spin" : ""}`}
                 size={18}
                 role="status"
                 aria-label={estimatedTrainPendingLabel}
@@ -5007,16 +5004,7 @@ export function LineWatchShell({
           ) : (
             <AlertTriangle className="dashboard-availability-notice-icon" aria-hidden="true" />
           )}
-          <span>
-            {dashboardAvailabilityNotice}
-            {dashboardRequestState === "reconnecting" && (
-              <Loader2
-                className="dashboard-availability-notice-spinner"
-                size={12}
-                aria-hidden="true"
-              />
-            )}
-          </span>
+          <span>{dashboardAvailabilityNotice}</span>
         </div>
       ) : null}
       <OpeningDisclaimer

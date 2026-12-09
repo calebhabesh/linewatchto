@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ServiceFreshnessBadge } from "./ServiceFreshnessBadge";
 import { AlertTriangle, Construction, Locate, ArrowRight, TrainFront, Plus, Minus, ChevronRight, Clock3, Moon, Loader2 } from "lucide-react";
-import { reserveSheetMotionBudget } from "./sheet-motion-budget";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { DelayIcon } from "./DelayIcon";
 import type { LineStatus } from "../app/linewatch-data";
@@ -41,7 +40,6 @@ export type MobileConnectionNotice = {
   message?: string;
   title?: string;
   details?: string;
-  showSpinner?: boolean;
   reason?: "offline" | "reconnecting" | "stale" | "refreshing";
 };
 
@@ -136,7 +134,6 @@ export function MobileStatusPeek({
   const frame = useRef<number | null>(null);
   const drag = useRef<{ y: number; height: number; currentHeight: number; maximum: number; minimum: number; middle: number; moved: boolean; pointerId: number } | null>(null);
   const suppressClick = useRef(false);
-  const releaseMotion = useRef<ReturnType<typeof reserveSheetMotionBudget> | null>(null);
   const finishDrag = (cancelled = false) => {
     const session = drag.current;
     if (!session) return;
@@ -153,11 +150,9 @@ export function MobileStatusPeek({
       element.style.willChange = "";
     }
     setIsDragging(false);
-    releaseMotion.current?.(240);
   };
   useEffect(() => () => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
-    releaseMotion.current?.();
   }, []);
   const impactCount = activeAlertCount + delayCount + reducedSpeedZoneCount + plannedClosureCount + (tripChangeCount ?? 0);
   const categoryCount = [activeAlertCount, delayCount, reducedSpeedZoneCount, plannedClosureCount, tripChangeCount ?? 0]
@@ -370,8 +365,6 @@ export function MobileStatusPeek({
             (event.target as Element).setPointerCapture(event.pointerId);
             const element = containerRef.current;
             if (!element) return;
-            releaseMotion.current?.();
-            releaseMotion.current = reserveSheetMotionBudget(element);
             const maximum = element.getBoundingClientRect().height;
             const minimum = element.querySelector<HTMLElement>(".mobile-service-sheet-minimum")!.getBoundingClientRect().height;
             const middle = element.querySelector<HTMLElement>(".mobile-service-sheet-middle")!.getBoundingClientRect().height;
@@ -479,9 +472,6 @@ export function MobileStatusPeek({
                 <AlertTriangle size={13} className="dashboard-availability-notice-icon" aria-hidden="true" />
               )}
               <span className="mobile-service-sheet-notice-message">{messageText}</span>
-              {!isRefreshing && connectionNotice.showSpinner !== false && (
-                <Loader2 size={12} className="dashboard-availability-notice-spinner" aria-hidden="true" />
-              )}
             </div>
           );
         })() : operatingNotice ? (

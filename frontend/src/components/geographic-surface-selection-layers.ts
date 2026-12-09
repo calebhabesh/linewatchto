@@ -510,7 +510,7 @@ export function applySurfaceSelectionAttentionFrame(
       setTransitPaintProperty(map, ids.stopOutline, "icon-opacity", frame.opacity);
     }
   }
-  // The stretch's glow breathes with the selection; its stripes and edges stay solid to read.
+  // The stretch's glow flashes with the selection; its stripes and edges stay solid to read.
   if (map.getLayer(STRETCH_LAYERS.glow)) {
     setTransitPaintProperty(map, STRETCH_LAYERS.glow, "line-opacity", STRETCH_GLOW_OPACITY * frame.opacity);
   }

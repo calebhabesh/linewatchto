@@ -39,7 +39,6 @@ const regionalLineAlertsSource = ["../src/app/map-corridors.ts", "../src/app/reg
   .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   .join("\n");
 const stationLayersSource = readFileSync(new URL("../src/components/MapStationLayers.tsx", import.meta.url), "utf8");
-const pulseSyncSource = readFileSync(new URL("../src/components/map-overlays/pulse-sync.ts", import.meta.url), "utf8");
 const regionalContentSource = readFileSync(new URL("../src/app/regional-map-content.ts", import.meta.url), "utf8");
 const tapsSource = readFileSync(new URL("../src/components/map-overlays/useMapTaps.ts", import.meta.url), "utf8");
 const hoverControllerSource = readFileSync(new URL("../src/components/map-overlays/map-hover-controller.ts", import.meta.url), "utf8");
@@ -531,7 +530,7 @@ describe("network-scoped regional dashboard", () => {
     assert.match(regionalMapSource, /<MapStationLabelTargets labels=\{stationLabelTargets\} onHoverChange=\{onStationLabelHoverChange\} \/>/);
     assert.doesNotMatch(regionalOverlaysSource, /onLinkedImpactPointerOver/);
     assert.doesNotMatch(regionalOverlaysSource, /onLinkedImpactPointerOut/);
-    assert.match(globalsCss, /\.map-impact-hover-foreground\[data-map-impact-hovered="true"\]\s*\{[^}]*display:\s*inline/s);
+    assert.match(globalsCss, /\.map-impact-hover-foreground:is\(\[data-map-impact-hovered="true"\], \[data-map-hover-fading\]\)\s*\{[^}]*display:\s*inline/s);
     assert.match(
       globalsCss,
       /#regional-station-labels-layer :is\(text, tspan\)\s*\{[^}]*pointer-events:\s*none/s,
@@ -587,12 +586,13 @@ describe("network-scoped regional dashboard", () => {
     assert.match(sharedOverlaySource, /renderForwardLane \? \(\s*<HourglassGlyphLane/);
   });
 
-  it("reuses the smooth attention-to-breathing lifecycle for every selected regional station and impact", () => {
+  it("reuses the selection intro, then rest, for every selected regional station and impact", () => {
     assert.doesNotMatch(regionalMapSource, /selectionPulsePhase|data-regional-selection-phase/);
     assert.match(regionalMapSource, /<MapLineAlertSelection[\s\S]*?introComplete=\{selectionIntroComplete\}/);
     assert.match(regionalMapSource, /<MapStationAlertForeground[\s\S]*?introComplete=\{selectionIntroComplete\}/);
-    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-delay:\s*0s,\s*var\(--selection-intro-duration\)/s);
-    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-breathe-name:\s*map-selection-station-breathe;/s);
+    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-delay:\s*var\(--selection-intro-delay\);[^}]*animation-iteration-count:\s*1;/s);
+    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-rest-opacity:\s*0\.95;/s);
+    assert.doesNotMatch(globalsCss, /--selection-breathe-name/);
     assert.match(
       globalsCss,
       /\.asset-alert-path-glow:not\(\.map-selection-attention\):not\(\.interactive-glow\):not\(\.commute-path-preview-glow\)/,
@@ -643,17 +643,26 @@ describe("network-scoped regional dashboard", () => {
     assert.doesNotMatch(regionalOverlaysSource, /setRegionalStationImpactHover|setMapImpactHovered/);
   });
 
-  it("shows and hides GO/UP hover copies without an opacity fade", () => {
-    // A fading SVG element gets a GPU layer sized in GO/UP's large SVG units.
-    // Chooser rows sliding under the cursor during a zoom would fade copies
-    // repeatedly and overflow tile memory, flickering the whole page. Both
-    // maps share the hover copies, so neither fades.
+  it("fades hover copies and outlines by a written opacity, never a CSS opacity animation", () => {
+    // An SVG element with a running opacity animation gets a GPU layer sized
+    // in GO/UP's large SVG units. Chooser rows sliding under the cursor during
+    // a zoom faded copies repeatedly and overflowed tile memory, flickering
+    // the whole page. Both maps share the copies and outlines, so they fade by
+    // an inline opacity written each frame (hover-fade.ts), which repaints in
+    // place, and not at all while the camera moves or changes scale.
     const copyRule = [...globalsCss.matchAll(/(?<![-\w])\.map-impact-hover-foreground\s*\{[^}]*\}/g)]
       .map((match) => match[0])
       .find((rule) => /display:/.test(rule)) ?? "";
     assert.match(copyRule, /display:\s*none/);
     assert.doesNotMatch(copyRule, /transition|opacity/);
-    assert.doesNotMatch(globalsCss, /@starting-style\s*\{[^{]*map-impact-hover-foreground/);
+    assert.doesNotMatch(globalsCss, /@starting-style\s*\{[^{]*map-impact-(hover-foreground|preview-outline)/);
+    for (const rule of globalsCss.matchAll(/[^{}]*map-impact-(?:hover-foreground|preview-outline)[^{}]*\{([^}]*)\}/g)) {
+      assert.doesNotMatch(rule[1], /(?:transition|animation)(?:-[a-z]+)?:(?!\s*none\b)/, rule[0]);
+    }
+    const fadeSource = readFileSync(new URL("../src/components/map-overlays/hover-fade.ts", import.meta.url), "utf8");
+    assert.match(fadeSource, /element\.style\.opacity = /);
+    assert.doesNotMatch(fadeSource, /\.animate\(|style\.transition|getAnimations/);
+    assert.match(fadeSource, /\[data-map-zoom-active="true"\], \[data-map-camera-moving="true"\]/);
   });
 
   it("hides masked alert outlines in both maps while the map changes scale", () => {
@@ -697,13 +706,10 @@ describe("network-scoped regional dashboard", () => {
     assert.doesNotMatch(regionalAssetSource, /effectsLayer|stationRingLayer/);
   });
 
-  it("keeps regional disruption rails static while synchronizing remaining effects", () => {
+  it("keeps regional disruption rails static, with no pulse clock to share", () => {
     assert.doesNotMatch(regionalOverlaysSource, /layerIndex \* 0\.4/);
-    // GO/UP's remaining pulses run on TTC's shared clock.
-    assert.match(regionalMapSource, /useMapPulseSync\(rootRef, \{/);
-    assert.match(pulseSyncSource, /SYNCHRONIZED_OVERLAY_PULSE_NAMES/);
-    assert.match(pulseSyncSource, /animation\.currentTime = pulsePhaseMs/);
-    assert.match(pulseSyncSource, /animation\.startTime = pulseCycleStartMs/);
+    // No pulse runs on either map any more, so neither syncs one.
+    assert.doesNotMatch(regionalMapSource, /useMapPulseSync/);
     assert.doesNotMatch(globalsCss, /\.asset-alert-path\.(?:delay-candy|suspension-candy|delay-static-base|planned-preview)\s*\{[^}]*animation:(?!\s*none)/s);
   });
 

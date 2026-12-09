@@ -43,9 +43,9 @@ function laneGlyphs(kind: OverlayLaneSampleKind, oneWay: boolean): { glyphs: Rea
         length: 280,
         glyphs: (
           <g className="rsz-chevron-lanes">
-            <ChevronGlyphLane pathD={path(280)} step={56} direction="forward" travelDirection={travelDirection} still />
+            <ChevronGlyphLane pathD={path(280)} step={56} direction="forward" travelDirection={travelDirection} />
             {oneWay ? null : (
-              <ChevronGlyphLane pathD={path(280)} step={56} direction="reverse" travelDirection={travelDirection} still />
+              <ChevronGlyphLane pathD={path(280)} step={56} direction="reverse" travelDirection={travelDirection} />
             )}
           </g>
         ),
@@ -53,16 +53,16 @@ function laneGlyphs(kind: OverlayLaneSampleKind, oneWay: boolean): { glyphs: Rea
     }
     case "delay":
       return oneWay
-        ? { length: 336, glyphs: <HourglassGlyphLane pathD={path(336)} step={112} direction="forward" travelDirection="forward" still /> }
-        : { length: 280, glyphs: <HourglassGlyphLane pathD={path(280)} step={56} direction="forward" travelDirection="forward" onlyHourglasses still /> };
+        ? { length: 336, glyphs: <HourglassGlyphLane pathD={path(336)} step={112} direction="forward" travelDirection="forward" /> }
+        : { length: 280, glyphs: <HourglassGlyphLane pathD={path(280)} step={56} direction="forward" travelDirection="forward" onlyHourglasses /> };
     case "suspension":
       return oneWay
-        ? { length: 336, glyphs: <SuspensionGlyphLane pathD={path(336)} step={112} direction="forward" travelDirection="forward" still /> }
+        ? { length: 336, glyphs: <SuspensionGlyphLane pathD={path(336)} step={112} direction="forward" travelDirection="forward" /> }
         : { length: 440, glyphs: <SuspensionNoEntryLane pathD={path(440)} step={88} /> };
     case "planned-closure":
       return {
         length: 336,
-        glyphs: <PlannedClosureIconLane pathD={path(336)} travelDirection={oneWay ? "forward" : "bidirectional"} still />,
+        glyphs: <PlannedClosureIconLane pathD={path(336)} travelDirection={oneWay ? "forward" : "bidirectional"} />,
       };
   }
 }

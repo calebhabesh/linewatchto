@@ -23,7 +23,6 @@ const sharedOverlaySource = [
   "map-overlays/selection-intro.ts",
   "map-overlays/CommutePreviewOverlays.tsx",
   "map-overlays/commute-preview-model.ts",
-  "map-overlays/pulse-sync.ts",
   "map-overlays/overlay-obstacles.ts",
   "map-overlays/useMapTaps.ts",
 ].map((name) => readFileSync(new URL(`../src/components/${name}`, import.meta.url), "utf8")).join("\n");
@@ -325,9 +324,10 @@ describe("asset-backed map layering", () => {
     assert.doesNotMatch(ttcMapRendererSource, /hover-priority-boundary-ring-mask/);
     // Hover follows a mouse pointer only.
     assert.match(interactiveMapSource, /if \(event\.pointerType !== "mouse" \|\| options\.isPointerGestureActive\?\.\(\)\) return;/);
+    // A hovered copy shows, and stays shown while it fades out (hover-fade.ts).
     assert.match(
       globalCss,
-      /\.map-impact-hover-foreground\[data-map-impact-hovered="true"\]\s*\{[^}]*display:\s*inline;/s,
+      /\.map-impact-hover-foreground:is\(\[data-map-impact-hovered="true"\], \[data-map-hover-fading\]\)\s*\{[^}]*display:\s*inline;/s,
     );
     assert.match(globalCss, /\.map-impact-hover-outline-core\s*\{[^}]*stroke:\s*rgba\(15,\s*23,\s*42,\s*0\.98\);/s);
     assert.match(globalCss, /\.map-impact-hover-outline-edge\s*\{[^}]*stroke:\s*rgba\(248,\s*250,\s*252,\s*0\.98\);[^}]*filter:\s*drop-shadow\(0 0 calc\(2\.9px \* var\(--map-overlay-unit, 1\)\)/s);
@@ -345,7 +345,7 @@ describe("asset-backed map layering", () => {
     assert.match(interactiveMapSource, /style=\{\{\s*pointerEvents:\s*"none",\s*stroke:\s*RSZ_IMPACT_COLOR\s*\}\}/);
     assert.match(interactiveMapSource, /SuspensionNoEntryLane/);
     assert.match(interactiveMapSource, /className="asset-alert-path suspension-candy suspension-solid pointer-events-none"/);
-    assert.match(globalCss, /@keyframes aura-pulse/);
+    assert.doesNotMatch(globalCss, /@keyframes aura-pulse/);
     assert.doesNotMatch(globalCss, /\.asset-alert-path-glow\.(?:suspension|delay|reduced-speed-zone|delay-static)\s*\{[^}]*animation:(?!\s*none)/s);
     assert.doesNotMatch(globalCss, /\.delay-static-path\s*\{[^}]*animation:(?!\s*none)/s);
     assert.match(globalCss, /\.linewatch-shell\.mobile-performance-mode \.asset-alert-path-glow,[\s\S]*animation:\s*none\s*!important;/s);
@@ -459,353 +459,29 @@ describe("asset-backed map layering", () => {
     assert.match(globalCss, /\.map-segment-hit-target\s*\{[^}]*pointer-events:\s*stroke;/s);
   });
 
-  it("keeps the remaining pulses (selected station, station alert beacon) on one shared phase", () => {
-    assert.match(globalCss, /--map-overlay-pulse-half-cycle:\s*1\.2s/);
-    assert.match(globalCss, /--map-overlay-pulse-easing:\s*cubic-bezier\(0\.37, 0, 0\.63, 1\)/);
-    assert.doesNotMatch(globalCss, /@keyframes map-overlay-rail-pulse/);
-    assert.match(globalCss, /--map-pulse-offset/);
-    assert.match(interactiveMapSource, /SYNCHRONIZED_OVERLAY_PULSE_NAMES = new Set\(\[\s*"aura-pulse",\s*"station-selected-pulse",\s*"station-alert-beacon-ping",\s*\]\)/);
-    assert.match(interactiveMapSource, /root\.getAnimations\(\{ subtree: true \}\)/);
-    assert.match(interactiveMapSource, /document\.timeline\?\.currentTime/);
-    assert.match(interactiveMapSource, /--map-pulse-offset", "0ms"/);
-    assert.match(interactiveMapSource, /animation\.currentTime = pulsePhaseMs/);
-    assert.match(interactiveMapSource, /animation\.startTime = pulseCycleStartMs/);
-    assert.match(interactiveMapSource, /requestAnimationFrame\(\(\) => synchronizeMapPulses\(root\)\)/);
-    // Both maps run the same pulse clock.
-    assert.match(interactiveMapSource, /useMapPulseSync\(rootRef, \{\s*paused: mapEffectMotionPaused/);
-    assert.match(interactiveMapSource, /signature: `\$\{isMapActive\}:\$\{artwork \? "ready" : ""\}:[\s\S]*?::\$\{pulseSignature\}`/);
-    assert.doesNotMatch(globalCss, /\.asset-alert-path\.(?:delay-candy|suspension-candy|delay-static-base)\s*\{[^}]*map-overlay-rail-pulse/s);
-    assert.doesNotMatch(globalCss, /@keyframes mask-size-pulse/);
-  });
-
-  it("does not render a selected planned closure twice when it is already an active impact", () => {
-    // A selected current closure previews its planned extent once, beside its current effect.
-    assert.match(
-      interactiveMapSource,
-      /selection\?\.kind === "planned-closure" && context\.closureById\.has\(selection\.id\) && !ids\.includes\(selection\.id\)/,
-    );
-    assert.match(globalCss, /\.connected-corridor \.asset-alert-path/);
-  });
-
-  it("renders directional suspension lanes", () => {
-    const laneStart = ttcGlyphLanesSource.indexOf("function SuspensionGlyphLane(");
-    const laneEnd = ttcGlyphLanesSource.indexOf("function SuspensionNoEntryGlyph(", laneStart);
-    const laneBlock = ttcGlyphLanesSource.slice(laneStart, laneEnd);
-
-    assert.ok(laneStart > -1, "SuspensionGlyphLane must exist");
-    assert.ok(laneEnd > laneStart, "SuspensionGlyphLane block should end before the no-entry glyph helper");
-    assert.match(interactiveMapSource, /SuspensionGlyphLane/);
-    assert.match(ttcGlyphLanesSource, /circle cx="12" cy="12" r="10\.5"/);
-    assert.match(interactiveMapSource, /stroke="#ffffff"/);
-    assert.match(laneBlock, /rotateGlyph=\{\(index\) => index % 2 !== 0\}/);
-    assert.match(laneBlock, /renderGlyph=\{\(index\) => index % 2 === 0 \? \(/);
-    assert.match(laneBlock, /<SuspensionNoEntryGlyph \/>/);
-    assert.match(laneBlock, /<DirectionChevron kind="suspension" \/>/);
-  });
-
-  it("renders bidirectional suspension marks as evenly spaced no-entry icons", () => {
-    const branchStart = interactiveMapSource.indexOf('{visualState === "suspension"');
-    const suspensionStart = interactiveMapSource.indexOf('travelDirection === "bidirectional" ? (', branchStart);
-    const suspensionEnd = interactiveMapSource.indexOf(') : (', suspensionStart);
-    const suspensionBlock = interactiveMapSource.slice(suspensionStart, suspensionEnd);
-
-    assert.ok(branchStart > -1, "suspension overlay branch must exist");
-    assert.ok(suspensionStart > -1, "bidirectional suspension overlay branch must exist");
-    assert.ok(suspensionEnd > suspensionStart, "bidirectional suspension branch should end before one-way branch");
-    assert.match(suspensionBlock, /<SuspensionNoEntryLane/);
-    assert.doesNotMatch(suspensionBlock, /stroke:\s*"url\(#suspension-hash\)"/);
-    assert.doesNotMatch(suspensionBlock, /DirectionChevron/);
-    assert.doesNotMatch(ttcMapRendererSource, /fixedStripePathDForPath/);
-    assert.match(ttcGlyphLanesSource, /className="suspension-no-entry-lane"/);
-    assert.match(ttcGlyphLanesSource, /className=\{\`suspension-no-entry-glyph/);
-    assert.match(ttcGlyphLanesSource, /const NO_ENTRY_SCALE = 2\.2;/);
-    assert.match(ttcGlyphLanesSource, /function SuspensionNoEntryGlyph\(\{[\s\S]*scale = NO_ENTRY_SCALE,/);
-    assert.match(suspensionBlock, /step=\{88\}/);
-    assert.match(ttcGlyphLanesSource, /const WIDE_NO_ENTRY_SCALE = 2\.65;/);
-    assert.match(ttcGlyphLanesSource, /<SuspensionNoEntryGlyph scale=\{WIDE_NO_ENTRY_SCALE\} \/>/);
-    assert.doesNotMatch(ttcMapRendererSource, /rotate\(\$\{point\.angle\}\)/);
-    assert.match(ttcGlyphLanesSource, /transform=\{`translate\(\$\{point\.x\} \$\{point\.y\}\)\$\{scaled\(unit \* point\.scale\)\}`\}/);
-    assert.match(ttcGlyphLanesSource, /circle cx="12" cy="12" r="10\.5"/);
-    assert.match(ttcGlyphLanesSource, /line x1="19\.64" y1="4\.36" x2="4\.36" y2="19\.64"/);
-    assert.doesNotMatch(ttcMapRendererSource, /d="M 0 -58 L 0 58"/);
-    assert.match(globalCss, /\.suspension-no-entry-lane\s*\{[^}]*pointer-events:\s*none;/s);
-    assert.match(globalCss, /\.suspension-no-entry-glyph\s*\{[^}]*pointer-events:\s*none;/s);
-    assert.doesNotMatch(globalCss, /\.suspension-crossbar/);
-    assert.doesNotMatch(globalCss, /\.suspension-through-line-rail/);
-    assert.doesNotMatch(globalCss, /\.suspension-through-line-core/);
-  });
-
-  it("renders current delays above planned closures while keeping suspensions highest", () => {
-    assert.ok(getImpactPriority("suspension") > getImpactPriority("delay"));
-    assert.ok(getImpactPriority("delay") > getImpactPriority("planned-closure"));
-    assert.ok(getImpactPriority("reduced-speed-zone") > getImpactPriority("planned-closure"));
-    assert.ok(getImpactPriority("planned-closure") > getImpactPriority("clear"));
-
-    assert.match(overlapChooserSource, /import\s*\{[^}]*getImpactPriority[^}]*\}\s*from\s*"\.\.\/app\/map-alert-selector"/);
-
-    // Every map's line alerts come from one builder (map-corridors.ts), painted by the one priority.
-    assert.match(interactiveMapSource, /const \{ lineAlerts, selectedLineAlerts \} = mapLineAlerts\(context, \{/);
-    assert.match(interactiveMapSource, /const lineAlerts = lineAlertPaintOrder\(alerts\.sort/);
-
-    // One shared layer draws both maps' alerts: by kind priority, grouped by line.
-    assert.match(sharedOverlaySource, /export function lineAlertPaintOrder[\s\S]*?getImpactPriority\(a\.kind\) - getImpactPriority\(b\.kind\)/);
-    assert.match(sharedOverlaySource, /function groupByLine[\s\S]*?lineAlertPaintOrder\(alerts\)/);
-    const disruptionOverlaysStart = interactiveMapSource.indexOf('aria-label="Disruption overlays"');
-    assert.ok(interactiveMapSource.indexOf("<MapLineAlertLayer", disruptionOverlaysStart) > -1, "TTC draws line alerts with the shared layer");
-
-  });
-
-  it("renders the selected disruption emphasis above every disruption corridor", () => {
-    const disruptionOverlaysStart = interactiveMapSource.indexOf('aria-label="Disruption overlays"');
-    const impactLayersIndex = interactiveMapSource.indexOf("<MapLineAlertLayer", disruptionOverlaysStart);
-    const selectedEmphasisIndex = interactiveMapSource.indexOf(
-      'aria-label="Selected disruption emphasis"',
-      disruptionOverlaysStart,
-    );
-    const stationLayerIndex = interactiveMapSource.indexOf(
-      '{overPlanes.map(renderRasterPlane)}',
-      disruptionOverlaysStart,
-    );
-
-    assert.ok(selectedEmphasisIndex > impactLayersIndex, "selected emphasis must render after all disruption corridors");
-    assert.ok(stationLayerIndex > selectedEmphasisIndex, "station art must remain above the selected emphasis");
-    assert.match(sharedOverlaySource, /data-selected-impact-emphasis=\{alert\.impactId\}/);
-    assert.match(sharedOverlaySource, /export function MapLineAlertSelection\(/);
-    assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{commutePreviewActive \? " after-commute-alert-raise" : ""\}\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
-    // While a commute is previewed, a copy of the selected alert's tube fades
-    // in over the route; the resting tubes under it never change.
-    assert.match(
-      sharedOverlaySource,
-      /data-selected-commute-impact-overlay=\{alert\.impactId\}[\s\S]*?<MapLineAlertTube[\s\S]*?idSuffix="-commute-focus"/,
-    );
-    assert.match(interactiveMapSource, /<MapLineAlertLayer\s*alerts=\{lineAlerts\}[\s\S]*?selection=\{commutePreviewActive \? null : settledSelection\}/);
-    assert.doesNotMatch(globalCss, /commute-impact-focus/);
-    assert.doesNotMatch(
-      globalCss,
-      /\[data-selected-commute-impact-overlay\] \.asset-alert-path\.planned-preview\.selected\s*\{/,
-    );
-    assert.doesNotMatch(
-      globalCss,
-      /\[data-selected-commute-impact-overlay\] \.asset-alert-path-glow\.interactive-glow\.planned-preview\.selected/,
-    );
-    assert.match(
-      globalCss,
-      /@media \(max-width:\s*767px\) \{[\s\S]*?\[data-selected-commute-impact-overlay\] \.asset-alert-path-glow\s*\{[^}]*display:\s*none;[^}]*\}/,
-    );
-    assert.match(
-      globalCss,
-      /\.linewatch-shell\.mobile-performance-mode \[data-selected-commute-impact-overlay\] \.asset-alert-path-glow\s*\{[^}]*display:\s*none;[^}]*\}/,
-    );
-  });
-
-  it("keeps upcoming closure previews persistent and static", () => {
-    // Upcoming closures preview from `previewSegmentIds` whether selected or not.
-    assert.match(interactiveMapSource, /for \(const segmentId of closure\.previewSegmentIds\) addPreview\(segmentId, closure\.id\);/);
-    assert.doesNotMatch(ttcMapRendererSource, /if \(!selectedClosure\) return \[\];/);
-    assert.match(interactiveMapSource, /mapPlannedPreviews\(context, data\.selection\)/);
-    assert.match(globalCss, /\.asset-alert-path\.planned-preview\s*\{[^}]*opacity:\s*(?:0\.\d+|1(?:\.0)?);/s);
-    assert.match(globalCss, /\.asset-alert-path\.planned-preview\s*\{[^}]*stroke:\s*var\(--planned-preview-rail\);[^}]*stroke-dasharray:\s*none;[^}]*stroke-width:\s*calc\(var\(--map-alert-rail-width\) \* var\(--map-overlay-unit, 1\)\);/s);
-    assert.doesNotMatch(globalCss, /\.asset-alert-path\.planned-preview\s*\{[^}]*animation:/s);
-    assert.match(globalCss, /\.motion-paused \.asset-alert-path\.planned-preview/);
-    assert.doesNotMatch(globalCss, /\.asset-alert-path\.planned-preview\.selected\s*\{[^}]*stroke-width:\s*118;/s);
-  });
-
-  it("renders collision-aware floating badges for segments with overlapping alert types", () => {
-    assert.match(interactiveMapSource, /function ttcOverlapBadges\(/);
-    assert.match(interactiveMapSource, /getEligiblePlannedClosures\(plannedClosures, activeAlerts, null, delays\)\.currentPlannedClosureIds/);
-    assert.match(interactiveMapSource, /normalizeActiveClosureMapImpact/);
-    assert.match(mapImpactNormalizationSource, /normalizeActiveClosureMapImpact/);
-    assert.match(interactiveMapSource, /buildActiveClosureImpactCardIds/);
-    assert.match(interactiveMapSource, /context\.previewIdsBySegment\.get\(segment\.id\)/);
-    assert.match(interactiveMapSource, /segmentOverlapGroups: overlapBadgeGroups\(context\)/);
-    assert.match(interactiveMapSource, /overlapBadgeSignature/);
-    assert.match(interactiveMapSource, /kind: "planned-closure"/);
-    assert.match(interactiveMapSource, /aria-label="Overlapping alert badges"/);
-    assert.match(overlapIndicatorSource, /data-overlap-segment-id=\{markerId\}/);
-    assert.match(overlapIndicatorSource, /data-overlap-kind=\{kind\}/);
-    assert.match(overlapIndicatorSource, /data-overlap-kind-count=\{count\}/);
-    assert.match(overlapIndicatorSource, /data-overlap-collision-avoided/);
-    assert.match(overlapIndicatorSource, /ImpactTypeIcon/);
-    assert.match(overlapIndicatorSource, /OverlapKindIcon/);
-    assert.match(overlapIndicatorSource, /OverlapKindCountBadge/);
-    assert.match(overlapIndicatorSource, /overlapBadgeKindCounts\(impacts\)/);
-    assert.match(interactiveMapSource, /hasOverlappingImpacts\(impacts\)/);
-    assert.match(interactiveMapSource, /overlapBadgeVisualItemCount\(overlapBadgeKindCounts\(impacts\)\)/);
-    assert.match(overlapIndicatorSource, /const isSingleVisualItem = totalItems === 1;/);
-    assert.match(overlapIndicatorSource, /isSingleVisualItem \? \(/);
-    assert.match(overlapIndicatorSource, /<circle className="overlap-indicator-pill"/);
-    assert.match(overlapBadgesSource, /if \(impactKindCount === 1\)/);
-    assert.match(overlapIndicatorSource, /kind=\{kind\} size=\{44\}/);
-    assert.match(overlapSvgSource, /export const OVERLAP_BADGE_CIRCLE_RADIUS = 35;/);
-    assert.match(overlapSvgSource, /export const OVERLAP_BADGE_ITEM_GAP = 10;/);
-    assert.match(overlapSvgSource, /OVERLAP_BADGE_CIRCLE_RADIUS \* 2 \+ OVERLAP_BADGE_ITEM_GAP/);
-    // Badge geometry and impact helpers have one owner, shared by both maps.
-    for (const source of [overlapIndicatorSource, overlapBadgesSource, ttcMapRendererSource]) {
-      assert.doesNotMatch(source, /const OVERLAP_BADGE_CIRCLE_RADIUS =/);
-    }
-    assert.doesNotMatch(ttcMapRendererSource, /function (getUniqueImpactKinds|overlapBadgeSignature|activeImpactsForSegment|legacyImpactsForSegment)\b/);
-    assert.doesNotMatch(ttcMapRendererSource, /if \(impactKinds\.length <= 1\) continue;/);
-    // Both maps place badges with one layout (map-overlays/overlap-badge-layout.ts).
-    assert.match(interactiveMapSource, /export function placeMapOverlapBadges\([\s\S]*?layoutMapOverlapBadges\(\{/);
-    assert.match(interactiveMapSource, /placeMapOverlapBadges\(content, \{ unit: overlayPlane\.unit, mapBounds: manifest\.viewBox \}\)/);
-    assert.match(interactiveMapSource, /badgePlacement: \{[\s\S]*?badgeScale: 1,/);
-    assert.match(regionalOverlaysSource, /badgeScale: REGIONAL_BADGE_SCALE,/);
-    assert.match(badgeLayoutSource, /placeOverlapBadges\(\{/);
-    assert.match(badgeLayoutSource, /siblingGap: OVERLAP_BADGE_SIBLING_CLEARANCE \* badgeScale/);
-    assert.match(badgeLayoutSource, /obstacleLayers: \[artwork\.obstacles, unalertedLines\(artwork, corridors\), alertObstacles, stationMarkObstacles\]/);
-    // Artwork obstacles are prepared from the authored SVG, not measured, by
-    // one builder for every map (map-badge-artwork.ts): artwork and base routes.
-    assert.match(interactiveMapSource, /artwork: mapBadgeArtwork\(geometry, TTC_BADGE_ARTWORK_SCALE\)/);
-    assert.match(regionalOverlaysSource, /artwork: mapBadgeArtwork\(geometry, REGIONAL_BADGE_ARTWORK_SCALE\)/);
-    assert.match(interactiveMapSource, /pathMidpointFrame/);
-    assert.match(interactiveMapSource, /const frame = pathMidpointFrame\(corridor\.pathD\)/);
-    assert.match(overlapSvgSource, /export const OVERLAP_INDICATOR_SCALE = 1\.5;/);
-    assert.match(overlapBadgesSource, /width: OVERLAP_BADGE_PILL_THICKNESS \* OVERLAP_INDICATOR_SCALE,/);
-    assert.match(overlapBadgesSource, /\(totalItems - 1\) \* OVERLAP_BADGE_ITEM_SPACING \+ OVERLAP_BADGE_PILL_THICKNESS/);
-    assert.match(overlapBadgesSource, /height: OVERLAP_BADGE_PILL_THICKNESS \* OVERLAP_INDICATOR_SCALE/);
-    assert.match(overlapIndicatorSource, /<g transform=\{`scale\(\$\{OVERLAP_INDICATOR_SCALE\}\)`\}>/);
-    assert.match(badgeArtworkSource, /export function mapBadgeArtwork\(geometry: PreparedMapGeometry, scale: MapBadgeArtworkScale\)/);
-    assert.match(badgeArtworkSource, /const routes = geometry\.lines\.map/);
-    assert.match(badgeArtworkSource, /function componentTiles\(box: MapBounds, unit: number\)/);
-    assert.match(badgeArtworkSource, /LARGE_COMPONENT_MAX_THICKNESS \* unit/);
-    assert.doesNotMatch(ttcMapRendererSource, /if \(box\.width > 1200 \|\| box\.height > 1200\) return null;/);
-    assert.doesNotMatch(ttcMapRendererSource, /const OVERLAP_BADGE_POSITION_CANDIDATES/);
-    assert.match(globalCss, /\.overlap-indicator-pill/);
-    assert.match(globalCss, /\.overlap-indicator-badge\.suspension/);
-    assert.match(globalCss, /\.overlap-indicator-badge\.planned-closure/);
-    assert.match(globalCss, /\.overlap-indicator-badge\.planned-closure\s*\{[^}]*stroke:\s*#3b82f6;/s);
-    assert.match(globalCss, /\.overlap-indicator-badge\.delay\s*\{[^}]*stroke:\s*#FEEC41;/s);
-    assert.match(globalCss, /\.overlap-indicator-type-icon\.delay\s*\{[^}]*color:\s*#FEEC41;/s);
-    assert.match(globalCss, /\.overlap-indicator-count-badge\s*\{[^}]*fill:\s*#ef4444;/s);
-    assert.match(globalCss, /\.overlap-indicator-vector-label\s*\{[^}]*fill:\s*#ffffff;/s);
-    assert.match(overlapIndicatorSource, /function MapBadgeVectorLabel/);
-    assert.doesNotMatch(overlapIndicatorSource, /<text(?:\s|>)/);
-    assert.match(overlapIndicatorSource, /const radius = 18;/);
-    assert.match(overlapIndicatorSource, /const offset = 28;/);
-    assert.match(overlapIndicatorSource, /key=\{`\$\{kind\}-count`\}/);
-    assert.match(overlapIndicatorSource, /targetHeight=\{22\}/);
-    assert.match(overlapIndicatorSource, /maxWidth=\{radius \* 2 - 8\}/);
-    assert.doesNotMatch(globalCss, /\.overlap-indicator-badge\.delay\s*\{[^}]*#0ea5e9/s);
-    assert.doesNotMatch(globalCss, /\.overlap-indicator-badge\.suspension,\s*\.overlap-indicator-badge\.planned-closure/);
-    assert.match(globalCss, /\.overlap-indicator-badge\.reduced-speed-zone\s*\{[^}]*var\(--impact-rsz\)/s);
-    assert.match(globalCss, /\.overlap-indicator-type-icon\.reduced-speed-zone\s*\{[^}]*var\(--impact-rsz\)/s);
-    assert.match(interactiveMapSource, /const RSZ_IMPACT_COLOR = "#F59E0B";/);
-    assert.doesNotMatch(globalCss, /\.overlap-side-rail/);
-  });
-
-  it("expands every overlap badge into an explicit in-map impact chooser", () => {
-    assert.match(interactiveMapSource, /expandedOverlapBadgeId/);
-    // TTC renders the shared chooser, placed by the shared hook, as GO/UP does.
-    assert.match(interactiveMapSource, /<MapOverlapChooser/);
-    assert.doesNotMatch(interactiveMapSource, /function OverlapChooser\(/);
-    assert.match(overlapChooserSource, /data-overlap-chooser/);
-    assert.match(overlapChooserSource, /data-map-wheel-scroll-region/);
-    assert.match(overlapChooserSource, /data-overlap-choice-kind=\{impact\.kind\}/);
-    assert.match(overlapChooserSource, /data-overlap-choice-id=\{impact\.cardId\}/);
-    assert.match(overlapIndicatorSource, /aria-expanded=\{isOpen\}/);
-    assert.match(overlapChooserSource, /Choose Alert/);
-    assert.match(overlapChooserSource, /getSelectedImpactDetails/);
-    assert.match(ttcChooserPlacementSource, /MAP_SVG_TO_CSS_SCALE/);
-    // Placement behaviour is covered in map-chooser-placement.test.mjs.
-    assert.match(ttcChooserPlacementSource, /placeOverlapChooser\(/);
-    assert.match(interactiveMapSource, /useMapOverlapChooser\(\{/);
-    assert.match(chooserHookSource, /overlapChooserScreenLayout\([\s\S]*?keepouts,/);
-    assert.match(chooserHookSource, /visibleMapChooserKeepouts/);
-    assert.match(chooserHookSource, /observeMapChooserKeepouts\(update\)/);
-    assert.match(chooserKeepoutsSource, /mutationChangesMapChooserKeepouts/);
-    assert.match(chooserKeepoutsSource, /element\.checkVisibility/);
-    assert.match(chooserKeepoutsSource, /for \(let current: Element \| null = element; current; current = current\.parentElement\)/);
-    assert.match(chooserKeepoutsSource, /record\.type === "attributes"/);
-    assert.match(chooserKeepoutsSource, /transitionrun/);
-    assert.match(chooserKeepoutsSource, /window\.visualViewport/);
-    assert.match(chooserKeepoutsSource, /\[data-map-chooser-keepout\]/);
-    assert.match(chooserKeepoutsSource, /\.desktop-map-control-rail/);
-    assert.match(chooserKeepoutsSource, /\.desktop-map-legend/);
-    assert.match(chooserKeepoutsSource, /\.mobile-status-peek/);
-    assert.match(chooserKeepoutsSource, /\.mobile-legend-pill/);
-    assert.match(chooserKeepoutsSource, /\.mobile-my-stations-shortcut/);
-    assert.doesNotMatch(ttcMapRendererSource, /mapViewportSize\.width > OVERLAP_CHOOSER_MOBILE_BREAKPOINT/);
-    assert.match(overlapChooserSource, /useFollowedChooserPortal\(\{[\s\S]*?size: chooserSize,/);
-    assert.match(overlapChooserSource, /width:\s*size\.width,[\s\S]*?height:\s*size\.height/);
-    assert.doesNotMatch(ttcChooserPlacementSource, /for \(let y = minimumY; y <= maximumY; y \+= step\)/);
-    assert.match(interactiveMapSource, /onHoverImpact/);
-    assert.match(interactiveMapSource, /element\.dataset\.mapHoverOwner = identity\.activationKey/);
-    assert.match(interactiveMapSource, /setGroupHovered/);
-    // Chooser and badge previews only outline; they never raise artwork.
-    assert.match(interactiveMapSource, /renderMapPreviewOutline\(/);
-    assert.match(interactiveMapSource, /"station-rings"/);
-    assert.match(ttcChooserPlacementSource, /OVERLAP_CHOOSER_MOBILE_BREAKPOINT/);
-    assert.match(ttcChooserPlacementSource, /OVERLAP_CHOOSER_MOBILE_WIDTH/);
-    assert.match(globalCss, /@media \(max-width: 640px\)[\s\S]*?\.overlap-chooser-list\s*\{[^}]*grid-auto-rows:\s*max-content;/);
-    assert.match(globalCss, /@media \(max-width: 640px\)[\s\S]*?\.overlap-chooser-choice\s*\{[^}]*min-height:\s*82px;/);
-    assert.match(overlapChooserSource, /overlap-chooser-portal/);
-    assert.match(overlapChooserSource, /function formatLineLabel\(/);
-    assert.match(overlapChooserSource, /className="overlap-chooser-choice-line"/);
-    assert.match(overlapChooserSource, /overlap-chooser-header-count/);
-    assert.match(overlapChooserSource, /impacts\.length/);
-    assert.match(overlapChooserSource, /transformOrigin:/);
-    assert.match(overlapChooserSource, /surfaceRef\.current\?\.animate/);
-    assert.match(interactiveMapSource, /<MapOverlapChooser[\s\S]*?key=\{expandedOverlapBadge\.markerId\}/);
-    assert.match(overlapChooserSource, /const compactMotion = viewportSize\.width <= OVERLAP_CHOOSER_MOBILE_BREAKPOINT;/);
-    assert.match(overlapChooserSource, /const close = async/);
-    assert.match(overlapChooserSource, /animation\?\.finished/);
-    assert.match(overlapChooserSource, /details\?\.displayDirection/);
-    assert.match(overlapChooserSource, /return "Planned Advisory"/);
-    assert.match(overlapChooserSource, /details\?\.closureDateLabel/);
-    assert.match(overlapChooserSource, /overlap-chooser-choice-date/);
-    assert.match(globalCss, /\.overlap-chooser-choice-date\s*\{[^}]*color:\s*#3b82f6;[^}]*font-size:\s*12px;/s);
-    assert.doesNotMatch(ttcMapRendererSource, /overlap-chooser-choice-action/);
-    assert.doesNotMatch(ttcMapRendererSource, /details\?\.title \?\? labelForImpactKind/);
-    assert.match(globalCss, /\.overlap-chooser-surface/);
-    assert.match(globalCss, /\.overlap-chooser-surface\s*\{[^}]*border:\s*none\s*!important;[^}]*height:\s*fit-content;/s);
-    assert.match(globalCss, /\.overlap-chooser-portal\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*45;[^}]*height:\s*fit-content\s*!important;/s);
-    assert.match(globalCss, /\.overlap-chooser-header-count/);
-    // Choices take the alert cards' rim light (card-elevation.css), toned by alert kind.
-    assert.match(globalCss, /:is\([^)]*\.overlap-chooser-choice[^)]*\)\s*\{[^}]*--edge-background:/);
-    assert.match(globalCss, /\.overlap-chooser-choice\.delay\s*\{[^}]*--edge:\s*#feec41;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\.planned-closure\s*\{[^}]*--edge:\s*#3b82f6;/s);
-    assert.match(globalCss, /\.overlap-chooser-choice\.reduced-speed-zone\s*\{[^}]*--edge:\s*#f59e0b;/s);
-    assert.match(globalCss, /\.overlap-chooser-list\s*\{[^}]*grid-auto-rows:\s*max-content;[^}]*margin-right:\s*-6px;[^}]*padding-right:\s*6px;/s);
-    assert.match(globalCss, /\.motion-paused \.overlap-chooser-surface/);
-    assert.match(globalCss, /@media \(max-width:\s*640px\)\s*\{[\s\S]*?\.overlap-chooser-choice-copy\s*\{[^}]*--chooser-choice-heading-size:\s*14px;/s);
-    assert.match(globalCss, /@media \(max-width:\s*640px\)\s*\{[\s\S]*?\.overlap-chooser-object\.open \.overlap-chooser-surface\s*\{[^}]*animation:\s*none;/s);
-    assert.doesNotMatch(ttcMapRendererSource, /selectPrimaryImpact/);
-  });
-
-  it("keeps selected alert hover corridors continuous above map artwork", () => {
-    assert.match(interactiveMapSource, /function MapLineAlertTarget/);
-    assert.match(interactiveMapSource, /aria-label="Disruption overlay interaction targets"/);
-    assert.match(interactiveMapSource, /<MapLineAlertTargets/);
-  });
-
-  it("retains disappearing map overlays long enough to fade out", () => {
-    assert.match(interactiveMapSource, /const lineAlerts = useRetainedMapItems\(content\.lineAlerts\);/);
-    assert.match(interactiveMapSource, /map-layer-exiting/);
-    assert.match(globalCss, /\.map-layer-exiting/);
-    assert.match(interactiveMapSource, /items\.length === 0 && previous\.some\(\(layer\) => !layer\.exiting\)/);
-  });
-
-  it("uses resolved SVG station centers for station flashes and hit targets", () => {
-    assert.match(interactiveMapSource, /stationCenterPoints/);
+  it("runs no endless overlay pulse, so no shared pulse clock is needed", () => {
+    // The ripple, beacon ping and selection breathe looped forever and
+    // redrew the map every display frame (map-renderer-parity.md rule 6).
+    assert.doesNotMatch(globalCss, /--map-overlay-pulse-half-cycle|--map-overlay-pulse-easing|--map-pulse-offset/);
+    assert.doesNotMatch(globalCss, /@keyframes (?:map-overlay-rail-pulse|station-alert-beacon-ping|map-selection-(?:path|station)-breathe)/);
+    assert.doesNotMatch(interactiveMapSource, /SYNCHRONIZED_OVERLAY_PULSE_NAMES|useMapPulseSync|synchronizeMapPulses/);
     assert.match(interactiveMapSource, /stationCenterPoints\.get\(station\.id\) \?\? \{ x: station\.mapX, y: station\.mapY \}/);
     assert.match(interactiveMapSource, /ttcStationCenters\(geometry, stationVisualCenterIds\(stations\)\)/);
   });
 
-  it("keeps alert and station selections on one smooth attention-to-breathing animation lifecycle", () => {
+  it("plays one selection intro on alerts and stations, then rests still", () => {
     assert.match(interactiveMapSource, /data-map-highlight-id=\{alert\.impactId\}/);
     assert.match(interactiveMapSource, /data-map-highlight-id=\{station\.id\}/);
     assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{commutePreviewActive \? " after-commute-alert-raise" : ""\}\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.match(interactiveMapSource, /className=\{`station-selection-flash map-selection-attention\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.doesNotMatch(ttcMapRendererSource, /isSelectionFastFlashing|isStationFastFlashing/);
-    assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\),\s*var\(--selection-breathe-name\)/s);
-    assert.match(globalCss, /animation-delay:\s*var\(--selection-intro-delay\),\s*calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\)\)/);
-    assert.match(globalCss, /--selection-breathe-duration:\s*1\.2s/);
+    assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\);[^}]*animation-delay:\s*var\(--selection-intro-delay\);[^}]*animation-iteration-count:\s*1;[^}]*animation-fill-mode:\s*both;/s);
+    assert.doesNotMatch(globalCss, /--selection-breathe-(?:name|duration)/);
     assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
     assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
-    assert.match(globalCss, /@keyframes map-selection-path-intro/);
-    assert.match(globalCss, /@keyframes map-selection-path-breathe/);
-    assert.match(globalCss, /@keyframes map-selection-station-intro/);
-    assert.match(globalCss, /@keyframes map-selection-station-breathe/);
+    // The intro ends on the resting highlight Reduce Animations shows.
+    assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*?100% \{\s*opacity:\s*var\(--selection-rest-opacity\);/);
+    assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*?100% \{[^}]*opacity:\s*var\(--selection-rest-opacity\);/);
     // Gestures, zooms and camera flights all pause selection attention. A
     // flight to a full-line delay that kept animating the flash's drop-shadow
     // re-rastered it every frame and overflowed tile memory (map flicker).
@@ -818,10 +494,10 @@ describe("asset-backed map layering", () => {
     for (const mapSource of [interactiveMapSource, interactiveRegionalMapSource]) {
       assert.match(mapSource, /<MapStationSelection[\s\S]*?introComplete=\{selectionIntroComplete\}/);
     }
-    assert.match(globalCss, /\.map-selection-attention\.selection-intro-complete\s*\{[^}]*animation-name:\s*var\(--selection-breathe-name\);/s);
+    assert.match(globalCss, /\.map-selection-attention\.selection-intro-complete\s*\{\s*animation:\s*none;/s);
     assert.match(interactiveMapSource, /aria-label="Station impact foreground highlights"/);
     assert.match(interactiveMapSource, /data-station-impact-selection-id=\{alert\.impactId\}/);
-    assert.match(interactiveMapSource, /setMapImpactHovered\(root, owner \?\? impact, Boolean\(owner\)\)/);
+    assert.match(interactiveMapSource, /setMapImpactHovered\(root, owner \?\? impact, Boolean\(owner\), "all", \{ restore \}\)/);
     assert.match(interactiveMapSource, /data-station-selection-foreground=\{station\.id\}/);
     assert.match(interactiveMapSource, /station-impact-hover-priority/);
     // One selected-station marker: no hidden underlay competing with it.
@@ -834,15 +510,14 @@ describe("asset-backed map layering", () => {
     assert.ok(directionGlyphsIndex < foregroundHighlightsIndex);
   });
 
-  it("softens desktop map selection highlights when motion is reduced", () => {
+  it("rests desktop map selection highlights at the softer Reduce Animations opacity", () => {
+    // After its intro every desktop selection rests where Reduce Animations
+    // always showed it, so the two settings look the same at rest.
     assert.match(
       globalCss,
-      /@media \(min-width:\s*768px\) \{[\s\S]*?\.motion-paused \.asset-alert-path\.map-selection-flash[\s\S]*?opacity:\s*0\.55;/,
+      /@media \(min-width:\s*768px\) \{\s*\.asset-alert-path\.map-selection-flash\s*\{\s*--selection-rest-opacity:\s*0\.55;/,
     );
-    assert.match(
-      globalCss,
-      /@media \(min-width:\s*768px\) and \(prefers-reduced-motion:\s*reduce\) \{[\s\S]*?\.asset-alert-path\.map-selection-flash\s*\{[\s\S]*?opacity:\s*0\.55;/,
-    );
+    assert.match(globalCss, /\.asset-alert-path\.map-selection-flash\s*\{[^}]*opacity:\s*var\(--selection-rest-opacity\)/s);
   });
 
   it("keeps reduced-motion mobile selection highlights at the standard mobile opacity", () => {

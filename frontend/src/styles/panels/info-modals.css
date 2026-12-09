@@ -914,8 +914,11 @@
   filter: invert(60%) sepia(70%) saturate(1500%) hue-rotate(195deg) brightness(100%) contrast(100%);
 }
 
+/* An unseen guide calls attention with two pulses on load, then rests: an
+   endless pulse repainted the page on every display frame for riders who
+   never open the guide (map-renderer-parity.md rule 6). */
 .site-guide-trigger:not([data-menu-attention="false"]) .site-guide-trigger-icon {
-  animation: menu-border-pulse 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: menu-border-pulse 2.8s cubic-bezier(0.4, 0, 0.2, 1) 2;
 }
 
 .site-guide-trigger[data-menu-attention="false"] .site-guide-trigger-icon {

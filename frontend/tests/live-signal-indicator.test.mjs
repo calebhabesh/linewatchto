@@ -10,7 +10,7 @@ const surfaceConnectionsSource = readFileSync(new URL("../src/components/Surface
 const badgeSource = readFileSync(new URL("../src/components/ArrivalSourceBadge.tsx", import.meta.url), "utf8");
 const globalCss = readAppStylesheet();
 
-describe("live signal indicator and propagating wave visual effect", () => {
+describe("live signal indicator", () => {
   it("renders Lucide Radio icon geometry with transmitter dot and concentric arcs", () => {
     assert.match(liveSignalIconSource, /viewBox="0 0 24 24"/);
     assert.match(liveSignalIconSource, /live-signal-icon/);
@@ -26,19 +26,12 @@ describe("live signal indicator and propagating wave visual effect", () => {
     assert.match(liveSignalIconSource, /<circle[\s\S]*cx="12"[\s\S]*cy="12"[\s\S]*r="2"/);
   });
 
-  it("defines outward-propagating signal wave animations in stylesheet", () => {
-    assert.match(globalCss, /@keyframes live-signal-dot-pulse/);
-    assert.match(globalCss, /@keyframes live-signal-wave-inner/);
-    assert.match(globalCss, /@keyframes live-signal-wave-outer/);
-    assert.match(globalCss, /\.live-signal-icon \.live-signal-dot\s*\{[^}]*animation:\s*live-signal-dot-pulse 2\.1s/s);
-    assert.match(globalCss, /\.live-signal-icon \.live-signal-arc-inner\s*\{[^}]*animation:\s*live-signal-wave-inner 2\.1s/s);
-    assert.match(globalCss, /\.live-signal-icon \.live-signal-arc-outer\s*\{[^}]*animation:\s*live-signal-wave-outer 2\.1s/s);
+  it("shows the signal still: a LIVE label next to every arrival must not redraw the page", () => {
+    // The wave used to loop forever on every LIVE badge (map-renderer-parity.md rule 6).
+    assert.doesNotMatch(globalCss, /@keyframes live-signal-(dot-pulse|wave-inner|wave-outer)/);
+    assert.match(globalCss, /\.live-signal-icon \.live-signal-dot,\s*\.live-signal-icon \.live-signal-arc-inner,\s*\.live-signal-icon \.live-signal-arc-outer\s*\{[^}]*opacity:\s*0\.85/s);
+    assert.doesNotMatch(globalCss, /\.live-signal-(icon|dot|arc-inner|arc-outer)[^{]*\{[^}]*animation:/s);
     assert.match(globalCss, /\.live-signal-icon\s*\{[^}]*position:\s*relative;\s*top:\s*-1px;/s);
-  });
-
-  it("disables wave animation when reduced motion or pause-animations is active", () => {
-    assert.match(globalCss, /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.live-signal-icon/s);
-    assert.match(globalCss, /\.motion-paused \.live-signal-icon/);
   });
 
   it("renders LiveSignalIcon to the right of the LIVE badge text in ArrivalSourceBadge", () => {
