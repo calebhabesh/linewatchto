@@ -170,11 +170,15 @@ test.describe("still at rest", () => {
   });
 
   test("a selected station and its arrivals", async ({ page, browserName }) => {
+    // The stub serves details only for its own station: give Union those, so the
+    // details panel shows arrivals instead of "unavailable".
+    await page.route("**/api/stations/union", async route => {
+      const response = await route.fetch({ url: route.request().url().replace(/union$/, "stub-station") });
+      await route.fulfill({ response, json: { ...await response.json(), id: "union", name: "Union" } });
+    });
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-    // Activated like a selected alert above: on CI a press right after load can
-    // lose the target's focus, and keyboard selection is map-parity.spec.ts's job.
-    await page.locator('.station-hit-target[data-station-id="union"]').dispatchEvent("click");
+    await page.locator('.station-hit-target[data-station-id="union"]').press("Enter");
     await expect(page.locator("[data-map-selected-station-id]").first()).toBeAttached();
     await expectStillAtRest(page, browserName);
   });
