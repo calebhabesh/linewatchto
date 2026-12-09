@@ -172,7 +172,9 @@ test.describe("still at rest", () => {
   test("a selected station and its arrivals", async ({ page, browserName }) => {
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-    await page.locator('.station-hit-target[data-station-id="union"]').press("Enter");
+    // Activated like a selected alert above: on CI a press right after load can
+    // lose the target's focus, and keyboard selection is map-parity.spec.ts's job.
+    await page.locator('.station-hit-target[data-station-id="union"]').dispatchEvent("click");
     await expect(page.locator("[data-map-selected-station-id]").first()).toBeAttached();
     await expectStillAtRest(page, browserName);
   });
@@ -215,6 +217,8 @@ test.describe("still at rest", () => {
     };
 
     await page.goto("/");
+    const webgl2 = await page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null);
+    test.skip(!webgl2, "The Map View needs WebGL2, which CI's headless Firefox lacks");
     await mapAtRest();
     await expectStillAtRest(page, browserName);
 
