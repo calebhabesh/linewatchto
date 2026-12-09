@@ -126,8 +126,9 @@ for (const network of ["TTC", "GO/UP"] as const) {
     // The group preview draws one outline listing the chooser's alerts and
     // raises none of them; a hovered row raises just its alert, as on the map.
     // Both maps share the overlay layer, so the selectors are the same.
+    // An outline fading out (data-map-preview-leaving) no longer previews anything.
     const previewedIdentities = () => page.evaluate(() => {
-      const outline = document.querySelector(".map-impact-preview-outline");
+      const outline = document.querySelector(".map-impact-preview-outline:not([data-map-preview-leaving])");
       const keys = outline?.getAttribute("data-map-preview-impacts");
       return keys ? keys.split(" ").sort() : [];
     });

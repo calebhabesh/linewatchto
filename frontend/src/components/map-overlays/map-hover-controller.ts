@@ -6,7 +6,7 @@ import {
   type MapImpactHoverIdentity,
 } from "./overlay-hover.ts";
 import type { MapOverlayPlane } from "./overlay-plane.ts";
-import { renderMapPreviewOutline } from "./preview-outline.ts";
+import { removeMapPreviewOutlines, renderMapPreviewOutline } from "./preview-outline.ts";
 
 type ImpactIdentity = { kind: MapImpactKind; id: string };
 
@@ -102,8 +102,10 @@ export interface MapHoverController {
  * focus, as a chooser row, or as a side panel row, is raised above the others
  * with its outline.
  * Hover state is written straight to the DOM (`setMapImpactHovered`), so it
- * shows before the next paint without rendering the map, and survives the
- * map's own re-renders. See map-renderer-parity.md, rule 8.
+ * starts before the next paint without rendering the map, and survives the
+ * map's own re-renders. A hover change fades (hover-fade.ts); reapplying it
+ * to remounted nodes or a redrawn group outline does not. See
+ * map-renderer-parity.md, rule 8.
  */
 export function installMapHoverController(root: HTMLElement, options: MapHoverControllerOptions): MapHoverController {
   let pointerImpact: ImpactIdentity | null = null;
@@ -117,8 +119,8 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
   const mapImpact = () => pointerImpact ?? focusImpact;
 
   // Raises an alert while any owner holds it; a group preview alone only
-  // lights its station rings.
-  const apply = (impact: ImpactIdentity) => {
+  // lights its station rings. `restore` shows freshly mounted nodes at once.
+  const apply = (impact: ImpactIdentity, restore = false) => {
     const owner: MapImpactHoverIdentity | null = sameImpact(chooserImpact, impact)
       ? { ...impact, activationKey: `chooser:${impactKey(impact)}` }
       : sameImpact(panelImpact, impact)
@@ -126,20 +128,20 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
         : sameImpact(mapImpact(), impact)
           ? { ...impact, activationKey: `map:${impactKey(impact)}` }
           : null;
-    setMapImpactHovered(root, owner ?? impact, Boolean(owner));
+    setMapImpactHovered(root, owner ?? impact, Boolean(owner), "all", { restore });
     if (!owner && previewed.has(impactKey(impact))) {
       setMapImpactHovered(root, impact, true, "station-rings");
     }
   };
 
-  const renderOutline = () => {
+  const renderOutline = (motion: "fade" | "redraw" | "remove" = "redraw") => {
     const layer = options.previewOutlineLayer();
     if (!layer) return;
-    if (!plane) {
-      layer.querySelectorAll(".map-impact-preview-outline").forEach((outline) => outline.remove());
+    if (!plane || motion === "remove") {
+      removeMapPreviewOutlines(layer);
       return;
     }
-    renderMapPreviewOutline(layer, [...previewed].sort(), pathsByImpact, plane);
+    renderMapPreviewOutline(layer, [...previewed].sort(), pathsByImpact, plane, { fade: motion === "fade" });
   };
 
   const setMapOwners = (nextPointer: ImpactIdentity | null, nextFocus: ImpactIdentity | null) => {
@@ -188,10 +190,10 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
     renderOutline();
     for (const key of previewed) {
       const separator = key.indexOf(":");
-      apply({ kind: key.slice(0, separator) as MapImpactKind, id: key.slice(separator + 1) });
+      apply({ kind: key.slice(0, separator) as MapImpactKind, id: key.slice(separator + 1) }, true);
     }
     for (const owner of [mapImpact(), chooserImpact, panelImpact]) {
-      if (owner) apply(owner);
+      if (owner) apply(owner, true);
     }
   };
 
@@ -219,7 +221,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
         else previewed.delete(impactKey(impact));
         apply(impact);
       }
-      renderOutline();
+      renderOutline("fade");
     },
     restore,
     clear() {
@@ -229,7 +231,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
       panelImpact = null;
       previewed.clear();
       clearMapImpactHover(root);
-      renderOutline();
+      renderOutline("fade");
     },
     dispose() {
       root.ownerDocument.removeEventListener("pointermove", handlePointerMove);
@@ -238,7 +240,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
       root.removeEventListener("pointerdown", handlePress);
       root.removeEventListener("wheel", handlePress);
       previewed.clear();
-      renderOutline();
+      renderOutline("remove");
     },
   };
 }

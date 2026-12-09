@@ -324,9 +324,10 @@ describe("asset-backed map layering", () => {
     assert.doesNotMatch(ttcMapRendererSource, /hover-priority-boundary-ring-mask/);
     // Hover follows a mouse pointer only.
     assert.match(interactiveMapSource, /if \(event\.pointerType !== "mouse" \|\| options\.isPointerGestureActive\?\.\(\)\) return;/);
+    // A hovered copy shows, and stays shown while it fades out (hover-fade.ts).
     assert.match(
       globalCss,
-      /\.map-impact-hover-foreground\[data-map-impact-hovered="true"\]\s*\{[^}]*display:\s*inline;/s,
+      /\.map-impact-hover-foreground:is\(\[data-map-impact-hovered="true"\], \[data-map-hover-fading\]\)\s*\{[^}]*display:\s*inline;/s,
     );
     assert.match(globalCss, /\.map-impact-hover-outline-core\s*\{[^}]*stroke:\s*rgba\(15,\s*23,\s*42,\s*0\.98\);/s);
     assert.match(globalCss, /\.map-impact-hover-outline-edge\s*\{[^}]*stroke:\s*rgba\(248,\s*250,\s*252,\s*0\.98\);[^}]*filter:\s*drop-shadow\(0 0 calc\(2\.9px \* var\(--map-overlay-unit, 1\)\)/s);
@@ -496,7 +497,7 @@ describe("asset-backed map layering", () => {
     assert.match(globalCss, /\.map-selection-attention\.selection-intro-complete\s*\{\s*animation:\s*none;/s);
     assert.match(interactiveMapSource, /aria-label="Station impact foreground highlights"/);
     assert.match(interactiveMapSource, /data-station-impact-selection-id=\{alert\.impactId\}/);
-    assert.match(interactiveMapSource, /setMapImpactHovered\(root, owner \?\? impact, Boolean\(owner\)\)/);
+    assert.match(interactiveMapSource, /setMapImpactHovered\(root, owner \?\? impact, Boolean\(owner\), "all", \{ restore \}\)/);
     assert.match(interactiveMapSource, /data-station-selection-foreground=\{station\.id\}/);
     assert.match(interactiveMapSource, /station-impact-hover-priority/);
     // One selected-station marker: no hidden underlay competing with it.

@@ -1,5 +1,6 @@
 import type { Map as MapLibreMap, GeoJSONSource, ExpressionSpecification, FilterSpecification } from "maplibre-gl";
 import { createSdfImageData } from "./map-sprite-sdf.ts";
+import { MAP_HOVER_FADE_MS, mapHoverFadeEase } from "./map-overlays/hover-fade.ts";
 import { drawTrainMarkerImage, readTrainMarkerPaint } from "./train-marker-art.ts";
 import {
   createSvgImage,
@@ -352,8 +353,10 @@ function commuteRouteImpactFilter(commuteLinks: GeoJSON.FeatureCollection | unde
  * The hovered outline and the raised alert are MapLibre feature state, not
  * filters or paint changes: both apply in the next frame on the main thread.
  * A filter or `setData` re-tiles in the worker, so the outline, line and
- * arrows of a hovered chooser row arrived a few frames apart.
+ * arrows of a hovered chooser row arrived a few frames apart. The outline is
+ * an eased `hover` amount (createGeographicImpactHoverFade).
  */
+const IMPACT_HOVER_AMOUNT: ExpressionSpecification = ["coalesce", ["feature-state", "hover"], 0];
 const IMPACT_FEATURE_STATE_SOURCES = ["transit-impacts", "transit-impact-stations", "transit-impact-arrows"] as const;
 /** Each dynamic source's feature-state id. */
 const DYNAMIC_SOURCE_PROMOTE_IDS: Record<string, string> = {
@@ -370,23 +373,20 @@ type ImpactFeatureStateData = {
 };
 
 /**
- * Outlines the hovered segments and stations, and raises one alert: draws it
- * over the others on its segments and stations in its own colour and dash
- * (a segment is otherwise drawn in its most severe alert's), as the System
- * Map raises its copy of that alert. A raised alert that is not the selection
- * also shows its own direction arrows there in place of the drawn ones.
+ * Raises one alert: draws it over the others on its segments and stations in
+ * its own colour and dash (a segment is otherwise drawn in its most severe
+ * alert's), as the System Map raises its copy of that alert. A raised alert
+ * that is not the selection also shows its own direction arrows there in
+ * place of the drawn ones. Clears the sources' feature state first, hover
+ * amounts included (createGeographicImpactHoverFade writes them again).
  */
 export function updateGeographicImpactFeatureState(
   map: MapLibreMap,
   data: ImpactFeatureStateData,
   {
-    hoveredSegmentIds,
-    hoveredStationIds,
     raised,
     raisedArrows,
   }: {
-    hoveredSegmentIds: readonly string[];
-    hoveredStationIds: readonly string[];
     raised: { kind: ImpactKind; id: string } | null;
     /** Swap in the raised alert's arrows (a hover); a selection's are already the defaults. */
     raisedArrows: boolean;
@@ -400,19 +400,15 @@ export function updateGeographicImpactFeatureState(
   };
   const raisedSegments = new Set<string>();
   for (const { properties } of data.impactedLinks.features) {
-    const state: Record<string, unknown> = {};
-    if (hoveredSegmentIds.includes(properties.segmentId)) state.hovered = true;
     if (raised && properties.allCardIds.includes(raised.id)) {
-      state.raised = raised.kind;
+      set("transit-impacts", properties.segmentId, { raised: raised.kind });
       raisedSegments.add(properties.segmentId);
     }
-    if (Object.keys(state).length > 0) set("transit-impacts", properties.segmentId, state);
   }
   for (const { properties } of data.impactedStations.features) {
-    const state: Record<string, unknown> = {};
-    if (hoveredStationIds.includes(properties.stationId)) state.hovered = true;
-    if (raised && properties.allCardIds?.includes(raised.id)) state.raised = raised.kind;
-    if (Object.keys(state).length > 0) set("transit-impact-stations", properties.stationId, state);
+    if (raised && properties.allCardIds?.includes(raised.id)) {
+      set("transit-impact-stations", properties.stationId, { raised: raised.kind });
+    }
   }
   if (raised && raisedArrows) {
     for (const { properties } of data.impactArrows.features) {
@@ -725,65 +721,79 @@ export function updateGeographicStationHover(
 /** Station hover eases in and out over this long, like the System Map's (station-markers.css). */
 export const GEOGRAPHIC_STATION_HOVER_EASE_MS = 120;
 
-type StationHoverTween = { from: number; to: number; start: number };
+type FeatureStateTween = { from: number; to: number; start: number; duration: number };
+
+type FeatureStateFadeOptions = {
+  durationMs: number;
+  ease: (progress: number) => number;
+  reducedMotion: () => boolean;
+  now?: () => number;
+  requestFrame?: (callback: (time: number) => void) => number;
+  cancelFrame?: (handle: number) => void;
+};
 
 /**
- * Eases each station's `hover` feature state (0 to 1) toward its target, so
- * the ring and the name's glow fade in and out. MapLibre applies feature
- * state at once, without paint transitions, so the steps are driven here.
+ * Eases a `hover` feature state (0 to 1) toward 1 for the features shown and
+ * 0 for the rest, so what it lights fades in and out. MapLibre applies
+ * feature state at once, without paint transitions, so the steps are driven
+ * here; reduced motion jumps. A reversed fade covers only the distance it has
+ * left, at the same pace.
  */
-export function createGeographicStationHoverAnimator(
+function createGeographicFeatureStateFade(
   map: Pick<MapLibreMap, "setFeatureState" | "getSource">,
-  options: {
-    reducedMotion: () => boolean;
-    now?: () => number;
-    requestFrame?: (callback: (time: number) => void) => number;
-    cancelFrame?: (handle: number) => void;
-  },
+  options: FeatureStateFadeOptions,
 ) {
   const now = options.now ?? (() => performance.now());
   const requestFrame = options.requestFrame ?? ((callback) => window.requestAnimationFrame(callback));
   const cancelFrame = options.cancelFrame ?? ((handle) => window.cancelAnimationFrame(handle));
+  /** Every feature not at 0, by `source` and id. */
   const values = new Map<string, number>();
-  const tweens = new Map<string, StationHoverTween>();
+  const tweens = new Map<string, FeatureStateTween>();
+  const shown = new Map<string, Set<string>>();
   let frame: number | null = null;
-  let hovered: string | null = null;
+  const keyOf = (source: string, id: string) => `${source}\n${id}`;
 
-  const write = (stationId: string, value: number) => {
-    values.set(stationId, value);
-    if (map.getSource("transit-stations")) {
-      map.setFeatureState({ source: "transit-stations", id: stationId }, { hover: value });
-    }
+  const write = (key: string, value: number) => {
+    if (value === 0) values.delete(key);
+    else values.set(key, value);
+    const separator = key.indexOf("\n");
+    const source = key.slice(0, separator);
+    if (map.getSource(source)) map.setFeatureState({ source, id: key.slice(separator + 1) }, { hover: value });
   };
   const step = () => {
     frame = null;
     const time = now();
-    for (const [stationId, tween] of tweens) {
-      const progress = Math.min(1, (time - tween.start) / GEOGRAPHIC_STATION_HOVER_EASE_MS);
-      const eased = progress * progress * (3 - 2 * progress);
-      write(stationId, tween.from + (tween.to - tween.from) * eased);
-      if (progress >= 1) tweens.delete(stationId);
+    for (const [key, tween] of tweens) {
+      const progress = tween.duration > 0 ? Math.min(1, Math.max(0, (time - tween.start) / tween.duration)) : 1;
+      write(key, tween.from + (tween.to - tween.from) * options.ease(progress));
+      if (progress >= 1) tweens.delete(key);
     }
     if (tweens.size > 0) frame = requestFrame(step);
   };
-  const target = (stationId: string, to: number) => {
-    const from = values.get(stationId) ?? 0;
+  const target = (key: string, to: number) => {
+    const from = values.get(key) ?? 0;
     if (options.reducedMotion()) {
-      tweens.delete(stationId);
-      write(stationId, to);
+      tweens.delete(key);
+      write(key, to);
       return;
     }
-    if (from === to && !tweens.has(stationId)) return;
-    tweens.set(stationId, { from, to, start: now() });
+    if (tweens.get(key)?.to === to || (from === to && !tweens.has(key))) return;
+    tweens.set(key, { from, to, start: now(), duration: options.durationMs * Math.abs(to - from) });
     if (frame === null) frame = requestFrame(step);
   };
 
   return {
-    setHovered(stationId: string | null) {
-      if (stationId === hovered) return;
-      if (hovered) target(hovered, 0);
-      hovered = stationId;
-      if (stationId) target(stationId, 1);
+    /** Fades in the `ids` of `source` that were not shown, and out those no longer listed. */
+    setShown(source: string, ids: Iterable<string>) {
+      const next = new Set(ids);
+      const previous = shown.get(source) ?? new Set<string>();
+      for (const id of previous) if (!next.has(id)) target(keyOf(source, id), 0);
+      for (const id of next) if (!previous.has(id)) target(keyOf(source, id), 1);
+      shown.set(source, next);
+    },
+    /** Writes every current value again, after its sources' feature state was cleared. */
+    rewrite() {
+      for (const [key, value] of values) write(key, value);
     },
     /** After a style reload, which drops feature state. */
     reset() {
@@ -791,13 +801,68 @@ export function createGeographicStationHoverAnimator(
       frame = null;
       tweens.clear();
       values.clear();
-      hovered = null;
+      shown.clear();
     },
     dispose() {
       if (frame !== null) cancelFrame(frame);
       frame = null;
       tweens.clear();
     },
+  };
+}
+
+type HoverFadeTiming = Omit<FeatureStateFadeOptions, "durationMs" | "ease">;
+
+/**
+ * Eases each station's `hover` feature state, so the ring and the name's glow
+ * fade in and out over GEOGRAPHIC_STATION_HOVER_EASE_MS.
+ */
+export function createGeographicStationHoverAnimator(
+  map: Pick<MapLibreMap, "setFeatureState" | "getSource">,
+  options: HoverFadeTiming,
+) {
+  const fade = createGeographicFeatureStateFade(map, {
+    ...options,
+    durationMs: GEOGRAPHIC_STATION_HOVER_EASE_MS,
+    ease: (progress) => progress * progress * (3 - 2 * progress),
+  });
+  let hovered: string | null = null;
+  return {
+    setHovered(stationId: string | null) {
+      if (stationId === hovered) return;
+      hovered = stationId;
+      fade.setShown("transit-stations", stationId ? [stationId] : []);
+    },
+    /** After a style reload, which drops feature state. */
+    reset() {
+      fade.reset();
+      hovered = null;
+    },
+    dispose: fade.dispose,
+  };
+}
+
+/**
+ * The hovered alerts' outlines fade in and out as the System Map's do
+ * (MAP_HOVER_FADE_MS, mapHoverFadeEase in map-overlays/hover-fade.ts): a
+ * `hover` feature state on the alert segments and stations
+ * (`IMPACT_HOVER_AMOUNT`), so moving between chooser rows crossfades their
+ * outlines. updateGeographicImpactFeatureState clears these sources' state,
+ * so call `setHovered` after it: it writes the current values again first.
+ */
+export function createGeographicImpactHoverFade(
+  map: Pick<MapLibreMap, "setFeatureState" | "getSource">,
+  options: HoverFadeTiming,
+) {
+  const fade = createGeographicFeatureStateFade(map, { ...options, durationMs: MAP_HOVER_FADE_MS, ease: mapHoverFadeEase });
+  return {
+    setHovered({ segmentIds, stationIds }: { segmentIds: readonly string[]; stationIds: readonly string[] }) {
+      fade.rewrite();
+      fade.setShown("transit-impacts", segmentIds);
+      fade.setShown("transit-impact-stations", stationIds);
+    },
+    reset: fade.reset,
+    dispose: fade.dispose,
   };
 }
 
@@ -1199,7 +1264,7 @@ export function installTransitLayers(
         "line-color": color,
         "line-width": ["interpolate", ["linear"], ["zoom"], 9, widths[0], 14, widths[1], 17, widths[2]],
         "line-offset": routeOffsetExpr,
-        "line-opacity": ["case", ["boolean", ["feature-state", "hovered"], false], 1, 0],
+        "line-opacity": IMPACT_HOVER_AMOUNT,
         "line-opacity-transition": { duration: 0, delay: 0 },
       },
     });
@@ -1325,7 +1390,7 @@ export function installTransitLayers(
         "line-join": "round",
       },
       paint: {
-        "line-color": ["case", ["boolean", ["feature-state", "hovered"], false], "#f8fafc", dark ? "#020617" : "#0f172a"],
+        "line-color": ["interpolate", ["linear"], IMPACT_HOVER_AMOUNT, 0, ["to-color", dark ? "#020617" : "#0f172a"], 1, ["to-color", "#f8fafc"]],
         "line-color-transition": { duration: 0, delay: 0 },
         "line-width": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_COMMUTE_IMPACT_KEYLINE_WIDTHS.flat()],
         "line-offset": routeOffsetExpr,
@@ -1747,7 +1812,7 @@ export function installTransitLayers(
         "circle-color": "transparent",
         "circle-stroke-width": 2.5,
         "circle-stroke-color": "#f8fafc",
-        "circle-stroke-opacity": ["case", ["boolean", ["feature-state", "hovered"], false], 0.95, 0],
+        "circle-stroke-opacity": ["*", 0.95, IMPACT_HOVER_AMOUNT],
         "circle-stroke-opacity-transition": { duration: 0, delay: 0 },
       },
     });

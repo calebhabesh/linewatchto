@@ -4,6 +4,13 @@ import type { NetworkId } from "../../src/app/dashboard-contract";
 import { MAP_MANIFESTS, NETWORK_MAPS } from "../../src/app/map-manifests";
 import { regionalStationSummaries } from "../../src/app/regional-data";
 import { installDismissedTransientUi, setStubMode } from "./test-support";
+import {
+  expectFadedThrough,
+  expectNoFade,
+  expectSettledHidden,
+  expectSettledShown,
+  startHoverFadeProbe,
+} from "./map-hover-fade-probe";
 
 /*
  * System Map parity suite (plan 09 phase 4): every case runs on every map and
@@ -356,6 +363,67 @@ for (const network of MAPS) {
         await expect(page.locator('[data-map-impact-hovered="true"]')).toHaveCount(0);
       });
 
+      test("a line alert's hover fades in and out by a written opacity, then leaves rendering", async ({ page }) => {
+        // The outline and raised copy used to appear and vanish in one frame.
+        // They fade (map-overlays/hover-fade.ts) without a CSS animation, which
+        // would give the group a map-sized GPU layer (rule 5).
+        await openMap(page, network);
+        const alert = await alertPoint(page, network);
+        const foreground = { alert: `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${alert.id}"]` };
+        let stop = await startHoverFadeProbe(page, foreground);
+        await page.mouse.move(alert.x, alert.y);
+        let frames = (await stop()).map((frame) => frame.alert);
+        expectFadedThrough(frames, "fading in");
+        expectSettledShown(frames, "hovered");
+
+        const blank = await blankPoint(page, network);
+        stop = await startHoverFadeProbe(page, foreground);
+        await page.mouse.move(blank.x, blank.y);
+        frames = (await stop()).map((frame) => frame.alert);
+        expectFadedThrough(frames, "fading out");
+        expect(frames.flat().filter((sample) => sample.fading === "out" && !sample.displayed), "shown while fading out").toEqual([]);
+        expectSettledHidden(frames, "left");
+      });
+
+      test("moving between chooser rows crossfades their alerts, and the group outline fades out", async ({ page }) => {
+        await openMap(page, network);
+        const group = `[data-system-map=${network}] .map-impact-preview-outline`;
+        let stop = await startHoverFadeProbe(page, { group });
+        const badge = await badgePoint(page, network);
+        await page.mouse.click(badge.x, badge.y);
+        const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
+        await expect(chooser).toBeVisible();
+        let frames = await stop();
+        expectFadedThrough(frames.map((frame) => frame.group), "the group outline fading in");
+        expectSettledShown(frames.map((frame) => frame.group), "the group outline");
+
+        // Two rows whose alerts draw line hover copies (station alerts light rings instead).
+        const ids = await chooser.locator(".overlap-chooser-choice").evaluateAll((rows, network) => rows
+          .map((row) => row.getAttribute("data-overlap-choice-id")!)
+          .filter((id) => document.querySelector(`[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${CSS.escape(id)}"]`)), network);
+        expect(ids.length, "two line alerts in the chooser").toBeGreaterThanOrEqual(2);
+        const row = (id: string) => chooser.locator(`.overlap-chooser-choice[data-overlap-choice-id="${id}"]`);
+        const foreground = (id: string) => `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${id}"]`;
+        stop = await startHoverFadeProbe(page, { first: foreground(ids[0]), group });
+        await row(ids[0]).hover();
+        frames = await stop();
+        expectSettledShown(frames.map((frame) => frame.first), "the first row's alert");
+        expectFadedThrough(frames.map((frame) => frame.group), "the group outline fading out");
+        expectSettledHidden(frames.map((frame) => frame.group), "the group outline");
+
+        stop = await startHoverFadeProbe(page, { first: foreground(ids[0]), second: foreground(ids[1]) });
+        await row(ids[1]).hover();
+        frames = await stop();
+        expect(frames.flat().flatMap((frame) => [...frame.first, ...frame.second]).filter((sample) => sample.animations > 0)).toEqual([]);
+        expect(frames.some((frame) => (
+          frame.first.length > 0 && frame.second.length > 0
+          && frame.first.every((sample) => sample.displayed && sample.opacity > 0.02 && sample.opacity < 0.98)
+          && frame.second.every((sample) => sample.displayed && sample.opacity > 0.02 && sample.opacity < 0.98)
+        )), "both alerts drawn part way through one crossfade").toBe(true);
+        expectSettledHidden(frames.map((frame) => frame.first), "the first row's alert");
+        expectSettledShown(frames.map((frame) => frame.second), "the second row's alert");
+      });
+
       test("a hovered alert's outline stops at the manifest's outline cutouts, over their stations", async ({ page }) => {
         // GO/UP cuts out Union's pill; TTC names none, so its outlines have none.
         const stationIds = MAP_MANIFESTS[NETWORK_MAPS[network]].outlineCutouts?.stationIds ?? [];
@@ -605,6 +673,23 @@ for (const network of MAPS) {
         const released = await camera(page, network);
         await settle(page);
         expect(Math.abs((await camera(page, network)).x - released.x)).toBeLessThan(0.5);
+      });
+
+      test("with reduced motion, a line alert's hover shows and hides at once", async ({ page }) => {
+        await openMap(page, network, { reducedMotion: true });
+        const alert = await alertPoint(page, network);
+        const foreground = { alert: `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${alert.id}"]` };
+        let stop = await startHoverFadeProbe(page, foreground);
+        await page.mouse.move(alert.x, alert.y);
+        let frames = (await stop(250)).map((frame) => frame.alert);
+        expectNoFade(frames, "shown at once");
+        expectSettledShown(frames, "hovered");
+        const blank = await blankPoint(page, network);
+        stop = await startHoverFadeProbe(page, foreground);
+        await page.mouse.move(blank.x, blank.y);
+        frames = (await stop(250)).map((frame) => frame.alert);
+        expectNoFade(frames, "hidden at once");
+        expectSettledHidden(frames, "left");
       });
     });
 

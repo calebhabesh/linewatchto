@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { expectFadedThrough, expectSettledHidden, expectSettledShown, startHoverFadeProbe } from "./map-hover-fade-probe";
 
 test.beforeEach(async ({ page, isMobile }) => {
   test.skip(isMobile, "Current Service tests cover desktop layout; mobile is tested in mobile-service-sheet.spec.ts");
@@ -86,14 +87,24 @@ test("desktop Current Service badges open their matching impact panels", async (
   const plannedClosureBadge = sidebar.locator(".upcoming-advisory");
   await expect(plannedClosureBadge).toBeVisible();
   // Hovering a Current Service card raises the alert it selects on the map, then lets go.
+  // The raised alert's outline and copy fade in and out (map-overlays/hover-fade.ts).
   const raised = page.locator('[data-map-hover-owner^="panel:"]');
   const incident = sidebar.locator(".desktop-status-incident-row").first();
+  const planned = { planned: '.map-impact-hover-foreground[data-map-hover-impact-id="stub-upcoming-closure-line-1"]' };
   await incident.hover();
   await expect(raised.first()).toBeAttached();
+  let stop = await startHoverFadeProbe(page, planned);
   await plannedClosureBadge.hover();
   await expect(page.locator('[data-map-hover-owner="panel:planned-closure:stub-upcoming-closure-line-1"]').first()).toBeAttached();
+  let frames = (await stop()).map((frame) => frame.planned);
+  expectFadedThrough(frames, "the card's alert fading in");
+  expectSettledShown(frames, "the card's alert");
+  stop = await startHoverFadeProbe(page, planned);
   await page.mouse.move(2, 2);
   await expect(raised).toHaveCount(0);
+  frames = (await stop()).map((frame) => frame.planned);
+  expectFadedThrough(frames, "the card's alert fading out");
+  expectSettledHidden(frames, "the card's alert");
   await plannedClosureBadge.click();
   await expect(page.getByRole("heading", { name: "Planned Advisories", exact: true })).toBeVisible();
 

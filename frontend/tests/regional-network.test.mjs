@@ -530,7 +530,7 @@ describe("network-scoped regional dashboard", () => {
     assert.match(regionalMapSource, /<MapStationLabelTargets labels=\{stationLabelTargets\} onHoverChange=\{onStationLabelHoverChange\} \/>/);
     assert.doesNotMatch(regionalOverlaysSource, /onLinkedImpactPointerOver/);
     assert.doesNotMatch(regionalOverlaysSource, /onLinkedImpactPointerOut/);
-    assert.match(globalsCss, /\.map-impact-hover-foreground\[data-map-impact-hovered="true"\]\s*\{[^}]*display:\s*inline/s);
+    assert.match(globalsCss, /\.map-impact-hover-foreground:is\(\[data-map-impact-hovered="true"\], \[data-map-hover-fading\]\)\s*\{[^}]*display:\s*inline/s);
     assert.match(
       globalsCss,
       /#regional-station-labels-layer :is\(text, tspan\)\s*\{[^}]*pointer-events:\s*none/s,
@@ -643,17 +643,26 @@ describe("network-scoped regional dashboard", () => {
     assert.doesNotMatch(regionalOverlaysSource, /setRegionalStationImpactHover|setMapImpactHovered/);
   });
 
-  it("shows and hides GO/UP hover copies without an opacity fade", () => {
-    // A fading SVG element gets a GPU layer sized in GO/UP's large SVG units.
-    // Chooser rows sliding under the cursor during a zoom would fade copies
-    // repeatedly and overflow tile memory, flickering the whole page. Both
-    // maps share the hover copies, so neither fades.
+  it("fades hover copies and outlines by a written opacity, never a CSS opacity animation", () => {
+    // An SVG element with a running opacity animation gets a GPU layer sized
+    // in GO/UP's large SVG units. Chooser rows sliding under the cursor during
+    // a zoom faded copies repeatedly and overflowed tile memory, flickering
+    // the whole page. Both maps share the copies and outlines, so they fade by
+    // an inline opacity written each frame (hover-fade.ts), which repaints in
+    // place, and not at all while the camera moves or changes scale.
     const copyRule = [...globalsCss.matchAll(/(?<![-\w])\.map-impact-hover-foreground\s*\{[^}]*\}/g)]
       .map((match) => match[0])
       .find((rule) => /display:/.test(rule)) ?? "";
     assert.match(copyRule, /display:\s*none/);
     assert.doesNotMatch(copyRule, /transition|opacity/);
-    assert.doesNotMatch(globalsCss, /@starting-style\s*\{[^{]*map-impact-hover-foreground/);
+    assert.doesNotMatch(globalsCss, /@starting-style\s*\{[^{]*map-impact-(hover-foreground|preview-outline)/);
+    for (const rule of globalsCss.matchAll(/[^{}]*map-impact-(?:hover-foreground|preview-outline)[^{}]*\{([^}]*)\}/g)) {
+      assert.doesNotMatch(rule[1], /(?:transition|animation)(?:-[a-z]+)?:(?!\s*none\b)/, rule[0]);
+    }
+    const fadeSource = readFileSync(new URL("../src/components/map-overlays/hover-fade.ts", import.meta.url), "utf8");
+    assert.match(fadeSource, /element\.style\.opacity = /);
+    assert.doesNotMatch(fadeSource, /\.animate\(|style\.transition|getAnimations/);
+    assert.match(fadeSource, /\[data-map-zoom-active="true"\], \[data-map-camera-moving="true"\]/);
   });
 
   it("hides masked alert outlines in both maps while the map changes scale", () => {

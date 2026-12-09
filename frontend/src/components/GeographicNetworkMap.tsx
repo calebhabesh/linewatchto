@@ -334,6 +334,7 @@ import {
   updateGeographicStationSelection,
   updateGeographicStationHover,
   createGeographicStationHoverAnimator,
+  createGeographicImpactHoverFade,
   updateGeographicImpactSelection,
   geographicSelectionWidthExpression,
   GEOGRAPHIC_SELECTION_BAND_WIDTHS,
@@ -1360,6 +1361,7 @@ export function GeographicNetworkMap({
   const hoveredStationIdRef = useRef<string | null>(null);
   const hoveredStationNameDrawnRef = useRef(true);
   const stationHoverAnimatorRef = useRef<ReturnType<typeof createGeographicStationHoverAnimator> | null>(null);
+  const impactHoverFadeRef = useRef<ReturnType<typeof createGeographicImpactHoverFade> | null>(null);
 
   // Resolve real-time dashboard data with stable references
   const dashboardData = useOptionalDashboardData();
@@ -1759,12 +1761,14 @@ export function GeographicNetworkMap({
     };
 
     // Hover eases in and out like the System Map's; reduced motion jumps.
+    const hoverReducedMotion = () => reducedMotionRef.current
+      || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     stationHoverAnimatorRef.current?.dispose();
-    const stationHoverAnimator = createGeographicStationHoverAnimator(map, {
-      reducedMotion: () => reducedMotionRef.current
-        || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
-    });
+    const stationHoverAnimator = createGeographicStationHoverAnimator(map, { reducedMotion: hoverReducedMotion });
     stationHoverAnimatorRef.current = stationHoverAnimator;
+    impactHoverFadeRef.current?.dispose();
+    const impactHoverFade = createGeographicImpactHoverFade(map, { reducedMotion: hoverReducedMotion });
+    impactHoverFadeRef.current = impactHoverFade;
 
     const setHoveredStation = (stationId: string | null) => {
       if (hoveredStationIdRef.current === stationId) return;
@@ -1803,6 +1807,7 @@ export function GeographicNetworkMap({
     map.on("style.load", () => {
       hoveredStationIdRef.current = null;
       stationHoverAnimator.reset();
+      impactHoverFade.reset();
       const container = containerRef.current;
       if (container) delete container.dataset.hoveredStation;
     });
@@ -2305,6 +2310,8 @@ export function GeographicNetworkMap({
         recordGeographicMapLifecycle("removal", "cleanup");
         stationHoverAnimatorRef.current?.dispose();
         stationHoverAnimatorRef.current = null;
+        impactHoverFadeRef.current?.dispose();
+        impactHoverFadeRef.current = null;
         mapRef.current.remove();
         mapRef.current = null;
         appliedStyleUrlRef.current = null;
@@ -2434,11 +2441,11 @@ export function GeographicNetworkMap({
       : null;
     const raised = rowRaised ?? selection ?? null;
     updateGeographicImpactFeatureState(map, overlayData, {
-      hoveredSegmentIds: segmentIds,
-      hoveredStationIds: stationIds,
       raised,
       raisedArrows: Boolean(rowRaised),
     });
+    // The outlines fade in and out, as on the System Map.
+    impactHoverFadeRef.current?.setHovered({ segmentIds, stationIds });
 
     const container = containerRef.current;
     if (container) {

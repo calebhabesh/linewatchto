@@ -14,6 +14,7 @@ import {
   updateGeographicStationSelection,
   updateGeographicStationHover,
   createGeographicStationHoverAnimator,
+  createGeographicImpactHoverFade,
   GEOGRAPHIC_STATION_HOVER_EASE_MS,
   updateGeographicImpactSelection,
   updateGeographicSelectionStyling,
@@ -22,6 +23,7 @@ import {
   installTransitLayers,
 } from "../src/components/geographic-map-operations.ts";
 import { getGeographicMapLifecycle } from "../src/app/geographic-lifecycle.ts";
+import { MAP_HOVER_FADE_MS } from "../src/components/map-overlays/hover-fade.ts";
 
 function evaluateOpacity(expression, properties = {}, networkOpacity = 1) {
   const compiled = createExpression(expression, "paint.opacity");
@@ -125,7 +127,7 @@ describe("Geographic map operations", () => {
   });
 
   describe("updateGeographicImpactFeatureState", () => {
-    it("outlines hovered alerts and raises one, with its arrows in place of the drawn ones, by feature state alone", () => {
+    it("raises one alert, with its arrows in place of the drawn ones, by feature state alone", () => {
       const states = [];
       let cleared = [];
       const mockMap = {
@@ -148,11 +150,11 @@ describe("Geographic map operations", () => {
         ] },
       };
       updateGeographicImpactFeatureState(mockMap, data, {
-        hoveredSegmentIds: ["a"], hoveredStationIds: [], raised: { kind: "planned-closure", id: "pc" }, raisedArrows: true,
+        raised: { kind: "planned-closure", id: "pc" }, raisedArrows: true,
       });
       assert.deepEqual(cleared, ["transit-impacts", "transit-impact-stations", "transit-impact-arrows"]);
       assert.deepEqual(states, [
-        { source: "transit-impacts", id: "a", state: { hovered: true, raised: "planned-closure" } },
+        { source: "transit-impacts", id: "a", state: { raised: "planned-closure" } },
         { source: "transit-impact-stations", id: "union", state: { raised: "planned-closure" } },
         // On the raised alert's segment only: its arrows show, the drawn alert's hide.
         { source: "transit-impact-arrows", id: "a-0", state: { shown: false } },
@@ -162,13 +164,13 @@ describe("Geographic map operations", () => {
       // A selection is raised too, but its arrows are already the defaults; nothing raised clears all.
       states.length = 0;
       updateGeographicImpactFeatureState(mockMap, data, {
-        hoveredSegmentIds: [], hoveredStationIds: [], raised: { kind: "suspension", id: "sus" }, raisedArrows: false,
+        raised: { kind: "suspension", id: "sus" }, raisedArrows: false,
       });
       assert.deepEqual(states.map(({ id, state }) => [id, state]), [["a", { raised: "suspension" }], ["b", { raised: "suspension" }]]);
       states.length = 0;
       cleared = [];
       updateGeographicImpactFeatureState(mockMap, data, {
-        hoveredSegmentIds: [], hoveredStationIds: [], raised: null, raisedArrows: false,
+        raised: null, raisedArrows: false,
       });
       assert.equal(cleared.length, 3);
       assert.deepEqual(states, []);
@@ -495,6 +497,83 @@ describe("Geographic map operations", () => {
       assert.equal(states.get("laird"), 1);
       animator.setHovered(null);
       assert.equal(states.get("laird"), 0);
+    });
+  });
+
+  describe("createGeographicImpactHoverFade", () => {
+    const setup = (reducedMotion = false) => {
+      let time = 0;
+      const frames = [];
+      const states = new Map();
+      const map = {
+        getSource: () => ({}),
+        setFeatureState: ({ source, id }, { hover }) => states.set(`${source}:${id}`, hover),
+      };
+      const fade = createGeographicImpactHoverFade(map, {
+        reducedMotion: () => reducedMotion,
+        now: () => time,
+        requestFrame: (callback) => frames.push(callback),
+        cancelFrame: () => {},
+      });
+      const advance = (ms) => {
+        time += ms;
+        frames.splice(0).forEach((callback) => callback(time));
+      };
+      return { fade, states, advance, frames };
+    };
+    const segment = (id) => `transit-impacts:${id}`;
+
+    it("fades hovered outlines in and out over the System Map's timing, crossfading between alerts", () => {
+      const { fade, states, advance, frames } = setup();
+      fade.setHovered({ segmentIds: ["a", "b"], stationIds: ["union"] });
+      advance(MAP_HOVER_FADE_MS / 4);
+      const early = states.get(segment("a"));
+      assert.ok(early > 0 && early < 1, "fading in");
+      assert.equal(states.get("transit-impact-stations:union"), early, "stations fade with their segments");
+      advance(MAP_HOVER_FADE_MS);
+      assert.equal(states.get(segment("a")), 1);
+      assert.equal(frames.length, 0, "no frames once settled");
+
+      // A chooser row moving to another alert: "b" stays, "a" fades out as "c" fades in.
+      fade.setHovered({ segmentIds: ["b", "c"], stationIds: [] });
+      advance(MAP_HOVER_FADE_MS / 2);
+      const out = states.get(segment("a"));
+      const into = states.get(segment("c"));
+      assert.ok(out > 0 && out < 1 && into > 0 && into < 1);
+      assert.ok(Math.abs(out + into - 1) < 1e-9, "the two outlines cross over evenly");
+      assert.equal(states.get(segment("b")), 1, "a segment in both stays lit");
+      advance(MAP_HOVER_FADE_MS);
+      assert.equal(states.get(segment("a")), 0);
+      assert.equal(states.get(segment("c")), 1);
+      assert.equal(states.get("transit-impact-stations:union"), 0);
+    });
+
+    it("turns back from where it is, and rewrites its values after the sources' state is cleared", () => {
+      const { fade, states, advance } = setup();
+      fade.setHovered({ segmentIds: ["a"], stationIds: [] });
+      advance(MAP_HOVER_FADE_MS / 2);
+      const midway = states.get(segment("a"));
+      fade.setHovered({ segmentIds: [], stationIds: [] });
+      advance(0);
+      assert.equal(states.get(segment("a")), midway, "no jump when reversed");
+      advance(MAP_HOVER_FADE_MS);
+      assert.equal(states.get(segment("a")), 0);
+
+      fade.setHovered({ segmentIds: ["a"], stationIds: [] });
+      advance(MAP_HOVER_FADE_MS);
+      // updateGeographicImpactFeatureState cleared every feature state; the next update restores the outline.
+      states.clear();
+      fade.setHovered({ segmentIds: ["a"], stationIds: [] });
+      assert.equal(states.get(segment("a")), 1);
+    });
+
+    it("changes at once under reduced motion", () => {
+      const { fade, states, frames } = setup(true);
+      fade.setHovered({ segmentIds: ["a"], stationIds: [] });
+      assert.equal(states.get(segment("a")), 1);
+      fade.setHovered({ segmentIds: [], stationIds: [] });
+      assert.equal(states.get(segment("a")), 0);
+      assert.equal(frames.length, 0);
     });
   });
 
@@ -842,8 +921,19 @@ describe("Geographic map operations", () => {
       assert.equal(paintAt("transit-impacts-raised-planned", "line-opacity", { raised: "planned-closure" }), 1);
       assert.equal(paintAt("transit-impacts-raised-base", "line-opacity", { raised: "planned-closure" }), 1);
       assert.deepEqual(addedLayers.find((l) => l.id === "transit-impacts-raised-planned").paint["line-dasharray"], [2.5, 1.8]);
-      assert.equal(paintAt("transit-impacts-hover-edge", "line-opacity", {}), 0);
-      assert.equal(paintAt("transit-impacts-hover-edge", "line-opacity", { hovered: true }), 1);
+      // Hover outlines draw at their eased `hover` amount (createGeographicImpactHoverFade).
+      for (const layerId of ["transit-impacts-hover-edge", "transit-impacts-hover-core"]) {
+        assert.equal(paintAt(layerId, "line-opacity", {}), 0);
+        assert.equal(paintAt(layerId, "line-opacity", { hover: 0.4 }), 0.4);
+        assert.equal(paintAt(layerId, "line-opacity", { hover: 1 }), 1);
+      }
+      assert.equal(paintAt("transit-station-impacts-hover", "circle-stroke-opacity", {}), 0);
+      assert.equal(paintAt("transit-station-impacts-hover", "circle-stroke-opacity", { hover: 1 }), 0.95);
+      assert.ok(Math.abs(paintAt("transit-station-impacts-hover", "circle-stroke-opacity", { hover: 0.5 }) - 0.475) < 1e-9);
+      // A route's own alert keyline turns from its dark keyline to white as it fades in.
+      const keyline = (hover) => paintAt("transit-commute-impacts-keyline", "line-color", { hover });
+      assert.deepEqual([keyline(0).r, keyline(1).r], [keyline(0).r, 248 / 255]);
+      assert.ok(keyline(0.5).r > keyline(0).r && keyline(0.5).r < keyline(1).r);
       assert.equal(paintAt("transit-station-impacts-raised", "circle-stroke-opacity", { raised: "suspension" }), 0.95);
       // An arrow shows by default only if it is the drawn alert's, unless feature state says otherwise.
       assert.equal(paintAt("transit-impact-arrows", "icon-opacity", {}, { isDefault: false, isSelected: false }), 0);

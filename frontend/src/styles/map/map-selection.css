@@ -5,16 +5,18 @@
 
 /* Every line alert has a hover copy and outline on both maps. Idle copies
    stay out of rendering: `opacity: 0` or `visibility: hidden` would still
-   paint their glyphs on every pan frame, and Chromium gives each fading SVG
-   element its own GPU layer, sized in the map's SVG units (about 17000 x 9000
-   on GO/UP). They appear and disappear without a fade
-   (map-renderer-parity.md rule 5). */
+   paint their glyphs on every pan frame. They fade in and out by an inline
+   opacity written each frame (hover-fade.ts), never a CSS transition or
+   animation: Chromium gives an SVG element with a running opacity animation
+   its own GPU layer, sized in the map's SVG units (about 17000 x 9000 on
+   GO/UP), which overflowed tile memory (map-renderer-parity.md rule 5). A
+   copy fading out stays displayed until its fade ends. */
 .map-impact-hover-foreground {
   display: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .map-impact-hover-foreground[data-map-impact-hovered="true"] {
+  .map-impact-hover-foreground:is([data-map-impact-hovered="true"], [data-map-hover-fading]) {
     display: inline;
   }
 }
@@ -29,7 +31,7 @@
 /* Chooser and badge previews outline the previewed alerts as one shape and
    leave their artwork in its resting order. It stays put while the map moves,
    with its glow dropped during gestures, so panning with the chooser open does
-   not blink it. */
+   not blink it. It fades like a hover outline (preview-outline.ts). */
 .map-impact-preview-outline {
   display: none;
   pointer-events: none;

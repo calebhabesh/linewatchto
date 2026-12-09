@@ -110,6 +110,9 @@
   filter: none !important;
 }
 
+/* A station alert's hover ring fades with line alert hover outlines: the
+   same 160 ms ease-out (MAP_HOVER_FADE_MS, mapHoverFadeEase in hover-fade.ts),
+   so a hover moving between alerts crossfades as one. */
 .station-impact-hover-priority {
   fill: rgb(var(--station-selection-accent-rgb) / 18%);
   opacity: 0;
@@ -117,8 +120,8 @@
   stroke: var(--station-selection-accent);
   stroke-width: calc(9px * var(--map-overlay-unit, 1));
   transition:
-    opacity 70ms ease-out,
-    visibility 0s linear 70ms;
+    opacity 160ms cubic-bezier(0.33, 1, 0.68, 1),
+    visibility 0s linear 160ms;
 }
 
 @media (hover: hover) and (pointer: fine) {
