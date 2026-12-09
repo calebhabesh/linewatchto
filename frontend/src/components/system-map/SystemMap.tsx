@@ -53,7 +53,6 @@ import { MapTrainMarkerLayer } from "../map-overlays/TrainMarkerLayer";
 import { installMapHoverController, type MapHoverController } from "../map-overlays/map-hover-controller";
 import { subscribePanelImpactHover } from "../map-overlays/panel-impact-hover";
 import { mapOverlayUnitStyle } from "../map-overlays/overlay-plane";
-import { useMapPulseSync } from "../map-overlays/pulse-sync";
 import {
   LINE_ALERT_INTRO_SCOPE,
   OTHER_SELECTION_INTRO_SCOPE,
@@ -646,17 +645,6 @@ function SystemMapComponent({
     recenterSignal,
     zoomInSignal,
     zoomOutSignal,
-  });
-
-  // A commute preview and a selected station pulse on one clock.
-  const pulseSignature = useMemo(() => [
-    ...lineAlerts.map((alert) => `${alert.key}:${Boolean(alert.exiting)}`),
-    "",
-    ...stationAlerts.map((alert) => `${alert.key}:${Boolean(alert.exiting)}`),
-  ].join("|"), [lineAlerts, stationAlerts]);
-  useMapPulseSync(rootRef, {
-    paused: mapEffectMotionPaused,
-    signature: `${isMapActive}:${artwork ? "ready" : ""}:${commutePreview?.pathD ? "commute" : ""}::${pulseSignature}`,
   });
 
   // Alert hover, chooser rows and group previews: the shared controller.

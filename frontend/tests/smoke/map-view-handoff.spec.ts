@@ -315,12 +315,13 @@ test.describe("System Map and Map View switch", () => {
       numbers(reframed).forEach((value, index) => expect(Math.abs(value - numbers(framed)[index])).toBeLessThan(2));
     });
 
-    test("the selection pulses on without the fast flash, in both directions", async ({ page }) => {
+    test("the selection carries over still, without the fast flash, in both directions", async ({ page }) => {
       await selectAlert(page);
       await switchView(page, "geographic");
       const frames = await switchView(page, "diagram");
       const animations = new Set(frames.flatMap((frame) => frame.animations));
-      expect([...animations]).toEqual(["map-selection-path-breathe"]);
+      // It rests: nothing animates at rest (map-renderer-parity.md rule 6).
+      expect([...animations]).toEqual([]);
       // A selection made here still flashes.
       await viewAlert(page, otherAlertId).click();
       await expect.poll(() => page.locator(`[data-system-map=ttc] .map-selection-attention`).evaluateAll((elements) => elements

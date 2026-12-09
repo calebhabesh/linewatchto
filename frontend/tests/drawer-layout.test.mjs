@@ -105,12 +105,10 @@ describe("floating menu layout", () => {
     assert.match(globalCss, /\.mobile-legend-route-badge--compact\s*\{[^}]*--mobile-legend-outline-width:\s*2\.25px[^}]*height:\s*28px[^}]*width:\s*28px/s);
     assert.match(globalCss, /\.mobile-legend-route-badge--expanded\s*\{[^}]*--mobile-legend-outline-width:\s*2\.25px[^}]*height:\s*24px[^}]*width:\s*24px/s);
     assert.match(globalCss, /\.mobile-legend-route-badge--regional\s*\{[^}]*background:\s*linear-gradient\(var\(--mobile-legend-ring-color\)[^}]*border:\s*var\(--mobile-legend-outline-width\) solid transparent[^}]*border-radius:\s*5px !important[^}]*height:\s*var\(--mobile-regional-badge-size, 24px\) !important[^}]*width:\s*var\(--mobile-regional-badge-size, 24px\) !important/s);
-    assert.match(globalCss, /\.mobile-legend-route-badge\.service-tone-affected::after\s*\{[^}]*legend-badge-inner-red-flash/s);
+    // An affected badge shows its red ring, still: no flash or pulse runs without end.
+    assert.doesNotMatch(globalCss, /\.mobile-legend-route-badge[^{]*\{[^}]*animation:[^;}]*infinite/s);
     assert.match(globalCss, /\.mobile-legend-route-badge--regional > img\.transit-line-badge\s*\{[^}]*border-radius:\s*3px !important[^}]*height:\s*100% !important[^}]*outline:\s*none !important[^}]*width:\s*100% !important/s);
-    assert.match(globalCss, /@keyframes mobile-legend-badge-pulse/);
     assert.match(globalCss, /\.mobile-legend-route-badge--ttc\s*\{[^}]*linear-gradient\(var\(--mobile-legend-badge-fill-color\)[^}]*linear-gradient\(var\(--mobile-legend-ring-color\)[^}]*border-box[^}]*border:\s*var\(--mobile-legend-outline-width\) solid transparent/s);
-    assert.match(globalCss, /\.mobile-legend-route-badge--regional\.service-tone-affected::after\s*\{[^}]*border-radius:\s*3px/s);
-    assert.match(globalCss, /@keyframes legend-badge-inner-red-flash\s*\{[^}]*opacity/s);
     assert.match(globalCss, /\.mobile-legend-line-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto 13px[^}]*padding:\s*0 7px/s);
     assert.match(globalCss, /\.mobile-legend-line-name\s*\{[^}]*font-size:\s*10px[^}]*margin-left:\s*1px/s);
     assert.match(globalCss, /\.mobile-legend-route-badge \.mobile-legend-route-number\s*\{[^}]*font-variant-numeric:\s*lining-nums tabular-nums[^}]*height:\s*100%[^}]*justify-content:\s*center[^}]*text-align:\s*center[^}]*width:\s*100%/s);
@@ -141,7 +139,8 @@ describe("floating menu layout", () => {
   it("keeps the map first while exposing floating submenu states", () => {
     assert.match(shellSource, /type ActiveView = "map" \| "search" \| "status" \| "line-impacts" \| "alerts" \| "delays" \| "reduced-speed-zones" \| "closures" \| "commutes" \| "notifications" \| "analytics" \| "more"/);
     assert.match(globalCss, /@keyframes menu-border-pulse/);
-    assert.match(globalCss, /animation:\s*menu-border-pulse 2\.8s cubic-bezier\(0\.4, 0, 0\.2, 1\) infinite/);
+    // Two pulses on load, then still (never without end).
+    assert.match(globalCss, /animation:\s*menu-border-pulse 2\.8s cubic-bezier\(0\.4, 0, 0\.2, 1\) 2;/);
     assert.match(shellSource, /Floating Submenus/);
     assert.match(shellSource, /activeView === "alerts"/);
     assert.match(shellSource, /activeView === "delays"/);

@@ -145,6 +145,10 @@ export function useEstimatedTrains({
       || estimatedTrainRequestState === "reconnecting"
       || (estimatedTrainSnapshot.availability !== "disabled"
         && estimatedTrainSnapshot.availability !== "unavailable"));
+  // The pending spinner turns only while a request is in flight: waiting for
+  // markers or reconnecting can last indefinitely, and nothing on the page
+  // animates without end (map-renderer-parity.md rule 6).
+  const estimatedTrainLoading = estimatedTrainDisplayPending && estimatedTrainRequestState === "loading";
   const estimatedTrainPendingLabel = estimatedTrainRequestState === "reconnecting"
     ? "Estimated train markers reconnecting"
     : "Waiting for estimated train markers";
@@ -155,6 +159,7 @@ export function useEstimatedTrains({
     estimatedTrainStatusLabel,
     estimatedTrainControlUnavailableReason,
     estimatedTrainDisplayPending,
+    estimatedTrainLoading,
     estimatedTrainPendingLabel,
   };
 }

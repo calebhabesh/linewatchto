@@ -75,7 +75,8 @@ describe("mobile bottom sheet UX", () => {
     assert.match(globalCss, /\.mobile-service-sheet-recessed-badge\s*\{[^}]*min-width:/s);
     assert.match(globalCss, /\.mobile-service-sheet-badge-icon/);
     assert.match(globalCss, /\.mobile-service-sheet-led-jewel/);
-    assert.match(globalCss, /recessed-led-glow/);
+    // The LED is lit but still: its glow once pulsed forever (map-renderer-parity.md rule 6).
+    assert.doesNotMatch(globalCss, /recessed-led-glow/);
     assert.match(globalCss, /\.mobile-map-recenter-btn\s*\{[^}]*width:\s*var\(--mobile-top-action-button-size\)/s);
     assert.match(globalCss, /\.mobile-map-zoom-capsule\s*\{[^}]*width:\s*var\(--mobile-top-action-button-size\)/s);
     assert.match(globalCss, /\.mobile-map-controls-group\s*\{[^}]*position:\s*fixed/s);

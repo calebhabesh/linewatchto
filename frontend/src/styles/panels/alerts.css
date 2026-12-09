@@ -890,7 +890,6 @@
   width: 7px;
   background: var(--danger);
   box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25);
-  animation: live-signal-dot-pulse 2.1s ease-in-out infinite;
 }
 
 .planned-progress.is-tone-limited-service .planned-progress-live-dot {
@@ -1060,10 +1059,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .planned-progress-live-dot {
-    animation: none;
-  }
-
   .planned-progress-bar-fill,
   .planned-progress-step-bar {
     transition: none;

@@ -34,19 +34,19 @@ export const LINE_ALERT_INTRO_SCOPE = ".asset-alert-path.map-selection-attention
 /** Every other selection overlay's intro (station markers and rings). */
 export const OTHER_SELECTION_INTRO_SCOPE = ".map-selection-attention:not(.asset-alert-path)";
 
-/** Longest an intro may take before breathing starts anyway (a long gesture holds it). */
+/** Longest an intro may take before it counts as finished anyway (a long gesture holds it). */
 const MAP_SELECTION_INTRO_LIMIT_MS = 15_000;
 
 /**
  * Both maps' selection intro: the flash plays when `key` changes, then the
- * selection breathes. The intro ends when its CSS animation finishes, so a
+ * selection holds still. The intro ends when its CSS animation finishes, so a
  * pan or zoom, which pauses selection animations, delays it rather than
  * cutting it short. With nothing animating (reduced motion, mobile
  * performance mode) it ends after `MAP_SELECTION_INTRO_MS`. Returns whether
  * the intro has finished; `onComplete` runs once when it does.
  *
  * A map that mounts with a selection `introduced` elsewhere (the Map View, before
- * a switch) plays no intro for it: it breathes from the start.
+ * a switch) plays no intro for it: it rests from the start.
  */
 export function useMapSelectionIntro(
   key: string | null,
@@ -109,7 +109,7 @@ export function useMapSelectionIntro(
       }, () => undefined);
       window.clearTimeout(timer);
       timer = window.setTimeout(complete, MAP_SELECTION_INTRO_LIMIT_MS);
-      // A remounted overlay cancels its animation; the selection then breathes.
+      // A remounted overlay cancels its animation; the selection then rests.
       void Promise.all(intros.map((animation) => animation.finished)).then(complete, complete);
     });
     return () => {

@@ -3,11 +3,9 @@
 import { ConstellationBackground } from "./ConstellationBackground";
 
 export function DynamicBackground({
-  reducedMotion,
   isDark,
   disabled = false,
 }: {
-  reducedMotion: boolean;
   isDark: boolean;
   disabled?: boolean;
 }) {
@@ -25,7 +23,7 @@ export function DynamicBackground({
 
   return (
     <div aria-hidden="true" className={backdropClassName}>
-      <ConstellationBackground interactive={!reducedMotion} isDark={isDark} />
+      <ConstellationBackground isDark={isDark} />
     </div>
   );
 }

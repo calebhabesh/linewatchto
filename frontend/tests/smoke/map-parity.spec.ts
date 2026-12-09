@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { NetworkId } from "../../src/app/dashboard-contract";
 import { MAP_MANIFESTS, NETWORK_MAPS } from "../../src/app/map-manifests";
 import { regionalStationSummaries } from "../../src/app/regional-data";
-import { installRippleScenario } from "./glyph-ripple-scenarios";
 import { installDismissedTransientUi, setStubMode } from "./test-support";
 
 /*
@@ -290,15 +289,14 @@ async function openCommutes(page: Page) {
   await page.locator('.desktop-nav-rail [data-dest="commutes"]').click();
 }
 
-/** The fast flash is playing on these overlays, then they settle into breathing. */
-async function expectFlashThenBreathe(page: Page, selector: string) {
+/** The selection flashes once, then rests still: nothing animates at rest (map-renderer-parity.md rule 6). */
+async function expectFlashThenRest(page: Page, selector: string) {
   const animations = () => page.locator(selector).evaluateAll((elements) => elements.flatMap((element) => element.getAnimations())
     .filter((animation) => animation.playState === "running")
     .map((animation) => (animation as CSSAnimation).animationName));
   await expect.poll(async () => (await animations()).some((name) => /^map-selection-(path|station)-intro$/.test(name)), { timeout: 4_000, intervals: [50] }).toBe(true);
   await expect(page.locator(selector).first()).toHaveClass(/selection-intro-complete/, { timeout: 4_000 });
-  expect((await animations()).every((name) => name.endsWith("-breathe"))).toBe(true);
-  expect(await animations()).not.toEqual([]);
+  expect(await animations()).toEqual([]);
 }
 
 const selectedEmphasis = (page: Page, id?: string) =>
@@ -309,26 +307,6 @@ function stationTargetIds(page: Page, network: NetworkId) {
   return page.evaluate((selector) => [...new Set(
     [...document.querySelectorAll<SVGElement>(`${selector} .station-hit-target`)].map((target) => target.dataset.stationId ?? ""),
   )].sort(), viewportSelector(network));
-}
-
-/** Pixels whose colour changed strongly (RGB channels differ by over 96 in all) between two screenshots. */
-function strongPixelChanges(page: Page, before: Buffer, after: Buffer) {
-  return page.evaluate(async (images) => {
-    const pixels = async (base64: string) => {
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
-      context.drawImage(bitmap, 0, 0);
-      return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
-    };
-    const [a, b] = await Promise.all(images.map(pixels));
-    let changed = 0;
-    for (let index = 0; index < a.length; index += 4) {
-      const difference = Math.abs(a[index] - b[index]) + Math.abs(a[index + 1] - b[index + 1]) + Math.abs(a[index + 2] - b[index + 2]);
-      if (difference > 96) changed += 1;
-    }
-    return changed;
-  }, [before.toString("base64"), after.toString("base64")]);
 }
 
 /**
@@ -444,7 +422,7 @@ for (const network of MAPS) {
       test("moving the selection to another alert replays the fast intro on the new alert's flash", async ({ page }) => {
         // The intro key used to switch as soon as the selection did, while the
         // previous alert's flash was still drawn; that flash finished the new
-        // key's intro and the new alert went straight to breathing.
+        // key's intro and the new alert went straight to rest.
         await openMap(page, network);
         const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
         const choose = async (index: number) => {
@@ -702,33 +680,6 @@ for (const network of MAPS) {
       });
     });
 
-    test.describe("glyph ripple", () => {
-      test.skip(({ isMobile }) => isMobile, "desktop motion and mouse hover");
-      // The service worker would answer the dashboard request before the route.
-      test.use({ serviceWorkers: "block", viewport: { width: 2048, height: 1164 } });
-
-      test("a hovered one-way alert's arrows keep rippling under its hover copy", async ({ page }) => {
-        await installRippleScenario(page, network, "rsz-one-way");
-        await page.addInitScript(() => localStorage.setItem("linewatch-estimated-trains-enabled-v1", "false"));
-        await openMap(page, network);
-        const alert = await alertPoint(page, network, { clearOfStations: true });
-        await page.mouse.move(alert.x, alert.y);
-        await expect(page.locator(
-          `.map-impact-hover-foreground[data-map-hover-impact-id="${alert.id}"][data-map-impact-hovered="true"] > use`,
-        ).first()).toBeAttached();
-        // The copy covers the alert, but the arrows under its tube show
-        // through faintly, so a copy whose arrows stopped still changes a few
-        // pixels a little (at most 20 here). Rippling arrows swell and darken
-        // under the pointer: dozens change a lot (about 60 on TTC, 110 on GO/UP).
-        const clip = { x: alert.x - 64, y: alert.y - 64, width: 128, height: 128 };
-        const first = await page.screenshot({ clip });
-        await expect.poll(
-          async () => strongPixelChanges(page, first, await page.screenshot({ clip })),
-          { timeout: 6_000, intervals: [150] },
-        ).toBeGreaterThanOrEqual(40);
-      });
-    });
-
     test.describe("commute preview", () => {
       test.skip(({ isMobile }) => isMobile, "desktop sign-in path");
       // The service worker would answer the commutes request before the route.
@@ -751,7 +702,7 @@ for (const network of MAPS) {
         await expect(preview).toHaveCount(0);
       });
 
-      test("a commute's View Alert flashes the alert over its route, then breathes, each time", async ({ page }) => {
+      test("a commute's View Alert flashes the alert over its route, then rests, each time", async ({ page }) => {
         // The route used to replace the selection's flash with a still copy.
         const alert = network === "ttc"
           ? { id: "stub-alert-line-1", title: "Suspension" }
@@ -763,7 +714,7 @@ for (const network of MAPS) {
         const flash = `[data-network-map-layer="${network}"] [data-selected-impact-emphasis="${alert.id}"]`;
         for (let visit = 0; visit < 2; visit += 1) {
           await view.click();
-          await expectFlashThenBreathe(page, flash);
+          await expectFlashThenRest(page, flash);
           // Route, then the alert's own artwork, then its flash.
           expect(await page.locator(flash).first().evaluate((element, id) => {
             const layer = element.closest("[data-network-map-layer]")!;
@@ -845,7 +796,7 @@ for (const network of MAPS) {
           await openMap(page, network);
           await openCommutes(page);
           await page.getByRole("button", { name: new RegExp(`^View .* on the map for ${commute}$`) }).first().click();
-          await expectFlashThenBreathe(page, `[data-station-impact-selection-id="${id}"]`);
+          await expectFlashThenRest(page, `[data-station-impact-selection-id="${id}"]`);
         });
       }
     });

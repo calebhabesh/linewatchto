@@ -216,15 +216,6 @@
   filter: none;
 }
 
-@keyframes train-spinner-rotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ============================================================
    Menu Action Rows & Top Chrome Active Page State
    ============================================================ */

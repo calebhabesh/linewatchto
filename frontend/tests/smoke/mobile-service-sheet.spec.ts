@@ -213,17 +213,18 @@ for (const preference of ["system", "app"] as const) {
   });
 }
 
-test("mobile constellation does not redraw continuously", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
+test("the constellation draws once and stays still", async ({ page }) => {
+  // Desktop once redrew it 20 times a second, drifting after the pointer
+  // (map-renderer-parity.md rule 6). Each draw starts with setTransform.
   await installDismissedTransientUi(page);
   await page.addInitScript(() => {
-    const original = CanvasRenderingContext2D.prototype.clearRect;
-    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    const original = CanvasRenderingContext2D.prototype.setTransform;
+    CanvasRenderingContext2D.prototype.setTransform = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof original>) {
       if (this.canvas.classList.contains("constellation-background-canvas")) {
         this.canvas.dataset.testDraws = String(Number(this.canvas.dataset.testDraws ?? 0) + 1);
       }
       return original.apply(this, args);
-    };
+    } as typeof original;
   });
   await page.goto("/");
   const canvas = page.locator(".constellation-background-canvas");
@@ -231,27 +232,10 @@ test("mobile constellation does not redraw continuously", async ({ page, isMobil
   await expect(canvas).toHaveAttribute("data-test-draws", /[1-9]/);
   await page.waitForTimeout(300);
   const draws = await canvas.getAttribute("data-test-draws");
-  await page.waitForTimeout(500);
+  await page.mouse.move(200, 200);
+  await page.mouse.move(400, 300, { steps: 10 });
+  await page.waitForTimeout(800);
   expect(await canvas.getAttribute("data-test-draws")).toBe(draws);
-});
-
-test("sheet dragging pauses decorative loops and resumes them after settling", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
-  await installDismissedTransientUi(page);
-  await page.goto("/");
-  await expect(page.locator(".mobile-service-sheet")).toBeVisible();
-  await page.locator(".mobile-bottom-nav").evaluate(element => {
-    const effect = element.animate([{ opacity: .99 }, { opacity: 1 }], { duration: 1000, iterations: Infinity });
-    effect.id = "test-decoration";
-  });
-  const state = () => page.evaluate(() => document.getAnimations().find(animation => animation.id === "test-decoration")?.playState);
-  const handle = (await page.getByRole("button", { name: "Expand service sheet" }).boundingBox())!;
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + 10);
-  await page.mouse.down();
-  await expect.poll(state).toBe("paused");
-  await page.mouse.move(handle.x + handle.width / 2, handle.y - 200, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(state).toBe("running");
 });
 
 for (const saved of ["overview", "halfway", "expanded", "invalid", null]) {

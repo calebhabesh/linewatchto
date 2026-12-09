@@ -686,11 +686,6 @@
     opacity: 1;
   }
 
-  @keyframes peek-live-pulse {
-    0%, 100% { opacity: 0.85; }
-    50% { opacity: 0.25; }
-  }
-
   /* Symmetrical 2x2 Grid of Alert Badges (sleek smaller pill badges with prominent text) */
   .mobile-status-peek-counts {
     display: grid;

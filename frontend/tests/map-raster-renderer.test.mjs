@@ -68,7 +68,7 @@ describe("stable raster map renderer", () => {
     );
     assert.match(map, /mapEffectMotionPaused = reducedMotion \|\| !pageVisible/);
     assert.match(map, /animate=\{!mapEffectMotionPaused\}/);
-    assert.match(map, /useMapPulseSync\(rootRef, \{\s*paused: mapEffectMotionPaused/);
+    assert.doesNotMatch(map, /useMapPulseSync/);
     // Ready once every plane the manifest lists has decoded (TTC also has line badges).
     assert.match(map, /manifest\.rasterPlanes\.every\(\(plane\) => readyRasterPlanes\.has\(`\$\{rasterVariantKey\}:\$\{plane\}`\)\)/);
     assert.match(map, /\{overPlanes\.map\(renderRasterPlane\)\}/);

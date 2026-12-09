@@ -9,11 +9,10 @@ import {
   ATTENTION_STATIC_WIDTH_MULTIPLIER,
   ATTENTION_TROUGH_OPACITY,
   ATTENTION_PEAK_OPACITY,
-  ATTENTION_BREATHE_HIGH_OPACITY,
 } from "../src/app/geographic-selection-attention.ts";
 
 test("Geographic Selection Attention Controller", async (t) => {
-  await t.test("intro eases in, flashes three times in full, then eases into the 1.2s alternate breathe", () => {
+  await t.test("intro eases in, flashes three times in full, then rests still with no frame loop", () => {
     const attention = new GeographicSelectionAttention();
     const t0 = 1000;
 
@@ -39,16 +38,16 @@ test("Geographic Selection Attention Controller", async (t) => {
     }
     for (let at = 0; at < 5000; at += 50) assert.equal(attention.computeFrame(t0 + at).widthMultiplier, 1, `${at}ms`);
 
-    // The last flash falls all the way, then the breathe eases up from the trough.
+    // The last flash settles on the still highlight Reduce Animations shows,
+    // and the frame loop stops: nothing animates at rest (map-renderer-parity.md rule 6).
     assert.equal(ATTENTION_INTRO_DURATION_MS, 2000);
-    const frameBreatheStart = attention.computeFrame(t0 + ATTENTION_INTRO_DURATION_MS);
-    assert.equal(frameBreatheStart.state, "breathe");
-    assert.equal(frameBreatheStart.opacity, ATTENTION_TROUGH_OPACITY);
-    assert.ok(attention.computeFrame(t0 + ATTENTION_INTRO_DURATION_MS + 100).opacity < 0.42, "breathe starts gently");
-
-    const frameBreathePeak = attention.computeFrame(t0 + ATTENTION_INTRO_DURATION_MS + 1200);
-    assert.equal(frameBreathePeak.state, "breathe");
-    assert.equal(frameBreathePeak.opacity, ATTENTION_BREATHE_HIGH_OPACITY);
+    for (const at of [ATTENTION_INTRO_DURATION_MS, ATTENTION_INTRO_DURATION_MS + 1200, 60_000]) {
+      const frame = attention.computeFrame(t0 + at);
+      assert.equal(frame.state, "rest", `${at}ms`);
+      assert.equal(frame.active, false, `${at}ms`);
+      assert.equal(frame.opacity, ATTENTION_STATIC_OPACITY, `${at}ms`);
+      assert.equal(frame.widthMultiplier, ATTENTION_STATIC_WIDTH_MULTIPLIER, `${at}ms`);
+    }
   });
 
   await t.test("every intro step is small, so the cadence never jumps", () => {
@@ -77,12 +76,13 @@ test("Geographic Selection Attention Controller", async (t) => {
     assert.equal(started.opacity, 0);
   });
 
-  await t.test("a selection already introduced on the System Map breathes at once", () => {
+  await t.test("a selection already introduced on the System Map rests at once", () => {
     const attention = new GeographicSelectionAttention();
     const frame = attention.requestAttention({ id: "a", generation: 1, introduced: true }, false, 0);
-    assert.equal(frame.state, "breathe");
-    assert.equal(frame.opacity, ATTENTION_TROUGH_OPACITY);
-    assert.equal(attention.requestAttention({ id: "a", generation: 1 }, false, 900).state, "breathe", "a poll keeps it");
+    assert.equal(frame.state, "rest");
+    assert.equal(frame.active, false);
+    assert.equal(frame.opacity, ATTENTION_STATIC_OPACITY);
+    assert.equal(attention.requestAttention({ id: "a", generation: 1 }, false, 900).state, "rest", "a poll keeps it");
     assert.equal(attention.requestAttention({ id: "a", generation: 2 }, false, 1000).state, "intro", "View again flashes");
 
     const still = new GeographicSelectionAttention();
@@ -101,17 +101,17 @@ test("Geographic Selection Attention Controller", async (t) => {
     );
     assert.equal(attention.getState(), "intro");
 
-    // Advance into breathe (after 3000ms)
+    // Advance past the intro (after 3000ms)
     attention.computeFrame(t0 + 3000);
-    assert.equal(attention.getState(), "breathe");
+    assert.equal(attention.getState(), "rest");
 
-    // Same-key background poll: same ID, same generation -> MUST preserve breathe state
+    // Same-key background poll: same ID, same generation -> MUST keep it resting
     attention.requestAttention(
       { id: "alert-1", kind: "delay", generation: 1, hasCameraFlight: false },
       false,
       t0 + 3500,
     );
-    assert.equal(attention.getState(), "breathe", "Background poll must preserve ongoing breathe state");
+    assert.equal(attention.getState(), "rest", "Background poll must not replay the intro");
 
     // Same-alert re-selection: same ID, but generation incremented -> MUST restart intro
     attention.requestAttention(
@@ -163,12 +163,12 @@ test("Geographic Selection Attention Controller", async (t) => {
       t0,
     );
     // The controller has no gesture hooks: frames during and after a pan or
-    // zoom follow the same clock, so the intro ends into breathe on time.
+    // zoom follow the same clock, so the intro ends and rests on time.
     assert.equal(typeof attention.onUserGestureStart, "undefined");
     assert.equal(attention.computeFrame(t0 + 500).opacity, ATTENTION_PEAK_OPACITY);
     const afterIntro = attention.computeFrame(t0 + 3000);
-    assert.equal(afterIntro.state, "breathe");
-    assert.equal(afterIntro.active, true);
+    assert.equal(afterIntro.state, "rest");
+    assert.equal(afterIntro.active, false);
   });
 
   await t.test("reduced-motion, motion-paused, hidden-document, and mobile-performance fallback to static halo", () => {
@@ -194,11 +194,11 @@ test("Geographic Selection Attention Controller", async (t) => {
     assert.equal(frameLater.opacity, ATTENTION_STATIC_OPACITY);
   });
 
-  await t.test("linked planned/current hop keeps breathing instead of replaying the intro", () => {
+  await t.test("linked planned/current hop keeps resting instead of replaying the intro", () => {
     const attention = new GeographicSelectionAttention();
     const t0 = 1000;
     attention.requestAttention({ id: "parent", kind: "planned-closure", generation: 1 }, false, t0);
-    assert.equal(attention.computeFrame(t0 + ATTENTION_INTRO_DURATION_MS + 100).state, "breathe");
+    assert.equal(attention.computeFrame(t0 + ATTENTION_INTRO_DURATION_MS + 100).state, "rest");
 
     const hopAt = t0 + ATTENTION_INTRO_DURATION_MS + 500;
     const hop = attention.requestAttention(
@@ -206,7 +206,7 @@ test("Geographic Selection Attention Controller", async (t) => {
       false,
       hopAt,
     );
-    assert.equal(hop.state, "breathe");
+    assert.equal(hop.state, "rest");
     assert.equal(attention.getSelectionId(), "child");
 
     attention.requestAttention(
@@ -214,8 +214,8 @@ test("Geographic Selection Attention Controller", async (t) => {
       false,
       hopAt + 100,
     );
-    assert.equal(attention.getState(), "breathe", "a hop's flight keeps the cadence, as on the System Map");
-    assert.equal(attention.onCameraFlightEnd(3, hopAt + 900).state, "breathe");
+    assert.equal(attention.getState(), "rest", "a hop's flight keeps it still, as on the System Map");
+    assert.equal(attention.onCameraFlightEnd(3, hopAt + 900).state, "rest");
 
     const unrelated = attention.requestAttention({ id: "other", kind: "suspension", generation: 4 }, false, hopAt + 1000);
     assert.equal(unrelated.state, "intro");

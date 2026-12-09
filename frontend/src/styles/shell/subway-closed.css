@@ -301,20 +301,10 @@
   width: 100%;
 }
 
-@keyframes subtle-glow-pulse {
-  0% {
-    filter: drop-shadow(0 0 15px rgba(216, 227, 240, 0.35)) drop-shadow(0 0 30px rgba(216, 227, 240, 0.18));
-  }
-  50% {
-    filter: drop-shadow(0 0 25px rgba(216, 227, 240, 0.6)) drop-shadow(0 0 50px rgba(216, 227, 240, 0.3));
-  }
-  100% {
-    filter: drop-shadow(0 0 15px rgba(216, 227, 240, 0.35)) drop-shadow(0 0 30px rgba(216, 227, 240, 0.18));
-  }
-}
-
+/* A still glow: the closed screen can stay up all night, and a pulsing
+   drop-shadow repainted it on every display frame. */
 .subway-closed-icon-shell img {
-  animation: subtle-glow-pulse 4s ease-in-out infinite;
+  filter: drop-shadow(0 0 15px rgba(216, 227, 240, 0.35)) drop-shadow(0 0 30px rgba(216, 227, 240, 0.18));
   height: 112px;
   width: 112px;
 }

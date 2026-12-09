@@ -4,11 +4,12 @@ import { formatResumeDuration, type SubwayOperatingState } from "./subway-hours.
 import type { RegionalRailOperatingState } from "./regional-rail-hours.ts";
 
 // Connection and operating-hours notices shown by the desktop sidebar and the
-// mobile status peek. Both surfaces use the same wording and priority.
+// mobile status peek. Both surfaces use the same wording and priority. A
+// connection notice can stay up through an outage, so it carries no spinner:
+// nothing on the page animates without end (map-renderer-parity.md rule 6).
 
 export type ServiceConnectionNotice = {
   message: string;
-  showSpinner: boolean;
   snapshot?: true;
   hasSavedSnapshot?: boolean;
   reason?: "offline" | "reconnecting" | "stale" | "refreshing";
@@ -31,13 +32,11 @@ export function serviceConnectionNotice({
   availability,
   requestState,
   snapshotClock,
-  offline,
 }: {
   snapshot: DashboardData["snapshot"];
   availability: DashboardData["availability"];
   requestState: "ready" | "reconnecting" | "source-unavailable";
   snapshotClock: number;
-  offline: boolean;
 }): ServiceConnectionNotice | null {
   if (snapshot?.reason === "refreshing") return null;
   if (snapshot) {
@@ -45,23 +44,20 @@ export function serviceConnectionNotice({
       snapshot: true,
       hasSavedSnapshot: snapshot.savedAt !== null,
       message: snapshotNotice(snapshot, snapshotClock),
-      // Unavailable source data is not a connection attempt; no reconnect spinner.
-      showSpinner: !offline && requestState !== "source-unavailable",
       reason: snapshot.reason,
     };
   }
   if (requestState === "reconnecting") {
     return {
       message: "Connection issue — Showing cached snapshot",
-      showSpinner: true,
       reason: "reconnecting",
     };
   }
   if (availability === "degraded") {
-    return { message: "Source refresh issue — Showing last successful update", showSpinner: false };
+    return { message: "Source refresh issue — Showing last successful update" };
   }
   if (availability === "unavailable") {
-    return { message: "Service unavailable — Showing fallback data", showSpinner: false };
+    return { message: "Service unavailable — Showing fallback data" };
   }
   return null;
 }

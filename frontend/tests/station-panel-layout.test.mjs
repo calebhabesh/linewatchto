@@ -69,11 +69,12 @@ describe("station detail panel layout", () => {
     assert.match(panelSource, /data-arrivals-subway-closed=\{subwayClosed \? "true" : undefined\}/);
     assert.match(panelSource, /<StationDisruptionSummary[\s\S]*?badges=\{disruptionGroups\.map/);
     assert.match(disruptionSummarySource, /Schedule May Be Disrupted/);
-    assert.match(disruptionSummarySource, /<AlertCircle size=\{19\} className="station-banner-heading-icon animate-terminating-blink"/);
+    // Still: the icon blinked forever while a station panel stayed open.
+    assert.match(disruptionSummarySource, /<AlertCircle size=\{19\} className="station-banner-heading-icon"/);
     assert.match(disruptionSummarySource, /badge\.count > 1 &&[\s\S]*?<OverlappingCountBadge/);
     assert.match(panelSource, /station-banner-heading station-access-outage-heading/);
     assert.match(regionalPanelSource, /station-banner-heading station-access-outage-heading/);
-    assert.match(globalCss, /\.animate-terminating-blink\s*\{[^}]*animation:\s*terminating-blink 1\.8s/);
+    assert.doesNotMatch(globalCss, /terminating-blink/);
     assert.match(globalCss, /\.station-access-outage-count\s*\{[^}]*--overlapping-count-font-size:\s*11px;/);
     assert.match(globalCss, /\.station-search-outage-count\s*\{[^}]*--overlapping-count-font-size:\s*10px;/);
     assert.match(panelSource, /data-arrivals-disrupted/);

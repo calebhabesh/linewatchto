@@ -239,41 +239,11 @@
   --desktop-legend-ring-color: #ff334f;
 }
 
-/* Inner red light flash on the entire transit badge area inside the red ring */
-.desktop-legend-route-badge.service-tone-affected::after {
-  animation: legend-badge-inner-red-flash 3.5s ease-in-out infinite;
-  background: radial-gradient(circle at center, #f9385b 0%, #c41d38 100%);
-  border-radius: inherit;
-  content: "";
-  inset: 0;
-  /* Hidden at rest so reduced motion leaves only the red ring, not a solid fill. */
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  z-index: 1;
-}
-
-.desktop-legend-route-badge--regional.service-tone-affected::after {
-  border-radius: 4px;
-}
-
+/* An affected line shows its red ring, still. The inner red flash it once
+   pulsed repainted the page on every display frame (map-renderer-parity.md
+   rule 6). */
 .desktop-legend-route-badge.service-tone-good {
   --desktop-legend-ring-color: #22e37b;
-}
-
-@keyframes legend-badge-inner-red-flash {
-  0% {
-    opacity: 0;
-  }
-  38% {
-    opacity: 0.62;
-  }
-  55% {
-    opacity: 0.62;
-  }
-  80%, 100% {
-    opacity: 0;
-  }
 }
 
 /* ------------------------------------------------------------
@@ -476,7 +446,6 @@
 
   .mobile-legend-route-badge {
     align-items: center;
-    animation: mobile-legend-badge-pulse 3.5s ease-in-out infinite;
     box-shadow: 0 0 3px color-mix(in srgb, var(--mobile-legend-ring-color) 40%, transparent);
     box-sizing: border-box;
     display: flex;
@@ -555,37 +524,8 @@
     --mobile-legend-ring-color: #ff334f;
   }
 
-  /* Inner red light flash on the entire transit badge area inside the red ring */
-  .mobile-legend-route-badge.service-tone-affected::after {
-    animation: legend-badge-inner-red-flash 3.5s ease-in-out infinite;
-    background: radial-gradient(circle at center, #f9385b 0%, #c41d38 100%);
-    border-radius: inherit;
-    content: "";
-    inset: 0;
-    opacity: 0;
-    pointer-events: none;
-    position: absolute;
-    z-index: 1;
-  }
-
-  .mobile-legend-route-badge--regional.service-tone-affected::after {
-    border-radius: 3px;
-  }
-
   .mobile-legend-route-badge.service-tone-good {
     --mobile-legend-ring-color: #22e37b;
-  }
-
-  @keyframes mobile-legend-badge-pulse {
-    0% {
-      box-shadow: 0 0 2.5px color-mix(in srgb, var(--mobile-legend-ring-color) 35%, transparent);
-    }
-    42% {
-      box-shadow: 0 0 7px color-mix(in srgb, var(--mobile-legend-ring-color) 78%, transparent);
-    }
-    75%, 100% {
-      box-shadow: 0 0 2.5px color-mix(in srgb, var(--mobile-legend-ring-color) 35%, transparent);
-    }
   }
 
   /* ------------------------------------------------------------
@@ -701,20 +641,6 @@
       transition-duration: 0.01ms;
       transition-delay: 0ms;
     }
-
-    .desktop-legend-route-badge,
-    .desktop-legend-route-badge.service-tone-affected::after,
-    .mobile-legend-route-badge,
-    .mobile-legend-route-badge.service-tone-affected::after {
-      animation: none;
-    }
-  }
-
-  .motion-paused .desktop-legend-route-badge,
-  .motion-paused .desktop-legend-route-badge.service-tone-affected::after,
-  .motion-paused .mobile-legend-route-badge,
-  .motion-paused .mobile-legend-route-badge.service-tone-affected::after {
-    animation: none;
   }
 }
 

@@ -5,9 +5,8 @@ type Props = SVGProps<SVGSVGElement> & {
 };
 
 /**
- * Animated Radio broadcast signal icon accompanying the LIVE arrival badges.
- * Recreates the Lucide Radio icon geometry with concentric wave arcs that
- * animate an outward-propagating signal wave.
+ * Radio broadcast signal icon accompanying the LIVE arrival badges: the
+ * Lucide Radio icon geometry with concentric wave arcs, drawn still.
  */
 export function LiveSignalIcon({
   size = 15,

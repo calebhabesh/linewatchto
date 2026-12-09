@@ -21,7 +21,7 @@ type StationDisruptionSummaryProps = {
 export function StationDisruptionSummary({ badges, title = "Schedule May Be Disrupted", onJump }: StationDisruptionSummaryProps) {
   const heading = (
     <span className="station-banner-heading station-disruption-heading">
-      <AlertCircle size={19} className="station-banner-heading-icon animate-terminating-blink" aria-hidden="true" />
+      <AlertCircle size={19} className="station-banner-heading-icon" aria-hidden="true" />
       <span>{title}</span>
     </span>
   );

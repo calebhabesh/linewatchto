@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight, Clock3, Loader2, Moon } from "lucide-react";
+import { AlertTriangle, ChevronRight, Clock3, Moon } from "lucide-react";
 import type { ServiceOperatingNotice } from "../app/shell-service-notices";
 
 export type DesktopNotice =
@@ -6,7 +6,6 @@ export type DesktopNotice =
       kind: "connection";
       message: string;
       snapshot?: boolean;
-      showSpinner?: boolean;
     }
   | ServiceOperatingNotice;
 
@@ -24,9 +23,6 @@ export function DesktopNoticeBanner({ notice }: { notice: DesktopNotice }) {
       >
         <AlertTriangle size={13} className="dashboard-availability-notice-icon shrink-0" aria-hidden="true" />
         <span className="mobile-service-sheet-notice-message">{notice.message}</span>
-        {notice.showSpinner !== false && (
-          <Loader2 size={12} className="dashboard-availability-notice-spinner shrink-0" aria-hidden="true" />
-        )}
       </div>
     );
   }

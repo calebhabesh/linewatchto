@@ -39,7 +39,6 @@ const regionalLineAlertsSource = ["../src/app/map-corridors.ts", "../src/app/reg
   .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   .join("\n");
 const stationLayersSource = readFileSync(new URL("../src/components/MapStationLayers.tsx", import.meta.url), "utf8");
-const pulseSyncSource = readFileSync(new URL("../src/components/map-overlays/pulse-sync.ts", import.meta.url), "utf8");
 const regionalContentSource = readFileSync(new URL("../src/app/regional-map-content.ts", import.meta.url), "utf8");
 const tapsSource = readFileSync(new URL("../src/components/map-overlays/useMapTaps.ts", import.meta.url), "utf8");
 const hoverControllerSource = readFileSync(new URL("../src/components/map-overlays/map-hover-controller.ts", import.meta.url), "utf8");
@@ -587,12 +586,13 @@ describe("network-scoped regional dashboard", () => {
     assert.match(sharedOverlaySource, /renderForwardLane \? \(\s*<HourglassGlyphLane/);
   });
 
-  it("reuses the smooth attention-to-breathing lifecycle for every selected regional station and impact", () => {
+  it("reuses the selection intro, then rest, for every selected regional station and impact", () => {
     assert.doesNotMatch(regionalMapSource, /selectionPulsePhase|data-regional-selection-phase/);
     assert.match(regionalMapSource, /<MapLineAlertSelection[\s\S]*?introComplete=\{selectionIntroComplete\}/);
     assert.match(regionalMapSource, /<MapStationAlertForeground[\s\S]*?introComplete=\{selectionIntroComplete\}/);
-    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-delay:\s*0s,\s*var\(--selection-intro-duration\)/s);
-    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-breathe-name:\s*map-selection-station-breathe;/s);
+    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-delay:\s*var\(--selection-intro-delay\);[^}]*animation-iteration-count:\s*1;/s);
+    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-rest-opacity:\s*0\.95;/s);
+    assert.doesNotMatch(globalsCss, /--selection-breathe-name/);
     assert.match(
       globalsCss,
       /\.asset-alert-path-glow:not\(\.map-selection-attention\):not\(\.interactive-glow\):not\(\.commute-path-preview-glow\)/,
@@ -697,13 +697,10 @@ describe("network-scoped regional dashboard", () => {
     assert.doesNotMatch(regionalAssetSource, /effectsLayer|stationRingLayer/);
   });
 
-  it("keeps regional disruption rails static while synchronizing remaining effects", () => {
+  it("keeps regional disruption rails static, with no pulse clock to share", () => {
     assert.doesNotMatch(regionalOverlaysSource, /layerIndex \* 0\.4/);
-    // GO/UP's remaining pulses run on TTC's shared clock.
-    assert.match(regionalMapSource, /useMapPulseSync\(rootRef, \{/);
-    assert.match(pulseSyncSource, /SYNCHRONIZED_OVERLAY_PULSE_NAMES/);
-    assert.match(pulseSyncSource, /animation\.currentTime = pulsePhaseMs/);
-    assert.match(pulseSyncSource, /animation\.startTime = pulseCycleStartMs/);
+    // No pulse runs on either map any more, so neither syncs one.
+    assert.doesNotMatch(regionalMapSource, /useMapPulseSync/);
     assert.doesNotMatch(globalsCss, /\.asset-alert-path\.(?:delay-candy|suspension-candy|delay-static-base|planned-preview)\s*\{[^}]*animation:(?!\s*none)/s);
   });
 

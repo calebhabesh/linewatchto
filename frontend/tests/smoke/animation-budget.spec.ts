@@ -1,5 +1,60 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } from "./test-support";
+
+type FrameCounter = Window & { __appFrames?: number; __appFrameCallers?: string[] };
+
+/** What is still animating: every running animation, by name and target. */
+function runningAnimations(page: Page) {
+  return page.evaluate(() => document.getAnimations()
+    .filter(animation => animation.playState === "running")
+    .map(animation => {
+      const name = "animationName" in animation ? String(animation.animationName)
+        : "transitionProperty" in animation ? `transition ${String(animation.transitionProperty)}` : "script animation";
+      const target = (animation.effect as KeyframeEffect | null)?.target;
+      return `${name} on ${target ? `${target.tagName.toLowerCase()}.${String(target.getAttribute("class") ?? "").trim().split(/\s+/).join(".")}` : "?"}`;
+    }));
+}
+
+/**
+ * The page is still at rest (docs/map-renderer-parity.md rule 6): once its
+ * entrance and any selection intro have played, nothing animates, nothing
+ * keeps asking for animation frames, and (Chromium) styles are not
+ * recalculated per frame. An endless animation redraws the page on every
+ * display refresh, which is 165 times a second on a fast monitor, for as long
+ * as the page is open.
+ *
+ * One-off frames are fine: MapLibre's last label placement after it draws, a
+ * scroll affordance rechecked after a transition, a data update. A loop asks
+ * for 120 frames in 2 s at 60 Hz (40 even at the 20 fps the constellation
+ * once ran at), so a handful is the line.
+ */
+const AT_REST_FRAME_ALLOWANCE = 6;
+
+async function expectStillAtRest(page: Page, browserName: string) {
+  await expect.poll(() => runningAnimations(page), { timeout: 10_000 }).toEqual([]);
+  // Let one-off work finish before counting.
+  await page.waitForTimeout(1_000);
+  const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+  await cdp?.send("Performance.enable");
+  const styleRecalcs = async () => {
+    if (!cdp) return 0;
+    const { metrics } = await cdp.send("Performance.getMetrics");
+    return metrics.find(metric => metric.name === "RecalcStyleCount")?.value ?? 0;
+  };
+  const recalcsBefore = await styleRecalcs();
+  await page.evaluate(() => {
+    (window as FrameCounter).__appFrames = 0;
+    (window as FrameCounter).__appFrameCallers = [];
+  });
+  await page.waitForTimeout(2_000);
+  const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
+  expect(callers.length, `animation frames requested at rest, by:\n${callers.join("\n")}`)
+    .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
+  expect(await runningAnimations(page)).toEqual([]);
+  // Once-a-second clocks (countdowns) may restyle; anything per frame does it 120+ times.
+  expect(await styleRecalcs() - recalcsBefore).toBeLessThanOrEqual(4);
+  await cdp?.detach();
+}
 
 async function glyphFrames(glyphs: Locator) {
   return glyphs.evaluateAll(elements => elements.map(element => {
@@ -25,13 +80,19 @@ test.beforeEach(async ({ page, request, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {
     localStorage.removeItem("linewatch-reduced-motion-enabled-v1");
-    const clear = CanvasRenderingContext2D.prototype.clearRect;
-    CanvasRenderingContext2D.prototype.clearRect = function (...args: Parameters<typeof clear>) {
-      if (this.canvas.classList.contains("constellation-background-canvas")) {
-        const probe = window as Window & { backgroundFrames?: number[] };
-        (probe.backgroundFrames ??= []).push(performance.now());
-      }
-      return Reflect.apply(clear, this, args);
+    // Counts the app's animation-frame callbacks (Playwright's own run in another world).
+    const native = window.requestAnimationFrame.bind(window);
+    const counter = window as FrameCounter;
+    counter.__appFrames = 0;
+    counter.__appFrameCallers = [];
+    window.requestAnimationFrame = callback => {
+      // Where the request came from, so a failure names the code that asked.
+      const caller = new Error().stack?.split("\n").slice(2, 6).map(line => line.trim()).join(" < ") ?? "?";
+      return native(time => {
+        counter.__appFrames = (counter.__appFrames ?? 0) + 1;
+        counter.__appFrameCallers?.push(caller);
+        callback(time);
+      });
     };
   });
 });
@@ -41,13 +102,6 @@ test("diagram keeps every alert symbol at rest, selected or not, at the same gly
   await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
   await expect(page.locator("[data-glyph-lane] > g").first()).toBeAttached();
   await expect(page.locator("[data-system-map=ttc] .map-stage animateMotion")).toHaveCount(0);
-  // The station beacon ping is the one idle loop (paint only; it moves
-  // nothing). No other overlay runs one at rest.
-  await expect.poll(() => page.locator("[data-system-map=ttc] .map-stage").evaluate(element => element.getAnimations({ subtree: true })
-    .filter(animation => animation.playState === "running" && animation.effect?.getTiming().iterations === Infinity)
-    .map(animation => ("animationName" in animation ? String(animation.animationName) : "unnamed"))
-    .filter(name => name !== "station-alert-beacon-ping")))
-    .toEqual([]);
   const corridor = page.locator('.overlay-segment-group[data-map-impact-id="reduced-speed-zone-stub-union-curve"]');
   const glyphs = corridor.locator("[data-glyph-lane] > g");
   const count = await glyphs.count();
@@ -96,33 +150,79 @@ test("incident cards stay still at rest, on hover and on focus", async ({ page, 
   expect(await running()).toBe(0);
 });
 
-test("canvas motion is paced and stops during sheet gestures and page suspension", async ({ page, isMobile }) => {
-  await page.goto("/");
-  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-  const frames = () => page.evaluate(() => (window as Window & { backgroundFrames?: number[] }).backgroundFrames ?? []);
-  await expect.poll(async () => (await frames()).length).toBeGreaterThan(0);
-  await page.evaluate(() => { (window as Window & { backgroundFrames?: number[] }).backgroundFrames = []; });
-  await page.waitForTimeout(600);
-  const paced = await frames();
-  expect(paced.length).toBeLessThanOrEqual(13);
-  if (isMobile) expect(paced.length).toBe(0);
-  else expect(paced.length).toBeGreaterThan(0);
-  for (let index = 1; index < paced.length; index++) {
-    expect(paced[index] - paced[index - 1]).toBeGreaterThanOrEqual(49);
-  }
-  const signal = (paused: boolean) => page.evaluate(value => {
-    window.dispatchEvent(new CustomEvent("linewatch:sheet-motion", { detail: { paused: value } }));
-  }, paused);
-  await signal(true);
-  const pausedFrames = (await frames()).length;
-  await page.waitForTimeout(250);
-  expect((await frames()).length).toBe(pausedFrames);
-  await signal(false);
-  await expect.poll(async () => (await frames()).length).toBeGreaterThan(pausedFrames);
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
-  const hiddenFrames = (await frames()).length;
-  await page.waitForTimeout(250);
-  expect((await frames()).length).toBe(hiddenFrames);
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow")));
-  await expect.poll(async () => (await frames()).length).toBeGreaterThan(hiddenFrames);
+test.describe("still at rest", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("the TTC System Map with alerts and its panels", async ({ page, browserName }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    await expect(page.locator("[data-glyph-lane] > g").first()).toBeAttached();
+    await expectStillAtRest(page, browserName);
+  });
+
+  test("a selected alert after its intro", async ({ page, browserName }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    await page.getByRole("button", { name: "reduced-speed-zone: King to Union" }).dispatchEvent("click");
+    const emphasis = page.locator('[data-selected-impact-emphasis="reduced-speed-zone-stub-union-curve"]').first();
+    await expect(emphasis).toHaveClass(/selection-intro-complete/, { timeout: 8_000 });
+    await expectStillAtRest(page, browserName);
+  });
+
+  test("a selected station and its arrivals", async ({ page, browserName }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    await page.locator('.station-hit-target[data-station-id="union"]').press("Enter");
+    await expect(page.locator("[data-map-selected-station-id]").first()).toBeAttached();
+    await expectStillAtRest(page, browserName);
+  });
+
+  test("the GO/UP System Map with a selected alert", async ({ page, request, browserName, isMobile }) => {
+    await setStubMode(request, "regional-live");
+    await page.goto("/");
+    await (isMobile
+      ? page.locator(".mobile-map-network-switch")
+      : page.getByRole("group", { name: "Select transit network" }))
+      .getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    await expect(page.locator("[data-system-map=regional] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    await expectStillAtRest(page, browserName);
+    await page.locator('[data-system-map=regional] .map-segment-hit-target[data-map-impact-id="regional-demo-delay"]').dispatchEvent("click");
+    await expect(page.locator('[data-selected-impact-emphasis="regional-demo-delay"]').first())
+      .toHaveClass(/selection-intro-complete/, { timeout: 8_000 });
+    await expectStillAtRest(page, browserName);
+  });
+
+  test("the Map View, and a delay selected on it after its intro", async ({ page, browserName }) => {
+    await page.route("https://tiles.openfreemap.org/styles/*", route => route.fulfill({ json: {
+      version: 8, sources: {}, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+      layers: [{ id: "fixture-base", type: "background", paint: { "background-color": "#e5edf0" } }],
+    } }));
+    await page.route("https://tiles.openfreemap.org/fonts/**", route => route.fulfill({ body: Buffer.alloc(0), contentType: "application/x-protobuf" }));
+    // Move the stub delay onto a segment the Map View draws (map-view-handoff.spec.ts).
+    await page.route("**/api/dashboard?network=ttc*", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const segment = body.map.segments.find((candidate: { id: string }) => candidate.id === "line-4-sheppard-yonge-don-mills");
+      Object.assign(segment, { id: "line-1-tmu-college", lineId: "line-1" });
+      await route.fulfill({ response, json: body });
+    });
+    // Open on the Map View: phones hide its toggle while something is selected.
+    await page.addInitScript(() => localStorage.setItem("linewatch-map-view-v1", "geographic"));
+    const mapAtRest = async () => {
+      await expect(page.locator(".geographic-network-map[data-status=ready]")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.isMoving() ?? true)).toBe(false);
+    };
+
+    await page.goto("/");
+    await mapAtRest();
+    await expectStillAtRest(page, browserName);
+
+    // A fresh selection plays the Map View's intro (a MapLibre paint loop), which must stop.
+    await page.goto("/?panel=delays");
+    await page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first().click();
+    await mapAtRest();
+    await page.waitForTimeout(2_500);
+    await expectStillAtRest(page, browserName);
+  });
 });

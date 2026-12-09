@@ -1,10 +1,9 @@
 .linewatch-shell {
   color-scheme: light;
-  --selection-breathe-duration: 1.2s;
-  /* MAP_SELECTION_INTRO_MS; no longer than one breathe cycle (there and back). */
+  /* MAP_SELECTION_INTRO_MS. */
   --selection-intro-duration: 2s;
   /* A commute's alert is revealed, holds for a beat, then flashes. The flash delay runs from
-     the start of the reveal; at most 400ms (two breathes less the intro), or breathing jumps. */
+     the start of the reveal. */
   --commute-alert-raise-duration: 260ms;
   --commute-alert-flash-delay: 340ms;
   --panel: rgba(255, 255, 255, 0.94);

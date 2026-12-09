@@ -45,9 +45,9 @@ describe("frosted glass rendering", () => {
     assert.match(constellationSource, /CONNECTION_DISTANCE/);
     assert.match(constellationSource, /MOBILE_NODE_SPACING/);
     assert.match(constellationSource, /MOBILE_CONNECTION_DISTANCE/);
-    assert.match(constellationSource, /const drift = isMobile \? 0\.07 : 0\.12/);
-    assert.match(constellationSource, /requestAnimationFrame\(draw\)/);
-    assert.match(constellationSource, /pointermove/);
+    // Drawn once and redrawn only on resize, theme or resume: no drift, no
+    // pointer tracking, no frame loop (map-renderer-parity.md rule 6).
+    assert.doesNotMatch(constellationSource, /requestAnimationFrame|setTimeout|setInterval|pointermove/);
     assert.doesNotMatch(dynamicBackgroundSource, /import\("three"\)/);
     assert.doesNotMatch(dynamicBackgroundSource, /vanta/i);
     assert.equal(packageJson.devDependencies.vanta, undefined);
@@ -70,26 +70,23 @@ describe("frosted glass rendering", () => {
     assert.doesNotMatch(mobileMoreSource, /Dot Background/);
   });
 
-  it("keeps the constellation visible but non-interactive when motion is reduced", () => {
+  it("keeps the still constellation whatever the motion setting", () => {
     assert.match(dynamicBackgroundSource, /if \(disabled\)/);
-    assert.doesNotMatch(dynamicBackgroundSource, /if \(reducedMotion \|\| disabled\)/);
-    assert.match(dynamicBackgroundSource, /interactive=\{!reducedMotion\}/);
-    assert.match(constellationSource, /if \(interactive && !isMobile\)/);
-    assert.match(constellationSource, /if \(interactive\) \{\s*window\.addEventListener\("pointermove"/s);
+    assert.doesNotMatch(dynamicBackgroundSource, /reducedMotion/);
+    assert.doesNotMatch(constellationSource, /interactive/);
   });
 
-  it("reallocates the constellation canvas and restarts one clean loop after PWA resume", () => {
-    assert.match(constellationSource, /const resetCanvas = \(recreateNodes: boolean\) =>/);
+  it("reallocates the constellation canvas and redraws it once after PWA resume", () => {
+    assert.match(constellationSource, /const resetCanvas = \(\) =>/);
     assert.match(constellationSource, /canvas\.width = Math\.round\(width \* pixelRatio\)/);
-    assert.match(constellationSource, /context\.setTransform\(1, 0, 0, 1, 0, 0\);\s*context\.clearRect\(0, 0, canvas\.width, canvas\.height\)/s);
-    assert.match(constellationSource, /const stop = \(\) => \{[\s\S]*?cancelAnimationFrame\(frameId\)/);
+    assert.match(constellationSource, /const draw = \(\) => \{\s*if \(!foreground\) return;\s*resetCanvas\(\);/s);
+    assert.match(constellationSource, /window\.addEventListener\("resize", draw\)/);
     assert.match(constellationSource, /document\.addEventListener\("visibilitychange", handleVisibilityChange\)/);
     assert.match(constellationSource, /window\.addEventListener\("pagehide", handlePageHide\)/);
-    assert.match(constellationSource, /window\.addEventListener\("pageshow", resetAfterResume\)/);
-    assert.match(constellationSource, /window\.addEventListener\("focus", resetAfterResume\)/);
-    assert.match(constellationSource, /document\.addEventListener\("resume", resetAfterResume\)/);
-    assert.match(constellationSource, /lifecycleForeground = true;\s*stop\(\);\s*resetCanvas\(false\);\s*start\(\)/s);
-    assert.match(constellationSource, /resetAfterResume[\s\S]*?resetCanvas\(false\);\s*start\(\)/);
+    assert.match(constellationSource, /window\.addEventListener\("pageshow", resume\)/);
+    assert.match(constellationSource, /window\.addEventListener\("focus", resume\)/);
+    assert.match(constellationSource, /document\.addEventListener\("resume", resume\)/);
+    assert.match(constellationSource, /const resume = \(\) => \{[\s\S]*?foreground = true;\s*draw\(\);/);
   });
 
   it("shares foreground visibility with map animation owners", () => {
