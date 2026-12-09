@@ -29,6 +29,13 @@ function runningAnimations(page: Page) {
  * once ran at), so a handful is the line.
  */
 const AT_REST_FRAME_ALLOWANCE = 6;
+/**
+ * Style recalculations allowed in the same 2 s. A per-frame loop recalculates
+ * 120 times at 60 Hz (40 at 20 fps); once-a-second clocks a few. CI's mobile
+ * Chromium measured 5-6 with a station sheet open and no DOM change or request
+ * in the window (0 locally), so 4 was CI noise, not a loop.
+ */
+const AT_REST_RESTYLE_ALLOWANCE = 12;
 
 async function expectStillAtRest(page: Page, browserName: string) {
   await expect.poll(() => runningAnimations(page), { timeout: 10_000 }).toEqual([]);
@@ -51,8 +58,7 @@ async function expectStillAtRest(page: Page, browserName: string) {
   expect(callers.length, `animation frames requested at rest, by:\n${callers.join("\n")}`)
     .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
   expect(await runningAnimations(page)).toEqual([]);
-  // Once-a-second clocks (countdowns) may restyle; anything per frame does it 120+ times.
-  expect(await styleRecalcs() - recalcsBefore).toBeLessThanOrEqual(4);
+  expect(await styleRecalcs() - recalcsBefore, "style recalculations at rest").toBeLessThanOrEqual(AT_REST_RESTYLE_ALLOWANCE);
   await cdp?.detach();
 }
 
