@@ -302,14 +302,21 @@ export function MapOverlapChooser({
                       <TransitLineBadge lineId={details.lineId} lineNumber={details.lineNumber || undefined} size={22} className="overlap-chooser-choice-line-badge" decorative />
                     ) : null}
                   </span>
+                  {/* Rows follow the sidebar cards: stations, direction, then dates. The line comes last
+                      because the heading's badge already names it and every row on one line repeats it. */}
+                  <span className="overlap-chooser-choice-location"><IncidentStationSpan location={details?.location || label} direction={directionLabel} />{directionLabel ? <span className="overlap-chooser-choice-direction"> {directionLabel}</span> : null}</span>
                   {impact.kind === "planned-closure" && dateLabel ? (
-                    <span className="overlap-chooser-choice-date">{dateLabel}{details?.closureTimeLabel ? <><span className="sr-only">, </span><span className="overlap-chooser-choice-time">{details.closureTimeLabel}</span></> : null}</span>
+                    <>
+                      <span className="sr-only">, </span>
+                      <span className="overlap-chooser-choice-date">{dateLabel}{details?.closureTimeLabel ? <><span className="sr-only">, </span><span className="overlap-chooser-choice-time">{details.closureTimeLabel}</span></> : null}</span>
+                    </>
                   ) : null}
                   {lineLabel ? (
-                    // Its own row, so the line and its stations don't run together; screen readers hear "Line: stations".
-                    <span className="overlap-chooser-choice-line">{lineLabel}<span className="sr-only">: </span></span>
+                    <>
+                      <span className="sr-only">, </span>
+                      <span className="overlap-chooser-choice-line">{lineLabel}</span>
+                    </>
                   ) : null}
-                  <span className="overlap-chooser-choice-location"><IncidentStationSpan location={details?.location || label} direction={directionLabel} />{directionLabel ? <span className="overlap-chooser-choice-direction"> {directionLabel}</span> : null}</span>
                 </span>
               </button>
             );

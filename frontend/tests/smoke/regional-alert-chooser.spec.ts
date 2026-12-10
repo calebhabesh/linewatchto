@@ -87,9 +87,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(planned).toContainText("Planned Advisory · Closure");
     await expect(planned.locator(".overlap-chooser-choice-date"))
       .toHaveText("Fri, Aug 14 11:00 PM – Sun, Aug 16 6:00 AM");
-    await expect(planned).toContainText(theme === "dark"
-      ? "UP Express: Weston to Pearson Airport"
-      : "Lakeshore East Line: Pickering to Ajax");
+    await expect(planned.locator(".overlap-chooser-choice-location")).toContainText(theme === "dark"
+      ? "Weston to Pearson Airport"
+      : "Pickering to Ajax");
+    await expect(planned.locator(".overlap-chooser-choice-line"))
+      .toHaveText(theme === "dark" ? "UP Express" : "Lakeshore East Line");
     await expect(planned.locator(".overlap-chooser-choice-direction"))
       .toHaveText("Eastbound & Westbound");
     await expect(planned.locator(".overlap-chooser-choice-summary")).toHaveCount(0);

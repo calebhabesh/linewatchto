@@ -324,7 +324,7 @@
   line-height: 1.15;
 }
 
-/* The line on its own row, quieter than the stations under it. */
+/* The line closes the row, quieter than the stations and dates above it. */
 .overlap-chooser-choice-line {
   color: #64748b;
   font-size: 12px;

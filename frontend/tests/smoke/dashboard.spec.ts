@@ -3933,7 +3933,7 @@ test("shows a compact map hint when multiple alert types overlap", async ({ page
   await expect(overlapChooser.getByText("Suspension", { exact: true })).toHaveCount(2);
   await expect(overlapChooser.getByText("Planned Closure · In Effect", { exact: true })).toHaveCount(0);
   await expect(overlapChooser.getByText("Planned Advisory", { exact: true })).toBeVisible();
-  await expect(overlapChooser.getByRole("button", { name: /Line 1: Stub Station to Stub Terminal , both directions Northbound & Southbound$/ })).toHaveCount(3);
+  await expect(overlapChooser.getByRole("button", { name: /Stub Station to Stub Terminal , both directions Northbound & Southbound .*, Line 1 Yonge-University$/ })).toHaveCount(3);
   await expect(overlapChooser.locator('[data-overlap-choice-kind="planned-closure"] .overlap-chooser-choice-date'))
     .toHaveText("Thu, Jul 23 – Fri, Jul 24, Nightly 11:00 PM – 2:00 AM");
   await expect(overlapChooser.locator(".overlap-chooser-choice-action")).toHaveCount(0);
