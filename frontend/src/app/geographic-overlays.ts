@@ -912,8 +912,9 @@ export function projectImpactedStations(
 
 /**
  * Projects disruption badges at segment midpoints and impacted stations.
- * Renders stable overlap pills for multi-impact groups and compact single badges
- * for lone impacts, with per-kind icons and deduplicated count bubbles.
+ * Renders stable overlap pills for multi-impact groups (one per run of touching
+ * overlaps that share an alert) and compact single badges for lone impacts,
+ * with per-kind icons and deduplicated count bubbles.
  */
 export function projectImpactBadges(
   catalog: GeographicCatalog,
@@ -938,41 +939,43 @@ export function projectImpactBadges(
   const pendingLinks = new Set(sortedImpactedLinks);
   const linkGroups: ProjectedImpactLinkFeature[][] = [];
 
+  // Touching links on one line share a badge when they carry the same alerts,
+  // or when both carry overlapping alerts and share one of them: one badge for
+  // a run of overlaps, as on the System Map (overlap-badge-clusters.ts). A
+  // link with one alert joins only its own alert's run, so a long closure does
+  // not chain overlaps far apart on it into one badge.
+  const linkFacts = new Map(sortedImpactedLinks.map((link) => {
+    const keys = (link.properties.rawImpacts ?? []).map((impact) => `${impact.kind}:${impact.cardId}`);
+    const catalogLink = catalogLinksById.get(link.properties.segmentId.replace(/^segment-/, ""));
+    return [link, {
+      keys: new Set(keys),
+      signature: [...keys].sort().join("|"),
+      stationIds: catalogLink
+        ? [catalogLink.properties.stationAId, catalogLink.properties.stationBId].filter(Boolean)
+        : [],
+    }];
+  }));
+  const sharesBadge = (first: ProjectedImpactLinkFeature, second: ProjectedImpactLinkFeature) => {
+    if (first.properties.lineId !== second.properties.lineId) return false;
+    const a = linkFacts.get(first)!;
+    const b = linkFacts.get(second)!;
+    if (a.stationIds.length === 0 || !b.stationIds.some((stationId) => a.stationIds.includes(stationId))) return false;
+    if (a.signature === b.signature) return true;
+    return a.keys.size > 1 && b.keys.size > 1 && [...a.keys].some((key) => b.keys.has(key));
+  };
+
   while (pendingLinks.size > 0) {
     const first = pendingLinks.values().next().value as ProjectedImpactLinkFeature;
     pendingLinks.delete(first);
-    const rawFirst = first.properties.rawImpacts ?? [];
-    const signature = rawFirst
-      .map((impact) => `${impact.kind}:${impact.cardId}`)
-      .sort()
-      .join("|");
     const component = [first];
-    const stationIds = new Set<string>();
-    const addEndpoints = (link: ProjectedImpactLinkFeature) => {
-      const catalogLink = catalogLinksById.get(link.properties.segmentId.replace(/^segment-/, ""));
-      if (catalogLink?.properties.stationAId) stationIds.add(catalogLink.properties.stationAId);
-      if (catalogLink?.properties.stationBId) stationIds.add(catalogLink.properties.stationBId);
-    };
-    addEndpoints(first);
 
     let expanded = true;
     while (expanded) {
       expanded = false;
       for (const candidate of [...pendingLinks]) {
-        if (candidate.properties.lineId !== first.properties.lineId) continue;
-        const candidateSignature = (candidate.properties.rawImpacts ?? [])
-          .map((impact) => `${impact.kind}:${impact.cardId}`)
-          .sort()
-          .join("|");
-        if (candidateSignature !== signature) continue;
-        const catalogLink = catalogLinksById.get(candidate.properties.segmentId.replace(/^segment-/, ""));
-        if (!catalogLink || !(
-          stationIds.has(catalogLink.properties.stationAId)
-          || stationIds.has(catalogLink.properties.stationBId)
-        )) continue;
+        if (!component.some((member) => sharesBadge(member, candidate))) continue;
         pendingLinks.delete(candidate);
         component.push(candidate);
-        addEndpoints(candidate);
         expanded = true;
       }
     }

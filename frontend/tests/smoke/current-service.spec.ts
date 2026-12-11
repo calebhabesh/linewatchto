@@ -41,6 +41,36 @@ test("Current Service appears in desktop sidebar with live pill, categories, rai
   await expect(page.locator('[data-impact-card-id="stub-delay-line-4"]')).toHaveClass(/highlight-active-card/);
 });
 
+test("an alert hovered on the map lights its Current Service card", async ({ page, request }) => {
+  await setStubMode(request, "seeded");
+  await page.goto("/");
+  const card = page.locator('#desktop-sidebar-container [data-panel-impact="delay:stub-delay-line-4"]');
+  await expect(card).toBeVisible();
+  await expect(page.locator("[data-network-map-layer=ttc][data-map-ready=true]")).toBeAttached();
+  // A point on the delay's drawn stretch, in the page.
+  const point = await page.locator('[data-system-map="ttc"] [data-map-impact-kind="delay"][data-map-impact-id="stub-delay-line-4"]').evaluateAll((elements) => {
+    for (const element of elements) {
+      const shape = element instanceof SVGGeometryElement ? element : element.querySelector("path");
+      const matrix = shape?.getScreenCTM();
+      if (!shape || !matrix) continue;
+      const { x, y } = shape.getPointAtLength(shape.getTotalLength() / 2);
+      return { x: x * matrix.a + y * matrix.c + matrix.e, y: x * matrix.b + y * matrix.d + matrix.f };
+    }
+    return null;
+  });
+  expect(point).not.toBeNull();
+  await page.mouse.move(point!.x, point!.y);
+  await expect(page.locator('[data-map-hover-owner="map:delay:stub-delay-line-4"]').first()).toBeAttached();
+  await expect(card).toHaveAttribute("data-map-hovered", "true");
+  await expect(page.locator("[data-map-hovered]")).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(card).not.toHaveAttribute("data-map-hovered");
+  // The card's own hover raises the alert on the map without marking itself.
+  await card.hover();
+  await expect(page.locator('[data-map-hover-owner="panel:delay:stub-delay-line-4"]').first()).toBeAttached();
+  await expect(page.locator("[data-map-hovered]")).toHaveCount(0);
+});
+
 test("desktop Current Service badges open their matching impact panels", async ({ page, request }) => {
   await setStubMode(request, "seeded");
   await page.route("**/api/dashboard?network=ttc", async (route) => {

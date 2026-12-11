@@ -588,6 +588,86 @@ for (const network of MAPS) {
         await expect(selectedEmphasis(page).first()).toBeAttached();
       });
 
+      test("a chooser's kind filter narrows its rows and the group outline; the card holds still", async ({ page }) => {
+        // Two more delays on the map's first overlap of two kinds give its badge four or more alerts.
+        await page.route(`**/api/dashboard?network=${network}*`, async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          type Impact = { kind: string; cardId: string };
+          const segment = body.map.segments.find((candidate: { impacts?: Impact[] }) => (
+            new Set((candidate.impacts ?? []).map((impact) => impact.kind)).size > 1
+          ));
+          const lineNumber = [...body.activeAlerts, ...body.delays, ...body.plannedClosures]
+            .find((record: { lineId: string }) => record.lineId === segment.lineId)?.lineNumber;
+          for (const index of [1, 2]) {
+            const id = `parity-filter-delay-${index}`;
+            segment.impacts.push({ kind: "delay", cardId: id, travelDirection: "bidirectional", sourceAlertIds: [id] });
+            body.delays.push({ ...body.delays[0], id, title: `Parity delay ${index}`, lineId: segment.lineId, lineNumber, affectedSegmentIds: [segment.id] });
+          }
+          await route.fulfill({ response, json: body });
+        });
+        await openMap(page, network);
+        const badgeOfFour = () => page.evaluate((selector) => {
+          for (const indicator of document.querySelectorAll<SVGGraphicsElement>(`${selector} .overlap-indicator`)) {
+            const kinds = [...indicator.querySelectorAll("[data-overlap-kind]")];
+            const total = kinds.reduce((sum, kind) => sum + Number(kind.getAttribute("data-overlap-kind-count")), 0);
+            const rect = indicator.getBoundingClientRect();
+            const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            if (kinds.length > 1 && total >= 4 && document.elementFromPoint(point.x, point.y)?.closest(".overlap-indicator") === indicator) return point;
+          }
+          throw new Error("no visible overlap badge of two kinds and four alerts");
+        }, viewportSelector(network));
+        const badge = await badgeOfFour();
+        await page.mouse.click(badge.x, badge.y);
+        const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
+        await expect(chooser).toBeVisible();
+        await expect(chooser.locator(".overlap-chooser-choice").first()).toBeFocused();
+        const rows = chooser.locator(".overlap-chooser-choice");
+        const total = await rows.count();
+        const filters = chooser.getByRole("group", { name: "Filter Alerts" }).getByRole("button");
+        await expect(filters.first()).toHaveAccessibleName(`All Alerts, ${total}`);
+        await expect(filters.first()).toHaveAttribute("aria-pressed", "true");
+        const delays = chooser.getByRole("button", { name: /^Delays, \d+$/ });
+        const delayCount = await rows.and(page.locator('[data-overlap-choice-kind="delay"]')).count();
+        await expect(delays).toHaveAccessibleName(`Delays, ${delayCount}`);
+        const group = page.locator(`[data-system-map=${network}] .map-impact-preview-outline:not([data-map-preview-leaving])`);
+        await expect(group).toHaveCount(1);
+        expect((await group.getAttribute("data-map-preview-impacts"))!.split(" ")).toHaveLength(total);
+
+        // Measured once the opening scale has finished.
+        await expect.poll(() => chooser.evaluate((element) => element.getAnimations().length)).toBe(0);
+        const cardBefore = await chooser.boundingBox();
+        const sizes = () => filters.evaluateAll((buttons) => buttons.map((button) => {
+          const rect = button.getBoundingClientRect();
+          return `${rect.width}x${rect.height}`;
+        }));
+        const sizesBefore = await sizes();
+        await delays.click();
+        await expect(delays).toHaveAttribute("aria-pressed", "true");
+        await expect(rows).toHaveCount(delayCount);
+        await expect(rows.and(page.locator('[data-overlap-choice-kind="delay"]'))).toHaveCount(delayCount);
+        // The map outlines only the shown alerts.
+        await expect.poll(async () => (await group.getAttribute("data-map-preview-impacts"))?.split(" ")
+          .every((key) => key.startsWith("delay:"))).toBe(true);
+        expect((await group.getAttribute("data-map-preview-impacts"))!.split(" ")).toHaveLength(delayCount);
+        expect(await chooser.boundingBox(), "the card keeps its place and size").toEqual(cardBefore);
+        expect(await sizes(), "chips keep their size when picked").toEqual(sizesBefore);
+
+        // Picking it again shows every alert; closing ends the filter.
+        await delays.click();
+        await expect(rows).toHaveCount(total);
+        await delays.click();
+        await page.keyboard.press("Escape");
+        await expect(chooser).toHaveCount(0);
+        await expect(group).toHaveCount(0);
+        await settle(page);
+        const again = await badgeOfFour();
+        await page.mouse.click(again.x, again.y);
+        await expect(chooser).toBeVisible();
+        await expect(rows).toHaveCount(total);
+        await expect(filters.first()).toHaveAttribute("aria-pressed", "true");
+      });
+
       test("a wheel notch zooms 1.1 times about the pointer, and a notch back undoes it", async ({ page }) => {
         await openMap(page, network);
         const point = await blankPoint(page, network);

@@ -54,10 +54,13 @@ import { CONNECTOR_STATION_CLEARANCE } from "../components/map-overlays/overlay-
 import {
   buildStationOverlapBadgeGroups,
   coveredSegmentOverlapBadgeSignatures,
-  mapOverlapIndicatorSizeForKindCount,
-  overlapBadgeKindCounts,
-  overlapBadgeVisualItemCount,
+  mapOverlapIndicatorSize,
 } from "../components/map-overlap-badges.ts";
+import {
+  mergeTouchingOverlapBadges,
+  OVERLAP_BADGE_NEIGHBOUR_BADGE_HEIGHTS,
+  type OverlapBadgeClusterEntry,
+} from "./overlap-badge-clusters.ts";
 import {
   stationImpactDirectionForImpact,
   stationImpactDirectionSource,
@@ -303,7 +306,8 @@ export function ttcRenderedNetworkSegments(geometry: PreparedMapGeometry, input:
 /**
  * Where alerts overlap: a badge per stretch of line they share, and a station
  * badge where they only meet at a station; a stretch's badge fully explained
- * by a station badge is dropped.
+ * by a station badge is dropped. Neighbouring badges that share an alert then
+ * become one.
  */
 function ttcOverlapBadges(
   rawSegmentGroups: MapOverlapBadgeGroup<NetworkSegment>[],
@@ -326,29 +330,32 @@ function ttcOverlapBadges(
   const covered = coveredSegmentOverlapBadgeSignatures(rawSegmentGroups, stationGroups);
   const segmentBadges = rawSegmentGroups
     .filter((group) => !covered.has(group.signature))
-    .map((group): MapOverlapBadgeInput | null => {
+    .flatMap((group): OverlapBadgeClusterEntry[] => {
       const corridor = composeNetworkSegmentPath(group.segments, "bidirectional");
-      if (!corridor.pathD) return null;
+      if (!corridor.pathD) return [];
       const frame = pathMidpointFrame(corridor.pathD);
-      if (!frame) return null;
+      if (!frame) return [];
       // Sample each segment on its own: a composed path of disjoint segments
       // would otherwise add fake targets across the gaps between them.
       const placementTargets = group.segments.flatMap((source) => (
         source.pathD ? overlapBadgeTargetsAlong(source.pathD, 1) : []
       ));
-      return {
-        markerId: group.segments[0]?.id ?? `overlap-${group.signature}`,
-        layoutId: `segment:${group.segments.map((source) => source.id).sort().join("|")}`,
-        label: overlapStretchLabel(group.segments),
-        impacts: group.impacts,
-        anchor: frame.point,
-        position: frame.point,
-        placementTargets: placementTargets.length > 0 ? placementTargets : [frame.point],
-        size: overlapBadgeSize(group.impacts),
-      };
-    })
-    .filter((badge): badge is MapOverlapBadgeInput => Boolean(badge));
-  const stationBadges = stationGroups.flatMap((group): MapOverlapBadgeInput[] => {
+      return [{
+        badge: {
+          markerId: group.segments[0]?.id ?? `overlap-${group.signature}`,
+          layoutId: `segment:${group.segments.map((source) => source.id).sort().join("|")}`,
+          label: overlapStretchLabel(group.segments),
+          impacts: group.impacts,
+          anchor: frame.point,
+          position: frame.point,
+          placementTargets: placementTargets.length > 0 ? placementTargets : [frame.point],
+          size: overlapBadgeSize(group.impacts),
+        },
+        stationIds: group.segments.flatMap((source) => [source.stationAId, source.stationBId]),
+        segments: group.segments,
+      }];
+    });
+  const stationBadges = stationGroups.flatMap((group): OverlapBadgeClusterEntry[] => {
     const station = stationById.get(group.stationId);
     if (!station) return [];
     // The badge explains where these alerts meet, so it aims for the station
@@ -365,24 +372,34 @@ function ttcOverlapBadges(
         }
       : stationCenterPoints.get(station.id) ?? { x: station.mapX, y: station.mapY };
     return [{
-      markerId: `station-${group.stationId}-${group.signature}`,
-      layoutId: group.dotIds.length > 0
-        ? `station:${group.stationId}:${group.dotIds.join("+")}`
-        : `station:${group.stationId}`,
-      label: station.name,
-      impacts: group.impacts,
-      anchor: point,
-      position: point,
-      placementTargets: [point],
-      stationPoint: point,
-      size: overlapBadgeSize(group.impacts),
+      badge: {
+        markerId: `station-${group.stationId}-${group.signature}`,
+        layoutId: group.dotIds.length > 0
+          ? `station:${group.stationId}:${group.dotIds.join("+")}`
+          : `station:${group.stationId}`,
+        label: station.name,
+        impacts: group.impacts,
+        anchor: point,
+        position: point,
+        placementTargets: [point],
+        stationPoint: point,
+        size: overlapBadgeSize(group.impacts),
+      },
+      stationIds: [group.stationId],
+      segments: [],
     }];
   });
-  return [...segmentBadges, ...stationBadges];
+  // Overlaps that share an alert and touch, or come within three badge
+  // heights of each other, become one badge (overlap-badge-clusters.ts).
+  return mergeTouchingOverlapBadges(
+    [...segmentBadges, ...stationBadges],
+    overlapBadgeSize,
+    OVERLAP_BADGE_NEIGHBOUR_BADGE_HEIGHTS * mapOverlapIndicatorSize([]).height,
+  );
 }
 
 function overlapBadgeSize(impacts: MapImpact[]) {
-  return mapOverlapIndicatorSizeForKindCount(overlapBadgeVisualItemCount(overlapBadgeKindCounts(impacts)));
+  return mapOverlapIndicatorSize(impacts);
 }
 
 const TTC_LINE_LABELS: Record<string, string> = {

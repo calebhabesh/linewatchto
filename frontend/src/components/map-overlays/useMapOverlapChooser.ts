@@ -35,6 +35,8 @@ export type MapChooserBadge = {
   position: MapPoint;
   size: OverlapBadgeSize;
   impactCount: number;
+  /** Whether the chooser shows its kind filters (`chooserKindFilters`), a row above the list. */
+  kindFilter?: boolean;
   /** The visible overlays of the badge's alerts; the card keeps them uncovered. */
   affectedOutlines: ConnectorOutline[];
 };
@@ -128,7 +130,7 @@ export function useMapOverlapChooser({
       {
         position: badge.position,
         size: badge.size,
-        chooserSize: overlapChooserSize(badge.impactCount, viewportSize.width),
+        chooserSize: overlapChooserSize(badge.impactCount, viewportSize.width, { kindFilter: badge.kindFilter }),
         affectedOutlines: badge.affectedOutlines,
       },
       camera,

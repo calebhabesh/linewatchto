@@ -123,6 +123,58 @@ describe("TTC map content", () => {
     assert.ok(placed.connector, "a placed badge points back at its alerts");
   });
 
+  describe("neighbouring overlap badges", () => {
+    // Downtown in December 2026: two planned advisories over the loop, with a
+    // different speed zone on each stretch, drew four badges repeating them.
+    const stretch = (a, b, aName, bName, cardIds) => ({
+      id: `line-1-${a}-${b}`, lineId: "line-1", label: `${aName} to ${bName}`, stationAId: a, stationBId: b,
+      stationAAnchorId: `station-${a}`, stationBAnchorId: `station-${b}`, pathD: "",
+      overlay: "delay", impacts: cardIds.map((cardId) => impact("delay", cardId)),
+    });
+    const delay = (id) => ({
+      id, lineId: "line-1", lineNumber: "1", title: id, location: "", description: "", affectedSegmentIds: [], source: "TTC",
+    });
+    const run = (segments) => {
+      const ids = [...new Set(segments.flatMap((segment) => segment.impacts.map((item) => item.cardId)))];
+      return ttcMapContent(geometry, scenario({
+        networkSegments: segments, activeAlerts: [], delays: ids.map(delay), plannedClosures: [],
+        stationNodeImpacts: [], commutePathPreview: null,
+        stations: [
+          summary("finch", "Finch"), summary("eglinton", "Eglinton", true), summary("tmu", "TMU"),
+          summary("queen", "Queen"), summary("king", "King"), summary("union", "Union", true),
+        ],
+      })).overlapBadges.map((badge) => ({ label: badge.label, cards: badge.impacts.map((item) => item.cardId).sort() }));
+    };
+
+    it("draws one badge for touching overlaps that share an alert", () => {
+      assert.deepEqual(run([
+        stretch("tmu", "queen", "TMU", "Queen", ["advisory", "zone-1"]),
+        stretch("queen", "king", "Queen", "King", ["advisory", "zone-1", "zone-2"]),
+      ]), [{ label: "TMU to King", cards: ["advisory", "zone-1", "zone-2"] }]);
+    });
+
+    it("draws one badge for nearby overlaps that share an alert", () => {
+      assert.deepEqual(run([
+        stretch("tmu", "queen", "TMU", "Queen", ["advisory", "zone-1"]),
+        stretch("king", "union", "King", "Union", ["advisory", "zone-2"]),
+      ]), [{ label: "King to Union, TMU to Queen", cards: ["advisory", "zone-1", "zone-2"] }]);
+    });
+
+    it("keeps nearby overlaps with no alert in common apart", () => {
+      assert.deepEqual(run([
+        stretch("tmu", "queen", "TMU", "Queen", ["zone-1", "zone-2"]),
+        stretch("king", "union", "King", "Union", ["zone-3", "zone-4"]),
+      ]).map((badge) => badge.label).sort(), ["King to Union", "TMU to Queen"]);
+    });
+
+    it("keeps overlaps far apart on one long alert apart", () => {
+      assert.deepEqual(run([
+        stretch("finch", "eglinton", "Finch", "Eglinton", ["closure", "zone-1"]),
+        stretch("king", "union", "King", "Union", ["closure", "zone-2"]),
+      ]).map((badge) => badge.label).sort(), ["Finch to Eglinton", "King to Union"]);
+    });
+  });
+
   it("previews a commute's route and flashes both ends, sized from each dot", () => {
     const { commutePreview } = ttcMapContent(geometry, scenario());
     assert.equal(commutePreview.label, "Line 1");

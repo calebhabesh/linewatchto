@@ -10,7 +10,7 @@ Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest
 - Placements are schematic, never physical tracking: Diagram mode draws reviewed SVG topology; Map View projects onto GTFS tracks and station coordinates.
 - Station-only regional impacts never become corridor-wide overlays: each listed stop is a closure ringed and labelled as a station list (push and commutes too), unless two stops bound a "between" span.
 - A station alert inside another alert's current, both-direction, at-least-as-severe overlay on its line draws no ring or badge; it stays in lists, station details, and commute matching, and draws when selected.
-- An overlap badge and card Overlap list group only alerts on the same drawn mark. At multi-dot stations (Spadina, GO/UP Bloor) different dots do not overlap; one-mark stations (Union) keep one badge. A station alert takes its line's dot; unknown lines meet every dot.
+- Alerts overlap only on one drawn mark (card Overlap lists); multi-dot stations (Spadina, GO/UP Bloor) have a mark per dot, Union one. A station alert takes its line's dot, an unknown line every dot. Nearby overlap badges sharing an alert merge (`mergeTouchingOverlapBadges`), not via one-alert stretches.
 
 ## Places, directions, and times
 

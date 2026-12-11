@@ -48,6 +48,7 @@ import {
 } from "../app/geographic-overlays";
 import type { EstimatedTrainMarker } from "../app/train-markers";
 import { mapStationAlertImpacts } from "./map-overlays/redundant-station-impacts";
+import { setMapImpactHover, subscribePanelImpactHover, type PanelImpactHover } from "./map-overlays/panel-impact-hover";
 import {
   OPENFREEMAP_STYLES,
   GEOGRAPHIC_LOAD_TIMEOUT_MS,
@@ -295,6 +296,7 @@ import {
 import type { PlacementObstacle } from "./overlap-badge-placement";
 import { GEOGRAPHIC_ROUTE_OFFSET_STOPS } from "../app/map-line-badges";
 import { overlapChooserSize, streetcarCardSize, streetcarVehicleCardSize } from "./map-chooser-layout";
+import { chooserKindFilters, chooserShownImpacts } from "../app/overlap-chooser-rows";
 import { useMapGestureInterruption } from "../hooks/useMapGestureInterruption";
 import {
   generateOverlapBadgeSvg,
@@ -1251,7 +1253,9 @@ export function GeographicNetworkMap({
     if (overlapChooser) {
       return {
         coordinate: overlapChooser.coordinate,
-        size: (viewportWidth: number) => overlapChooserSize(overlapChooser.impacts.length, viewportWidth),
+        size: (viewportWidth: number) => overlapChooserSize(overlapChooser.impacts.length, viewportWidth, {
+          kindFilter: Boolean(chooserKindFilters(overlapChooser.impacts)),
+        }),
         alert: overlapChooser,
       };
     }
@@ -1342,6 +1346,8 @@ export function GeographicNetworkMap({
     overlapChooserLayoutRef.current = overlapChooserLayout;
   }, [overlapChooserLayout]);
   const [hoveredOverlapImpact, setHoveredOverlapImpact] = useState<MapImpact | null>(null);
+  // The open chooser's kind filter: with no row hovered, only its shown alerts are outlined.
+  const [overlapChooserFilter, setOverlapChooserFilter] = useState<MapImpactKind | null>(null);
   /** The badge under a mouse pointer, "segment:<id>" or "station:<id>": drawn outlined as when selected, as System Map badges are on hover. */
   const [hoveredBadge, setHoveredBadge] = useState<string | null>(null);
   const openChooserMarkerId = overlapChooser?.markerId ?? null;
@@ -1349,6 +1355,11 @@ export function GeographicNetworkMap({
     type: "segment" | "station";
     id: string;
   } | null>(null);
+  /** A hovered or focused Current Service card's alert, raised here as a chooser row's is. */
+  const [panelHoveredImpact, setPanelHoveredImpact] = useState<PanelImpactHover | null>(null);
+  useEffect(() => subscribePanelImpactHover(setPanelHoveredImpact), []);
+  // Unmounting lets go of this map's hover on the side panel's cards.
+  useEffect(() => () => setMapImpactHover("geographic", null), []);
   const [styleRevision, setStyleRevision] = useState(0);
 
   // Style and generation lifecycle guards
@@ -1655,9 +1666,12 @@ export function GeographicNetworkMap({
       targetType: "segment" | "station",
       targetId: string,
       coordinate: [number, number],
+      { badge: fromBadge = false }: { badge?: boolean } = {},
     ) => {
       const data = overlayDataRef.current;
-      const group = getProjectedImpactGroup(
+      // A badge lists every alert it counts, which a badge joining touching
+      // overlaps gathers from several stretches; a stretch or station lists its own.
+      const group = fromBadge ? null : getProjectedImpactGroup(
         targetType,
         targetId,
         data.impactedLinks.features,
@@ -1951,6 +1965,7 @@ export function GeographicNetworkMap({
           badge.properties.targetType,
           badge.properties.targetId,
           (badge.geometry as GeoJSON.Point).coordinates as [number, number],
+          { badge: true },
         );
         return;
       }
@@ -2420,25 +2435,47 @@ export function GeographicNetworkMap({
         `${feature.properties.targetType}:${feature.properties.targetId}` === hoveredBadge
       ))
       : undefined;
+    // A hovered Current Service card outlines and raises its alert, as on the
+    // System Map, when this map draws it. The pointer is on the card, not here.
+    if (panelHoveredImpact) outlineAlerts([panelHoveredImpact.id]);
+    const panelRaised = panelHoveredImpact && (segmentIds.length > 0 || stationIds.length > 0)
+      ? panelHoveredImpact
+      : null;
+    // The one alert hovered here, which lights its Current Service card: a
+    // chooser row, a badge of one alert, or the alert a stretch or station
+    // draws. Never a group (an open chooser with no row hovered, a badge of
+    // several), a card's own hover, or a touch's emulated mouse.
+    let mapHovered: PanelImpactHover | null = null;
     // As on the System Map: an open chooser outlines its hovered row's alert,
     // else all its alerts; a hovered badge outlines all of its alerts.
-    if (overlapChooser) {
+    if (panelRaised) {
+      // Outlined above.
+    } else if (overlapChooser) {
       outlineAlerts(hoveredOverlapImpact
         ? [hoveredOverlapImpact.cardId]
-        : overlapChooser.impacts.map((impact) => impact.cardId));
+        : chooserShownImpacts(overlapChooser.impacts, overlapChooserFilter).map((impact) => impact.cardId));
+      if (hoveredOverlapImpact) mapHovered = { kind: hoveredOverlapImpact.kind, id: hoveredOverlapImpact.cardId };
     } else if (badgeUnderPointer) {
-      outlineAlerts((badgeUnderPointer.properties.rawImpacts ?? []).map((impact) => impact.cardId));
+      const badgeImpacts = badgeUnderPointer.properties.rawImpacts ?? [];
+      outlineAlerts(badgeImpacts.map((impact) => impact.cardId));
+      if (badgeImpacts.length === 1) mapHovered = { kind: badgeImpacts[0].kind, id: badgeImpacts[0].cardId };
     } else if (hoveredMapTarget?.type === "segment") {
       segmentIds = [hoveredMapTarget.id];
+      const link = overlayData.impactedLinks.features.find((feature) => feature.properties.segmentId === hoveredMapTarget.id);
+      if (link) mapHovered = { kind: link.properties.impactKind, id: link.properties.impactCardId };
     } else if (hoveredMapTarget?.type === "station") {
       stationIds = [hoveredMapTarget.id];
+      const station = overlayData.impactedStations.features.find((feature) => feature.properties.stationId === hoveredMapTarget.id);
+      if (station) mapHovered = { kind: station.properties.impactKind, id: station.properties.cardId };
     }
+    const finePointer = typeof window.matchMedia !== "function" || window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    setMapImpactHover("geographic", finePointer ? mapHovered : null);
 
-    // The raised alert: a hovered chooser row's, with its own arrows, else
-    // the selected one (whose arrows are already the defaults).
-    const rowRaised = overlapChooser && hoveredOverlapImpact
+    // The raised alert: a hovered card's or chooser row's, with its own
+    // arrows, else the selected one (whose arrows are already the defaults).
+    const rowRaised = panelRaised ?? (overlapChooser && hoveredOverlapImpact
       ? { kind: hoveredOverlapImpact.kind, id: hoveredOverlapImpact.cardId }
-      : null;
+      : null);
     const raised = rowRaised ?? selection ?? null;
     updateGeographicImpactFeatureState(map, overlayData, {
       raised,
@@ -2457,7 +2494,7 @@ export function GeographicNetworkMap({
       if (raised) container.dataset.raisedImpact = `${raised.kind}:${raised.id}`;
       else delete container.dataset.raisedImpact;
     }
-  }, [hoveredBadge, hoveredMapTarget, hoveredOverlapImpact, loadStatus, overlapChooser, overlayData, selection, styleRevision]);
+  }, [hoveredBadge, hoveredMapTarget, hoveredOverlapImpact, loadStatus, overlapChooser, overlapChooserFilter, overlayData, panelHoveredImpact, selection, styleRevision]);
 
   // React to line/corridor filtering changes via paint properties
   useEffect(() => {
@@ -4182,6 +4219,7 @@ export function GeographicNetworkMap({
           followAnchor={overlapChooserLayout.followAnchor}
           onSelectImpact={(nextSelection) => onSelectImpact?.(nextSelection)}
           onHoverImpact={setHoveredOverlapImpact}
+          onFilterChange={setOverlapChooserFilter}
           onClose={(restoreFocus) => {
             setOverlapChooser(null);
             setHoveredOverlapImpact(null);

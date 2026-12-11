@@ -33,6 +33,11 @@ import {
   stationAlertSizes,
 } from "./map-content-rules.ts";
 import type { MapLineAlert } from "../components/map-overlays/line-alert-model.ts";
+import {
+  mergeTouchingOverlapBadges,
+  OVERLAP_BADGE_NEIGHBOUR_BADGE_HEIGHTS,
+  type OverlapBadgeClusterEntry,
+} from "./overlap-badge-clusters.ts";
 import { overlapBadgeTargetsAlong } from "../components/map-overlays/overlap-badge-layout.ts";
 import type { MapStationAlert } from "../components/map-overlays/station-alert-model.ts";
 import { CONNECTOR_STATION_CLEARANCE } from "../components/map-overlays/overlay-obstacles.ts";
@@ -92,7 +97,7 @@ export function regionalOverlapBadges(
   const stationBadges = stationContext
     ? regionalStationOverlapBadges(geometry, stationGroups, stationContext.stations)
     : [];
-  const segmentBadges = segmentGroups.filter((group) => !coveredSignatures.has(group.signature)).flatMap((group) => {
+  const segmentBadges = segmentGroups.filter((group) => !coveredSignatures.has(group.signature)).flatMap((group): OverlapBadgeClusterEntry[] => {
     const size = mapOverlapIndicatorSize(group.impacts);
     const anchorSegment = group.segments[Math.floor(group.segments.length / 2)];
     const placement = anchorSegment
@@ -107,26 +112,35 @@ export function regionalOverlapBadges(
     });
     const markerId = `regional-overlap-${group.signature}`;
     return [{
-      markerId,
-      layoutId: markerId,
-      label: overlapStretchLabel(group.segments),
-      impacts: group.impacts,
-      anchor: placement.anchor,
-      position: placement.position,
-      placementTargets: placementTargets.length > 0 ? placementTargets : [placement.anchor],
-      size,
+      badge: {
+        markerId,
+        layoutId: markerId,
+        label: overlapStretchLabel(group.segments),
+        impacts: group.impacts,
+        anchor: placement.anchor,
+        position: placement.position,
+        placementTargets: placementTargets.length > 0 ? placementTargets : [placement.anchor],
+        size,
+      },
+      stationIds: group.segments.flatMap((segment) => [segment.stationAId, segment.stationBId]),
+      segments: group.segments,
     }];
   });
-  return [...segmentBadges, ...stationBadges];
+  // As on the TTC map, neighbouring badges that share an alert become one.
+  return mergeTouchingOverlapBadges(
+    [...segmentBadges, ...stationBadges],
+    mapOverlapIndicatorSize,
+    OVERLAP_BADGE_NEIGHBOUR_BADGE_HEIGHTS * mapOverlapIndicatorSize([]).height * REGIONAL_BADGE_SCALE,
+  );
 }
 
 function regionalStationOverlapBadges(
   geometry: PreparedMapGeometry,
   groups: StationOverlapBadgeGroup[],
   stations: Pick<Station, "id" | "name">[],
-): MapOverlapBadgeInput[] {
+): OverlapBadgeClusterEntry[] {
   const stationNames = new Map(stations.map((station) => [station.id, station.name]));
-  return groups.flatMap((group) => {
+  return groups.flatMap((group): OverlapBadgeClusterEntry[] => {
     const station = regionalStation(geometry, group.stationId);
     const stationAnchors = station ? regionalStationVisualAnchors(station) : [];
     // A badge for one line's dot (Bloor's KI dot) sits by that dot.
@@ -143,16 +157,20 @@ function regionalStationOverlapBadges(
     const hub = anchors.length === 1 ? regionalPillHub(geometry, anchors[0].id) : null;
     const target = hub?.gapTarget ?? point;
     return [{
-      markerId,
-      layoutId: markerId,
-      label: stationNames.get(group.stationId) ?? group.stationId,
-      impacts: group.impacts,
-      anchor: target,
-      position: target,
-      placementTargets: [target],
-      stationPoint: point,
-      ...(hub ? { stationMark: hub.mark } : {}),
-      size: mapOverlapIndicatorSize(group.impacts),
+      badge: {
+        markerId,
+        layoutId: markerId,
+        label: stationNames.get(group.stationId) ?? group.stationId,
+        impacts: group.impacts,
+        anchor: target,
+        position: target,
+        placementTargets: [target],
+        stationPoint: point,
+        ...(hub ? { stationMark: hub.mark } : {}),
+        size: mapOverlapIndicatorSize(group.impacts),
+      },
+      stationIds: [group.stationId],
+      segments: [],
     }];
   });
 }

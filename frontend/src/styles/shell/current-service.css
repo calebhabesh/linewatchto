@@ -2268,12 +2268,54 @@ button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
   width: 100%;
 }
 
-.upcoming-advisory:hover {
-  filter: brightness(1.05);
+/* Hovered, or its alert hovered on the map (data-map-hovered, usePanelImpactHover):
+   the Choose Alert rows' hover (overlap-chooser.css), a shaded surface with a
+   deeper planned-blue wash and glow at the rim light's edge. It fades as the
+   map's hover outline does (MAP_HOVER_FADE_MS, map-overlays/hover-fade.ts):
+   CSS cannot fade between two gradients, so the surface and wash are a layer
+   over the resting ones that fades by opacity, and the glow is a shadow
+   (its timing: the incident cards' transition rule below). */
+.upcoming-advisory {
+  isolation: isolate;
 }
 
-.dark .upcoming-advisory:hover {
-  filter: brightness(1.1);
+.upcoming-advisory::before {
+  --hover-surface: #e8edf4;
+  --hover-wash: 16%;
+  --hover-wash-soft: 5%;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--edge) var(--hover-wash), transparent) 0%, color-mix(in srgb, var(--edge) var(--hover-wash-soft), transparent) 16px, transparent 36px),
+    var(--hover-surface);
+  border-radius: 7px;
+  content: "";
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 160ms cubic-bezier(0.33, 1, 0.68, 1);
+  z-index: -1;
+}
+
+.dark .upcoming-advisory::before {
+  --hover-surface: #232a38;
+  --hover-wash: 24%;
+  --hover-wash-soft: 8%;
+}
+
+.upcoming-advisory:is(:hover, [data-map-hovered])::before {
+  opacity: 1;
+}
+
+.upcoming-advisory:is(:hover, [data-map-hovered]) {
+  --rim-glow: 70%;
+}
+
+.dark .upcoming-advisory:is(:hover, [data-map-hovered]) {
+  --rim-glow: 100%;
+}
+
+.high-contrast .upcoming-advisory::before {
+  display: none;
 }
 
 .upcoming-advisory:focus-visible {
@@ -2358,11 +2400,23 @@ button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
   border-radius: 8px;
   background: color-mix(in srgb, var(--incident-color) var(--incident-fill), transparent);
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--incident-color) var(--incident-glow), transparent);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, box-shadow 140ms ease;
+}
+/* Hover, on these cards and the Upcoming ones, fades on the map's hover timing
+   (MAP_HOVER_FADE_MS and mapHoverFadeEase, map-overlays/hover-fade.ts: 160ms,
+   cubic ease-out); a press keeps the shell's press curve. This outranks the
+   shell's button transition (utilities/motion.css); Reduce Animations and the
+   system setting stop it (foundation/accessibility.css). */
+.linewatch-shell :is(.desktop-status-incident-row[data-impact-kind], .current-service-impact--compact[data-impact-kind], .upcoming-advisory[data-horizon]):not(:disabled) {
+  transition-duration: 160ms;
+  transition-property: transform, background-color, color, box-shadow, border-color, opacity;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1);
 }
 :is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="delay"] { --incident-color: #f59e0b; }
 :is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="planned-closure"] { --incident-color: #3b82f6; }
-:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind]:is(:hover, :focus-visible) { --incident-fill: 26%; --incident-glow: 50%; }
+/* Hover, keyboard focus, or the card's alert hovered on the map (data-map-hovered,
+   usePanelImpactHover): a deeper fill and glow and, on dark, a brighter outline. */
+:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind]:is(:hover, :focus-visible, [data-map-hovered]) { --incident-fill: 32%; --incident-glow: 70%; }
+.dark :is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind]:is(:hover, :focus-visible, [data-map-hovered]):not(.high-contrast *) { border-color: color-mix(in srgb, var(--incident-color) 70%, #ffffff); }
 /* The station band, in the same shade as the Upcoming cards' (--station-band). */
 :is(.desktop-status-incident-row[data-impact-kind] .desktop-status-incident-location, .mobile-service-sheet .current-service-impact[data-impact-kind] .current-service-impact-location) {
   background: var(--station-band);

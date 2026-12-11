@@ -354,7 +354,32 @@ describe("map content parity: line alerts", () => {
 });
 
 describe("map content parity: overlap badges", () => {
-  it("badges alerts that meet at a station the same", () => same(service, badges));
+  it("badges alerts that meet at a station the same", () => {
+    assert.deepEqual(badges(ttc(service())), [
+      { at: "station", label: "Birch", impacts: ["delay:d1", "delay:sd2", "reduced-speed-zone:r1", "suspension:s1"] },
+      { at: "station", label: "Dogwood", impacts: ["delay:sd1", "reduced-speed-zone:r1"] },
+    ]);
+    // Both badges list r1, 420 units apart: past three of TTC's badge heights
+    // (405), but within three of GO/UP's, which this shared geometry draws
+    // twice as large, so GO/UP joins them by the same rule.
+    assert.deepEqual(badges(regional(service())), [
+      { at: "segment", label: "Birch, Dogwood", impacts: ["delay:d1", "delay:sd1", "delay:sd2", "reduced-speed-zone:r1", "suspension:s1"] },
+    ]);
+  });
+  it("joins touching overlaps that share an alert the same", () => {
+    const input = () => scenario({
+      networkSegments: networkSegments({
+        [A1]: [impact("suspension", "s1"), impact("delay", "d1")],
+        [A2]: [impact("suspension", "s1"), impact("delay", "d1"), impact("delay", "d3")],
+      }),
+      activeAlerts: [activeAlert("s1", "line-a", "suspension", "No service", [A1, A2])],
+      delays: [delay("d1", "line-a", "Delay", [A1, A2]), delay("d3", "line-a", "Delay", [A2])],
+    });
+    same(input, badges);
+    assert.deepEqual(badges(ttc(input())), [
+      { at: "segment", label: "Alder to Cedar", impacts: ["delay:d1", "delay:d3", "suspension:s1"] },
+    ]);
+  });
   it("badges alerts that share a stretch with the same members", () => {
     const members = (content) => badges(content).map(({ at, impacts }) => ({ at, impacts }));
     same(overlap, members);

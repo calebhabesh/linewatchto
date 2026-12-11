@@ -3,14 +3,24 @@ export const OVERLAP_CHOOSER_WIDTH = 420;
 export const OVERLAP_CHOOSER_MOBILE_BREAKPOINT = 640;
 export const OVERLAP_CHOOSER_MOBILE_WIDTH = 320;
 
-export function overlapChooserSize(impactCount: number, viewportWidth = OVERLAP_CHOOSER_WIDTH + 32) {
+/** The kind filter row's height with its gap (`.overlap-chooser-filters`), desktop then phone. */
+const OVERLAP_CHOOSER_FILTER_ROW = { desktop: 46, mobile: 43 };
+
+export function overlapChooserSize(
+  impactCount: number,
+  viewportWidth = OVERLAP_CHOOSER_WIDTH + 32,
+  { kindFilter = false }: { kindFilter?: boolean } = {},
+) {
   const isMobile = viewportWidth <= OVERLAP_CHOOSER_MOBILE_BREAKPOINT;
+  const filterRow = kindFilter ? OVERLAP_CHOOSER_FILTER_ROW[isMobile ? "mobile" : "desktop"] : 0;
   const maximumWidth = isMobile ? OVERLAP_CHOOSER_MOBILE_WIDTH : OVERLAP_CHOOSER_WIDTH;
   // Leave breathing room around phone controls, even before collision placement.
   const availableWidth = Math.max(0, viewportWidth - 32);
   return {
     width: Math.min(availableWidth, Math.max(240, Math.min(maximumWidth, viewportWidth - (isMobile ? 64 : 32)))),
-    height: isMobile ? Math.min(380, 56 + impactCount * 64) : Math.min(440, 68 + impactCount * 88),
+    height: isMobile
+      ? Math.min(380, 56 + filterRow + impactCount * 64)
+      : Math.min(440, 68 + filterRow + impactCount * 88),
   };
 }
 

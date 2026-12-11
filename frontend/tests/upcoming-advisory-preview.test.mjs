@@ -264,6 +264,53 @@ test("a panel hover raises its alert on the map and survives a chooser hover end
   controller.dispose();
 });
 
+test("the map hover store keeps one entry per map and the latest hover wins", async () => {
+  const { setMapImpactHover, subscribeMapImpactHover, currentMapImpactHover } = await import("../src/components/map-overlays/panel-impact-hover.ts");
+  const seen = [];
+  const unsubscribe = subscribeMapImpactHover((impact) => seen.push(impact && impact.id));
+  setMapImpactHover("system-map:ttc", { kind: "delay", id: "a" });
+  setMapImpactHover("system-map:ttc", { kind: "delay", id: "a" });
+  setMapImpactHover("geographic", { kind: "planned-closure", id: "b" });
+  // The System Map letting go leaves the Map View's hover in place.
+  setMapImpactHover("system-map:ttc", null);
+  assert.deepEqual(currentMapImpactHover(), { kind: "planned-closure", id: "b" });
+  setMapImpactHover("geographic", null);
+  unsubscribe();
+  setMapImpactHover("geographic", { kind: "delay", id: "c" });
+  setMapImpactHover("geographic", null);
+  assert.deepEqual(seen, [null, "a", "b", null]);
+});
+
+test("a map reports its own one hovered alert for the side panel, never a panel hover", async () => {
+  const { installMapHoverController } = await import("../src/components/map-overlays/map-hover-controller.ts");
+  const noop = () => {};
+  const root = {
+    querySelectorAll: () => [],
+    ownerDocument: { addEventListener: noop, removeEventListener: noop },
+    addEventListener: noop,
+    removeEventListener: noop,
+    contains: () => false,
+  };
+  const reported = [];
+  const controller = installMapHoverController(root, {
+    previewOutlineLayer: () => null,
+    onMapHoverChange: (impact) => reported.push(impact && `${impact.kind}:${impact.id}`),
+  });
+  // A card's own hover raises its alert here but lights nothing in the panel.
+  controller.setPanelHover({ kind: "planned-closure", id: "c1" });
+  controller.setPanelHover(null);
+  // A group preview (an open chooser with no row hovered) is no one alert.
+  controller.setGroupPreview([{ kind: "delay", id: "d1" }, { kind: "planned-closure", id: "c1" }], true);
+  assert.deepEqual(reported, []);
+  controller.setChooserHover({ kind: "delay", id: "d1" });
+  controller.setChooserHover({ kind: "delay", id: "d1" });
+  controller.setChooserHover({ kind: "planned-closure", id: "c1" });
+  controller.clear();
+  controller.setChooserHover({ kind: "delay", id: "d1" });
+  controller.dispose();
+  assert.deepEqual(reported, ["delay:d1", "planned-closure:c1", null, "delay:d1", null]);
+});
+
 test("Upcoming cards use the 24h incident cards' headers for planned advisories", async () => {
   const { currentServiceSummary, currentServiceIncidentPresentation } = await import("../src/app/current-service.ts");
   const at = Date.parse("2026-11-20T20:00:00Z");

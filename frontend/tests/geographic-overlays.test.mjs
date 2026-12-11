@@ -216,6 +216,57 @@ describe("geographic overlays: live disruption & alert projection", () => {
   });
 });
 
+describe("geographic overlays: overlap badges", () => {
+  const impact = (kind, cardId) => ({ kind, cardId, travelDirection: "bidirectional", sourceAlertIds: [cardId] });
+  // Downtown Line 1, Wellesley to Osgoode, in travel order.
+  const loop = [
+    ["college", "wellesley"], ["tmu", "college"], ["queen", "tmu"], ["king", "queen"],
+    ["union", "king"], ["st-andrew", "union"], ["osgoode", "st-andrew"],
+  ];
+  const badgesFor = (impactsAt) => {
+    const segments = loop.flatMap(([a, b], index) => {
+      const impacts = impactsAt(index);
+      return impacts.length > 0
+        ? [{ id: `line-1-${a}-${b}`, lineId: "line-1", label: `${a} to ${b}`, stationAId: a, stationBId: b, overlay: impacts[0].kind, impacts }]
+        : [];
+    });
+    const links = projectImpactedLinks(ttcCatalog, segments, "ttc");
+    assert.equal(links.features.length, segments.length, "every stretch projects onto the catalog");
+    return projectImpactBadges(ttcCatalog, links.features, [], "ttc").features
+      .map((badge) => badge.properties.rawImpacts.map((item) => item.cardId).sort().join("+"))
+      .sort();
+  };
+
+  it("draws one badge for a run of touching overlaps that share an alert", () => {
+    const advisory = impact("planned-closure", "advisory");
+    assert.deepEqual(badgesFor((index) => (index >= 1 && index <= 5
+      ? [advisory, impact("reduced-speed-zone", `zone-${index}`)]
+      : [])), ["advisory+zone-1+zone-2+zone-3+zone-4+zone-5"]);
+  });
+
+  it("keeps overlaps apart that only a long closure's lone stretches join", () => {
+    // One closure from Wellesley to Osgoode, with a delay inside it at each end.
+    const closure = impact("suspension", "closure");
+    assert.deepEqual(badgesFor((index) => [
+      closure,
+      ...(index === 1 ? [impact("delay", "near-college")] : []),
+      ...(index === 5 ? [impact("delay", "near-union")] : []),
+    ]), [
+      "closure",
+      "closure",
+      "closure",
+      "closure+near-college",
+      "closure+near-union",
+    ]);
+  });
+
+  it("keeps touching overlaps apart when they share no alert", () => {
+    assert.deepEqual(badgesFor((index) => (index === 2
+      ? [impact("delay", "d1"), impact("delay", "d2")]
+      : index === 3 ? [impact("delay", "d3"), impact("delay", "d4")] : [])), ["d1+d2", "d3+d4"]);
+  });
+});
+
 describe("geographic overlays: commute preview & selection bounds", () => {
   it("projects commute preview links and origin/destination stations", () => {
     const preview = {

@@ -166,6 +166,139 @@
   transform: scale(0.92);
 }
 
+/* Kind filters (MapOverlapChooser): the tapped badge's own kind icons and red
+   counts, as one low row under the header. Picking one changes colour only,
+   never size, so the row and the list under it hold still. The row sits as
+   far under the header's count and title (the close button is taller and
+   reaches lower) as above the first alert: 12px each, 11px on phones. Chips
+   wrap rather than clip when a badge has four kinds on a narrow card. */
+.overlap-chooser-filters {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -2px;
+  padding: 0 0 12px 2px;
+}
+
+.overlap-chooser-filter {
+  align-items: center;
+  background: rgba(15, 23, 42, 0.06);
+  border: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 2px rgba(15, 23, 42, 0);
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  height: 36px;
+  /* The disc sits 4px in from the pill's top, bottom and left; the 20px count
+     as far from the right as from the top and bottom. */
+  padding: 0 8px 0 4px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.overlap-chooser-filter.all {
+  padding-left: 13px;
+}
+
+.overlap-chooser-filter:hover {
+  background: rgba(15, 23, 42, 0.11);
+}
+
+.overlap-chooser-filter:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.overlap-chooser-filter[aria-pressed="true"] {
+  background: rgba(15, 23, 42, 0.11);
+  box-shadow: inset 0 0 0 2px rgba(15, 23, 42, 0.88);
+}
+
+.dark .overlap-chooser-filter {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 2px rgba(248, 250, 252, 0);
+}
+
+.dark .overlap-chooser-filter:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dark .overlap-chooser-filter[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(248, 250, 252, 0.92);
+}
+
+.high-contrast .overlap-chooser-filter {
+  background: #000000;
+  box-shadow: inset 0 0 0 1px #ffffff;
+}
+
+.high-contrast .overlap-chooser-filter:hover,
+.high-contrast .overlap-chooser-filter[aria-pressed="true"] {
+  background: #1e293b;
+  box-shadow: inset 0 0 0 3px #ffffff;
+}
+
+.overlap-chooser-filter-name {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+/* The row icon's disc, small, in the rows' proportion: the icon fills two
+   thirds of the space inside the ring (16 of 24px), with whole pixels on each
+   side; an odd margin rounds the icon 1px right and low. */
+.overlap-chooser-filter-icon {
+  align-items: center;
+  background: #172033;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  display: flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.overlap-chooser-filter-icon svg {
+  height: 16px;
+  width: 16px;
+}
+
+.overlap-chooser-filter-icon.suspension {
+  color: #ef4444;
+}
+
+.overlap-chooser-filter-icon.planned-closure {
+  color: #60a5fa;
+}
+
+.overlap-chooser-filter-icon.delay {
+  color: #feec41;
+}
+
+.overlap-chooser-filter-icon.reduced-speed-zone {
+  color: var(--impact-rsz);
+}
+
+/* The badge's red count bubble (red-count-bubbles-stay: never neutral). */
+.overlap-chooser-filter-count {
+  background: #ef4444;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  height: 20px;
+  line-height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+  text-align: center;
+}
+
 .overlap-chooser-list {
   display: grid;
   flex: 1 1 auto;
@@ -291,6 +424,7 @@
 
 .overlap-chooser-choice-copy {
   --chooser-choice-heading-size: 17px;
+  --chooser-choice-heading-line: 20px;
   display: grid;
   min-width: 0;
 }
@@ -314,14 +448,14 @@
    row is only as tall as its text and the rows under it stay evenly spaced. */
 .overlap-chooser-choice-line-badge {
   flex: 0 0 auto;
-  margin-bottom: min(0px, calc(var(--chooser-choice-heading-size) * 1.15 - 22px));
+  margin-bottom: min(0px, calc(var(--chooser-choice-heading-line) - 22px));
 }
 
 .overlap-chooser-choice-copy strong {
   font-size: var(--chooser-choice-heading-size);
   font-weight: 850;
   letter-spacing: -0.015em;
-  line-height: 1.15;
+  line-height: var(--chooser-choice-heading-line);
 }
 
 /* The line closes the row, quieter than the stations and dates above it. */
@@ -330,8 +464,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  line-height: 1.2;
-  margin-top: 1px;
+  line-height: 16px;
   overflow-wrap: anywhere;
 }
 
@@ -343,13 +476,16 @@
   color: #ffffff;
 }
 
-/* Every row under the heading sits 1px below the one above it. */
+/* One rhythm down the row, as the sidebar incident cards keep: whole-pixel
+   line boxes, 4px taller than their text at 12px and 14px, with no margins,
+   leave about 8px between each row's baseline and the next row's capitals,
+   whether the rows are stations, direction, dates, times or the line. A
+   wider break under the direction was tried and rejected: it split the row. */
 .overlap-chooser-choice-location {
   color: #64748b;
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.25;
-  margin-top: 1px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -378,8 +514,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  line-height: 1.2;
-  margin: 1px 0 0;
+  line-height: 16px;
   overflow-wrap: anywhere;
 }
 
@@ -433,6 +568,36 @@
     width: 36px;
   }
 
+  .overlap-chooser-filters {
+    gap: 5px;
+    margin-top: -2px;
+    padding: 0 0 11px 1px;
+  }
+
+  .overlap-chooser-filter {
+    gap: 5px;
+    height: 34px;
+    padding: 0 7px 0 4px;
+  }
+
+  .overlap-chooser-filter.all {
+    padding-left: 11px;
+  }
+
+  .overlap-chooser-filter-name {
+    font-size: 13px;
+  }
+
+  .overlap-chooser-filter-icon {
+    height: 26px;
+    width: 26px;
+  }
+
+  .overlap-chooser-filter-icon svg {
+    height: 14px;
+    width: 14px;
+  }
+
   .overlap-chooser-list {
     gap: 5px;
     grid-auto-rows: max-content;
@@ -454,17 +619,12 @@
 
   .overlap-chooser-choice-copy {
     --chooser-choice-heading-size: 14px;
+    --chooser-choice-heading-line: 18px;
   }
 
   .overlap-chooser-choice-location {
     font-size: 13px;
-    line-height: 1.2;
-  }
-
-  .overlap-chooser-choice-date {
-    font-size: 12px;
-    line-height: 1.2;
-    margin: 1px 0 0;
+    line-height: 17px;
   }
 }
 

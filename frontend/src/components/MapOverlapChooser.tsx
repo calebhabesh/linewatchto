@@ -2,7 +2,9 @@
 
 import {
   useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type PointerEvent,
 } from "react";
@@ -19,7 +21,12 @@ import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { getSelectedImpactDetails } from "./MobileImpactInspector";
 import type { MapViewportOrientation } from "../hooks/panZoomMath";
 import { useRotatedListDragScroll } from "../hooks/useRotatedListDragScroll";
-import { getImpactPriority } from "../app/map-alert-selector";
+import {
+  chooserKindFilterLabel,
+  chooserKindFilters,
+  effectiveChooserKindFilter,
+  orderChooserImpacts,
+} from "../app/overlap-chooser-rows";
 import {
   REGIONAL_ROUTE_CARDINAL_DIRECTIONS,
   REGIONAL_ROUTE_DEFINITIONS,
@@ -130,6 +137,7 @@ export function MapOverlapChooser({
   layout,
   onSelectImpact,
   onHoverImpact,
+  onFilterChange,
   onClose,
   reducedMotion,
   viewportOrientation,
@@ -145,6 +153,11 @@ export function MapOverlapChooser({
   layout: OverlapChooserScreenLayout;
   onSelectImpact: (selection: ImpactSelection) => void;
   onHoverImpact: (impact: MapImpact | null) => void;
+  /**
+   * The kind the filter shows, or null for every alert. The map outlines only
+   * the shown alerts while no row is hovered (`chooserShownImpacts`).
+   */
+  onFilterChange?: (kind: MapImpactKind | null) => void;
   onClose: (restoreFocus: boolean) => void;
   reducedMotion: boolean;
   viewportOrientation: MapViewportOrientation;
@@ -162,10 +175,27 @@ export function MapOverlapChooser({
   const closingRef = useRef(false);
   const isRotated = viewportOrientation === "rotated-landscape";
   const { scrollContainerProps } = useRotatedListDragScroll(isRotated);
-  const orderedImpacts = [...impacts].sort(
-    (a, b) => getImpactPriority(b.kind) - getImpactPriority(a.kind)
-      || a.cardId.localeCompare(b.cardId),
-  );
+  const orderedImpacts = useMemo(() => orderChooserImpacts(impacts, data), [data, impacts]);
+  // Kind filters, matching the badge's kinds and counts. A Map View chooser
+  // can move to another badge without remounting, so the picked filter and
+  // the height it holds belong to one badge.
+  const kindFilters = useMemo(() => chooserKindFilters(impacts), [impacts]);
+  const [picked, setPicked] = useState<{ markerId: string; kind: MapImpactKind | null; height: number } | null>(null);
+  const pickedHere = picked?.markerId === markerId ? picked : null;
+  const filterKind = effectiveChooserKindFilter(impacts, pickedHere?.kind ?? null);
+  const shownImpacts = filterKind ? orderedImpacts.filter((impact) => impact.kind === filterKind) : orderedImpacts;
+  // The card keeps the height it opened at while filtered, so it never jumps.
+  const heldHeight = kindFilters && pickedHere ? Math.min(pickedHere.height, chooserSize.height) : undefined;
+  const pickFilter = (kind: MapImpactKind | null) => {
+    setPicked({ markerId, kind, height: pickedHere?.height ?? surfaceRef.current?.offsetHeight ?? 0 });
+    scrollContainerProps.ref.current?.scrollTo({ top: 0 });
+  };
+  // The map outlines what the filter shows; closing the chooser ends the filter.
+  useLayoutEffect(() => {
+    if (!filterKind || !onFilterChange) return;
+    onFilterChange(filterKind);
+    return () => onFilterChange(null);
+  }, [filterKind, onFilterChange]);
   const chooserId = `overlap-chooser-${markerId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const stopChooserPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
@@ -230,7 +260,7 @@ export function MapOverlapChooser({
       <div
         ref={surfaceRef}
         className="overlap-chooser-surface"
-        style={{ maxHeight: chooserSize.height }}
+        style={{ maxHeight: chooserSize.height, minHeight: heldHeight }}
         data-overlap-chooser
         data-map-wheel-scroll-region
         role="dialog"
@@ -254,8 +284,41 @@ export function MapOverlapChooser({
             <X size={20} aria-hidden="true" />
           </button>
         </div>
+        {kindFilters ? (
+          <div className="overlap-chooser-filters" role="group" aria-label="Filter Alerts">
+            <button
+              type="button"
+              className="overlap-chooser-filter all"
+              aria-pressed={filterKind === null}
+              aria-label={chooserKindFilterLabel(null, impacts.length)}
+              title={chooserKindFilterLabel(null, impacts.length)}
+              data-overlap-filter-kind="all"
+              onClick={() => pickFilter(null)}
+            >
+              <span className="overlap-chooser-filter-name" aria-hidden="true">All</span>
+              <span className="overlap-chooser-filter-count" aria-hidden="true">{impacts.length}</span>
+            </button>
+            {kindFilters.map(({ kind, count }) => (
+              <button
+                key={kind}
+                type="button"
+                className={`overlap-chooser-filter ${kind}`}
+                aria-pressed={filterKind === kind}
+                aria-label={chooserKindFilterLabel(kind, count)}
+                title={chooserKindFilterLabel(kind, count)}
+                data-overlap-filter-kind={kind}
+                onClick={() => pickFilter(filterKind === kind ? null : kind)}
+              >
+                <span className={`overlap-chooser-filter-icon ${kind}`} aria-hidden="true">
+                  <ImpactTypeIcon kind={kind} size={16} />
+                </span>
+                <span className="overlap-chooser-filter-count" aria-hidden="true">{count}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="overlap-chooser-list" {...scrollContainerProps}>
-          {orderedImpacts.map((impact, index) => {
+          {shownImpacts.map((impact, index) => {
             const details = getSelectedImpactDetails({ kind: impact.kind, id: impact.cardId }, data);
             const isRegional = details?.lineId.startsWith("regional-");
             const dateLabel = details?.closureDateLabel || (isRegional ? details?.window?.trim() : undefined);

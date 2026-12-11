@@ -33,3 +33,39 @@ export function subscribePanelImpactHover(listener: Listener) {
     listeners.delete(listener);
   };
 }
+
+/*
+ * The other way: the alert hovered on a map, by mouse, keyboard focus or a
+ * chooser row, so the side panel can light its card. Each map owns its own
+ * entry (both System Maps and the Map View stay mounted), so one map letting
+ * go never clears another's; the most recently hovered one wins. A panel
+ * hover is never published here: the card under the pointer shows its own.
+ */
+type MapListener = (impact: PanelImpactHover | null) => void;
+
+const mapHovers = new Map<string, PanelImpactHover>();
+const mapListeners = new Set<MapListener>();
+let currentMapHover: PanelImpactHover | null = null;
+
+/** The alert a map is hovering, or null once that map lets go. `owner` names the map. */
+export function setMapImpactHover(owner: string, impact: PanelImpactHover | null) {
+  mapHovers.delete(owner);
+  if (impact) mapHovers.set(owner, { kind: impact.kind, id: impact.id });
+  const next = [...mapHovers.values()].at(-1) ?? null;
+  if (same(currentMapHover, next)) return;
+  currentMapHover = next;
+  mapListeners.forEach((listener) => listener(currentMapHover));
+}
+
+export function currentMapImpactHover() {
+  return currentMapHover;
+}
+
+/** Calls `listener` now and on every change; returns the unsubscribe. */
+export function subscribeMapImpactHover(listener: MapListener) {
+  mapListeners.add(listener);
+  listener(currentMapHover);
+  return () => {
+    mapListeners.delete(listener);
+  };
+}

@@ -74,6 +74,12 @@ export type MapHoverControllerOptions = {
   previewOutlineLayer: () => SVGGElement | null;
   /** True while a drag or pinch moves the map; hover waits for it to end. */
   isPointerGestureActive?: () => boolean;
+  /**
+   * The one alert hovered from this map (a chooser row, else the pointer or
+   * keyboard focus), or null; never a panel hover or a group preview. Called on
+   * change only, so the side panel can light that alert's card.
+   */
+  onMapHoverChange?: (impact: ImpactIdentity | null) => void;
 };
 
 /** Hover, focus and preview state for one map's alert overlays. */
@@ -118,6 +124,14 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
 
   const mapImpact = () => pointerImpact ?? focusImpact;
 
+  let reported: ImpactIdentity | null = null;
+  const report = () => {
+    const next = chooserImpact ?? mapImpact();
+    if (sameImpact(reported, next)) return;
+    reported = next;
+    options.onMapHoverChange?.(next);
+  };
+
   // Raises an alert while any owner holds it; a group preview alone only
   // lights its station rings. `restore` shows freshly mounted nodes at once.
   const apply = (impact: ImpactIdentity, restore = false) => {
@@ -152,6 +166,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
     if (sameImpact(previous, next)) return;
     if (previous) apply(previous);
     if (next) apply(next);
+    report();
   };
 
   const finePointer = () => (
@@ -208,6 +223,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
       chooserImpact = impact ? { kind: impact.kind, id: impact.id } : null;
       if (previous) apply(previous);
       if (chooserImpact) apply(chooserImpact);
+      report();
     },
     setPanelHover(impact) {
       const previous = panelImpact;
@@ -232,6 +248,7 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
       previewed.clear();
       clearMapImpactHover(root);
       renderOutline("fade");
+      report();
     },
     dispose() {
       root.ownerDocument.removeEventListener("pointermove", handlePointerMove);
@@ -241,6 +258,10 @@ export function installMapHoverController(root: HTMLElement, options: MapHoverCo
       root.removeEventListener("wheel", handlePress);
       previewed.clear();
       renderOutline("remove");
+      pointerImpact = null;
+      focusImpact = null;
+      chooserImpact = null;
+      report();
     },
   };
 }

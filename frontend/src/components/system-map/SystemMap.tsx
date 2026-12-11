@@ -51,7 +51,7 @@ import {
 import { MapCommuteEndpointBlips, MapCommutePreviewRoute } from "../map-overlays/CommutePreviewOverlays";
 import { MapTrainMarkerLayer } from "../map-overlays/TrainMarkerLayer";
 import { installMapHoverController, type MapHoverController } from "../map-overlays/map-hover-controller";
-import { subscribePanelImpactHover } from "../map-overlays/panel-impact-hover";
+import { setMapImpactHover, subscribePanelImpactHover } from "../map-overlays/panel-impact-hover";
 import { mapOverlayUnitStyle } from "../map-overlays/overlay-plane";
 import {
   LINE_ALERT_INTRO_SCOPE,
@@ -84,7 +84,8 @@ import type { MapManifest } from "../../app/map-manifests";
 import type { RasterMapId, RasterMapPlane as RasterMapPlaneName } from "../../app/map-raster-manifest";
 import { linkedCurrentImpactIds } from "../../app/selection-attention-key";
 import type { StationSummary } from "../../app/station-data";
-import type { ImpactSelection, MapImpact } from "../../app/linewatch-data";
+import type { ImpactSelection, MapImpact, MapImpactKind } from "../../app/linewatch-data";
+import { chooserKindFilters, chooserShownImpacts } from "../../app/overlap-chooser-rows";
 import type { AccountCommutePathPreview } from "../../app/commute-data";
 import type { EstimatedTrainMarker } from "../../app/train-markers";
 import type { NetworkId } from "../../app/regional-data";
@@ -651,19 +652,22 @@ function SystemMapComponent({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const hoverOwner = `system-map:${manifest.id}`;
     const controller = installMapHoverController(root, {
       previewOutlineLayer: () => previewOutlineLayerRef.current,
       isPointerGestureActive: isGestureActive,
+      // An alert hovered here (or as a chooser row) lights its Current Service card.
+      onMapHoverChange: (impact) => setMapImpactHover(hoverOwner, impact),
     });
     hoverControllerRef.current = controller;
-    // A hovered Upcoming row in Current Service raises its alert here too.
+    // A hovered Current Service card raises its alert here too.
     const unsubscribePanelHover = subscribePanelImpactHover((impact) => controller.setPanelHover(impact));
     return () => {
       unsubscribePanelHover();
       controller.dispose();
       hoverControllerRef.current = null;
     };
-  }, [isGestureActive]);
+  }, [isGestureActive, manifest.id]);
   useLayoutEffect(() => {
     hoverControllerRef.current?.setOutlineSource(overlayPlane, outlinePathsByImpact);
   }, [outlinePathsByImpact, overlayPlane]);
@@ -733,6 +737,7 @@ function SystemMapComponent({
         height: expandedOverlapBadge.size.height * badgeScale,
       },
       impactCount: expandedOverlapBadge.impacts.length,
+      kindFilter: Boolean(chooserKindFilters(expandedOverlapBadge.impacts)),
       affectedOutlines: expandedOverlapBadge.affectedOutlines,
     },
     stage,
@@ -744,12 +749,18 @@ function SystemMapComponent({
     viewportOrientation,
   });
   // A hovered chooser row behaves like hovering that alert on the map; with no
-  // row hovered, the chooser previews its whole group as one outline.
+  // row hovered, the chooser previews the alerts its kind filter shows (all of
+  // them unfiltered) as one outline.
+  const [chooserFilterKind, setChooserFilterKind] = useState<MapImpactKind | null>(null);
   const hoverChooserImpact = useCallback((impact: MapImpact | null) => {
     if (!expandedOverlapBadge) return;
-    setGroupHovered(expandedOverlapBadge.impacts, !impact);
+    const shown = chooserShownImpacts(expandedOverlapBadge.impacts, chooserFilterKind);
+    if (shown.length < expandedOverlapBadge.impacts.length) {
+      setGroupHovered(expandedOverlapBadge.impacts.filter((candidate) => !shown.includes(candidate)), false);
+    }
+    setGroupHovered([...shown], !impact);
     hoverControllerRef.current?.setChooserHover(impact ? { kind: impact.kind, id: impact.cardId } : null);
-  }, [expandedOverlapBadge, setGroupHovered]);
+  }, [chooserFilterKind, expandedOverlapBadge, setGroupHovered]);
   useLayoutEffect(() => {
     if (!expandedOverlapBadge) return;
     hoverChooserImpact(null);
@@ -1028,6 +1039,7 @@ function SystemMapComponent({
             followAnchor={expandedOverlapChooser.followAnchor}
             onSelectImpact={onSelectImpact}
             onHoverImpact={hoverChooserImpact}
+            onFilterChange={setChooserFilterKind}
             onClose={(restoreFocus) => {
               clearMapHover();
               badgeFocusToRestoreRef.current = restoreFocus ? expandedOverlapBadge.markerId : null;
