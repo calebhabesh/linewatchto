@@ -8,6 +8,7 @@ import {
   effectiveChooserKindFilter,
   orderChooserImpacts,
 } from "../src/app/overlap-chooser-rows.ts";
+import { getImpactPriority, IMPACT_KIND_LIST_ORDER } from "../src/app/map-alert-selector.ts";
 import { overlapChooserSize } from "../src/components/map-chooser-layout.ts";
 
 const impact = (kind, cardId, travelDirection = "bidirectional") => ({ kind, cardId, travelDirection, sourceAlertIds: [cardId] });
@@ -133,7 +134,7 @@ describe("Choose Alert row order", () => {
       impact("reduced-speed-zone", "rsz-1"),
       impact("planned-closure", "planned-now"),
     ], input);
-    assert.deepEqual(ids(ordered), ["rsz-1", "planned-now", "planned-soon", "planned-later", "planned-undated"]);
+    assert.deepEqual(ids(ordered), ["planned-now", "planned-soon", "planned-later", "planned-undated", "rsz-1"]);
   });
 
   it("places an alert drawn only as a preview by its own segments", () => {
@@ -161,10 +162,10 @@ describe("Choose Alert kind filters", () => {
     impact("reduced-speed-zone", "r4"),
   ];
 
-  it("appear only with two or more kinds and four or more rows, by severity", () => {
+  it("appear only with two or more kinds and four or more rows, in list order", () => {
     assert.deepEqual(chooserKindFilters(six), [
-      { kind: "reduced-speed-zone", count: 4 },
       { kind: "planned-closure", count: 2 },
+      { kind: "reduced-speed-zone", count: 4 },
     ]);
     assert.equal(chooserKindFilters(six.slice(0, 3)), null, "three rows stay as they are");
     assert.equal(chooserKindFilters(six.filter(({ kind }) => kind === "reduced-speed-zone")), null, "one kind needs no filter");
@@ -190,5 +191,12 @@ describe("Choose Alert kind filters", () => {
     assert.equal(filtered.width, plain.width);
     assert.equal(filtered.height, plain.height + 43);
     assert.equal(overlapChooserSize(12, 1440, { kindFilter: true }).height, overlapChooserSize(12, 1440).height, "within the cap");
+  });
+});
+
+describe("alert kind order", () => {
+  it("lists a planned advisory before a Reduced Speed Zone, while the map paints the speed zone over the preview", () => {
+    assert.deepEqual(IMPACT_KIND_LIST_ORDER, ["suspension", "delay", "planned-closure", "reduced-speed-zone"]);
+    assert.ok(getImpactPriority("reduced-speed-zone") > getImpactPriority("planned-closure"));
   });
 });

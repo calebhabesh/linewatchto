@@ -3,8 +3,8 @@ type StationDisruptionTone = "active" | "delay" | "planned" | "reduced-speed-zon
 const TONE_PRIORITY: Record<StationDisruptionTone, number> = {
   active: 0,
   delay: 1,
-  "reduced-speed-zone": 2,
-  planned: 3,
+  planned: 2,
+  "reduced-speed-zone": 3,
 };
 
 type StationDisruptionGroup<T> = {
@@ -17,7 +17,8 @@ type StationDisruptionGroup<T> = {
 
 /**
  * Groups station impacts that share a badge icon for the disruption summary,
- * ordering active service changes before delays, slow zones, and planned work.
+ * in list order: active service changes, delays, planned work, then slow
+ * zones (`IMPACT_KIND_LIST_ORDER` in app/map-alert-selector.ts).
  */
 export function groupStationDisruptions<T>(
   impacts: readonly T[],

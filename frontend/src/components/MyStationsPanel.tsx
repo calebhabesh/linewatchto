@@ -402,7 +402,7 @@ function SavedStationRow({
     const counts = new Map<SavedStationDisruptionKind, number>();
     for (const { kind } of classifiedActiveImpacts) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     for (const outage of accessOutages) counts.set(outage.assetType, (counts.get(outage.assetType) ?? 0) + 1);
-    const order: SavedStationDisruptionKind[] = ["suspension", "active-closure", "delay", "reduced-speed-zone", "planned-closure", "elevator", "escalator"];
+    const order: SavedStationDisruptionKind[] = ["suspension", "active-closure", "delay", "planned-closure", "reduced-speed-zone", "elevator", "escalator"];
     return order.flatMap((kind) => counts.has(kind) ? [{ kind, count: counts.get(kind) ?? 0 }] : []);
   })();
   // A clear claim needs the station's own disruptions: TTC detail, or GO/UP accessibility.

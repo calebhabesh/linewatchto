@@ -5,7 +5,7 @@ import type {
   PlannedClosure,
   StationNodeImpact,
 } from "../app/linewatch-data.ts";
-import { getImpactPriority } from "../app/map-alert-selector.ts";
+import { compareImpactKindsForList } from "../app/map-alert-selector.ts";
 import {
   OVERLAP_BADGE_ITEM_SPACING,
   OVERLAP_BADGE_PILL_THICKNESS,
@@ -66,9 +66,7 @@ export type SegmentOverlapBadgeCoverageGroup = {
 type PlannedClosureSegmentSource = Pick<PlannedClosure, "id" | "previewSegmentIds">;
 
 export function getUniqueImpactKinds(impacts: MapImpact[]): MapImpactKind[] {
-  return Array.from(new Set(impacts.map((impact) => impact.kind))).sort(
-    (a, b) => getImpactPriority(b) - getImpactPriority(a),
-  );
+  return Array.from(new Set(impacts.map((impact) => impact.kind))).sort(compareImpactKindsForList);
 }
 
 export function overlapBadgeKindCounts(impacts: Pick<MapImpact, "kind">[]): OverlapBadgeKindCount[] {
@@ -78,7 +76,7 @@ export function overlapBadgeKindCounts(impacts: Pick<MapImpact, "kind">[]): Over
   }
 
   return Array.from(counts, ([kind, count]) => ({ kind, count })).sort(
-    (a, b) => getImpactPriority(b.kind) - getImpactPriority(a.kind),
+    (a, b) => compareImpactKindsForList(a.kind, b.kind),
   );
 }
 

@@ -14,8 +14,8 @@ describe("station disruption badge groups", () => {
     ], describeImpact);
 
     assert.deepEqual(groups.map((group) => [group.label, group.items.map((item) => item.id)]), [
-      ["Reduced Speed Zone", ["b"]],
       ["Planned Advisory", ["a", "c"]],
+      ["Reduced Speed Zone", ["b"]],
     ]);
   });
 
@@ -31,7 +31,7 @@ describe("station disruption badge groups", () => {
     assert.equal(groups[0].items.length, 3);
   });
 
-  it("orders active service changes ahead of delays, slow zones, and planned work", () => {
+  it("orders active service changes ahead of delays, planned work, and slow zones", () => {
     const groups = groupStationDisruptions([
       { label: "Planned Advisory", tone: "planned" },
       { label: "Reduced Speed Zone", tone: "reduced-speed-zone" },
@@ -39,7 +39,7 @@ describe("station disruption badge groups", () => {
       { label: "Suspension", tone: "active" },
     ], describeImpact);
 
-    assert.deepEqual(groups.map((group) => group.label), ["Suspension", "Delay", "Reduced Speed Zone", "Planned Advisory"]);
+    assert.deepEqual(groups.map((group) => group.label), ["Suspension", "Delay", "Planned Advisory", "Reduced Speed Zone"]);
   });
 
   it("returns no groups without impacts", () => {

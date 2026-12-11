@@ -317,9 +317,9 @@ test("Session 2: Overlap hierarchy, stroke layering & secondary selection", asyn
     assert.equal(b4.features[0].properties.visualItemCount, 4);
     assert.equal(b4.features[0].properties.slot0_kind, "suspension");
     assert.equal(b4.features[0].properties.slot1_kind, "delay");
-    assert.equal(b4.features[0].properties.slot2_kind, "reduced-speed-zone");
+    assert.equal(b4.features[0].properties.slot2_kind, "planned-closure");
     assert.equal(b4.features[0].properties.slot3_kind, "more");
-    assert.equal(b4.features[0].properties.slot3_count, 1); // +1 remaining (planned advisory)
+    assert.equal(b4.features[0].properties.slot3_count, 1); // +1 remaining (Reduced Speed Zone)
     assert.equal(b4.features[0].properties.allCardIds.length, 4);
   });
 

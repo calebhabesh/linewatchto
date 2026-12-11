@@ -100,14 +100,16 @@ describe("station impact type badges", () => {
         stationAId: "bloor-yonge",
         stationBId: "sherbourne",
         impacts: [
-          { kind: "delay", cardId: "delay-1", travelDirection: "bidirectional", sourceAlertIds: [] },
           { kind: "reduced-speed-zone", cardId: "rsz-1", travelDirection: "bidirectional", sourceAlertIds: [] },
+          { kind: "delay", cardId: "delay-1", travelDirection: "bidirectional", sourceAlertIds: [] },
+          { kind: "planned-closure", cardId: "closure-1", travelDirection: "bidirectional", sourceAlertIds: [] },
         ],
       }],
     });
 
-    assert.deepEqual(kinds.get("bloor-yonge"), ["suspension", "delay", "reduced-speed-zone"]);
-    assert.deepEqual(kinds.get("sherbourne"), ["delay", "reduced-speed-zone"]);
+    // List order: a planned advisory comes before a Reduced Speed Zone.
+    assert.deepEqual(kinds.get("bloor-yonge"), ["suspension", "delay", "planned-closure", "reduced-speed-zone"]);
+    assert.deepEqual(kinds.get("sherbourne"), ["delay", "planned-closure", "reduced-speed-zone"]);
   });
 
   it("matches planned closures to every station on their map-preview segments", () => {

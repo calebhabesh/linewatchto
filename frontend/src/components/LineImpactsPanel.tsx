@@ -48,8 +48,8 @@ type Props = {
 const CATEGORY_LABELS: Record<Exclude<LineImpactCategory, "all">, string> = {
   alerts: "Suspensions",
   delays: "Delays",
-  "reduced-speed-zones": "Reduced Speed Zones",
   closures: "Planned Advisories",
+  "reduced-speed-zones": "Reduced Speed Zones",
   "possible-impacts": "Possible Impacts",
   notices: "Service Notices",
 };
@@ -233,8 +233,8 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
           <>
             {(category === "all" || category === "alerts") && counts.alerts > 0 ? <ActiveAlertsPanel {...sharedProps} externalSort={standardSort} /> : null}
             {(category === "all" || category === "delays") && counts.delays > 0 ? <DelaysPanel {...sharedProps} externalSort={standardSort} /> : null}
-            {(category === "all" || category === "reduced-speed-zones") && lineZones.length > 0 ? <ReducedSpeedZonesPanel {...sharedProps} externalSort={standardSort} /> : null}
             {(category === "all" || category === "closures") && counts.closures > 0 ? <PlannedClosuresPanel {...sharedProps} externalSort={sort === "type" ? "soonest" : standardSort} /> : null}
+            {(category === "all" || category === "reduced-speed-zones") && lineZones.length > 0 ? <ReducedSpeedZonesPanel {...sharedProps} externalSort={standardSort} /> : null}
             {visiblePossibleImpactCount > 0 ? (
               <div className="line-notice-section" data-possible-impacts="">
                 <p className="line-notice-section-heading">Possible Impacts · Where or when is unclear; does not change line status</p>

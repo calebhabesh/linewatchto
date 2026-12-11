@@ -8,13 +8,8 @@ import type {
   ReducedSpeedZone,
   StationNodeImpact,
 } from "./linewatch-data.ts";
+import { IMPACT_KIND_LIST_ORDER } from "./map-alert-selector.ts";
 
-const IMPACT_KIND_ORDER: ImpactKind[] = [
-  "suspension",
-  "delay",
-  "reduced-speed-zone",
-  "planned-closure",
-];
 
 type StationImpactTypeData = {
   networkSegments: NetworkSegment[];
@@ -100,7 +95,7 @@ export function stationImpactKindsByStation(data: StationImpactTypeData) {
   return new Map(
     [...kindsByStation].map(([stationId, kinds]) => [
       stationId,
-      IMPACT_KIND_ORDER.filter((kind) => kinds.has(kind)),
+      IMPACT_KIND_LIST_ORDER.filter((kind) => kinds.has(kind)),
     ]),
   );
 }

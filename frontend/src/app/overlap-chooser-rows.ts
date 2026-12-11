@@ -5,7 +5,7 @@
  */
 import type { DashboardData } from "./dashboard-contract.ts";
 import type { MapImpact, MapImpactKind, NetworkSegment, TravelDirection } from "./linewatch-data.ts";
-import { getImpactPriority } from "./map-alert-selector.ts";
+import { compareImpactKindsForList } from "./map-alert-selector.ts";
 import { REGIONAL_ROUTE_DEFINITIONS, REGIONAL_ROUTE_STATIONS } from "./regional-data.ts";
 import { STATION_LINE_STATION_IDS } from "./station-catalog.ts";
 
@@ -116,13 +116,13 @@ function rowTiming(impact: MapImpact, data: ChooserRowData): RowTiming {
 }
 
 /**
- * Choose Alert's row order. Kinds go by severity (suspensions, delays,
- * Reduced Speed Zones, planned advisories). Current alerts then follow their
- * line, each line's rows together in the sidebar's line order, in station
- * order along the line so the list reads like a ride; direction breaks a tie
- * on one stretch. Planned advisories go by time instead: in effect now first,
- * then the soonest start. The alert's ID settles anything left, so the order
- * never changes between polls.
+ * Choose Alert's row order. Kinds go in list order (`IMPACT_KIND_LIST_ORDER`:
+ * suspensions, delays, planned advisories, Reduced Speed Zones). Current
+ * alerts then follow their line, each line's rows together in the sidebar's
+ * line order, in station order along the line so the list reads like a ride;
+ * direction breaks a tie on one stretch. Planned advisories go by time
+ * instead: in effect now first, then the soonest start. The alert's ID
+ * settles anything left, so the order never changes between polls.
  */
 export function orderChooserImpacts(impacts: readonly MapImpact[], data: ChooserRowData): MapImpact[] {
   const segmentsById = new Map(data.networkSegments.map((segment) => [segment.id, segment]));
@@ -135,7 +135,7 @@ export function orderChooserImpacts(impacts: readonly MapImpact[], data: Chooser
   const lineRank = (lineId: string | null) => (lineId ? lineOrder.get(lineId) ?? Infinity : Infinity);
   const compareNumbers = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
   return rows.sort((a, b) => (
-    getImpactPriority(b.impact.kind) - getImpactPriority(a.impact.kind)
+    compareImpactKindsForList(a.impact.kind, b.impact.kind)
     || (a.timing && b.timing
       ? Number(b.timing.activeNow) - Number(a.timing.activeNow) || compareNumbers(a.timing.startsAt, b.timing.startsAt)
       : 0)
@@ -153,7 +153,7 @@ export const CHOOSER_KIND_FILTER_MIN_ROWS = 4;
 
 export type ChooserKindCount = { kind: MapImpactKind; count: number };
 
-/** The chooser's kind filters, by severity, or null when the list is short or has one kind. */
+/** The chooser's kind filters, in list order, or null when the list is short or has one kind. */
 export function chooserKindFilters(impacts: readonly Pick<MapImpact, "kind">[]): ChooserKindCount[] | null {
   if (impacts.length < CHOOSER_KIND_FILTER_MIN_ROWS) return null;
   const counts = new Map<MapImpactKind, number>();
@@ -161,7 +161,7 @@ export function chooserKindFilters(impacts: readonly Pick<MapImpact, "kind">[]):
   if (counts.size < 2) return null;
   return [...counts]
     .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => getImpactPriority(b.kind) - getImpactPriority(a.kind));
+    .sort((a, b) => compareImpactKindsForList(a.kind, b.kind));
 }
 
 /**

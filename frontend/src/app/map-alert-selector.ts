@@ -46,7 +46,9 @@ type OverlapKindCount = {
 };
 
 /**
- * Priority rank for impacts: suspension > delay > reduced-speed-zone > planned-closure.
+ * The map's paint order: suspension > delay > reduced-speed-zone > planned-closure.
+ * What is in effect now draws over an upcoming planned preview and gives a
+ * shared stretch its colour. Lists order kinds by `IMPACT_KIND_LIST_ORDER`.
  */
 export function getImpactPriority(kind: MapImpactKind | ImpactKind): number {
   switch (kind) {
@@ -61,6 +63,28 @@ export function getImpactPriority(kind: MapImpactKind | ImpactKind): number {
     default:
       return 0;
   }
+}
+
+/**
+ * The order lists show alert kinds in: Choose Alert rows and kind filters,
+ * overlap badge icons, station type icons and a line's impact list. A planned
+ * advisory comes before a Reduced Speed Zone because a closure changes a trip
+ * and a speed zone only slows it. The map's paint order is `getImpactPriority`.
+ */
+export const IMPACT_KIND_LIST_ORDER: readonly ImpactKind[] = [
+  "suspension",
+  "delay",
+  "planned-closure",
+  "reduced-speed-zone",
+];
+
+/** Sorts alert kinds in list order (`IMPACT_KIND_LIST_ORDER`); any other kind goes last. */
+export function compareImpactKindsForList(a: ImpactKind, b: ImpactKind): number {
+  const rank = (kind: ImpactKind) => {
+    const index = IMPACT_KIND_LIST_ORDER.indexOf(kind);
+    return index === -1 ? IMPACT_KIND_LIST_ORDER.length : index;
+  };
+  return rank(a) - rank(b);
 }
 
 /**
@@ -179,7 +203,7 @@ export function plannedAdvisoryStationImpacts(
 }
 
 /**
- * Deduplicates impacts and counts unique logical impacts per kind.
+ * Deduplicates impacts and counts unique logical impacts per kind, in list order.
  */
 export function countUniqueImpactsByKind(
   impacts: Pick<MapImpact, "kind" | "cardId">[],
@@ -195,7 +219,7 @@ export function countUniqueImpactsByKind(
   }
 
   return Array.from(counts, ([kind, count]) => ({ kind, count })).sort(
-    (a, b) => getImpactPriority(b.kind) - getImpactPriority(a.kind),
+    (a, b) => compareImpactKindsForList(a.kind, b.kind),
   );
 }
 
