@@ -346,6 +346,8 @@ public class RegionalSurfaceServiceNoticeService {
      * Notices). Elsewhere a JSON record without a notice of its own, or told on some of its lines,
      * lists one notice for its timetable clauses and one for its unverified ones, on the lines that
      * remain. Each repeats the whole source text, so a text naming several dates is still one notice.
+     * A train notice that is none of these, a service adjustment or a resolution, is listed whole:
+     * otherwise riders would find it nowhere.
      */
     private RecordNotices normalizeAll(SourceRecord record, OffsetDateTime now) {
         if (isElevatorOutage(record, now)) return new RecordNotices(List.of(), Map.of());
@@ -389,10 +391,35 @@ public class RegionalSurfaceServiceNoticeService {
             .filter(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(now))
             .collect(Collectors.partitioningBy(RegionalSurfaceServiceNoticeService::isTimetableClause));
         OffsetDateTime posted = postedAt(record, classification);
-        return new RecordNotices(java.util.stream.Stream.of(false, true)
+        List<DisplayNotice> clauseNotices = java.util.stream.Stream.of(false, true)
             .filter(timetable -> !clauses.get(timetable).isEmpty())
             .map(timetable -> clauseNotice(record, classification, routes, clauses.get(timetable), timetable, posted))
-            .toList(), told);
+            .toList();
+        if (!clauseNotices.isEmpty() || !alertRoutes.isEmpty() || !listedWhole(classification, now)) {
+            return new RecordNotices(clauseNotices, told);
+        }
+        NoticeDetail whole = readNotice(record, now, true);
+        return new RecordNotices(whole == null ? List.of() : List.of(new DisplayNotice(
+            record.sourceSystem(), record.sourceId(), record.lastSeenAt(), withRoutes(whole, routes), Set.of())), told);
+    }
+
+    /**
+     * A train notice nothing else shows, still current. Train trip changes lists trip cancellations, and
+     * a notice whose stated dates have passed tells a rider nothing.
+     */
+    private static boolean listedWhole(RegionalAlertClassification classification, OffsetDateTime now) {
+        if ("trip-cancellation".equals(classification.serviceEffect())) return false;
+        if (classification.activePeriodEnd() != null && !classification.activePeriodEnd().isAfter(now)) return false;
+        return classification.impacts().isEmpty() || classification.impacts().stream()
+            .anyMatch(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(now));
+    }
+
+    /** The notice on the lines it describes rather than the lines Metrolinx posted it for. */
+    private static NoticeDetail withRoutes(NoticeDetail detail, List<String> routes) {
+        return new NoticeDetail(detail.id(), detail.category(), detail.routeType(), routes, detail.title(),
+            detail.description(), detail.location(), detail.stopIds(), detail.stops(), detail.direction(),
+            detail.cause(), detail.startAt(), detail.endAt(), detail.updatedAt(), detail.url(), detail.source(),
+            detail.scheduleAnnouncement(), detail.alertClass());
     }
 
     /** Listed under Accessibility Outages, at its station, and not again here. */
@@ -462,6 +489,14 @@ public class RegionalSurfaceServiceNoticeService {
     }
 
     private NoticeDetail normalize(SourceRecord record, OffsetDateTime now) {
+        return readNotice(record, now, false);
+    }
+
+    /**
+     * The record as one notice. A GO service alert is its own notice only as a timetable announcement,
+     * unless {@code wholeTrainNotice}: its other texts are told as alerts or clauses (see {@link #normalizeAll}).
+     */
+    private NoticeDetail readNotice(SourceRecord record, OffsetDateTime now, boolean wholeTrainNotice) {
         try {
             JsonNode message = objectMapper.readTree(record.rawPayload());
             if (MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(record.sourceSystem())) {
@@ -470,7 +505,7 @@ public class RegionalSurfaceServiceNoticeService {
             String title = text(message, "SubjectEnglish");
             String description = text(message, "BodyEnglish");
             if (title.isBlank() && description.isBlank()) return null;
-            if (MetrolinxSourceSystem.GO_SERVICE_ALERTS.equals(record.sourceSystem())
+            if (MetrolinxSourceSystem.GO_SERVICE_ALERTS.equals(record.sourceSystem()) && !wholeTrainNotice
                 && !RegionalScheduleAnnouncement.matches(title, description)) return null;
             List<String> routes = values(message.path("Lines"), "Code").stream()
                 .map(this::canonicalRouteCode)

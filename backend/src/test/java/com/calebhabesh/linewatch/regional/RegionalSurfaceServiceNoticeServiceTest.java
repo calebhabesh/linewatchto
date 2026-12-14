@@ -529,6 +529,35 @@ class RegionalSurfaceServiceNoticeServiceTest {
             "Elevator back in service", body, "LW", december)), december)).isEmpty();
     }
 
+    /**
+     * Named trips changing put nothing on the dashboard and have no unclear clause, so the notice itself is
+     * listed: on Dec. 14, 2026 "Dec. 18-19: Service adjustments" and a train running express were shown nowhere.
+     */
+    @Test
+    void aTrainNoticeNothingElseShowsIsListedWhole() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-14T15:18:00Z");
+        String adjustments = "On Friday, Dec. 18 and Saturday, Dec. 19, trains will be adjusted on Lakeshore West due to "
+            + "planned construction. If you are travelling on Friday, Dec. 18: The 12:47 AM train departing Union Station "
+            + "to West Harbour GO will not run. GO bus route 18H will depart Union Station Bus Terminal, running direct to "
+            + "Port Credit GO then making all stops to Oakville GO. If you are travelling on Saturday, Dec. 19: The 12:47 AM "
+            + "train departing Union Station to West Harbour GO will depart 11 minutes earlier at 12:36 AM.";
+        String express = "The Kitchener GO 5:15 AM - Union Station 7:05 AM train will run express from Bramalea GO to "
+            + "Union Station due to an operational issue. Customers can take the next train scheduled to depart Bramalea "
+            + "GO at 6:56 AM.";
+        OffsetDateTime morning = OffsetDateTime.parse("2026-12-14T11:20:00Z");
+
+        assertThat(displayed(List.of(classified("M0000535520", "2026-12-11 10:00:00",
+            "Dec. 18-19: Service adjustments", adjustments, "LW", seen)), seen)).singleElement().satisfies(notice -> {
+            assertThat(notice.detail().id()).isEqualTo("regional-notice-M0000535520");
+            assertThat(notice.detail().title()).isEqualTo("Dec. 18-19: Service adjustments");
+            assertThat(notice.detail().routeIds()).containsExactly("LW");
+            assertThat(notice.detail().description()).contains("will not run");
+        });
+        assertThat(displayed(List.of(classified("M0000536444", "2026-12-14 06:46:00",
+            "Train trip modified - Kitchener GO 5:15 AM - Union Station 7:05 AM", express, "KI", morning)), morning))
+            .extracting(notice -> notice.detail().routeIds()).containsExactly(List.of("KI"));
+    }
+
     @Test
     void anElevatorClosureIsListedUnderAccessibilityOutagesOnly() {
         OffsetDateTime seen = OffsetDateTime.parse("2026-12-03T20:00:00Z");
