@@ -586,13 +586,12 @@ describe("network-scoped regional dashboard", () => {
     assert.match(sharedOverlaySource, /renderForwardLane \? \(\s*<HourglassGlyphLane/);
   });
 
-  it("reuses the selection intro, then rest, for every selected regional station and impact", () => {
+  it("reuses the smooth attention-to-breathing lifecycle for every selected regional station and impact", () => {
     assert.doesNotMatch(regionalMapSource, /selectionPulsePhase|data-regional-selection-phase/);
     assert.match(regionalMapSource, /<MapLineAlertSelection[\s\S]*?introComplete=\{selectionIntroComplete\}/);
     assert.match(regionalMapSource, /<MapStationAlertForeground[\s\S]*?introComplete=\{selectionIntroComplete\}/);
-    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-delay:\s*var\(--selection-intro-delay\);[^}]*animation-iteration-count:\s*1;/s);
-    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-rest-opacity:\s*0\.95;/s);
-    assert.doesNotMatch(globalsCss, /--selection-breathe-name/);
+    assert.match(globalsCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\),\s*var\(--selection-breathe-name\);/s);
+    assert.match(globalsCss, /\.station-selection-flash\s*\{[^}]*--selection-intro-name:\s*map-selection-station-intro;[^}]*--selection-breathe-name:\s*map-selection-station-breathe;/s);
     assert.match(
       globalsCss,
       /\.asset-alert-path-glow:not\(\.map-selection-attention\):not\(\.interactive-glow\):not\(\.commute-path-preview-glow\)/,

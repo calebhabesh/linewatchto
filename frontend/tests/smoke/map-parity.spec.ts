@@ -296,14 +296,15 @@ async function openCommutes(page: Page) {
   await page.locator('.desktop-nav-rail [data-dest="commutes"]').click();
 }
 
-/** The selection flashes once, then rests still: nothing animates at rest (map-renderer-parity.md rule 6). */
-async function expectFlashThenRest(page: Page, selector: string) {
+/** The fast flash is playing on these overlays, then they settle into breathing. */
+async function expectFlashThenBreathe(page: Page, selector: string) {
   const animations = () => page.locator(selector).evaluateAll((elements) => elements.flatMap((element) => element.getAnimations())
     .filter((animation) => animation.playState === "running")
     .map((animation) => (animation as CSSAnimation).animationName));
   await expect.poll(async () => (await animations()).some((name) => /^map-selection-(path|station)-intro$/.test(name)), { timeout: 4_000, intervals: [50] }).toBe(true);
   await expect(page.locator(selector).first()).toHaveClass(/selection-intro-complete/, { timeout: 4_000 });
-  expect(await animations()).toEqual([]);
+  expect((await animations()).every((name) => name.endsWith("-breathe"))).toBe(true);
+  expect(await animations()).not.toEqual([]);
 }
 
 const selectedEmphasis = (page: Page, id?: string) =>
@@ -490,7 +491,7 @@ for (const network of MAPS) {
       test("moving the selection to another alert replays the fast intro on the new alert's flash", async ({ page }) => {
         // The intro key used to switch as soon as the selection did, while the
         // previous alert's flash was still drawn; that flash finished the new
-        // key's intro and the new alert went straight to rest.
+        // key's intro and the new alert went straight to breathing.
         await openMap(page, network);
         const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
         const choose = async (index: number) => {
@@ -867,7 +868,7 @@ for (const network of MAPS) {
         await expect(preview).toHaveCount(0);
       });
 
-      test("a commute's View Alert flashes the alert over its route, then rests, each time", async ({ page }) => {
+      test("a commute's View Alert flashes the alert over its route, then breathes, each time", async ({ page }) => {
         // The route used to replace the selection's flash with a still copy.
         const alert = network === "ttc"
           ? { id: "stub-alert-line-1", title: "Suspension" }
@@ -879,7 +880,7 @@ for (const network of MAPS) {
         const flash = `[data-network-map-layer="${network}"] [data-selected-impact-emphasis="${alert.id}"]`;
         for (let visit = 0; visit < 2; visit += 1) {
           await view.click();
-          await expectFlashThenRest(page, flash);
+          await expectFlashThenBreathe(page, flash);
           // Route, then the alert's own artwork, then its flash.
           expect(await page.locator(flash).first().evaluate((element, id) => {
             const layer = element.closest("[data-network-map-layer]")!;
@@ -961,7 +962,7 @@ for (const network of MAPS) {
           await openMap(page, network);
           await openCommutes(page);
           await page.getByRole("button", { name: new RegExp(`^View .* on the map for ${commute}$`) }).first().click();
-          await expectFlashThenRest(page, `[data-station-impact-selection-id="${id}"]`);
+          await expectFlashThenBreathe(page, `[data-station-impact-selection-id="${id}"]`);
         });
       }
     });

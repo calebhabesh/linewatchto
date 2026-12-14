@@ -2,17 +2,16 @@
  * Pure selection-attention controller for the geographic map.
  * Implements the system-map attention cadence:
  * - 2s intro: it eases in from nothing, flashes three times (peaks at
- *   0.5s, 1.1s and 1.7s) at a constant width, and the last flash settles to
- *   the resting highlight
- * - Then it rests: still, so the map draws no more frames until something
- *   changes (an endless breathe redrew the whole map on every display frame;
- *   docs/map-renderer-parity.md rule 6)
- * - Straight to rest for a selection already introduced on the System Map
+ *   0.5s, 1.1s and 1.7s) at a constant width, and the last flash falls fully
+ *   before the breathe eases up from that trough
+ * - 1.2s alternate breathe afterwards
+ * - Straight to the breathe for a selection already introduced on the System Map
  *   (a view switch)
  * - Nothing drawn during the selection's camera flight: the flash fades in once
  *   the camera lands (docs/map-renderer-parity.md rule 15)
  * - Static legible halo in fallback modes
- * - Keeps its cadence through user pans and zooms, so a gesture never restarts it
+ * - Keeps its cadence through user pans and zooms, as on the System Maps, so a
+ *   gesture never restarts it
  * - Cancellable on unmount, selection change, or style reload
  * - Rebuilds zero GeoJSON per frame (drives only paint properties)
  */
@@ -21,7 +20,7 @@ export type SelectionAttentionState =
   | "idle"
   | "camera-flight"
   | "intro"
-  | "rest"
+  | "breathe"
   | "static-fallback";
 
 export interface SelectionAttentionFrame {
@@ -43,23 +42,25 @@ interface SelectionAttentionRequest {
 }
 
 export const ATTENTION_INTRO_DURATION_MS = 2000;
+const ATTENTION_BREATHE_DURATION_MS = 1200;
 
 export const ATTENTION_TROUGH_OPACITY = 0.40;
 export const ATTENTION_PEAK_OPACITY = 1.0;
+export const ATTENTION_BREATHE_HIGH_OPACITY = 0.92;
 
-// The band keeps its width while flashing, as on the System Maps: only
-// brightness changes, so the selection never looks like it grows.
 const ATTENTION_TROUGH_WIDTH_MULTIPLIER = 1.0;
+// The band keeps its width while breathing, as on the System Maps: only
+// brightness pulses, so the selection never looks like it grows.
+const ATTENTION_BREATHE_HIGH_WIDTH_MULTIPLIER = 1.0;
 
-/** The still highlight after the intro, and in fallback modes. */
 export const ATTENTION_STATIC_OPACITY = 0.90;
 export const ATTENTION_FLIGHT_OPACITY = 0;
 export const ATTENTION_STATIC_WIDTH_MULTIPLIER = 1.0;
 
 /**
  * The intro's keyframes after its start, which is nothing (the System Map's
- * map-selection-path-intro): three full flashes at a constant width, ending
- * on the resting highlight.
+ * map-selection-path-intro): three full flashes at the breathe's starting
+ * width, ending on the trough the breathe starts from.
  */
 const ATTENTION_INTRO_KEYFRAMES = [
   { at: 500, opacity: ATTENTION_PEAK_OPACITY, width: ATTENTION_TROUGH_WIDTH_MULTIPLIER },
@@ -67,7 +68,7 @@ const ATTENTION_INTRO_KEYFRAMES = [
   { at: 1100, opacity: ATTENTION_PEAK_OPACITY, width: ATTENTION_TROUGH_WIDTH_MULTIPLIER },
   { at: 1400, opacity: ATTENTION_TROUGH_OPACITY, width: ATTENTION_TROUGH_WIDTH_MULTIPLIER },
   { at: 1700, opacity: ATTENTION_PEAK_OPACITY, width: ATTENTION_TROUGH_WIDTH_MULTIPLIER },
-  { at: ATTENTION_INTRO_DURATION_MS, opacity: ATTENTION_STATIC_OPACITY, width: ATTENTION_STATIC_WIDTH_MULTIPLIER },
+  { at: ATTENTION_INTRO_DURATION_MS, opacity: ATTENTION_TROUGH_OPACITY, width: ATTENTION_TROUGH_WIDTH_MULTIPLIER },
 ] as const;
 
 /** Every step eases in and out, so the first flash starts gently. */
@@ -95,6 +96,7 @@ export class GeographicSelectionAttention {
   private currentSelectionId: string | null = null;
   private currentGeneration = 0;
   private startTime = 0;
+  private breatheBaseTime = 0;
 
   public getState(): SelectionAttentionState {
     return this.state;
@@ -131,14 +133,15 @@ export class GeographicSelectionAttention {
       if (staticFallback && this.state !== "static-fallback") {
         this.state = "static-fallback";
       } else if (!staticFallback && this.state === "static-fallback") {
-        // Fallback cleared while still selected: rest, with no intro.
-        this.state = "rest";
+        // Fallback cleared while still selected: join breathe
+        this.state = "breathe";
+        this.breatheBaseTime = now;
       }
       return this.computeFrame(now);
     }
 
     if (request.continueAttention && !staticFallback
-      && (this.state === "intro" || this.state === "rest")) {
+      && (this.state === "intro" || this.state === "breathe")) {
       this.currentSelectionId = request.id;
       this.currentGeneration = request.generation;
       return this.computeFrame(now);
@@ -153,7 +156,8 @@ export class GeographicSelectionAttention {
     }
 
     if (request.introduced) {
-      this.state = "rest";
+      this.state = "breathe";
+      this.breatheBaseTime = now;
       return this.computeFrame(now);
     }
 
@@ -198,7 +202,6 @@ export class GeographicSelectionAttention {
         };
 
       case "camera-flight":
-      case "rest":
       case "static-fallback":
         return {
           opacity: this.state === "camera-flight" ? ATTENTION_FLIGHT_OPACITY : ATTENTION_STATIC_OPACITY,
@@ -210,8 +213,9 @@ export class GeographicSelectionAttention {
       case "intro": {
         const elapsed = Math.max(0, now - this.startTime);
         if (elapsed >= ATTENTION_INTRO_DURATION_MS) {
-          // The last flash has settled: rest, and stop asking for frames.
-          this.state = "rest";
+          // Transition directly to breathe
+          this.state = "breathe";
+          this.breatheBaseTime = this.startTime + ATTENTION_INTRO_DURATION_MS;
           return this.computeFrame(now);
         }
 
@@ -221,6 +225,24 @@ export class GeographicSelectionAttention {
           opacity: Number(opacity.toFixed(3)),
           widthMultiplier: Number(widthMultiplier.toFixed(3)),
           state: "intro",
+          active: true,
+        };
+      }
+
+      case "breathe": {
+        const elapsed = Math.max(0, now - this.breatheBaseTime);
+        // Alternate breathe over 1.2s: full low-to-high-to-low cycle is 2.4s (2 * 1200ms)
+        const fullBreatheCycleMs = ATTENTION_BREATHE_DURATION_MS * 2;
+        const cycleProgress = (elapsed % fullBreatheCycleMs) / fullBreatheCycleMs;
+        const breathePhase = 0.5 - 0.5 * Math.cos(cycleProgress * 2 * Math.PI);
+
+        const opacity = ATTENTION_TROUGH_OPACITY + (ATTENTION_BREATHE_HIGH_OPACITY - ATTENTION_TROUGH_OPACITY) * breathePhase;
+        const widthMultiplier = ATTENTION_TROUGH_WIDTH_MULTIPLIER + (ATTENTION_BREATHE_HIGH_WIDTH_MULTIPLIER - ATTENTION_TROUGH_WIDTH_MULTIPLIER) * breathePhase;
+
+        return {
+          opacity: Number(opacity.toFixed(3)),
+          widthMultiplier: Number(widthMultiplier.toFixed(3)),
+          state: "breathe",
           active: true,
         };
       }
@@ -235,5 +257,6 @@ export class GeographicSelectionAttention {
     this.currentSelectionId = null;
     this.currentGeneration = 0;
     this.startTime = 0;
+    this.breatheBaseTime = 0;
   }
 }

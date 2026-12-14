@@ -1158,7 +1158,7 @@ test("opens the dedicated regional Trip Changes entry", async ({ page, request, 
   )).toHaveCount(0);
 });
 
-test("regional segment selections flash quickly then rest", async ({ page, request, isMobile }) => {
+test("regional segment selections flash quickly then breathe", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "network selection is desktop-only");
   await setStubMode(request, "regional-live");
 
@@ -1204,10 +1204,10 @@ test("regional segment selections flash quickly then rest", async ({ page, reque
       animationDelay: style.animationDelay,
     };
   })).toEqual({
-    // --selection-intro-duration (themes.css): three flashes in 2s, then still.
-    animationName: "map-selection-path-intro",
-    animationDuration: "2s",
-    animationDelay: "0s",
+    // --selection-intro-duration (themes.css): three flashes in 2s, then the breathe.
+    animationName: "map-selection-path-intro, map-selection-path-breathe",
+    animationDuration: "2s, 1.2s",
+    animationDelay: "0s, 2s",
   });
   await expect(selectedDelayGlow).toHaveCSS("stroke", "rgb(2, 132, 199)");
   expect(Number(await selectedDelayGlow.evaluate(
@@ -1881,10 +1881,9 @@ test("keeps transformed regional junction selection aligned with its station dot
     expect(Math.abs(selectionCenters[index].y - dotCenters[index].y)).toBeLessThan(3);
   }
   await expect(bloorTopSelection).toHaveClass(/selection-intro-complete/, { timeout: 4_000 });
-  // Then it rests: nothing animates at rest (map-renderer-parity.md rule 6).
   await expect.poll(() => bloorTopSelection.evaluate(
     (element) => getComputedStyle(element).animationName,
-  )).toBe("none");
+  )).toBe("map-selection-station-breathe");
 });
 
 test("uses one station selection animation in both map modes", async ({ page, request, isMobile }) => {

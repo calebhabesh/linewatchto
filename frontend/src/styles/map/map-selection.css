@@ -101,36 +101,47 @@
   stroke-width: calc(108.2px * var(--map-overlay-unit, 1));
 }
 
-/* A selection flashes once, then holds still: an endless breathe redrew the
-   map on every display frame for as long as anything stayed selected
-   (map-renderer-parity.md rule 6). It rests at --selection-rest-opacity, the
-   still highlight Reduce Animations shows. */
+/* A selection flashes fast, then breathes slowly for as long as it stays
+   selected: the one animation that may run without end, because it marks what
+   the rider is looking at and stops when they close it (map-renderer-parity.md
+   rule 6). Where motion is off it stands still at --selection-rest-opacity. */
 .map-selection-attention {
   --selection-intro-delay: 0s;
   --selection-intro-name: none;
-  animation-name: var(--selection-intro-name);
-  animation-duration: var(--selection-intro-duration);
-  animation-delay: var(--selection-intro-delay);
+  --selection-breathe-name: none;
+  animation-name: var(--selection-intro-name), var(--selection-breathe-name);
+  animation-duration: var(--selection-intro-duration), var(--selection-breathe-duration);
+  animation-delay: var(--selection-intro-delay), calc(var(--selection-intro-delay) + var(--selection-intro-duration));
   animation-timing-function: ease-in-out;
-  animation-iteration-count: 1;
-  animation-fill-mode: both;
+  animation-iteration-count: 1, infinite;
+  animation-direction: normal, alternate;
+  animation-fill-mode: both, none;
 }
 
 /* An overlay node remounts when its alert's drawing changes. Once a selection
-   has played its intro, remounted nodes rest at once instead of replaying the
-   fast flashes. The class also lands on the nodes that just played the intro,
-   which already rest where it ended. */
+   has finished its one-time intro, remounted nodes join the breathing phase
+   instead of replaying the fast flashes. The class also lands on the nodes
+   that just played the intro, whose breathe keeps running: its delay moves
+   by exactly one breathe cycle (there and back), so that breathe carries on
+   at the same point instead of jumping (a 0s delay jumped it from trough to
+   peak). */
 .map-selection-attention.selection-intro-complete {
-  animation: none;
+  animation-name: var(--selection-breathe-name);
+  animation-duration: var(--selection-breathe-duration);
+  animation-delay: calc(var(--selection-intro-delay) + var(--selection-intro-duration) - 2 * var(--selection-breathe-duration));
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-fill-mode: none;
 }
 
 /* The intro fades in from nothing, flashes three times, and lets the last
-   flash settle to the resting highlight. It animates opacity only: the band
-   is exactly the alert's tube width (.asset-alert-path) with a fixed glow, so
-   the selected alert brightens and dims but its edge never moves. A wider
-   band (120 to 132 units, with a glow spreading 8 to 20) made the alert look
-   like it grew when selected. Percentages are of --selection-intro-duration
-   (2s): peaks at 0.5s, 1.1s and 1.7s. */
+   flash fall all the way before breathing starts from that trough. Intro and
+   breathe animate opacity only: the band is exactly the alert's tube width
+   (.asset-alert-path) with a fixed glow, so the selected alert brightens and
+   dims but its edge never moves. A wider band (120 to 132 units, with a glow
+   spreading 8 to 20) made the alert look like it grew when selected.
+   Percentages are of --selection-intro-duration (2s): peaks at 0.5s, 1.1s
+   and 1.7s. */
 @keyframes map-selection-path-intro {
   0% {
     opacity: 0;
@@ -138,16 +149,23 @@
   25%, 55%, 85% {
     opacity: 1;
   }
-  40%, 70% {
+  40%, 70%, 100% {
     opacity: 0.4;
   }
-  100% {
-    opacity: var(--selection-rest-opacity);
+}
+
+@keyframes map-selection-path-breathe {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 0.92;
   }
 }
 
 .asset-alert-path.map-selection-flash {
   --selection-intro-name: map-selection-path-intro;
+  --selection-breathe-name: map-selection-path-breathe;
   --selection-rest-opacity: 0.95;
   opacity: var(--selection-rest-opacity);
   fill: none;
@@ -202,8 +220,7 @@
   }
 }
 
-/* The station marker's intro, on the path intro's timeline, settling to the
-   marker's resting look. */
+/* The station marker's intro, on the path intro's timeline. */
 @keyframes map-selection-station-intro {
   0% {
     opacity: 0;
@@ -215,20 +232,29 @@
     fill: var(--station-selection-accent);
     filter: drop-shadow(0 0 13px rgb(var(--station-selection-accent-rgb) / 100%));
   }
-  40%, 70% {
+  40%, 70%, 100% {
     opacity: 0.42;
     fill: var(--station-selection-accent);
     filter: drop-shadow(0 0 5px rgb(var(--station-selection-accent-rgb) / 45%));
   }
-  100% {
-    opacity: var(--selection-rest-opacity);
+}
+
+@keyframes map-selection-station-breathe {
+  from {
+    opacity: 0.42;
     fill: var(--station-selection-accent);
-    filter: drop-shadow(0 0 6px rgb(var(--station-selection-accent-rgb) / 85%));
+    filter: drop-shadow(0 0 5px rgb(var(--station-selection-accent-rgb) / 45%));
+  }
+  to {
+    opacity: 0.92;
+    fill: var(--station-selection-accent);
+    filter: drop-shadow(0 0 12px rgb(var(--station-selection-accent-rgb) / 95%));
   }
 }
 
 .station-selection-flash {
   --selection-intro-name: map-selection-station-intro;
+  --selection-breathe-name: map-selection-station-breathe;
   --selection-rest-opacity: 0.95;
   opacity: var(--selection-rest-opacity);
   fill: var(--station-selection-accent);

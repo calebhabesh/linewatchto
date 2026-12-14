@@ -17,7 +17,7 @@ function runningAnimations(page: Page) {
 
 /**
  * The page is still at rest (docs/map-renderer-parity.md rule 6): once its
- * entrance and any selection intro have played, nothing animates, nothing
+ * entrance has played and with nothing selected, nothing animates, nothing
  * keeps asking for animation frames, and (Chromium) styles are not
  * recalculated per frame. An endless animation redraws the page on every
  * display refresh, which is 165 times a second on a fast monitor, for as long
@@ -60,6 +60,27 @@ async function expectStillAtRest(page: Page, browserName: string) {
   expect(await runningAnimations(page)).toEqual([]);
   expect(await styleRecalcs() - recalcsBefore, "style recalculations at rest").toBeLessThanOrEqual(AT_REST_RESTYLE_ALLOWANCE);
   await cdp?.detach();
+}
+
+/**
+ * A selected alert or station breathes slowly while it is selected, and
+ * nothing else runs (rule 6). On the System Maps that is a CSS animation, so
+ * no script asks for frames. Phones (mobile performance mode) show it still.
+ */
+async function expectOnlySelectionBreathes(page: Page, browserName: string, isMobile: boolean) {
+  if (isMobile) return expectStillAtRest(page, browserName);
+  const others = async () => (await runningAnimations(page))
+    .filter(name => !/^map-selection-(?:path|station)-breathe on .*\.map-selection-attention/.test(name));
+  await expect.poll(others, { timeout: 10_000 }).toEqual([]);
+  expect(await runningAnimations(page), "the selection breathes").not.toEqual([]);
+  await page.waitForTimeout(1_000);
+  await page.evaluate(() => { (window as FrameCounter).__appFrameCallers = []; });
+  await page.waitForTimeout(2_000);
+  const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
+  expect(callers.length, `animation frames requested beside the breathe, by:\n${callers.join("\n")}`)
+    .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
+  expect(await others()).toEqual([]);
+  expect(await runningAnimations(page), "the selection still breathes").not.toEqual([]);
 }
 
 async function glyphFrames(glyphs: Locator) {
@@ -166,16 +187,20 @@ test.describe("still at rest", () => {
     await expectStillAtRest(page, browserName);
   });
 
-  test("a selected alert after its intro", async ({ page, browserName }) => {
+  test("a selected alert breathes alone after its intro, until it is closed", async ({ page, browserName, isMobile }) => {
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
     await page.getByRole("button", { name: "reduced-speed-zone: King to Union" }).dispatchEvent("click");
     const emphasis = page.locator('[data-selected-impact-emphasis="reduced-speed-zone-stub-union-curve"]').first();
     await expect(emphasis).toHaveClass(/selection-intro-complete/, { timeout: 8_000 });
+    await expectOnlySelectionBreathes(page, browserName, isMobile);
+    if (isMobile) return;
+    await page.locator('[data-impact-card-id="reduced-speed-zone-stub-union-curve"] .impact-card-map-btn:visible').first().click();
+    await expect(emphasis).toHaveCount(0);
     await expectStillAtRest(page, browserName);
   });
 
-  test("a selected station and its arrivals", async ({ page, browserName }) => {
+  test("a selected station breathes alone beside its arrivals, until it is closed", async ({ page, browserName, isMobile }) => {
     // The stub's catalog and details know only its own stations. The catalog
     // replaces TTC's built-in one shortly after load, and the map then has no
     // Union target (on a slow runner, before the press). Add Union to both,
@@ -199,11 +224,14 @@ test.describe("still at rest", () => {
     await union.press("Enter");
     const marker = page.locator('[data-system-map=ttc] [data-map-selected-station-id="union"]');
     await expect(marker).toBeAttached();
-    await expectStillAtRest(page, browserName);
+    await expectOnlySelectionBreathes(page, browserName, isMobile);
     await expect(marker).toBeAttached();
+    await page.getByRole("button", { name: "Close station details" }).click();
+    await expect(marker).toHaveCount(0);
+    await expectStillAtRest(page, browserName);
   });
 
-  test("the GO/UP System Map with a selected alert", async ({ page, request, browserName, isMobile }) => {
+  test("the GO/UP System Map, then with a selected alert breathing alone", async ({ page, request, browserName, isMobile }) => {
     await setStubMode(request, "regional-live");
     await page.goto("/");
     await (isMobile
@@ -216,10 +244,10 @@ test.describe("still at rest", () => {
     await page.locator('[data-system-map=regional] .map-segment-hit-target[data-map-impact-id="regional-demo-delay"]').dispatchEvent("click");
     await expect(page.locator('[data-selected-impact-emphasis="regional-demo-delay"]').first())
       .toHaveClass(/selection-intro-complete/, { timeout: 8_000 });
-    await expectStillAtRest(page, browserName);
+    await expectOnlySelectionBreathes(page, browserName, isMobile);
   });
 
-  test("the Map View, and a delay selected on it after its intro", async ({ page, browserName }) => {
+  test("the Map View, and a delay on it that breathes until it is closed", async ({ page, browserName, isMobile }) => {
     await page.route("https://tiles.openfreemap.org/styles/*", route => route.fulfill({ json: {
       version: 8, sources: {}, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
       layers: [{ id: "fixture-base", type: "background", paint: { "background-color": "#e5edf0" } }],
@@ -246,11 +274,20 @@ test.describe("still at rest", () => {
     await mapAtRest();
     await expectStillAtRest(page, browserName);
 
-    // A fresh selection plays the Map View's intro (a MapLibre paint loop), which must stop.
+    // A fresh selection plays the Map View's intro, then breathes (a MapLibre
+    // paint loop). Closing it must stop the loop; phones never breathe.
     await page.goto("/?panel=delays");
-    await page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first().click();
+    const view = page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first();
+    await view.click();
     await mapAtRest();
     await page.waitForTimeout(2_500);
+    if (!isMobile) {
+      await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
+      await page.waitForTimeout(1_000);
+      expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the selection breathes").toBeGreaterThan(10);
+      await view.click();
+      await expect(view).toContainText("View");
+    }
     await expectStillAtRest(page, browserName);
   });
 });

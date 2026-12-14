@@ -459,29 +459,28 @@ describe("asset-backed map layering", () => {
     assert.match(globalCss, /\.map-segment-hit-target\s*\{[^}]*pointer-events:\s*stroke;/s);
   });
 
-  it("runs no endless overlay pulse, so no shared pulse clock is needed", () => {
-    // The ripple, beacon ping and selection breathe looped forever and
-    // redrew the map every display frame (map-renderer-parity.md rule 6).
+  it("runs no endless pulse on unselected overlays, so no shared pulse clock is needed", () => {
+    // The ripple and beacon ping looped forever and redrew the map every
+    // display frame (map-renderer-parity.md rule 6). Only a selection breathes.
     assert.doesNotMatch(globalCss, /--map-overlay-pulse-half-cycle|--map-overlay-pulse-easing|--map-pulse-offset/);
-    assert.doesNotMatch(globalCss, /@keyframes (?:map-overlay-rail-pulse|station-alert-beacon-ping|map-selection-(?:path|station)-breathe)/);
+    assert.doesNotMatch(globalCss, /@keyframes (?:map-overlay-rail-pulse|station-alert-beacon-ping)/);
     assert.doesNotMatch(interactiveMapSource, /SYNCHRONIZED_OVERLAY_PULSE_NAMES|useMapPulseSync|synchronizeMapPulses/);
     assert.match(interactiveMapSource, /stationCenterPoints\.get\(station\.id\) \?\? \{ x: station\.mapX, y: station\.mapY \}/);
     assert.match(interactiveMapSource, /ttcStationCenters\(geometry, stationVisualCenterIds\(stations\)\)/);
   });
 
-  it("plays one selection intro on alerts and stations, then rests still", () => {
+  it("keeps alert and station selections on one smooth attention-to-breathing animation lifecycle", () => {
     assert.match(interactiveMapSource, /data-map-highlight-id=\{alert\.impactId\}/);
     assert.match(interactiveMapSource, /data-map-highlight-id=\{station\.id\}/);
     assert.match(interactiveMapSource, /className=\{`asset-alert-path map-selection-flash map-selection-attention pointer-events-none\$\{commutePreviewActive \? " after-commute-alert-raise" : ""\}\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.match(interactiveMapSource, /className=\{`station-selection-flash map-selection-attention\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.doesNotMatch(ttcMapRendererSource, /isSelectionFastFlashing|isStationFastFlashing/);
-    assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\);[^}]*animation-delay:\s*var\(--selection-intro-delay\);[^}]*animation-iteration-count:\s*1;[^}]*animation-fill-mode:\s*both;/s);
-    assert.doesNotMatch(globalCss, /--selection-breathe-(?:name|duration)/);
+    assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\),\s*var\(--selection-breathe-name\);[^}]*animation-delay:\s*var\(--selection-intro-delay\),\s*calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\)\);[^}]*animation-iteration-count:\s*1,\s*infinite;[^}]*animation-direction:\s*normal,\s*alternate;/s);
+    assert.match(globalCss, /--selection-breathe-duration:\s*1\.2s/);
     assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
     assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
-    // The intro ends on the resting highlight Reduce Animations shows.
-    assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*?100% \{\s*opacity:\s*var\(--selection-rest-opacity\);/);
-    assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*?100% \{[^}]*opacity:\s*var\(--selection-rest-opacity\);/);
+    assert.match(globalCss, /@keyframes map-selection-path-breathe/);
+    assert.match(globalCss, /@keyframes map-selection-station-breathe/);
     // Gestures, zooms and camera flights all pause selection attention. A
     // flight to a full-line delay that kept animating the flash's drop-shadow
     // re-rastered it every frame and overflowed tile memory (map flicker).
@@ -494,7 +493,7 @@ describe("asset-backed map layering", () => {
     for (const mapSource of [interactiveMapSource, interactiveRegionalMapSource]) {
       assert.match(mapSource, /<MapStationSelection[\s\S]*?introComplete=\{selectionIntroComplete\}/);
     }
-    assert.match(globalCss, /\.map-selection-attention\.selection-intro-complete\s*\{\s*animation:\s*none;/s);
+    assert.match(globalCss, /\.map-selection-attention\.selection-intro-complete\s*\{[^}]*animation-name:\s*var\(--selection-breathe-name\);/s);
     assert.match(interactiveMapSource, /aria-label="Station impact foreground highlights"/);
     assert.match(interactiveMapSource, /data-station-impact-selection-id=\{alert\.impactId\}/);
     assert.match(interactiveMapSource, /setMapImpactHovered\(root, owner \?\? impact, Boolean\(owner\), "all", \{ restore \}\)/);
@@ -510,9 +509,8 @@ describe("asset-backed map layering", () => {
     assert.ok(directionGlyphsIndex < foregroundHighlightsIndex);
   });
 
-  it("rests desktop map selection highlights at the softer Reduce Animations opacity", () => {
-    // After its intro every desktop selection rests where Reduce Animations
-    // always showed it, so the two settings look the same at rest.
+  it("softens desktop map selection highlights when motion is reduced", () => {
+    // Where nothing animates, the still highlight shows this opacity.
     assert.match(
       globalCss,
       /@media \(min-width:\s*768px\) \{\s*\.asset-alert-path\.map-selection-flash\s*\{\s*--selection-rest-opacity:\s*0\.55;/,

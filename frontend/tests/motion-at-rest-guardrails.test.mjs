@@ -3,16 +3,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { stripCssComments } from "./helpers/stylesheet-graph.mjs";
 
-// Nothing on the page animates without end (docs/map-renderer-parity.md rule 6).
-// An endless animation redraws the page on every display refresh, 165 times a
-// second on a fast monitor, for as long as the page is open: it spun the
-// owner's fans up on the production site (2026-12-09). Motion is a finite
-// response to something the rider did or that changed; loading indicators
-// turn only while their request is in flight.
+// Nothing on the page animates without end, except what the rider has selected
+// on the map (docs/map-renderer-parity.md rule 6). An endless animation redraws
+// the page on every display refresh, 165 times a second on a fast monitor, for
+// as long as it runs. Motion is a finite response to something the rider did or
+// that changed; loading indicators turn only while their request is in flight,
+// and a selection breathes only until it is closed.
 //
-// Every endless animation the app still has must be a loading indicator listed
-// here, with the state that bounds it. animation-budget.spec.ts checks the
-// running app at rest.
+// Every endless animation the app still has must be the selection's breathe or
+// a loading indicator listed here, with the state that bounds it.
+// animation-budget.spec.ts checks the running app at rest.
 const LOADING_SPINNERS = new Map([
   ["saved-station-spin", "while a station save is in flight"],
   ["saved-commute-spin", "while saved commutes load"],
@@ -20,6 +20,10 @@ const LOADING_SPINNERS = new Map([
   ["app-update-spin", "while an update is applying, until the reload"],
   ["app-update-banner-pulse", "while an update is applying, until the reload"],
 ]);
+/** The selection's slow pulse, on the selected alert or station only (map-selection.css). */
+const SELECTION_BREATHES = ["map-selection-path-breathe", "map-selection-station-breathe"];
+/** The only rules that may run it: the selection overlay's own, by its breathe variable. */
+const SELECTION_RULES = [".map-selection-attention", ".map-selection-attention.selection-intro-complete"];
 /** Tailwind pulses allowed in markup: loading skeletons only. */
 const LOADING_SKELETON_CLASSES = ["saved-station-board-skeleton-bar"];
 
@@ -38,11 +42,25 @@ const stylesheets = sourceFiles([".css"]).map((url) => ({ path: relative(url), c
 const scripts = sourceFiles([".ts", ".tsx"]).map((url) => ({ path: relative(url), source: readFileSync(url, "utf8") }));
 
 describe("motion at rest guardrails", () => {
-  it("runs no endless CSS animation except a listed loading indicator", () => {
+  /** The selector of the innermost rule a position in a stylesheet sits in. */
+  const selectorAt = (css, index) => css.slice(0, css.lastIndexOf("{", index)).split(/[{};]/).at(-1).trim();
+
+  it("runs no endless CSS animation except the selection's breathe and listed loading indicators", () => {
     const offenders = stylesheets.flatMap(({ path, css }) => [...css.matchAll(/animation(?:-iteration-count)?\s*:\s*([^;}]*\binfinite\b[^;}]*)/g)]
       .filter((match) => ![...LOADING_SPINNERS.keys()].some((name) => new RegExp(`(^|[\\s,])${name}([\\s,]|$)`).test(match[1])))
+      .filter((match) => !(path === "styles/map/map-selection.css" && SELECTION_RULES.includes(selectorAt(css, match.index))))
       .map((match) => `${path}: ${match[0].trim()}`));
     assert.deepEqual(offenders, []);
+  });
+
+  it("breathes nothing but the selected alert and station", () => {
+    const breathes = stylesheets.flatMap(({ css }) => [...css.matchAll(/--selection-breathe-name\s*:\s*([^;}]+)/g)]
+      .map((match) => [selectorAt(css, match.index), match[1].trim()]));
+    assert.deepEqual(breathes, [
+      [".map-selection-attention", "none"],
+      [".asset-alert-path.map-selection-flash", SELECTION_BREATHES[0]],
+      [".station-selection-flash", SELECTION_BREATHES[1]],
+    ]);
   });
 
   it("lists only loading indicators that still exist", () => {
