@@ -318,6 +318,8 @@ A non-empty `possibleDuplicates` in the regional-ingestion response lists GO/UP 
 
 A non-empty `repeatedNotices` in either ingestion response (`/api/health/ingestion` for TTC, `/api/health/regional-ingestion` for GO/UP) lists notices from the latest poll that show riders the same text more than once. Each new repeat is also logged once as a warning. Known repeats are folded before this check, so an entry is either a new way of posting one notice or two notices whose shared words name no place ("Detour via due to construction."); review it rather than treating it as a failure.
 
+`unconfirmedEffects` in the regional-ingestion response lists current GO/UP events shown only as a Possible Impact because no plain wording states their effect on trains (`evidence`: `notice wording` when the words only hint, `source category` when only Metrolinx's category claims a delay or closure). Some notices are genuinely vague, but a repeated new wording means `RegionalRailImpact` should learn it: add the notice as a graded case (see [testing](testing.md#model-reading-eval)) and teach the wording there.
+
 `lineAttribution` in the regional-ingestion response lists GO/UP events from the latest poll that are shown on other lines than Metrolinx tagged them with. `cross-post-folded` (a notice posted for other lines' riders, folded into the notice its own line published) and `audience-lines-dropped` are routine. Review `cross-post-shown` (the described line published no notice of its own for that time, so the cross-post is shown there) and `unconfirmed-line` (a closure or delay kept off a tagged line because the notice describes other lines): each is a posting shape line attribution did not fully resolve.
 
 Create a database backup:

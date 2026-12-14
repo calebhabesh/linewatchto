@@ -6,7 +6,7 @@
 #   scripts/eval-notice-readings.sh -Dnotice.eval.model=gemini-3.6-flash -Dnotice.eval.thinking=low
 #   scripts/eval-notice-readings.sh -Dnotice.eval.closures=true -Dnotice.eval.repeats=2
 # The key comes from LINEWATCH_NOTICE_EVAL_KEY, else from .env.local's extraction key; it is never
-# printed. Each request counts against that key's Gemini quota (176 cases per repeat, 61 with
+# printed. Each request counts against that key's Gemini quota (196 cases per repeat, 66 with
 # -Dnotice.eval.closures=true). The build runs in a private copy of backend/, so a dev backend
 # running from backend/target is left alone.
 set -euo pipefail

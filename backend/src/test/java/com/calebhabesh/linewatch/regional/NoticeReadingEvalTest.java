@@ -139,30 +139,21 @@ class NoticeReadingEvalTest {
     }
 
     /**
-     * Whether what riders would see from an applied reading is correct, or null when the policy would
-     * not apply it. Replays the rules the notice text decides: high confidence and a decidable effect,
-     * a closure or delay the words state and a whole-line closure only where they state one, one-train
-     * notices never becoming whole-line or closures, and a clean running section keeping its sections
-     * and its closure. Rules that need the classification's structure (resolution notices,
-     * structured trip cancellations, timetable announcements, the station facility category) are not.
+     * Whether what riders would see from an applied reading is correct, or null when the policy would not
+     * apply it. Runs the production classifier and policy on the notice, filed as general information so its
+     * category says nothing; only the station tags and dates Metrolinx would add are missing.
      */
     static Boolean shown(NoticeReadingCases.Case notice, RegionalAlertExtraction reading) {
-        if (!reading.highConfidence() || !APPLIED_EFFECTS.contains(reading.effect())) return null;
-        boolean corridor = "corridor".equals(reading.scope())
-            || "segment-span".equals(reading.scope()) && NoticeReadingCases.coversLine(notice.lines(), reading.spans());
-        if (MetrolinxAlertNormalizer.namesOneTrip(notice.title(), List.of(), notice.lines())
-            && (corridor || "no-service".equals(reading.effect()))) return null;
-        RegionalRunningSections.Reading parse = RegionalRunningSections.read(notice.description(), notice.lines());
-        boolean locked = parse.clean() && !parse.closed().isEmpty();
-        if (locked && "service-adjustment".equals(reading.effect())) return null;
-        if (!locked && !RegionalRailImpact.states(reading.effect(), notice.title(), notice.description())) return null;
-        if (!locked && "no-service".equals(reading.effect()) && "corridor".equals(reading.scope())
-            && !RegionalReadingEvidence.closesWholeLine(notice.title(), notice.description(), notice.lines())) return null;
-        RegionalAlertExtraction used = locked && "no-service".equals(reading.effect())
-            ? new RegionalAlertExtraction("no-service", "segment-span", parse.closed(), List.of(), reading.replacement(),
-                reading.skippedStations(), reading.statedWindow(), reading.confidence())
-            : reading;
-        return NoticeReadingCases.grade(notice, used).correct();
+        RegionalAlertClassification classified = NoticeReadingCases.classify(notice, NoticeReadingCases.INFORMATION);
+        RegionalAlertExtractionPolicy.Refinement decided = RegionalAlertExtractionPolicy.decide(classified, reading, "eval");
+        if (!decided.applied(classified)) return null;
+        RegionalAlertClassification used = decided.classification();
+        List<String> stations = used.impacts().stream().filter(impact -> used.scope().equals(impact.scope()))
+            .map(RegionalAlertClassification.Impact::stationIds).findFirst().orElse(used.stationIds());
+        return NoticeReadingCases.grade(notice, new RegionalAlertExtraction(used.serviceEffect(), used.scope(),
+            "segment-span".equals(used.scope()) ? used.spanStationIds() : List.of(),
+            "listed-stations".equals(used.scope()) ? stations : List.of(), reading.replacement(),
+            reading.skippedStations(), reading.statedWindow(), reading.confidence())).correct();
     }
 
     /** Writes the summary and per-run JSONL; {@code label} names the model and thinking level. */

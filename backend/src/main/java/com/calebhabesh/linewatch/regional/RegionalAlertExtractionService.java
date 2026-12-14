@@ -45,8 +45,9 @@ public class RegionalAlertExtractionService {
     private volatile ReadingSummary readingSummary = ReadingSummary.EMPTY;
 
     /**
-     * A high-confidence model reading the latest poll set aside by rule ({@code rule}: closure-kept,
-     * one-train, running-section, effect-unstated, whole-line-unstated), with the place or effect kept and the one the reading gave. Two
+     * A high-confidence model reading the latest poll set aside by rule ({@code rule}: closure-kept, delay-kept,
+     * impact-possible, one-train, running-section, stations-not-served, effect-unstated, whole-line-unstated), with
+     * the place or effect kept and the one the reading gave. Two
      * independent readers disagreeing is where a misread notice shows; these are for review.
      */
     public record OverruledReading(

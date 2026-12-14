@@ -29,6 +29,7 @@ final class RegionalReadingEvidence {
     private static final Pattern SENTENCE = Pattern.compile("(?<!\\bSt)\\.(?=\\s*[A-Z])|[;!?\\n]");
     private static final Pattern CLOSED = Pattern.compile("\\b(?:no|not|replace|replaces|replaced|replacing|closed|closure"
         + "|suspended|cancelled|canceled|unable|bypass|bypasses|bypassing|without)\\b");
+    private static final Pattern THIS_STATION = Pattern.compile("\\b(?:this|your) station\\b");
     /** Names riders and Metrolinx use besides the catalog name. */
     private static final Map<String, List<String>> ALIASES = Map.of(
         "guelph-central", List.of("guelph"),
@@ -108,6 +109,18 @@ final class RegionalReadingEvidence {
                     return named.isEmpty() ? namesLine(sentence, line) : named.equals(ends);
                 });
             }).orElse(false));
+    }
+
+    /**
+     * The stations the notice says trains pass without stopping ("GO trains will be unable to service Langstaff
+     * GO"), in line order; {@code tagged} when it means the station it is posted at ("will not stop at this station").
+     */
+    static List<String> stationsNotServed(String title, String description, List<String> lineIds, List<String> tagged) {
+        List<String> places = RegionalRailImpact.skippedPlaces(title, description);
+        List<String> named = lineIds.stream().map(RegionalNetworkCatalog::route).flatMap(java.util.Optional::stream)
+            .flatMap(route -> route.stationIds().stream()).distinct()
+            .filter(station -> places.stream().anyMatch(place -> names(place, station, lineIds))).toList();
+        return !named.isEmpty() || places.stream().noneMatch(THIS_STATION.asPredicate()) ? named : tagged;
     }
 
     /**

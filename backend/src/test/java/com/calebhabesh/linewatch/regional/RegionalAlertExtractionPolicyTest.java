@@ -305,14 +305,24 @@ class RegionalAlertExtractionPolicyTest {
         assertThat(RegionalAlertExtractionPolicy.refine(closure,
             new RegionalAlertExtraction("service-adjustment", "listed-stations", List.of(), List.of("bloor"),
                 "unknown", List.of(), "Nov. 14-15", "high"), "m")).isSameAs(closure);
-        // A closure can still be read as a delay, and a delay as a service adjustment.
+        // Nor into a delay: the classifier calls a closure only what the words say is one.
         assertThat(RegionalAlertExtractionPolicy.refine(closure,
-            extraction("delay", "corridor", null, null, "none", "high", List.of()), "m").serviceEffect())
-            .isEqualTo("delay");
-        assertThat(RegionalAlertExtractionPolicy.refine(
-            classification("delay", "corridor", List.of(), List.of(), null),
-            extraction("service-adjustment", "corridor", null, null, "none", "high", List.of()), "m").serviceEffect())
-            .isEqualTo("service-adjustment");
+            extraction("delay", "corridor", null, null, "none", "high", List.of()), "m")).isSameAs(closure);
+    }
+
+    /** Nov. 24: read, with high confidence, as a service adjustment, which hid the skipped stations. */
+    @Test
+    void aReadingNeverTurnsADelayIntoAServiceAdjustment() {
+        RegionalAlertExtraction adjustment = extraction("service-adjustment", "listed-stations", null, null, "none", "high", List.of());
+        for (RegionalAlertClassification delay : List.of(
+            notice("delay", "Trains bypassing Weston", "Eastbound trains are bypassing Weston and Mount Dennis."),
+            notice("delay", "UP Express - Signal issue", "The signal issue is not resolved."))) {
+            RegionalAlertExtractionPolicy.Refinement kept = RegionalAlertExtractionPolicy.decide(delay, adjustment, "m");
+
+            assertThat(kept.classification()).isSameAs(delay);
+            assertThat(kept.overruled()).isEqualTo(
+                new RegionalAlertExtractionPolicy.Overruled("delay-kept", "delay", "service-adjustment"));
+        }
     }
 
     @Test
@@ -320,7 +330,8 @@ class RegionalAlertExtractionPolicyTest {
         RegionalAlertClassification oneTrain = new RegionalAlertClassification("go-1",
             List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M1")), List.of("regional-ki"),
             List.of("3837"), "current", "delay", null, "unknown", null, null, null,
-            "Train moving - Union Station 22:34 - Kitchener GO 00:26", "The train is on the move.", START, END,
+            "Train moving - Union Station 22:34 - Kitchener GO 00:26",
+            "The train is on the move and is delayed 29 minutes at Weston GO.", START, END,
             "source-active-period", START, END, START, List.of(), List.of(), Map.of(), Map.of(), "{}",
             List.of(new RegionalAlertClassification.Impact("timing-unknown", "delay", "unknown", List.of(), null, null,
                 "unknown", "notice wording", "Timing not verified")));

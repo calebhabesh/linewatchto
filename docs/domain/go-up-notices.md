@@ -4,9 +4,14 @@ How Metrolinx rail notices become events. Metrolinx tags, notice IDs, categories
 and windows mislead in recurring ways, so these rules read the notice text. How
 events are drawn and named: [alerts and maps](alerts-and-maps.md).
 
-Code: `MetrolinxAlertNormalizer`, `RegionalLineAttribution`, `MetrolinxNoticeConsolidator`, `RegionalAlertClassification`, `RegionalRunningSections`, `RegionalPlannedWork`, `RegionalPlannedWorkLinks`, `RegionalStationFacility`, `RegionalAlertTextDateParser`, `RegionalSurfaceServiceNoticeService`
-Tests: `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalPlannedWorkLinksTest`, `MetrolinxTimetableAnnouncementTest`, `MetrolinxStationFacilityNoticeTest`, `MetrolinxSameTextNoticeTest`, `RegionalSurfaceServiceNoticeServiceTest`
-Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicates`, `plannedWork`), `scripts/audit-metrolinx-duplicates.sh`
+Code: `RegionalRailImpact`, `MetrolinxAlertNormalizer`, `RegionalLineAttribution`, `MetrolinxNoticeConsolidator`, `RegionalAlertClassification`, `RegionalRunningSections`, `RegionalPlannedWork`, `RegionalPlannedWorkLinks`, `RegionalStationFacility`, `RegionalAlertTextDateParser`, `RegionalSurfaceServiceNoticeService`
+Tests: `RegionalEffectAuthorityTest`, `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalPlannedWorkLinksTest`, `MetrolinxTimetableAnnouncementTest`, `MetrolinxStationFacilityNoticeTest`, `MetrolinxSameTextNoticeTest`, `RegionalSurfaceServiceNoticeServiceTest`
+Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttribution`, `possibleDuplicates`, `plannedWork`), `scripts/audit-metrolinx-duplicates.sh`
+
+## Effect
+
+- Words decide the effect, whatever the category (`Train Cancellation` too, unless it lists or names a trip) or a reading: no service or buses replacing trains is a closure; trains passing stations close them (one way only, a delay); late or held trains and longer waits are a delay; only named trips changed is a Service Notice.
+- Words only hinting at an impact, or a category claiming one they do not state, make a Possible Impact until a confident reading names a stated effect (`unconfirmedEffects`).
 
 ## Lines
 
@@ -17,12 +22,12 @@ Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicate
 
 ## Places and spans
 
-- Each "no service between X and Y" clause is a closed section. A notice saying only where trains run closes the rest of the line from each end of each running section, even without "no service", when its trains stop short of Union, it mentions buses, or it says "only". Running alone ("trains will run between Union and Aurora") may be a timetable; extra trains and buses are not running sections.
+- Each "no service between X and Y" clause is a closed section. A notice saying only where trains run closes the rest of the line from each end of each running section when its trains stop short of Union, it mentions buses, or it says "only". Running alone may be a timetable; extra trains and buses are not running sections.
 - A running clause claims a section only when its ends are exactly two clear station groups on the notice's one line; otherwise the [model reading](go-up-model-readings.md) decides. An end naming alternatives ("Old Elm/Mount Joy") reaches the farther stop.
-- One event projects one impact covering every section, following segment connectivity so a branch is never inside a section that passes it. Its location names every section ("Union ↔ Mount Dennis and Mount Pleasant ↔ Stratford") in cards, push, and commute notices.
+- One event projects one impact covering every section, following segment connectivity so a branch is never inside a section that passes it. Its location names every section in cards, push, and commute notices.
 - "No train service on <route name>" closes the whole route.
 - A delay of one train (one listed trip number, or a timed trip in the title) is never a station list or a whole-line impact. Its remaining listed stops and where the notice says it is late or holding bound one span (without listed stops, that place and the trip's destination), labelled one way in the trip's direction. Its terminals alone never bound it, and naming no place makes it an advisory.
-- `wholeLine` marks notices naming no stations or every stop, not a one-train notice unless it states a service gap. A whole-line notice runs one way without a named trip only when it says that direction's service is disrupted and mentions no other.
+- `wholeLine` marks notices naming no stations or every stop, not one train's unless it states a service gap. A whole-line notice is one way only when it says that direction is disrupted, names no trip, and mentions no other.
 
 ## Planned work and windows
 
@@ -42,14 +47,13 @@ Inspect: `/api/health/regional-ingestion` (`lineAttribution`, `possibleDuplicate
 
 ## Endings
 
-- An explicit resolution title status (`Final`, `Final update`, `Resolved`, `Regular service resumes`) under a new notice ID completes the incident only when the body reports resolution and no continuing impact; it then leaves impacts, overlays, commutes, and push and stays in Service Notices. Possible residual effects make it an advisory. Wording alone, an expired window, or leaving the feed never restores service.
+- A resolution title (`Final`, `Resolved`, `Service resumes`) under a new notice ID completes the incident only when the body reports resolution and states no closure; it then leaves impacts, overlays, commutes, and push, staying in Service Notices. Stated delays make it an advisory. Wording alone, an expired window, or leaving the feed never restores service.
 - An undated delay or closure of one timed trip named in its title ends at the latest with that trip: Metrolinx leaves a rolling end.
 
 ## Categories and timetables
 
-- A station facility notice (elevator, washroom, parking) is never a closure, delay, advisory, or model reading, unless its words say trains do not serve a place. `RegionalStationFacility` alone decides, for rail alerts and Accessibility Outages, so a record is never both.
-- `Train Cancellation` is a structured trip cancellation only when it lists trip numbers or names a timed trip; line closures filed under it classify from their text.
-- Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category: retimings arrive as "Train Delay" with `SIGNIFICANT_DELAYS`. A closure that also retimes stays a closure.
+- A station facility notice (elevator, parking) is never a closure, delay, advisory, or model reading unless its words state an effect on trains. `RegionalStationFacility` decides, for alerts and Accessibility Outages.
+- Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category ("Train Delay" included). A closure that also retimes stays a closure.
 - A notice's unplaced or undated clauses are one advisory per line, with one ID as its dates pass.
 - Service Notices never repeats a closure, suspension, or delay: its card shows the whole text, clauses too. On its lines the record lists nothing, and a notice with its title and text under another number is a copy. A GO Bus copy leaves the list and search; GO bus route and stop panels keep it and open the alert. Alert History folds both, except in GO Bus mode.
 - Otherwise a text is listed once: the record's own notice or, lacking one, a card each for its unended timetable and unclear clauses, on lines no alert tells. Copies under other numbers fold into the lowest with every copy's lines; different listed stations stay apart, as do train and GO Bus copies, except a train timetable also posted for bus routes.

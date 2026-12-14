@@ -47,15 +47,6 @@ public class MetrolinxAlertNormalizer {
     private static final Set<String> MODIFIED_SERVICE_EFFECTS = Set.of(
         "MODIFIED_SERVICE", "DETOUR", "NO_EFFECT", "OTHER_EFFECT", "UNKNOWN_EFFECT"
     );
-    private static final List<String> NO_SERVICE_PHRASES = List.of(
-        "no go train service", "no go transit service", "no train service", "no up express train service",
-        "no rail service", "service suspended",
-        "service suspension", "all trips cancelled", "all trains cancelled", "trains are not running",
-        "trains not running", "line closed", "planned closure", "rail service is closed"
-    );
-    private static final List<String> DELAY_PHRASES = List.of(
-        "delay", "delayed", "later than usual", "holding", "operating slowly"
-    );
     private static final List<String> TRIP_CANCELLATION_PHRASES = List.of(
         "train cancellation", "train cancelled", "train canceled",
         "train has been cancelled", "train has been canceled",
@@ -72,14 +63,15 @@ public class MetrolinxAlertNormalizer {
     // "... Resolved". Like TTC's ENDED EARLY, only that explicit title status can complete it,
     // and only when the body reports the resolution and no continuing impact.
     static final Pattern RESOLUTION_TITLE = Pattern.compile(
-        "^\\s*final(?:\\s+update)?\\b|\\bresolved\\b|\\bregular service resumes\\b",
+        "^\\s*final(?:\\s+update)?\\b|\\bresolved\\b|\\bservice (?:has )?resume[sd]\\b",
         Pattern.CASE_INSENSITIVE
     );
+    /** "The signal issue is now resolved", "has been repaired"; never "until the investigation is completed". */
+    private static final Pattern RESOLVED = Pattern.compile(
+        "\\b(?:is|are|has|have)(?: now)?(?: been)?(?: fully)? (?:resolved|cleared|reopened|repaired|completed?|removed|restored|fixed)\\b");
+    private static final Pattern UNTIL_CLAUSE = Pattern.compile("\\b(?:until|once|when|as soon as)\\b[^.;!?\\n]*");
     private static final List<String> RESOLUTION_PHRASES = List.of(
-        "has been resolved", "have been resolved", "has now been resolved", "has cleared", "have cleared",
-        "has reopened", "have reopened", "have been reopened", "has been repaired",
-        "have been repaired", "has been completed", "is complete", "has been restored",
-        "have been restored", "service has resumed", "have resumed", "trains are now running as scheduled",
+        "service has resumed", "have resumed", "trains are now running as scheduled",
         "running as scheduled", "back on schedule", "returning to regular speeds", "no further delays"
     );
     private static final List<String> RESIDUAL_PHRASES = List.of(
@@ -90,8 +82,8 @@ public class MetrolinxAlertNormalizer {
     private static final List<String> CONTINUING_IMPACT_PHRASES = List.of(
         "is ongoing", "remains ongoing", "are ongoing", "continue to", "continues to", "bypass",
         "shuttle", "cancelled", "canceled", "not stopping", "will not stop", "no train service",
-        "no service", "single track", "reduced speed", "ended its trip", "will depart", "delays of up to",
-        "until further notice", "remain closed", "remains closed", "expect delays"
+        "no service", "single track", "ended its trip", "will depart",
+        "until further notice", "remain closed", "remains closed"
     );
     private static final Pattern REST_NUMERIC_ID = Pattern.compile("(?i)^M0*(\\d+)$");
     private static final Pattern NUMERIC_ID = Pattern.compile("^0*(\\d+)$");
@@ -127,13 +119,6 @@ public class MetrolinxAlertNormalizer {
     private static final Duration TRIP_END_GRACE = Duration.ofMinutes(90);
     /** The most stated delay that can extend a trip's end; longer figures are not a train's delay. */
     private static final Duration LONGEST_TRIP_DELAY = Duration.ofHours(6);
-    private static final Pattern RAIL_REPLACED_BY_BUS = Pattern.compile(
-        "(?:go )?buses? (?:will )?(?:replace|replaces|are replacing) "
-            + "(?:all |the |up express )?trains?"
-            + "|(?:all |the |up express )?trains? (?:will be|are|is) replaced by (?:go )?buses?",
-        Pattern.CASE_INSENSITIVE
-    );
-
     private static final Logger log = LoggerFactory.getLogger(MetrolinxAlertNormalizer.class);
 
     private final ObjectMapper objectMapper;
@@ -143,6 +128,7 @@ public class MetrolinxAlertNormalizer {
     private volatile List<PossibleDuplicate> possibleDuplicates = List.of();
     private volatile List<LineAttributionNote> crossPostNotes = List.of();
     private volatile List<LineAttributionNote> unconfirmedLineNotes = List.of();
+    private volatile List<UnconfirmedEffect> unconfirmedEffects = List.of();
     private final Set<String> warnedCrossPosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Set<String> warnedUnconfirmedLines = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -153,6 +139,18 @@ public class MetrolinxAlertNormalizer {
      * stacked alerts.
      */
     public record PossibleDuplicate(String firstEventId, String secondEventId, List<String> lineIds, String serviceEffect) {}
+
+    /**
+     * A current event shown only as a possible impact because its words state no plain effect: {@code effect} is
+     * what its category or a reading claims ("unknown" when only its words hint), and {@code evidence} which of
+     * them does. A new Metrolinx wording shows up here before {@link RegionalRailImpact} knows it.
+     */
+    public record UnconfirmedEffect(String eventId, String title, String effect, String evidence) {}
+
+    /** The latest poll's events whose effect on trains no plain wording states; for review. */
+    public List<UnconfirmedEffect> unconfirmedEffects() {
+        return unconfirmedEffects;
+    }
 
     public MetrolinxAlertNormalizer(Clock clock) {
         this(JsonMapper.builder().findAndAddModules().build(), clock);
@@ -218,6 +216,11 @@ public class MetrolinxAlertNormalizer {
             });
         }
         unconfirmedLineNotes = List.copyOf(unconfirmed.values());
+        unconfirmedEffects = classifications.stream().flatMap(event -> event.impacts().stream()
+            .filter(impact -> RegionalAlertExtractionPolicy.UNCONFIRMED_EFFECT.equals(impact.id()))
+            .filter(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(OffsetDateTime.now(clock)))
+            .map(impact -> new UnconfirmedEffect(event.canonicalEventId(), event.title(), impact.serviceEffect(),
+                impact.evidence()))).toList();
         warnedUnconfirmedLines.retainAll(unconfirmed.keySet());
         unconfirmed.forEach((key, note) -> {
             if (warnedUnconfirmedLines.add(key)) {
@@ -599,16 +602,36 @@ public class MetrolinxAlertNormalizer {
             && ordered.stream().anyMatch(value -> RegionalStationFacility.describes(
                 value.category(), value.subcategory(), title, description));
         String serviceEffect = scheduleAnnouncement || stationFacility ? "service-adjustment"
-            : serviceEffect(searchable, effects, structuredTripCancellation,
-                RegionalRailImpact.statesClosure(title, description));
-        // Added trains filed under "Train Delay" are delays by category alone: as for retimings, words
-        // that add service and state no disruption make a service adjustment.
-        if ("delay".equals(serviceEffect) && RegionalScheduleAnnouncement.addsServiceOnly(title, description)) {
+            : filedEffect(searchable, effects, ordered, structuredTripCancellation);
+        // Whatever the category, the effect is the one the words plainly state. A cancelled trip's notice is
+        // about that trip, though it may say the next train is late.
+        RegionalRailImpact.Stated stated = scheduleAnnouncement || stationFacility
+            || "trip-cancellation".equals(serviceEffect)
+                && (structuredTripCancellation || namesOneTrip(title, tripNumbers, lineIds))
+            ? null : RegionalRailImpact.stated(title, description);
+        // Trains that pass a station close it and not the stretch its shuttle buses cover.
+        List<String> notServed = stated != RegionalRailImpact.Stated.SKIPPED ? List.of()
+            : RegionalReadingEvidence.stationsNotServed(title, description, lineIds, structuredStations);
+        if (stated == RegionalRailImpact.Stated.SKIPPED && notServed.isEmpty()) stated = RegionalRailImpact.Stated.POSSIBLE;
+        // Words that only hint at an impact, or a category claiming one the words do not state, show as a
+        // possible impact: a new wording must not disappear, nor a wrong category be drawn.
+        String filedEffect = serviceEffect;
+        boolean unconfirmed = stated == RegionalRailImpact.Stated.POSSIBLE
+            || stated == RegionalRailImpact.Stated.UNSTATED && RegionalRailImpact.severity(serviceEffect) > 0;
+        // Added trains filed under "Train Delay" are a service adjustment, as retimings are.
+        if (Set.of("delay", "unknown").contains(serviceEffect)
+            && RegionalScheduleAnnouncement.addsServiceOnly(title, description)) {
             serviceEffect = "service-adjustment";
+            unconfirmed = false;
+        } else if (stated != null) {
+            serviceEffect = stated.hold(serviceEffect);
         }
         if (!scheduleAnnouncement && !stationFacility && !"trip-cancellation".equals(serviceEffect)) {
             String resolution = resolutionEffect(title, description);
-            if (resolution != null) serviceEffect = resolution;
+            if (resolution != null) {
+                serviceEffect = resolution;
+                unconfirmed = false;
+            }
         }
         // A notice that says only where trains still run closes the rest of its line even when it never
         // says "no service": "GO trains will run between Guelph Central GO and Union Station" with GO
@@ -622,12 +645,14 @@ public class MetrolinxAlertNormalizer {
             && (running.only() || replacementService(searchable) != null
                 || RegionalNetworkCatalog.route(lineIds.getFirst()).map(running::closesUnion).orElse(false))) {
             serviceEffect = "no-service";
+            notServed = List.of();
+            unconfirmed = false;
         }
         // A delay or closure of one timed trip ends with that trip. Metrolinx leaves such notices in
         // the feed with a rolling end ("Final - Train moving ..." stayed up 25 hours after the train
         // arrived), so the trip's own end bounds the window unless the notice states its dates.
         OffsetDateTime tripEnd = !textOverridesSourcePeriod
-            && ("delay".equals(serviceEffect) || "no-service".equals(serviceEffect))
+            && (unconfirmed || RegionalRailImpact.severity(serviceEffect) > 0)
             ? tripEnd(title, description, lineIds, earliest(publishedAt, sourceStartsAt)) : null;
         if (tripEnd != null && (endsAt == null || tripEnd.isBefore(endsAt))) endsAt = tripEnd;
         else tripEnd = null;
@@ -656,16 +681,17 @@ public class MetrolinxAlertNormalizer {
         List<String> outsideRunning = "no-service".equals(serviceEffect) && running.clean()
             && disruptedSpan.isEmpty() ? running.closed() : List.of();
         List<String> spanStations = scheduleAnnouncement || stationFacility || "trip-cancellation".equals(serviceEffect)
-            ? List.of()
+            || !notServed.isEmpty() ? List.of()
             : !disruptedSpan.isEmpty() ? disruptedSpan
                 : !outsideRunning.isEmpty() ? outsideRunning
                 : "no-service".equals(serviceEffect) && continuingServiceClause ? List.of()
                     : spanStations(searchable, lineIds, !oneTripDelay);
         String scope = scheduleAnnouncement ? "corridor"
             : stationFacility ? (structuredStations.isEmpty() ? "unknown" : "listed-stations")
+            : !notServed.isEmpty() ? "listed-stations"
             : scope(searchable, serviceEffect, lineIds, structuredStations, spanStations);
         if ("no-service".equals(serviceEffect) && continuingServiceClause
-            && disruptedSpan.isEmpty() && outsideRunning.isEmpty()) scope = "unknown";
+            && disruptedSpan.isEmpty() && outsideRunning.isEmpty() && notServed.isEmpty()) scope = "unknown";
         // One late train's remaining stops are a stretch of its line, not separate station problems.
         List<String> tripSpan = oneTripDelay && ("listed-stations".equals(scope) || "unknown".equals(scope))
             ? tripDelaySpan(title, description, lineIds, structuredStations) : List.of();
@@ -702,11 +728,19 @@ public class MetrolinxAlertNormalizer {
                 value -> riderDescription(title, value).equals(description));
         }
 
+        // The stations the notice says trains do not serve; a model reading does not move them.
+        if (!notServed.isEmpty()) addSources(fieldSources, NOT_SERVED_FIELD, ordered, value -> true);
+
         List<RegionalAlertClassification.Impact> impacts = impacts(
-            title, description, serviceEffect, scope, spanStations, structuredStations,
+            title, description, serviceEffect, scope, spanStations, notServed.isEmpty() ? structuredStations : notServed,
             startsAt, endsAt, activePeriodBasis, titleDates, bodyDates, ordered, publishedAt
         );
         if (tripEnd != null) impacts = endingBy(impacts, tripEnd);
+        if (unconfirmed) {
+            impacts = RegionalAlertExtractionPolicy.withUnconfirmedEffect(impacts,
+                RegionalRailImpact.severity(filedEffect) > 0 ? filedEffect : "unknown", startsAt, endsAt,
+                activePeriodBasis, stated == RegionalRailImpact.Stated.UNSTATED ? "source category" : "notice wording");
+        }
         return new RegionalAlertClassification(
             primary.canonicalEventId(),
             ordered.stream().map(value -> new RegionalAlertClassification.SourceReference(
@@ -864,35 +898,24 @@ public class MetrolinxAlertNormalizer {
             .toList();
     }
 
-    private String serviceEffect(
-        String searchable,
-        Set<String> effects,
-        boolean structuredTripCancellation,
-        boolean statesClosure
+    /**
+     * The effect Metrolinx filed the notice under, before its words are read. A category or GTFS-RT effect
+     * is a claim about the notice, often a wrong one; {@link RegionalRailImpact#stated} has the last word.
+     */
+    private String filedEffect(
+        String searchable, Set<String> effects, List<Evidence> evidence, boolean structuredTripCancellation
     ) {
         // The rider-alert category identifies a single scheduled trip even if a correlated
         // GTFS alert uses the broader NO_SERVICE effect for that same train.
-        if (structuredTripCancellation) {
-            return "trip-cancellation";
-        }
-        // The phrases alone are not enough: a parking garage has a "planned closure" too.
-        if (effects.stream().anyMatch(NO_SERVICE_EFFECTS::contains)
-            || statesClosure && (containsAny(searchable, NO_SERVICE_PHRASES)
-                || RAIL_REPLACED_BY_BUS.matcher(searchable).find())) {
-            return "no-service";
-        }
-        if (containsAny(searchable, TRIP_CANCELLATION_PHRASES)) {
-            return "trip-cancellation";
-        }
-        if (searchable.contains("reduced speed") || effects.stream().anyMatch(DELAY_EFFECTS::contains)
-            || containsAny(searchable, DELAY_PHRASES)) {
+        if (structuredTripCancellation) return "trip-cancellation";
+        if (effects.stream().anyMatch(NO_SERVICE_EFFECTS::contains)) return "no-service";
+        if (containsAny(searchable, TRIP_CANCELLATION_PHRASES)) return "trip-cancellation";
+        if (effects.stream().anyMatch(DELAY_EFFECTS::contains) || evidence.stream().anyMatch(value ->
+            (value.category() + " " + value.subcategory()).toLowerCase(Locale.CANADA).contains("delay"))) {
             return "delay";
         }
-        if (effects.stream().anyMatch(MODIFIED_SERVICE_EFFECTS::contains)
-            || containsAny(searchable, SERVICE_ADJUSTMENT_PHRASES)) {
-            return "service-adjustment";
-        }
-        return "unknown";
+        return effects.stream().anyMatch(MODIFIED_SERVICE_EFFECTS::contains)
+            || containsAny(searchable, SERVICE_ADJUSTMENT_PHRASES) ? "service-adjustment" : "unknown";
     }
 
     /**
@@ -902,8 +925,16 @@ public class MetrolinxAlertNormalizer {
     private String resolutionEffect(String title, String description) {
         if (!RESOLUTION_TITLE.matcher(title).find()) return null;
         String body = description.toLowerCase(Locale.CANADA);
-        if (!containsAny(body, RESOLUTION_PHRASES) || containsAny(body, CONTINUING_IMPACT_PHRASES)) return null;
-        return containsAny(body, RESIDUAL_PHRASES) ? "service-recovering" : "service-resumed";
+        boolean resolved = containsAny(body, RESOLUTION_PHRASES)
+            || RESOLVED.matcher(UNTIL_CLAUSE.matcher(body).replaceAll(" ")).find();
+        if (!resolved || containsAny(body, CONTINUING_IMPACT_PHRASES)) return null;
+        // The title still names what is over ("Final - Milton - Trains bypassing Lisgar GO").
+        return switch (RegionalRailImpact.stated("", description)) {
+            case SUSPENDED, SKIPPED -> null;
+            // "Expect delays as we work to get back to our regular schedule."
+            case LATE -> "service-recovering";
+            default -> containsAny(body, RESIDUAL_PHRASES) ? "service-recovering" : "service-resumed";
+        };
     }
 
     private String scope(
@@ -999,6 +1030,8 @@ public class MetrolinxAlertNormalizer {
 
     /** fieldSources key marking sections derived from where the notice says trains still run. */
     static final String RUNNING_SECTION_FIELD = "runningSection";
+    /** fieldSources key marking a closure at the stations the notice says trains pass without stopping. */
+    static final String NOT_SERVED_FIELD = "stationsNotServed";
 
     static List<String> mentionedStations(String clause, List<String> lineIds) {
         List<String> mentioned = new ArrayList<>();

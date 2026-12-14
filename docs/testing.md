@@ -139,8 +139,10 @@ GO/UP model readings are measured against a hand-graded set of real notice texts
 Sept.-Nov. 2026, near-duplicates dropped, with every correct reading listed.
 `NoticeReadingCasesTest` runs in CI: it keeps the set well formed and checks that
 every running section the classifier reads cleanly (which overrules a reading) closes
-what the graded answer closes. Add a case, graded by hand from the notice's own
-words, for every misread notice.
+what the graded answer closes. `RegionalEffectAuthorityTest` files every case under
+each Metrolinx train category and applies every possible reading: none may show an
+effect its grade does not accept. Add a case, graded by hand from the notice's own
+words, for every misread notice; when it fails, teach `RegionalRailImpact` the wording.
 
 The live run needs a Gemini key, so it is opt-in and never runs in CI:
 
@@ -157,16 +159,15 @@ it, builds in a private copy of `backend/`, and writes a summary and per-run JSO
 `backend/target/notice-eval/`. Run it before any `PROMPT_VERSION` bump and compare
 against the previous summary: correct readings, wrong readings the policy would
 apply (high confidence), and, with repeats, cases whose readings differ between runs.
-The summary's headline is readings shown to riders after the policy rules the
-notice text decides (effects and whole-line closures the words state, one-train
-notices, clean running sections), and how many of those are wrong; with
+The summary's headline is readings shown to riders after the production
+classifier and policy, and how many of those are wrong; with
 `repeats >= 2` it also simulates applying a reading only when two reads agree.
 The JSONL keeps each raw reply, so a change to how replies are validated or
 checked can be measured without the model:
 `mvn -f backend/pom.xml test -Dtest=NoticeReadingReplayTest -Dnotice.eval.replay=<run.jsonl>`
 (build in a copy of `backend/` while a dev backend runs from it; `-Dnotice.eval.only`
 and `-Dnotice.eval.closures=true` filter replayed cases the same way).
-Each repeat spends 176 requests from the key's quota (61 with
+Each repeat spends 196 requests from the key's quota (66 with
 `-Dnotice.eval.closures=true`); the default 4 s pause keeps under the per-minute
 limit. The free tier allows 500 requests a day per model (resetting at midnight
 Pacific), so plan at most two full runs a day per model (or use closure-only runs

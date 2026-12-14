@@ -89,14 +89,26 @@ class MetrolinxSameTextNoticeTest {
     }
 
     @Test
-    void theMostSevereCopyLeadsSoAFoldNeverHidesADelay() {
-        // The information copy came first; on its own it is a service adjustment, which is not drawn.
+    void theMostSevereCopyLeadsSoAFoldNeverHidesAPossibleImpact() {
+        // One wording is one effect, whichever category each copy is filed under; the earlier copy leads.
         var information = notice("535430", "UP", "Service Disruption", "Service Updates", List.of(), UP_TITLE, UP_BODY,
             "2026-12-03T10:50:00Z", "2026-12-04T08:00:00Z", "OTHER_EFFECT");
         assertThat(normalizer(DEC_3).classify(feed(DEC_3, information, upDelay()))).singleElement()
             .satisfies(event -> {
                 assertThat(event.serviceEffect()).isEqualTo("delay");
-                assertThat(event.canonicalEventId()).isEqualTo("up-535439");
+                assertThat(event.canonicalEventId()).isEqualTo("up-535430");
+            });
+
+        // Words that state no effect are at most a possible impact, which the copy filed as a delay shows.
+        String words = "Repair personnel continue to work on the signal issue near Acton GO.";
+        assertThat(normalizer(DEC_3).classify(feed(DEC_3,
+            notice("535430", "GT", "Service Disruption", "Service Updates", List.of(), "Signal issue", words,
+                "2026-12-03T10:50:00Z", "2026-12-04T08:00:00Z", "OTHER_EFFECT"),
+            notice("535439", "GT", "Service Disruption", "Train Delay", List.of(), "Signal issue", words,
+                "2026-12-03T10:55:00Z", "2026-12-04T08:00:00Z", "SIGNIFICANT_DELAYS")))).singleElement()
+            .satisfies(event -> {
+                assertThat(RegionalAlertExtractionPolicy.unconfirmed(event)).isTrue();
+                assertThat(event.canonicalEventId()).isEqualTo("go-535439");
             });
     }
 

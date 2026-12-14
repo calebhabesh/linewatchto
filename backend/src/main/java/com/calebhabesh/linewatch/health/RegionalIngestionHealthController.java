@@ -113,6 +113,7 @@ public class RegionalIngestionHealthController {
             publicSourceEndpoints(),
             normalizer.possibleDuplicates(),
             normalizer.lineAttribution(),
+            normalizer.unconfirmedEffects(),
             alertStore == null || !freshness.isFresh() ? List.of()
                 : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts()),
             extractionService == null ? List.of() : extractionService.overruledReadings(),
@@ -177,6 +178,8 @@ public class RegionalIngestionHealthController {
         List<MetrolinxAlertNormalizer.PossibleDuplicate> possibleDuplicates,
         /** Events from the latest poll shown on other lines than Metrolinx tagged them with; for review. */
         List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution,
+        /** Events shown only as possible impacts because their words state no plain effect; for review. */
+        List<MetrolinxAlertNormalizer.UnconfirmedEffect> unconfirmedEffects,
         /** Current closures read as incidents, and day-of copies linked to announced planned work; for review. */
         List<RegionalPlannedWorkLinks.ReviewNote> plannedWork,
         /** High-confidence model readings the latest poll set aside by rule; for review. */

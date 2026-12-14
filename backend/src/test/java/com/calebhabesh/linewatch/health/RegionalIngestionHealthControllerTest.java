@@ -154,7 +154,7 @@ class RegionalIngestionHealthControllerTest {
     }
 
     @Test
-    void reportsTheLatestPollsLineAttribution() {
+    void reportsTheLatestPollsLineAttributionAndUnconfirmedEffects() {
         RegionalIngestionRunStore runStore = mock(RegionalIngestionRunStore.class);
         RegionalFeedAvailabilityService availabilityService = mock(RegionalFeedAvailabilityService.class);
         when(runStore.findLatest()).thenReturn(Optional.empty());
@@ -164,12 +164,16 @@ class RegionalIngestionHealthControllerTest {
             List.of("regional-br", "regional-ki", "regional-lw"), List.of("regional-le", "regional-st"),
             MetrolinxAlertNormalizer.LineAttributionNote.FOLDED, "go-533119");
         when(normalizer.lineAttribution()).thenReturn(List.of(note));
+        var effect = new MetrolinxAlertNormalizer.UnconfirmedEffect(
+            "go-533840", "Update 2 - Milton - Signal Issue", "delay", "notice wording");
+        when(normalizer.unconfirmedEffects()).thenReturn(List.of(effect));
 
         var response = new RegionalIngestionHealthController(
             new MetrolinxProperties(), runStore, mock(RegionalIngestionFreshness.class), availabilityService, normalizer
         ).health();
 
         assertThat(response.lineAttribution()).containsExactly(note);
+        assertThat(response.unconfirmedEffects()).containsExactly(effect);
     }
 
     private static MetrolinxAlertNormalizer normalizer() {

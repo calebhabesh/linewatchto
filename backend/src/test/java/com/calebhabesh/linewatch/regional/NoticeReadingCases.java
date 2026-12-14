@@ -3,11 +3,18 @@ package com.calebhabesh.linewatch.regional;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -26,6 +33,22 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class NoticeReadingCases {
     static final String RESOURCE = "/regional/notice-reading-cases.json";
+
+    static final OffsetDateTime NOW = OffsetDateTime.parse("2026-12-03T18:00:00Z");
+    private static final ObjectMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
+
+    /** The ways Metrolinx files a notice about trains: category, subcategory and GTFS-RT effect (Sept.-Dec. 2026). */
+    record Filing(String category, String subcategory, String effect) {}
+    static final List<Filing> FILINGS = List.of(
+        new Filing("Service Disruption", "Train Delay", "SIGNIFICANT_DELAYS"),
+        new Filing("Service Disruption", "Modified Trip", "MODIFIED_SERVICE"),
+        new Filing("Service Disruption", "Information", "OTHER_EFFECT"),
+        new Filing("Service Disruption", "Train Holding", "SIGNIFICANT_DELAYS"),
+        new Filing("Disruptions", "Top Red Banner", "MODIFIED_SERVICE"),
+        new Filing("General Information", "GO Train General Service Alert", "OTHER_EFFECT"));
+
+    /** A category that claims no effect, so only the words and the reading decide. */
+    static final Filing INFORMATION = FILINGS.get(2);
 
     private NoticeReadingCases() {}
 
@@ -119,6 +142,40 @@ final class NoticeReadingCases {
             return new Grade(true, null, skipped);
         }
         return new Grade(false, closest, skipped);
+    }
+
+    /** The notice as Metrolinx would publish it under one category: the REST record, then its GTFS-RT alert. */
+    static RegionalAlertClassification classify(Case notice, Filing filing) {
+        boolean up = notice.lines().contains("regional-up");
+        List<String> codes = notice.lines().stream().map(line -> line.substring("regional-".length()).toUpperCase())
+            .map(code -> "KI".equals(code) ? "GT" : code).toList();
+        Map<String, Object> rest = new LinkedHashMap<>();
+        rest.put("Code", "M0000900001");
+        rest.put("Lines", codes.stream().map(code -> Map.of("Code", code)).toList());
+        rest.put("Stops", List.of());
+        rest.put("Trips", List.of());
+        rest.put("Category", filing.category());
+        rest.put("SubCategory", filing.subcategory());
+        rest.put("SubjectEnglish", notice.title());
+        rest.put("BodyEnglish", notice.description());
+        rest.put("PostedDateTime", "2026-12-03 12:00:00");
+        Map<String, Object> gtfs = Map.of("id", "900001", "is_deleted", false, "alert", Map.of(
+            "effect", filing.effect(), "cause", "UNKNOWN_CAUSE",
+            "active_period", List.of(Map.of("start", NOW.minusHours(1).toEpochSecond(), "end", NOW.plusHours(8).toEpochSecond())),
+            "informed_entity", codes.stream().map(code -> Map.of("route_id", code, "stop_id", "")).toList(),
+            "header_text", translation(notice.title()), "description_text", translation(notice.description())));
+        MetrolinxFeed feed = new MetrolinxFeed(NOW, List.of(
+            new MetrolinxFetchedRecord(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000900001", MAPPER.writeValueAsString(rest)),
+            new MetrolinxFetchedRecord(up ? MetrolinxSourceSystem.UP_GTFS_ALERTS : MetrolinxSourceSystem.GO_GTFS_ALERTS,
+                "900001", MAPPER.writeValueAsString(gtfs))), Map.of());
+        List<RegionalAlertClassification> events = new MetrolinxAlertNormalizer(MAPPER,
+            Clock.fixed(Instant.from(NOW), ZoneOffset.UTC)).classify(feed);
+        if (events.size() != 1) throw new IllegalStateException(notice.id() + " is " + events.size() + " events");
+        return events.getFirst();
+    }
+
+    private static Map<String, Object> translation(String text) {
+        return Map.of("translation", List.of(Map.of("text", text, "language", "en")));
     }
 
     /** Where a reading places the notice, as text for reports. */

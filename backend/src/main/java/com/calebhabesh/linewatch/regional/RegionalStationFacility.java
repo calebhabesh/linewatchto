@@ -42,12 +42,12 @@ final class RegionalStationFacility {
 
     /** Whether the notice is about station facilities and says nothing about trains. */
     static boolean describes(String category, String subcategory, String title, String description) {
+        if (RegionalRailImpact.statesClosure(title, description)) return false;
         String filed = strip(category);
-        boolean facility = OUTAGE_CATEGORY.equalsIgnoreCase(filed) || PLATFORM_CATEGORY.equalsIgnoreCase(filed)
-            || LIFT.matcher(strip(title)).find() && !RegionalRailImpact.statesDelay(title, description)
-            || STATION_INFORMATION.equalsIgnoreCase(strip(subcategory)) && FACILITY.matcher(strip(title)).find()
-                && !RegionalRailImpact.statesDelay(title, description);
-        return facility && !RegionalRailImpact.statesClosure(title, description);
+        if (OUTAGE_CATEGORY.equalsIgnoreCase(filed) || PLATFORM_CATEGORY.equalsIgnoreCase(filed)) return true;
+        boolean facility = LIFT.matcher(strip(title)).find()
+            || STATION_INFORMATION.equalsIgnoreCase(strip(subcategory)) && FACILITY.matcher(strip(title)).find();
+        return facility && RegionalRailImpact.stated(title, description).ordinal() >= RegionalRailImpact.Stated.POSSIBLE.ordinal();
     }
 
     private static String strip(String value) {

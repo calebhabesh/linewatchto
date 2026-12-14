@@ -148,7 +148,7 @@ final class MetrolinxNoticeConsolidator {
      * usual wait between UP Express trains due to an equipment issue."). One text on the same lines and
      * trips at one time is one event whatever its category.
      *
-     * <p>The most severe copy leads, so a fold never hides a closure or delay; then a line notice before
+     * <p>The most severe copy leads, so a fold never hides a closure, delay, or possible one; then a line notice before
      * a station list or banner, then the earliest. Copies that list different stops stay separate
      * unless one of them lists none, and so do copies whose windows do not overlap. Cross-posts
      * fold line by line instead.
@@ -167,7 +167,7 @@ final class MetrolinxNoticeConsolidator {
             if (sameText.size() < 2) continue;
             List<RegionalAlertClassification> leads = new ArrayList<>();
             sameText.stream()
-                .sorted(Comparator.comparingInt((RegionalAlertClassification event) -> severity(event.serviceEffect()))
+                .sorted(Comparator.comparingInt(MetrolinxNoticeConsolidator::severity)
                     .thenComparing(event -> roles.get(event.canonicalEventId()))
                     .thenComparing(event -> noticeNumber(event.canonicalEventId()))
                     .thenComparing(RegionalAlertClassification::canonicalEventId))
@@ -180,8 +180,9 @@ final class MetrolinxNoticeConsolidator {
         return absorb(events, leadByDetail, MergeReason.SAME_TEXT, merges);
     }
 
-    private static int severity(String serviceEffect) {
-        return "no-service".equals(serviceEffect) ? 0 : "delay".equals(serviceEffect) ? 1 : 2;
+    private static int severity(RegionalAlertClassification event) {
+        return "no-service".equals(event.serviceEffect()) ? 0 : "delay".equals(event.serviceEffect()) ? 1
+            : RegionalAlertExtractionPolicy.unconfirmed(event) ? 2 : 3;
     }
 
     /** Both windows are known well enough to say one ends before the other starts. */

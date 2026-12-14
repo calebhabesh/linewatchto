@@ -73,8 +73,9 @@ final class RegionalScheduleAnnouncement {
      * category alone never makes such a notice a delay.
      */
     static boolean addsServiceOnly(String title, String description) {
-        String text = normalize(title) + ". " + normalize(description);
-        return ADDED.matcher(text).find() && !DISRUPTION.matcher(text).find();
+        RegionalRailImpact.Stated stated = RegionalRailImpact.stated(title, description);
+        return ADDED.matcher(normalize(title) + ". " + normalize(description)).find()
+            && (stated == RegionalRailImpact.Stated.UNSTATED || stated == RegionalRailImpact.Stated.TRIPS);
     }
 
     /** The words retime trips and state no disruption. */
