@@ -590,7 +590,8 @@ public class MetrolinxAlertNormalizer {
             java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         // Metrolinx also files line closures under "Train Cancellation" ("There will be no UP Express
         // train service"). The category identifies a trip only when the notice lists or names one.
-        boolean structuredTripCancellation = ordered.stream().anyMatch(value ->
+        boolean reinstated = RegionalRailImpact.reinstatesTrip(title);
+        boolean structuredTripCancellation = !reinstated && ordered.stream().anyMatch(value ->
             "train cancellation".equals(value.subcategory().trim().toLowerCase(Locale.CANADA))
         ) && (!tripNumbers.isEmpty() || NAMED_TRIP.matcher(title + " " + description).find());
 
@@ -603,6 +604,8 @@ public class MetrolinxAlertNormalizer {
                 value.category(), value.subcategory(), title, description));
         String serviceEffect = scheduleAnnouncement || stationFacility ? "service-adjustment"
             : filedEffect(searchable, effects, ordered, structuredTripCancellation);
+        // A reinstated train runs, though its "Train Cancellation" filing says otherwise.
+        if (reinstated && "trip-cancellation".equals(serviceEffect)) serviceEffect = "service-adjustment";
         // Whatever the category, the effect is the one the words plainly state. A cancelled trip's notice is
         // about that trip, though it may say the next train is late.
         RegionalRailImpact.Stated stated = scheduleAnnouncement || stationFacility
@@ -786,6 +789,27 @@ public class MetrolinxAlertNormalizer {
     /** Whether the title names one timed trip, so the notice's end is bounded by that train's arrival (tripEnd). */
     static boolean titleNamesTimedTrip(String title, String lineId) {
         return title != null && lineId != null && titledTrip(title, List.of(lineId)) != null;
+    }
+
+    /** A trip named by its ends and their clock times, as titles name one: "Bramalea GO 06:56 - Union Station 07:35". */
+    record TitledTrip(String fromStationId, LocalTime departs, String toStationId, LocalTime arrives) {}
+
+    /**
+     * The trip the title names on the line: the station just before its departure time and the one before its
+     * arrival time. Null when the title names no timed trip or either end is not one of the line's stations.
+     */
+    static TitledTrip titledTripEnds(String title, String lineId) {
+        if (title == null || lineId == null) return null;
+        List<String> lineIds = List.of(lineId);
+        Matcher trip = titledTrip(title, lineIds);
+        if (trip == null) return null;
+        List<String> origins = mentionedStations(title.substring(0, trip.start()), lineIds);
+        LocalTime departs = clockTime(trip.group(1), trip.group(2), trip.group(3));
+        LocalTime arrives = clockTime(trip.group(5), trip.group(6), trip.group(7));
+        if (origins.isEmpty() || departs == null || arrives == null) return null;
+        String from = origins.getLast();
+        String to = mentionedStations(trip.group(4), lineIds).getFirst();
+        return from.equals(to) ? null : new TitledTrip(from, departs, to, arrives);
     }
 
     /** The title's timed trip, whose destination station follows the departure time; null if none. */

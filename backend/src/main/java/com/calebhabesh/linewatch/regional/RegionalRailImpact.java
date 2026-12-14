@@ -157,9 +157,21 @@ final class RegionalRailImpact {
         "\\bno (?:further |additional |more |expected )?delays?\\b|\\bnot (?:be )?(?:delayed|impacted|affected)\\b|\\bearlier (?:or|and) later\\b"
             + "|\\bavoid(?:ing)? delays?\\b");
 
+    /** "Train reinstated - Bramalea GO 06:56 - Union Station 07:35", "Update 1 - Train trip reinstated - ...". */
+    private static final Pattern REINSTATED_TITLE = Pattern.compile("\\b(?:train|trip)s? reinstated\\b");
+
     private static final Pattern SENTENCE = Pattern.compile("(?<!\\bSt)\\.(?=\\s*[\\p{Lu}\\-·•])|[;!?\\n·•]");
 
     private RegionalRailImpact() {}
+
+    /**
+     * The title puts a cancelled train back in service. Metrolinx files it under Train Cancellation, as it filed
+     * the cancellation (Nov. 2 and Dec. 4, 2026), but the train runs: its other words say whether part of the way
+     * or late.
+     */
+    static boolean reinstatesTrip(String title) {
+        return REINSTATED_TITLE.matcher(words(title)).find();
+    }
 
     /** The notice says trains do not run, do not stop, are replaced by buses, or go only part of the way. */
     static boolean statesClosure(String title, String description) {

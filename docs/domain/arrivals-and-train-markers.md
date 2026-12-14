@@ -20,7 +20,6 @@ Tests: `ArrivalServiceTest`, `RegionalArrivalServiceTest`, `RegionalTrainMarkerS
 
 ## GO trip changes and cancellations
 
-- Operational GO exceptions and TripUpdates become public trip changes only with exactly one matching active static-GTFS trip and mapped stops; unmatched operational rows stay internal.
-- Fresh structured rider-alert cancellations may show unmatched with source labels, never with invented times or coverage. Duplicate rider, exception, and TripUpdates signals merge.
+- A trip change is public when exactly one active static-GTFS trip matches, with mapped stops: GO exceptions and TripUpdates by trip (unmatched, they stay internal), rider-alert cancellations by number, else by the title's ends and times. A fresh unmatched rider alert shows source-labelled, never with invented times or coverage. Duplicates merge.
 - Only schedule-backed supported changes annotate arrivals, and only exact schedule-backed cancellations match My Commutes. Claim no equivalent UP trip-change coverage and no reproduction of website notice prose.
 - Cancellations stay out of status, overlays, delay counts, reliability incidents and durations, and commute travel times. Separate coverage-labelled cancellation analytics and filtered cancellation pushes are allowed. Expiry never means service restored.

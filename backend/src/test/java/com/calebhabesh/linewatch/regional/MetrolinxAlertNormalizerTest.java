@@ -506,6 +506,65 @@ class MetrolinxAlertNormalizerTest {
             .satisfies(event -> assertThat(event.serviceEffect()).isEqualTo("trip-cancellation"));
     }
 
+    /**
+     * Metrolinx files a train put back in service under Train Cancellation, as it filed the cancellation: on
+     * Dec. 4, 2026 Train trip changes listed the reinstated Bramalea GO 06:56 train as cancelled. A reinstated
+     * train runs, even when it starts part way along.
+     */
+    @Test
+    void aReinstatedTrainIsNoCancelledTrip() throws Exception {
+        MetrolinxFetchedRecord reinstated = serviceAlert("""
+            {
+              "Code":"M0000535591",
+              "PostedDateTime":"2026-07-28 13:48:00",
+              "SubjectEnglish":"Train reinstated - Bramalea GO 06:56 - Union Station 07:35",
+              "BodyEnglish":"The Bramalea GO 06:56 - Union Station 07:35 train has been reinstated at Malton GO and will operate all stops to Union Station.",
+              "Category":"Service Disruption",
+              "SubCategory":"Train Cancellation",
+              "Lines":[{"Code":"GT"}],
+              "Stops":[],
+              "Trips":[{"TripNumber":"3206"}]
+            }
+            """);
+        MetrolinxFetchedRecord startsPartWay = serviceAlert("""
+            {
+              "Code":"M0000531836",
+              "PostedDateTime":"2026-07-28 13:48:00",
+              "SubjectEnglish":"Update 1 - Train trip reinstated -  Niagara Falls GO (VIA Station) 06:36 - Union Station 09:04",
+              "BodyEnglish":"The Niagara Falls GO (VIA Station) 06:36 - Union Station 09:04 train will begin at Burlington GO at 08:12. For customers travelling from Niagara Falls GO, we have organized a GO bus shuttle to Burlington GO to connect to the next eastbound GO train.Customers at Confederation GO can board a GO bus shuttle from the bus loop next to the station building.",
+              "Category":"Service Disruption",
+              "SubCategory":"Train Cancellation",
+              "Lines":[{"Code":"LW"}],
+              "Stops":[],
+              "Trips":[{"TripNumber":"1960"}]
+            }
+            """);
+
+        for (MetrolinxFetchedRecord record : List.of(reinstated, startsPartWay)) {
+            assertThat(normalizer.classify(feed(record))).singleElement().satisfies(event -> {
+                assertThat(event.serviceEffect()).isEqualTo("service-adjustment");
+                assertThat(event.operatingChange()).isNull();
+            });
+            assertThat(normalizer.normalize(feed(record))).isEmpty();
+        }
+    }
+
+    @Test
+    void readsTheTripATitleNamesByItsEndsAndTimes() {
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds("Train cancelled -  Whitby GO 07:46 - Union Station 08:47", "regional-le"))
+            .isEqualTo(new MetrolinxAlertNormalizer.TitledTrip("whitby", java.time.LocalTime.of(7, 46), "union", java.time.LocalTime.of(8, 47)));
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds(
+            "Update 1 - Train trip reinstated -  Niagara Falls GO (VIA Station) 06:36 - Union Station 09:04", "regional-lw"))
+            .isEqualTo(new MetrolinxAlertNormalizer.TitledTrip("niagara-falls", java.time.LocalTime.of(6, 36), "union", java.time.LocalTime.of(9, 4)));
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds("Train cancelled - Union Station 23:47 - Kitchener GO 01:44", "regional-ki"))
+            .isEqualTo(new MetrolinxAlertNormalizer.TitledTrip("union", java.time.LocalTime.of(23, 47), "kitchener", java.time.LocalTime.of(1, 44)));
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds("Train delayed - Stratford GO 6:16 AM - Union Station 8:47 AM", "regional-ki"))
+            .isEqualTo(new MetrolinxAlertNormalizer.TitledTrip("stratford", java.time.LocalTime.of(6, 16), "union", java.time.LocalTime.of(8, 47)));
+        // A time window is no trip, and a trip whose start is not on the line is not the line's.
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds("Union Station elevator closed 9:00 PM - 11:00 PM", "regional-ki")).isNull();
+        assertThat(MetrolinxAlertNormalizer.titledTripEnds("Train cancelled - Whitby GO 07:46 - Union Station 08:47", "regional-mi")).isNull();
+    }
+
     @Test
     void keepsVagueFutureUpChangesOutOfTheClosureBucket() throws Exception {
         MetrolinxFetchedRecord future = upAlert("up-future", """

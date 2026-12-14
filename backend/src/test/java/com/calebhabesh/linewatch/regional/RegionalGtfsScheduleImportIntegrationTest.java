@@ -115,6 +115,57 @@ class RegionalGtfsScheduleImportIntegrationTest {
     }
 
     @Test
+    void findActiveTripsRunningMatchesALegByItsEndsTimesLineAndServiceDay() {
+        LocalDate serviceDate = LocalDate.parse("2026-12-04");
+        List<RegionalGtfsScheduleImport.Departure> departures = new java.util.ArrayList<>();
+        departures.addAll(bramaleaToUnion("20261204-GT-3206", "S1", 0));
+        departures.addAll(bramaleaToUnion("20261204-GT-3208", "S1", 1_800));
+        departures.addAll(bramaleaToUnion("20261205-GT-3206", "S2", 0));
+        // Same departure, but its Union time is not the leg's: another train.
+        departures.add(new RegionalGtfsScheduleImport.Departure(
+            "bramalea", "regional-ki", "S1", "20261204-GT-3290", "", "Union Station", 24_960, "3", 1));
+        departures.add(new RegionalGtfsScheduleImport.Departure(
+            "union", "regional-ki", "S1", "20261204-GT-3290", "", "Union Station", 27_600, "12", 9));
+        repository.replace(new RegionalGtfsScheduleImport(
+            "go", "https://example.test/go.zip", serviceDate, serviceDate.plusDays(1),
+            List.of(),
+            List.of(
+                new RegionalGtfsScheduleImport.ServiceException("S1", serviceDate, 1),
+                new RegionalGtfsScheduleImport.ServiceException("S2", serviceDate.plusDays(1), 1)
+            ),
+            departures
+        ), java.time.OffsetDateTime.parse("2026-12-04T12:00:00Z"));
+        RegionalGtfsScheduleRepository.TimedLeg bramaleaToUnion =
+            new RegionalGtfsScheduleRepository.TimedLeg("regional-ki", "bramalea", 24_960, "union", 27_300);
+        RegionalGtfsScheduleRepository.TimedLeg maltonToUnion =
+            new RegionalGtfsScheduleRepository.TimedLeg("regional-ki", "malton", 27_240, "union", 29_100);
+        RegionalGtfsScheduleRepository.TimedLeg wrongLine =
+            new RegionalGtfsScheduleRepository.TimedLeg("regional-lw", "bramalea", 24_960, "union", 27_300);
+
+        Map<RegionalGtfsScheduleRepository.TimedLeg, List<RegionalGtfsScheduleRepository.MatchedDeparture>> running =
+            repository.findActiveTripsRunning(List.of(bramaleaToUnion, maltonToUnion, wrongLine), serviceDate);
+
+        assertThat(running.keySet()).containsExactlyInAnyOrder(bramaleaToUnion, maltonToUnion);
+        assertThat(running.get(bramaleaToUnion)).extracting(
+                RegionalGtfsScheduleRepository.MatchedDeparture::tripId, RegionalGtfsScheduleRepository.MatchedDeparture::stationId)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("20261204-GT-3206", "bramalea"),
+                org.assertj.core.groups.Tuple.tuple("20261204-GT-3206", "malton"),
+                org.assertj.core.groups.Tuple.tuple("20261204-GT-3206", "union"));
+        assertThat(running.get(bramaleaToUnion)).allSatisfy(row -> assertThat(row.serviceDate()).isEqualTo(serviceDate));
+        assertThat(running.get(maltonToUnion)).extracting(RegionalGtfsScheduleRepository.MatchedDeparture::tripId)
+            .containsOnly("20261204-GT-3208");
+    }
+
+    /** A Kitchener line train leaving Bramalea at 06:56 plus the offset, stopping at Malton and ending at Union. */
+    private static List<RegionalGtfsScheduleImport.Departure> bramaleaToUnion(String tripId, String serviceId, int offset) {
+        return List.of(
+            new RegionalGtfsScheduleImport.Departure("bramalea", "regional-ki", serviceId, tripId, "", "Union Station", 24_960 + offset, "2", 1),
+            new RegionalGtfsScheduleImport.Departure("malton", "regional-ki", serviceId, tripId, "", "Union Station", 25_440 + offset, "2", 4),
+            new RegionalGtfsScheduleImport.Departure("union", "regional-ki", serviceId, tripId, "", "Union Station", 27_300 + offset, "11", 18));
+    }
+
+    @Test
     void scheduledLinkTimesTakeTheMedianGapBetweenConsecutiveStopsOfActiveImports() {
         LocalDate serviceDate = LocalDate.parse("2026-10-06");
         java.util.function.BiFunction<String, int[], List<RegionalGtfsScheduleImport.Departure>> trip =

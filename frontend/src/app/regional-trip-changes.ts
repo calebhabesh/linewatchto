@@ -144,7 +144,10 @@ export function formatRegionalTripDisplayName(change: {
   tripNumber?: string | null;
   tripId?: string | null;
 }): string {
-  const number = cleanRegionalTripNumber(change.tripNumber || change.tripId);
+  // A notice that lists no trip number is keyed by its own ID ("notice-go-535148-go-535148"), which is no train's.
+  const noticeKeyed = Boolean(change.tripNumber)
+    && change.tripId === `notice-${change.tripNumber}-${change.tripNumber}`;
+  const number = noticeKeyed ? "" : cleanRegionalTripNumber(change.tripNumber || change.tripId);
   if (number) {
     return `Train ${number}`;
   }

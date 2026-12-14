@@ -113,6 +113,9 @@ describe("regional trip changes adapter", () => {
     assert.equal(formatRegionalTripDisplayName({ tripId: "20260818-ST-7129" }), "Train 7129");
     assert.equal(formatRegionalTripDisplayName({ tripNumber: "681" }), "Train 681");
     assert.equal(formatRegionalTripDisplayName({ tripNumber: "notice-abc", tripId: "notice-abc" }), "Train");
+    // A notice listing no trip number is keyed by its alert ID, which is no train number ("Train 535148").
+    assert.equal(formatRegionalTripDisplayName({ tripNumber: "go-535148", tripId: "notice-go-535148-go-535148" }), "Train");
+    assert.equal(formatRegionalTripDisplayName({ tripNumber: "6318", tripId: "notice-go-526830-6318" }), "Train 6318");
 
     assert.equal(
       formatRegionalTripSubtitle({

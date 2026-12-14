@@ -112,20 +112,23 @@ export function RegionalTripChangesList({
               </p>
             ) : null}
 
-            <div className="mt-3 flex items-start gap-2 rounded-md border border-black/10 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-black/10">
-              <MapPin size={14} className="mt-0.5 shrink-0 text-slate-500" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  {change.kind === "cancellation"
-                    ? change.scheduleMatched ? "Scheduled stops affected" : "Stops listed by Metrolinx"
-                    : "Stop change"}
-                </p>
-                <p className="mt-0.5 text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-100">
-                  {visibleStops.map((stop) => stop.stationName).join(" · ")}
-                  {remainingStops > 0 ? ` · +${remainingStops} more` : ""}
-                </p>
+            {/* A rider alert may list no stops; an empty box would read as a list of none. */}
+            {visibleStops.length > 0 ? (
+              <div className="mt-3 flex items-start gap-2 rounded-md border border-black/10 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-black/10">
+                <MapPin size={14} className="mt-0.5 shrink-0 text-slate-500" />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    {change.kind === "cancellation"
+                      ? change.scheduleMatched ? "Scheduled stops affected" : "Stops listed by Metrolinx"
+                      : "Stop change"}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-100">
+                    {visibleStops.map((stop) => stop.stationName).join(" · ")}
+                    {remainingStops > 0 ? ` · +${remainingStops} more` : ""}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : null}
           </article>
         );
       })}

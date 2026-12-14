@@ -10,7 +10,7 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 ## Effect
 
-- Words decide the effect, whatever the category (`Train Cancellation` too, unless it lists or names a trip) or a reading: no service or buses replacing trains is a closure; trains passing stations close them (one way only, a delay); late or held trains and longer waits are a delay; only named trips changed is a Service Notice.
+- Words decide the effect, whatever the category (`Train Cancellation` too, unless it lists or names a trip not reinstated) or a reading: no service or buses replacing trains is a closure; trains passing stations close them (one way only, a delay); late or held trains and longer waits are a delay; only named trips changed is a Service Notice.
 - Words only hinting at an impact, or a category claiming one they do not state, make a Possible Impact until a confident reading names a stated effect (`unconfirmedEffects`).
 
 ## Lines

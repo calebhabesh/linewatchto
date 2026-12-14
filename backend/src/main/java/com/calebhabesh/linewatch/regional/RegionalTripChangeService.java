@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.regional;
 
 import com.calebhabesh.linewatch.arrival.schedule.GtfsServiceTime;
 import com.calebhabesh.linewatch.regional.RegionalGtfsScheduleRepository.MatchedDeparture;
+import com.calebhabesh.linewatch.regional.RegionalGtfsScheduleRepository.TimedLeg;
 import com.calebhabesh.linewatch.regional.RegionalAlertStore.StoredClassification;
 import com.calebhabesh.linewatch.regional.RegionalTripChangeOperationalRepository.OperationalRecord;
 import com.calebhabesh.linewatch.regional.RegionalTripChangeResponses.AffectedStop;
@@ -13,9 +14,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -35,6 +38,8 @@ public class RegionalTripChangeService {
     private static final ZoneId TORONTO = ZoneId.of("America/Toronto");
     private static final Duration PAST_TOLERANCE = Duration.ofHours(1);
     private static final Duration FUTURE_HORIZON = Duration.ofHours(48);
+    /** GO's timetable runs its last trains past 24:00 of the day before (to 29:26 in Dec. 2026); its first leave at 04:34. */
+    private static final LocalTime AFTER_MIDNIGHT_UNTIL = LocalTime.of(6, 0);
     // Push planners call get() per account and commute leg; share one computation across a job run.
     private static final Duration CURRENT_CHANGES_TTL = Duration.ofSeconds(30);
 
@@ -171,6 +176,12 @@ public class RegionalTripChangeService {
         List<Candidate> candidates = new ArrayList<>();
         for (String identity : identities) {
             List<MatchedDeparture> schedule = schedules.confidentSchedule(identity, serviceDate);
+            String tripNumber = identity;
+            if ((schedule.isEmpty() || !classification.lineIds().contains(schedule.getFirst().lineId()))
+                && classification.tripNumbers().size() <= 1) {
+                schedule = titledSchedule(classification, now, schedules);
+                tripNumber = schedule.isEmpty() ? identity : schedule.getFirst().tripId();
+            }
             if (!schedule.isEmpty() && classification.lineIds().contains(schedule.getFirst().lineId())) {
                 MatchedDeparture first = schedule.getFirst();
                 MatchedDeparture last = schedule.getLast();
@@ -178,7 +189,7 @@ public class RegionalTripChangeService {
                     .map(StationResponses.StationSummaryResponse::name)
                     .orElseGet(() -> cleanDestination(first.direction()));
                 candidates.add(new Candidate(
-                    "cancellation", first.tripId(), firstNonBlank(first.tripShortName(), identity),
+                    "cancellation", first.tripId(), firstNonBlank(first.tripShortName(), tripNumber),
                     first.lineId(), destination, first.serviceDate(), scheduledAt(first), stored.lastSeenAt(),
                     true, classification.title(), classification.description(), classification.cause(),
                     classification.sources().stream().map(RegionalAlertClassification.SourceReference::sourceSystem)
@@ -200,6 +211,52 @@ public class RegionalTripChangeService {
             }
         }
         return List.copyOf(candidates);
+    }
+
+    /**
+     * The one trip the title names by its ends and times ("Train cancelled - Whitby GO 07:46 - Union Station
+     * 08:47"), for a notice whose trip number the schedule does not know or that lists none: Metrolinx's GTFS-RT
+     * copies list none. A time before 6 AM may be the timetable's day before, past 24:00: last night's train
+     * for a notice posted in the morning, tonight's for one posted later. Nothing when no trip or several run it.
+     */
+    private List<MatchedDeparture> titledSchedule(
+        RegionalAlertClassification classification,
+        OffsetDateTime now,
+        ScheduleLookup schedules
+    ) {
+        ZonedDateTime noticed = noticedAt(classification, now);
+        LocalDate day = noticed.toLocalDate();
+        Map<String, List<MatchedDeparture>> trips = new LinkedHashMap<>();
+        for (String lineId : classification.lineIds()) {
+            MetrolinxAlertNormalizer.TitledTrip titled = MetrolinxAlertNormalizer.titledTripEnds(classification.title(), lineId);
+            if (titled == null) continue;
+            trips.putAll(running(lineId, titled, day, day, schedules));
+            if (titled.departs().isBefore(AFTER_MIDNIGHT_UNTIL)) {
+                LocalDate timetableDay = noticed.getHour() < 12 ? day.minusDays(1) : day;
+                trips.putAll(running(lineId, titled, timetableDay, timetableDay.plusDays(1), schedules));
+            }
+        }
+        return trips.size() == 1 ? List.copyOf(trips.values().iterator().next()) : List.of();
+    }
+
+    /** The trips of one timetable day that run the titled leg, leaving on the given calendar day, by trip. */
+    private Map<String, List<MatchedDeparture>> running(
+        String lineId,
+        MetrolinxAlertNormalizer.TitledTrip titled,
+        LocalDate timetableDay,
+        LocalDate leavesOn,
+        ScheduleLookup schedules
+    ) {
+        ZonedDateTime leaves = titled.departs().atDate(leavesOn).atZone(TORONTO);
+        ZonedDateTime arrives = titled.arrives()
+            .atDate(titled.arrives().isAfter(titled.departs()) ? leavesOn : leavesOn.plusDays(1)).atZone(TORONTO);
+        TimedLeg leg = new TimedLeg(lineId, titled.fromStationId(), GtfsServiceTime.secondsAt(timetableDay, leaves.toInstant()),
+            titled.toStationId(), GtfsServiceTime.secondsAt(timetableDay, arrives.toInstant()));
+        Map<String, List<MatchedDeparture>> trips = new LinkedHashMap<>();
+        for (MatchedDeparture row : schedules.running(leg, timetableDay)) {
+            trips.computeIfAbsent(row.serviceDate() + ":" + row.tripId(), ignored -> new ArrayList<>()).add(row);
+        }
+        return trips;
     }
 
     private List<Candidate> parse(OperationalRecord record, OffsetDateTime now, ScheduleLookup schedules) {
@@ -397,10 +454,15 @@ public class RegionalTripChangeService {
     }
 
     private LocalDate serviceDate(RegionalAlertClassification classification, OffsetDateTime now) {
+        return noticedAt(classification, now).toLocalDate();
+    }
+
+    /** When the notice took effect, or else was posted, in Toronto. */
+    private ZonedDateTime noticedAt(RegionalAlertClassification classification, OffsetDateTime now) {
         OffsetDateTime source = classification.activePeriodStart() != null
             ? classification.activePeriodStart()
             : classification.publishedAt();
-        return (source == null ? now : source).atZoneSameInstant(TORONTO).toLocalDate();
+        return (source == null ? now : source).atZoneSameInstant(TORONTO);
     }
 
     private OffsetDateTime latest(OffsetDateTime first, OffsetDateTime second) {
@@ -512,17 +574,27 @@ public class RegionalTripChangeService {
 
     private record CachedChanges(OffsetDateTime computedAt, CurrentChanges changes) {}
 
-    /** Records requested identities while unresolved; answers from one batched query per date once resolved. */
+    /**
+     * Records requested identities and titled legs while unresolved; answers from one batched query per date
+     * and kind once resolved.
+     */
     private static final class ScheduleLookup {
         private final Map<LocalDate, Set<String>> requested = new LinkedHashMap<>();
+        private final Map<LocalDate, Set<TimedLeg>> requestedLegs = new LinkedHashMap<>();
         private final Map<LocalDate, Map<String, List<MatchedDeparture>>> resolved;
+        private final Map<LocalDate, Map<TimedLeg, List<MatchedDeparture>>> resolvedLegs;
 
         ScheduleLookup() {
             this.resolved = null;
+            this.resolvedLegs = null;
         }
 
-        private ScheduleLookup(Map<LocalDate, Map<String, List<MatchedDeparture>>> resolved) {
+        private ScheduleLookup(
+            Map<LocalDate, Map<String, List<MatchedDeparture>>> resolved,
+            Map<LocalDate, Map<TimedLeg, List<MatchedDeparture>>> resolvedLegs
+        ) {
             this.resolved = resolved;
+            this.resolvedLegs = resolvedLegs;
         }
 
         List<MatchedDeparture> confidentSchedule(String identity, LocalDate serviceDate) {
@@ -535,10 +607,21 @@ public class RegionalTripChangeService {
             return rows.stream().map(MatchedDeparture::tripId).distinct().count() == 1 ? rows : List.of();
         }
 
+        /** The rows of every trip running the leg on the date, several trips' when several do. */
+        List<MatchedDeparture> running(TimedLeg leg, LocalDate serviceDate) {
+            if (resolvedLegs == null) {
+                requestedLegs.computeIfAbsent(serviceDate, ignored -> new LinkedHashSet<>()).add(leg);
+                return List.of();
+            }
+            return resolvedLegs.getOrDefault(serviceDate, Map.of()).getOrDefault(leg, List.of());
+        }
+
         ScheduleLookup resolve(RegionalGtfsScheduleRepository repository) {
             Map<LocalDate, Map<String, List<MatchedDeparture>>> result = new LinkedHashMap<>();
             requested.forEach((date, identities) -> result.put(date, repository.findActiveTrips(identities, date)));
-            return new ScheduleLookup(result);
+            Map<LocalDate, Map<TimedLeg, List<MatchedDeparture>>> legs = new LinkedHashMap<>();
+            requestedLegs.forEach((date, wanted) -> legs.put(date, repository.findActiveTripsRunning(wanted, date)));
+            return new ScheduleLookup(result, legs);
         }
     }
 

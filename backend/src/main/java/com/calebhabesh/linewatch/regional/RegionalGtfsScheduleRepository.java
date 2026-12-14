@@ -23,6 +23,32 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegionalGtfsScheduleRepository {
     private final NamedParameterJdbcTemplate jdbc;
     private final ReliabilityScheduleCapture scheduleCapture;
+    /** The services that run on {@code :serviceDate}, by calendar or added by an exception, in every import. */
+    private static final String ACTIVE_SERVICES = """
+            with active_services as (
+                select service.import_id, service.service_id
+                from regional_gtfs_services service
+                where service.start_date <= :serviceDate
+                  and service.end_date >= :serviceDate
+                  and case extract(isodow from cast(:serviceDate as date))
+                        when 1 then service.monday when 2 then service.tuesday
+                        when 3 then service.wednesday when 4 then service.thursday
+                        when 5 then service.friday when 6 then service.saturday
+                        when 7 then service.sunday end = true
+                  and not exists (
+                      select 1 from regional_gtfs_service_exceptions service_exception
+                      where service_exception.import_id = service.import_id
+                        and service_exception.service_id = service.service_id
+                        and service_exception.service_date = :serviceDate
+                        and service_exception.exception_type = 2
+                  )
+                union
+                select service_exception.import_id, service_exception.service_id
+                from regional_gtfs_service_exceptions service_exception
+                where service_exception.service_date = :serviceDate
+                  and service_exception.exception_type = 1
+            )
+            """;
 
     public RegionalGtfsScheduleRepository(
         NamedParameterJdbcTemplate jdbc,
@@ -272,30 +298,7 @@ public class RegionalGtfsScheduleRepository {
         String[] values = wanted.toArray(String[]::new);
         Set<String> wantedSet = Set.copyOf(wanted);
         Map<String, List<MatchedDeparture>> result = new LinkedHashMap<>();
-        jdbc.query("""
-            with active_services as (
-                select service.import_id, service.service_id
-                from regional_gtfs_services service
-                where service.start_date <= :serviceDate
-                  and service.end_date >= :serviceDate
-                  and case extract(isodow from cast(:serviceDate as date))
-                        when 1 then service.monday when 2 then service.tuesday
-                        when 3 then service.wednesday when 4 then service.thursday
-                        when 5 then service.friday when 6 then service.saturday
-                        when 7 then service.sunday end = true
-                  and not exists (
-                      select 1 from regional_gtfs_service_exceptions service_exception
-                      where service_exception.import_id = service.import_id
-                        and service_exception.service_id = service.service_id
-                        and service_exception.service_date = :serviceDate
-                        and service_exception.exception_type = 2
-                  )
-                union
-                select service_exception.import_id, service_exception.service_id
-                from regional_gtfs_service_exceptions service_exception
-                where service_exception.service_date = :serviceDate
-                  and service_exception.exception_type = 1
-            )
+        jdbc.query(ACTIVE_SERVICES + """
             select departure.line_id, departure.direction, departure.trip_id,
                    departure.trip_short_name, departure.trip_number, departure.station_id,
                    departure.stop_sequence, departure.departure_seconds, departure.platform
@@ -324,6 +327,65 @@ public class RegionalGtfsScheduleRepository {
                     departure.tripId(), departure.tripShortName(), tripNumber == null ? "" : tripNumber
                 )).stream().filter(wantedSet::contains)
                     .forEach(identity -> result.computeIfAbsent(identity, ignored -> new ArrayList<>()).add(departure));
+            });
+        return result;
+    }
+
+    /**
+     * Every active GO trip on the service date that runs each leg: on its line, leaving the first station at
+     * the departure time and later leaving (or ending at) the second at the arrival time. Rows are the whole
+     * trip's, in stop order, grouped by every leg the trip runs.
+     */
+    public Map<TimedLeg, List<MatchedDeparture>> findActiveTripsRunning(Collection<TimedLeg> legs, LocalDate serviceDate) {
+        List<TimedLeg> wanted = legs == null ? List.of() : legs.stream().distinct().toList();
+        if (wanted.isEmpty() || serviceDate == null) return Map.of();
+        Map<TimedLeg, List<MatchedDeparture>> result = new LinkedHashMap<>();
+        jdbc.query(ACTIVE_SERVICES + """
+            , wanted as (
+                select *
+                from unnest(:lineIds, :fromStations, :departures, :toStations, :arrivals, :legs)
+                  as wanted(line_id, from_station_id, departure_seconds, to_station_id, arrival_seconds, leg)
+            ), running as (
+                select distinct wanted.leg, origin.import_id, origin.trip_id
+                from wanted
+                join regional_gtfs_departures origin
+                  on origin.line_id = wanted.line_id
+                 and origin.station_id = wanted.from_station_id
+                 and origin.departure_seconds = wanted.departure_seconds
+                join regional_gtfs_schedule_imports import
+                  on import.id = origin.import_id and import.active = true and import.source_system = 'go'
+                join regional_gtfs_departures destination
+                  on destination.import_id = origin.import_id
+                 and destination.trip_id = origin.trip_id
+                 and destination.station_id = wanted.to_station_id
+                 and destination.departure_seconds = wanted.arrival_seconds
+                where exists (
+                    select 1 from active_services active_service
+                    where active_service.import_id = origin.import_id
+                      and active_service.service_id = origin.service_id
+                )
+            )
+            select running.leg, departure.line_id, departure.direction, departure.trip_id,
+                   departure.trip_short_name, departure.station_id, departure.stop_sequence,
+                   departure.departure_seconds, departure.platform
+            from running
+            join regional_gtfs_departures departure
+              on departure.import_id = running.import_id and departure.trip_id = running.trip_id
+            order by running.leg, departure.trip_id, departure.stop_sequence nulls last, departure.departure_seconds
+            """, new MapSqlParameterSource("serviceDate", serviceDate)
+                .addValue("lineIds", wanted.stream().map(TimedLeg::lineId).toArray(String[]::new))
+                .addValue("fromStations", wanted.stream().map(TimedLeg::fromStationId).toArray(String[]::new))
+                .addValue("departures", wanted.stream().map(TimedLeg::departureSeconds).toArray(Integer[]::new))
+                .addValue("toStations", wanted.stream().map(TimedLeg::toStationId).toArray(String[]::new))
+                .addValue("arrivals", wanted.stream().map(TimedLeg::arrivalSeconds).toArray(Integer[]::new))
+                .addValue("legs", java.util.stream.IntStream.range(0, wanted.size()).boxed().toArray(Integer[]::new)),
+            rs -> {
+                result.computeIfAbsent(wanted.get(rs.getInt("leg")), ignored -> new ArrayList<>()).add(new MatchedDeparture(
+                    rs.getString("line_id"), rs.getString("direction"), rs.getString("trip_id"),
+                    rs.getString("trip_short_name"), rs.getString("station_id"),
+                    rs.getObject("stop_sequence", Integer.class), rs.getInt("departure_seconds"),
+                    rs.getString("platform"), serviceDate
+                ));
             });
         return result;
     }
@@ -518,6 +580,8 @@ public class RegionalGtfsScheduleRepository {
         String stationId, Integer stopSequence, int departureSeconds, String platform,
         LocalDate serviceDate
     ) {}
+    /** Leaving one station and reaching a later one of a line, in seconds of the service day (past 24:00 after midnight). */
+    public record TimedLeg(String lineId, String fromStationId, int departureSeconds, String toStationId, int arrivalSeconds) {}
     public record LinkTime(String lineId, String fromStationId, String toStationId, int seconds) {}
     public record StationPairTime(
         String lineId, String fromStationId, String toStationId, int seconds, int tripCount
