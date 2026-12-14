@@ -67,4 +67,13 @@ describe("Reduced Speed Zone amber color", () => {
     assert.doesNotMatch(globalCss, /\.rsz-zone-count-total-badge/);
     assert.match(impactCardFieldsSource, /<dt>\{label\}\{labelSuffix\}<\/dt>/);
   });
+
+  // Switzer has no arrows and Inter's latin subset only ↑ and ↓, so "→" renders in a system font.
+  it("draws every per-direction arrow as an icon, not a font character", () => {
+    for (const file of ["DirectionalZoneCount", "ReducedSpeedZoneTimingBreakdown", "ReducedSpeedZoneResolutionBreakdown"]) {
+      const source = readFileSync(new URL(`../src/components/${file}.tsx`, import.meta.url), "utf8");
+      assert.doesNotMatch(source, /["'`>][←→↑↓⇄⇅]["'`<]/, file);
+      assert.match(source, /<ReducedSpeedZoneDirectionArrow\b/, file);
+    }
+  });
 });

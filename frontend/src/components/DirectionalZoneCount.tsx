@@ -42,6 +42,10 @@ function DirectionCountArrow({
   return <span aria-hidden="true">?</span>;
 }
 
+/**
+ * An SVG icon, never a text arrow: the UI fonts carry ↑ and ↓ but not → or ←, so on the
+ * east-west lines a text arrow falls back to a thin system font.
+ */
 export function ReducedSpeedZoneDirectionArrow({
   direction,
   lineId,
@@ -60,31 +64,6 @@ export function ReducedSpeedZoneDirectionArrow({
       aria-hidden="true"
     >
       <DirectionCountArrow direction={direction} verticalLine={lineId === "line-1"} />
-    </span>
-  );
-}
-
-export function ReducedSpeedZoneDirectionTextArrow({
-  direction,
-  lineId,
-}: {
-  direction: ReducedSpeedZoneDirection;
-  lineId: string;
-}) {
-  const verticalLine = lineId === "line-1";
-  const glyph = direction === "northbound" ? "↑"
-    : direction === "southbound" ? "↓"
-      : direction === "eastbound" ? "→"
-        : direction === "westbound" ? "←"
-          : direction === "bidirectional" ? (verticalLine ? "⇅" : "⇄")
-            : "?";
-
-  return (
-    <span
-      style={{ color: LINE_DIRECTION_COLORS[lineId] ?? "#F59E0B", fontWeight: 900 }}
-      aria-hidden="true"
-    >
-      {glyph}
     </span>
   );
 }

@@ -600,7 +600,7 @@ export function CommutePathPreviewCardBanner({
       data-commute-path-preview-embedded
     >
       <span>
-        <CommutePreviewChipText preview={commutePathPreview} arrow={false} />
+        <CommutePreviewChipText preview={commutePathPreview} />
       </span>
       <button
         type="button"

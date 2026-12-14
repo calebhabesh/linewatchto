@@ -389,9 +389,9 @@ describe("alert history filtering", () => {
     assert.ok(options.some((o) => o.value === SORT_SHORTEST_DURATION && o.label === "Shortest Duration"));
     assert.ok(options.some((o) => o.value === SORT_ALERT_TYPE && o.label === "Alert Type"));
     assert.ok(options.some((o) => o.value === SORT_LINE && o.label === "Transit Line"));
-    assert.ok(options.some((o) => o.value === SORT_LOCATION_AZ && o.label === "Location (A → Z)"));
-    assert.ok(options.some((o) => o.value === SORT_LOCATION_ZA && o.label === "Location (Z → A)"));
-    assert.ok(options.some((o) => o.value === SORT_CAUSE_AZ && o.label === "Cause (A → Z)"));
+    assert.ok(options.some((o) => o.value === SORT_LOCATION_AZ && o.label === "Location (A–Z)"));
+    assert.ok(options.some((o) => o.value === SORT_LOCATION_ZA && o.label === "Location (Z–A)"));
+    assert.ok(options.some((o) => o.value === SORT_CAUSE_AZ && o.label === "Cause (A–Z)"));
     assert.ok(options.some((o) => o.value === SORT_MOST_UPDATES && o.label === "Most Updates"));
     assert.ok(options.some((o) => o.value === SORT_LEAST_UPDATES && o.label === "Least Updates"));
     assert.ok(options.some((o) => o.value === SORT_ACTIVE_FIRST && o.label === "Active First"));

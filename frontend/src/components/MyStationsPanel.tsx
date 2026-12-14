@@ -5,7 +5,7 @@ import { FilterSearchRow } from "./FilterSearchRow";
 
 import { type CSSProperties, startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, Bookmark, ChevronDown, ChevronRight, CircleCheck, Clock3, DoorClosed, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
+import { AlertCircle, Bookmark, Check, ChevronDown, ChevronRight, CircleCheck, Clock3, DoorClosed, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
 import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
@@ -981,7 +981,7 @@ export function MyStationsPanel({
 
               <div className="space-y-3 -my-1 divider-seam-y">
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">Personal Station Watchlist</span>
                     <span className="text-slate-500 dark:text-slate-400">Save stations across Lines 1, 2, 4, 5, and 6 for fast monitoring.</span>
@@ -989,7 +989,7 @@ export function MyStationsPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">Disruptions & Accessibility Outages</span>
                     <span className="text-slate-500 dark:text-slate-400">View active delays, suspensions, planned advisories, and elevator or escalator outages in one place.</span>
@@ -997,7 +997,7 @@ export function MyStationsPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">Live & Scheduled Arrivals</span>
                     <span className="text-slate-500 dark:text-slate-400">Check live subway trip updates and scheduled arrivals for all your saved stops.</span>
@@ -1005,7 +1005,7 @@ export function MyStationsPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">Free</span>
                   </div>

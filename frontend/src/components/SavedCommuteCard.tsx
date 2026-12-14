@@ -21,7 +21,7 @@ import {
 import { CommuteAlerts } from "./CommuteAlerts";
 import { CommuteEndpoints } from "./CommuteEndpoints";
 import { CommuteLegSwitch } from "./CommuteLegSwitch";
-import { AccountNetworkBadge } from "./CommuteRouteLabel";
+import { AccountNetworkBadge, StationToStation } from "./CommuteRouteLabel";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { NotificationEventIcon, SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
@@ -466,7 +466,9 @@ function CrossNetworkStopList({
             <div className="commute-route-part-header">
               <AccountNetworkBadge networkId={part.networkId} />
               <span className="commute-route-part-title">
-                {walkOnly ? `${partIndex === 0 ? "Starts" : "Ends"} at ${part.fromStationName}` : `${part.fromStationName} → ${part.toStationName}`}
+                {walkOnly
+                  ? `${partIndex === 0 ? "Starts" : "Ends"} at ${part.fromStationName}`
+                  : <StationToStation from={part.fromStationName} to={part.toStationName} />}
               </span>
               {drawable ? (
                 <button

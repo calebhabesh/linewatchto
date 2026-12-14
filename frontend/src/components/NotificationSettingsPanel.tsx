@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Bell,
+  Check,
   CheckCircle2,
   Construction,
   Loader2,
@@ -139,7 +140,7 @@ export function NotificationSettingsPanel({
 
             <div className="space-y-3 -my-1 divider-seam-y">
               <div className="flex items-start gap-2.5">
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <div className="text-xs">
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">My Commute Impacts</span>
                   <span className="text-slate-500 dark:text-slate-400">Get notified the instant a delay, suspension, or slowdown affects your specific commute path.</span>
@@ -147,7 +148,7 @@ export function NotificationSettingsPanel({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <div className="text-xs">
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">Line-Wide Subscription Alerts</span>
                   <span className="text-slate-500 dark:text-slate-400">Subscribe to supported TTC lines or GO/UP corridors with customized event filters.</span>
@@ -155,7 +156,7 @@ export function NotificationSettingsPanel({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <div className="text-xs">
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">Planned Advisory Reminders</span>
                   <span className="text-slate-500 dark:text-slate-400">Receive advance heads-up notifications for supported TTC and GO/UP planned advisories and service updates.</span>
@@ -163,7 +164,7 @@ export function NotificationSettingsPanel({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <div className="text-xs">
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">Cross-Platform Push Delivery</span>
                   <span className="text-slate-500 dark:text-slate-400">Secure Web Push standard delivery to your mobile phone or web browser.</span>
@@ -171,7 +172,7 @@ export function NotificationSettingsPanel({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <div className="text-xs">
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">Free</span>
                 </div>

@@ -20,11 +20,16 @@ function sameRoute(name: string, routeLabel: string) {
 export function CommuteRouteLabel({ label }: { label: string }) {
   const stations = label.split(/\s*(?:→|-\s*>)\s*/);
   if (stations.length !== 2) return label;
+  return <StationToStation from={stations[0]} to={stations[1]} />;
+}
+
+/** Two stations in travel order, with the arrow as an icon: the UI fonts have no "→". */
+export function StationToStation({ from, to }: { from: string; to: string }) {
   return (
     <>
-      {stations[0]}{" "}
+      {from}{" "}
       <ArrowRight className="commute-route-direction-arrow" size={16} strokeWidth={3} aria-hidden="true" />
-      <span className="sr-only"> → </span>{" "}{stations[1]}
+      <span className="sr-only"> → </span>{" "}{to}
     </>
   );
 }
@@ -36,12 +41,9 @@ export function CommuteRouteLabel({ label }: { label: string }) {
  */
 export function CommutePreviewChipText({
   preview,
-  arrow = true,
   wholeRoute = false,
 }: {
   preview: AccountCommutePathPreview;
-  /** Draw the route's arrow as an icon; the embedded card banner keeps the text arrow. */
-  arrow?: boolean;
   /** Name a cross-network commute's whole leg (Map View draws every part), not the part shown. */
   wholeRoute?: boolean;
 }) {
@@ -57,7 +59,7 @@ export function CommutePreviewChipText({
         </span>
         {showName ? <>{" "}<span className="commute-path-preview-chip__name">{name}</span></> : null}
       </span>{" "}
-      <strong>{arrow ? <CommuteRouteLabel label={routeLabel} /> : routeLabel}</strong>
+      <strong><CommuteRouteLabel label={routeLabel} /></strong>
     </>
   );
 }

@@ -614,9 +614,9 @@ export function buildAlertHistorySortGroups(): AlertHistorySortGroup[] {
       options: [
         { value: SORT_ALERT_TYPE, label: "Alert Type", group: "attributes", eventType: null, iconType: "alert-type" },
         { value: SORT_LINE, label: "Transit Line", group: "attributes", eventType: null, iconType: "line" },
-        { value: SORT_LOCATION_AZ, label: "Location (A → Z)", group: "attributes", eventType: null, iconType: "location" },
-        { value: SORT_LOCATION_ZA, label: "Location (Z → A)", group: "attributes", eventType: null, iconType: "location" },
-        { value: SORT_CAUSE_AZ, label: "Cause (A → Z)", group: "attributes", eventType: null, iconType: "cause" },
+        { value: SORT_LOCATION_AZ, label: "Location (A–Z)", group: "attributes", eventType: null, iconType: "location" },
+        { value: SORT_LOCATION_ZA, label: "Location (Z–A)", group: "attributes", eventType: null, iconType: "location" },
+        { value: SORT_CAUSE_AZ, label: "Cause (A–Z)", group: "attributes", eventType: null, iconType: "cause" },
       ],
     },
   ];

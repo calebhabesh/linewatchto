@@ -1,7 +1,7 @@
 import { normalizeReducedSpeedZoneDirection } from "../app/reduced-speed-zone-count";
 import { reducedSpeedZoneResolutionEntries } from "../app/reduced-speed-zone-resolution";
 import type { ReducedSpeedZone } from "../app/linewatch-data";
-import { ReducedSpeedZoneDirectionTextArrow } from "./DirectionalZoneCount";
+import { ReducedSpeedZoneDirectionArrow } from "./DirectionalZoneCount";
 
 export function ReducedSpeedZoneResolutionBreakdown({ zone }: { zone: ReducedSpeedZone }) {
   const entries = reducedSpeedZoneResolutionEntries(zone);
@@ -12,7 +12,7 @@ export function ReducedSpeedZoneResolutionBreakdown({ zone }: { zone: ReducedSpe
       {entries.map(({ direction, resolution, count }) => (
         <span key={`${direction}-${resolution}`} className="rsz-resolution-row">
           <span className="sr-only">{direction}: </span>
-          <ReducedSpeedZoneDirectionTextArrow
+          <ReducedSpeedZoneDirectionArrow
             direction={normalizeReducedSpeedZoneDirection(direction)}
             lineId={zone.lineId}
           />

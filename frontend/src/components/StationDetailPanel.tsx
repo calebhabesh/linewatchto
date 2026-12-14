@@ -6,7 +6,7 @@ import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "../app/alert-cate
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { StationPanelPosition } from "../app/station-panel-position";
 import { useStationPanelRestore } from "../hooks/useStationPanelRestore";
-import { AlertCircle, AlertTriangle, ArrowRight, BadgeInfo, Bus, ChevronDown, ConciergeBell, Construction, ExternalLink, FileText, GitMerge, Train } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, BadgeInfo, Bus, ChevronDown, ConciergeBell, Construction, ExternalLink, FileText, GitMerge, Train, X } from "lucide-react";
 import Image from "next/image";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
@@ -1416,7 +1416,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               className="rounded"
                             />
                             <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-black text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
-                              ✕
+                              <X size={9} strokeWidth={4} aria-hidden="true" />
                             </span>
                           </div>
                         )}
@@ -1430,7 +1430,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               className="rounded"
                             />
                             <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-black text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
-                              ✕
+                              <X size={9} strokeWidth={4} aria-hidden="true" />
                             </span>
                           </div>
                         )}

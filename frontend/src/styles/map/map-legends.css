@@ -593,7 +593,7 @@
     background: rgba(15, 23, 42, 0.08);
     border-radius: 3px;
     display: flex;
-    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
     font-size: 8px;
     height: 16px;
     justify-content: center;
@@ -619,7 +619,7 @@
   }
 
   .mobile-legend-regular-label {
-    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
     font-size: 8px;
     font-weight: 700;
     opacity: 0.58;

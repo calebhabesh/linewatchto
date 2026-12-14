@@ -837,7 +837,7 @@ export function SavedCommutesPanel({
 
               <div className="space-y-3 -my-1 divider-seam-y">
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
                       Personalized Route Pathing
@@ -849,7 +849,7 @@ export function SavedCommutesPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
                       Direction-Aware Impact Matching
@@ -862,7 +862,7 @@ export function SavedCommutesPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
                       Return Leg Monitoring
@@ -874,7 +874,7 @@ export function SavedCommutesPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
                       Route Impact Alerts
@@ -886,7 +886,7 @@ export function SavedCommutesPanel({
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">✓</span>
+                  <Check size={14} strokeWidth={3} className="mt-px shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">Free</span>
                   </div>

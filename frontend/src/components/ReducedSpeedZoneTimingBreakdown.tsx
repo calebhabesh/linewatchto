@@ -4,7 +4,7 @@ import {
   type ReducedSpeedZoneTimingField,
 } from "../app/reduced-speed-zone-timing";
 import { ImpactTimestamp } from "./ImpactTimestamp";
-import { ReducedSpeedZoneDirectionTextArrow } from "./DirectionalZoneCount";
+import { ReducedSpeedZoneDirectionArrow } from "./DirectionalZoneCount";
 
 export function ReducedSpeedZoneTimingBreakdown({
   zone,
@@ -21,7 +21,7 @@ export function ReducedSpeedZoneTimingBreakdown({
       {entries.map(({ direction, timestamp, count }) => (
         <span key={direction} className="rsz-timing-row" role="listitem">
           <span className="sr-only">{direction}: </span>
-          <ReducedSpeedZoneDirectionTextArrow direction={direction} lineId={zone.lineId} />
+          <ReducedSpeedZoneDirectionArrow direction={direction} lineId={zone.lineId} />
           <ImpactTimestamp timestamp={timestamp} />
           {count > 1 ? <strong className="rsz-timing-count">({count})</strong> : null}
         </span>
