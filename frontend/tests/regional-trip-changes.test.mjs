@@ -154,5 +154,8 @@ describe("regional trip changes adapter", () => {
       }),
       "Kitchener Line · To Mount Pleasant",
     );
+
+    // A cancellation whose notice names no line, and which no scheduled train matches.
+    assert.equal(formatRegionalTripSubtitle({ lineId: "", lineName: "GO Train", destination: "" }), "Line Not Listed");
   });
 });

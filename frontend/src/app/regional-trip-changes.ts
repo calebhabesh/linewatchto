@@ -16,6 +16,7 @@ export type RegionalTripChange = {
   kind: RegionalTripChangeKind;
   tripId: string;
   tripNumber: string;
+  /** Empty when Metrolinx's notice names no line and no scheduled train matches it. */
   lineId: string;
   lineNumber: string;
   lineName: string;
@@ -155,13 +156,14 @@ export function formatRegionalTripDisplayName(change: {
 }
 
 export function formatRegionalTripSubtitle(change: {
+  lineId?: string | null;
   lineName?: string | null;
   lineNumber?: string | null;
   destination?: string | null;
   affectedStops?: Array<{ stationName?: string | null }> | null;
 }): string {
   const rawLineName = change.lineName?.trim() || "";
-  const lineLabel = rawLineName
+  const lineLabel = change.lineId === "" ? "Line Not Listed" : rawLineName
     ? rawLineName.endsWith("Line") || rawLineName.toLowerCase().includes("express")
       ? rawLineName
       : `${rawLineName} Line`

@@ -73,6 +73,8 @@ export function RegionalTripChangesList({
                 lineId={change.lineId}
                 lineNumber={change.lineNumber}
                 lineName={change.lineName}
+                // The GO badge of a change with no line names none; the subtitle says so.
+                decorative={!change.lineId}
                 size={26}
                 className="mt-0.5 shrink-0"
               />

@@ -40,6 +40,9 @@ public class MetrolinxAlertNormalizer {
         MetrolinxSourceSystem.GO_INFORMATION_ALERTS,
         MetrolinxSourceSystem.GO_MARKETING_ALERTS
     );
+    /** Every line, for reading a title whose notice names no line. */
+    static final List<String> ALL_LINES = RegionalNetworkCatalog.routes().stream()
+        .map(RegionalNetworkCatalog.Route::id).toList();
     private static final Set<String> NO_SERVICE_EFFECTS = Set.of("NO_SERVICE", "STOP_CLOSED");
     private static final Set<String> DELAY_EFFECTS = Set.of(
         "SIGNIFICANT_DELAYS", "REDUCED_SERVICE"
@@ -93,6 +96,8 @@ public class MetrolinxAlertNormalizer {
         "\\b\\d{1,2}:\\d{2}\\b[^.]{0,80}?[-–—][^.]{0,80}?\\b\\d{1,2}:\\d{2}\\b"
             + "|\\b\\d{1,2}:\\d{2}\\s*(?:[ap]\\.?\\s?m\\.?)?\\s+(?:train|trip|departure)\\b",
         Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAMES_TRAIN = Pattern.compile("\\btrains?\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAMES_BUS = Pattern.compile("\\bbus(?:es)?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MAXIMUM_DELAY = Pattern.compile(
         "(?:delays? (?:of )?(?:up to|approximately|about)|up to)\\s+(\\d{1,3})\\s+minutes?",
         Pattern.CASE_INSENSITIVE
@@ -359,7 +364,8 @@ public class MetrolinxAlertNormalizer {
             .collect(java.util.stream.Collectors.toSet());
         List<RegionalAlertClassification> classified = grouped.values().stream()
             .map(this::classifyEvent)
-            .filter(classification -> !classification.lineIds().isEmpty())
+            .filter(event -> !event.lineIds().isEmpty()
+                || cancelsTrainWithoutRoute(event, grouped.get(event.canonicalEventId())))
             .toList();
         return new Consolidation(classified, MetrolinxNoticeConsolidator.consolidate(
             classified,
@@ -416,6 +422,19 @@ public class MetrolinxAlertNormalizer {
                 pair.firstEventId(), pair.secondEventId(), first.lineIds(), second.lineIds(),
                 first.serviceEffect(), first.title(), second.title());
         }
+    }
+
+    /**
+     * A cancelled train whose notice names no route, rail or bus. Other notices without a line are dropped, since
+     * nothing says where to draw them, but this one is a train's: {@link RegionalTripChangeService} finds the trip
+     * its title names, or lists it without a line. Metrolinx also strips a notice's tags as it withdraws it.
+     */
+    private static boolean cancelsTrainWithoutRoute(RegionalAlertClassification event, List<Evidence> evidence) {
+        return "trip-cancellation".equals(event.serviceEffect())
+            && evidence.stream().noneMatch(value -> value.namesRoute()
+                || NAMES_BUS.matcher(value.title() + " " + value.subcategory()).find())
+            && evidence.stream().anyMatch(value ->
+                NAMES_TRAIN.matcher(value.title() + " " + value.subcategory() + " " + value.description()).find());
     }
 
     private static boolean bannerEvidence(Evidence evidence) {
@@ -485,7 +504,7 @@ public class MetrolinxAlertNormalizer {
             .toList();
         return new Evidence(
             canonicalEventId(record, lineIds.equals(List.of("regional-up"))),
-            record, lineIds, stationIds, tripNumbers,
+            record, !values(message.path("Lines"), "Code").isEmpty(), lineIds, stationIds, tripNumbers,
             title, description, category, subcategory, "", "",
             null, null, parseMetrolinxDateTime(text(message, "PostedDateTime")), List.of()
         );
@@ -515,7 +534,9 @@ public class MetrolinxAlertNormalizer {
         OffsetDateTime endsAt = periods.stream().map(period -> epoch(period.get("end")))
             .filter(java.util.Objects::nonNull).max(OffsetDateTime::compareTo).orElse(null);
         return new Evidence(
-            canonicalEventId(record, upExpress), record, lineIds, stationIds, List.of(),
+            canonicalEventId(record, upExpress), record,
+            upExpress || informedEntities.stream().anyMatch(node -> !text(node, "route_id").isBlank()),
+            lineIds, stationIds, List.of(),
             translation(alert.path("header_text"), ""), translation(alert.path("description_text"), ""),
             "", "", text(alert, "effect").toUpperCase(Locale.CANADA),
             text(alert, "cause").toUpperCase(Locale.CANADA), startsAt, endsAt, null,
@@ -610,7 +631,7 @@ public class MetrolinxAlertNormalizer {
         // about that trip, though it may say the next train is late.
         RegionalRailImpact.Stated stated = scheduleAnnouncement || stationFacility
             || "trip-cancellation".equals(serviceEffect)
-                && (structuredTripCancellation || namesOneTrip(title, tripNumbers, lineIds))
+                && (structuredTripCancellation || namesOneTrip(title, tripNumbers, lineIds.isEmpty() ? ALL_LINES : lineIds))
             ? null : RegionalRailImpact.stated(title, description);
         // Trains that pass a station close it and not the stretch its shuttle buses cover.
         List<String> notServed = stated != RegionalRailImpact.Stated.SKIPPED ? List.of()
@@ -1453,6 +1474,7 @@ public class MetrolinxAlertNormalizer {
     private record Evidence(
         String canonicalEventId,
         MetrolinxFetchedRecord record,
+        boolean namesRoute,
         List<String> lineIds,
         List<String> stationIds,
         List<String> tripNumbers,

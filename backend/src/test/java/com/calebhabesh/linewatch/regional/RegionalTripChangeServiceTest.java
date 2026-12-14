@@ -279,6 +279,126 @@ class RegionalTripChangeServiceTest {
         verify(scheduleRepository).findActiveTripsRunning(eq(java.util.Set.of(sameDay)), eq(LocalDate.parse("2026-07-31")));
     }
 
+    /**
+     * A notice that names no line: its title's trip says which line it is. Scarborough GO is on two lines, and
+     * only Lakeshore East runs a train at those times.
+     */
+    @Test
+    void findsTheLineOfACancellationThatNamesNoneFromTheTripItsTitleNames() {
+        LocalDate date = LocalDate.parse("2026-07-31");
+        RegionalGtfsScheduleRepository.TimedLeg leg = new RegionalGtfsScheduleRepository.TimedLeg(
+            "regional-le", "scarborough", 12 * 3600 + 26 * 60, "union", 12 * 3600 + 50 * 60);
+        cancellations(linelessCancellation("go-534754", List.of(),
+            "Train cancelled - Scarborough GO 12:26 - Union Station 12:50"));
+        when(scheduleRepository.findActiveTripsRunning(any(), eq(date))).thenReturn(Map.of(leg, List.of(
+            new RegionalGtfsScheduleRepository.MatchedDeparture("regional-le", "Union Station", "20260731-LE-9115", "",
+                "scarborough", 7, 12 * 3600 + 26 * 60, "2", date),
+            new RegionalGtfsScheduleRepository.MatchedDeparture("regional-le", "Union Station", "20260731-LE-9115", "",
+                "union", 9, 12 * 3600 + 50 * 60, "11", date))));
+
+        assertThat(service.get("scarborough", null, null).changes()).singleElement().satisfies(change -> {
+            assertThat(change.scheduleMatched()).isTrue();
+            assertThat(change.lineId()).isEqualTo("regional-le");
+            assertThat(change.tripId()).isEqualTo("20260731-LE-9115");
+        });
+        assertThat(recordedCancellations()).extracting(RegionalTripChangeResponses.TripChange::lineId)
+            .containsExactly("regional-le");
+    }
+
+    @Test
+    void takesTheLineOfACancellationThatNamesNoneFromItsTripNumber() {
+        cancellations(linelessCancellation("go-534754", List.of("681"), "Modified service - Milton GO"));
+        when(scheduleRepository.findActiveTrip("681", LocalDate.parse("2026-07-31"))).thenReturn(schedule("MI100", "681"));
+
+        assertThat(service.get(null, null, null).changes()).singleElement()
+            .extracting(RegionalTripChangeResponses.TripChange::lineId).isEqualTo("regional-mi");
+    }
+
+    /** With no line and no trip it is still listed, claims no line, and stays out of the per-line history. */
+    @Test
+    void listsACancellationWithNeitherLineNorTripWithoutGuessingItsLine() {
+        cancellations(linelessCancellation("go-534754", List.of(),
+            "Train cancelled - Scarborough GO 12:26 - Union Station 12:50"));
+
+        assertThat(service.get(null, null, null).changes()).singleElement().satisfies(change -> {
+            assertThat(change.scheduleMatched()).isFalse();
+            assertThat(change.lineId()).isEmpty();
+            assertThat(change.lineNumber()).isEqualTo("GO");
+            assertThat(change.scheduledStartAt()).isNull();
+            assertThat(change.description()).contains("Scarborough GO 12:26");
+        });
+        assertThat(recordedCancellations()).isEmpty();
+    }
+
+    /** Matching a notice to its train must not hide it: unmatched, a notice for next week was always listed. */
+    @Test
+    void listsACancelledTrainDaysAheadOnceItsNoticeIsPosted() {
+        LocalDate nextWeek = LocalDate.parse("2026-08-05");
+        cancellations(datedCancellation("2026-08-05", "2026-08-06"));
+        runsKitchenerTripOn(nextWeek);
+
+        assertThat(service.get(null, null, null).changes()).singleElement().satisfies(change -> {
+            assertThat(change.scheduleMatched()).isTrue();
+            assertThat(change.scheduledStartAt()).isEqualTo(OffsetDateTime.parse("2026-08-05T12:26:00-04:00"));
+            assertThat(RegionalTripChangeService.isNearEnoughToPush(change, CLOCK.instant())).isFalse();
+            assertThat(RegionalTripChangeService.isNearEnoughToPush(change, Instant.parse("2026-08-03T16:27:00Z"))).isTrue();
+        });
+    }
+
+    @Test
+    void keepsAFeedCancellationDaysAheadOutUntilItIsNear() {
+        LocalDate nextWeek = LocalDate.parse("2026-08-05");
+        when(operationalRepository.findActiveRecords(any())).thenReturn(List.of(
+            record(MetrolinxSourceSystem.GO_GTFS_TRIP_UPDATES, "GT", OffsetDateTime.parse("2026-07-31T15:58:00Z"), """
+                {"id":"GT","trip_update":{"trip":{"trip_id":"20260805-GT-3218","start_date":"20260805","schedule_relationship":"CANCELED"}}}
+                """)
+        ));
+        when(scheduleRepository.findActiveTrip("20260805-GT-3218", nextWeek))
+            .thenReturn(kitchenerTrip("20260805-GT-3218", nextWeek, 12 * 3600 + 26 * 60));
+
+        assertThat(service.get(null, null, null).changes()).isEmpty();
+    }
+
+    /** "Aug. 1-5: Train cancelled": near days all show, and a later one only when nothing nearer is left. */
+    @Test
+    void listsEachNearDayOfACancellationStatedForSeveralDays() {
+        cancellations(datedCancellation("2026-08-01", "2026-08-06"));
+        LocalDate.parse("2026-08-01").datesUntil(LocalDate.parse("2026-08-06")).forEach(this::runsKitchenerTripOn);
+
+        assertThat(service.get(null, null, null).changes())
+            .extracting(RegionalTripChangeResponses.TripChange::serviceDate)
+            .containsExactly(LocalDate.parse("2026-08-01"));
+        // The first day's train is long gone, and the notice still cancels the next ones.
+        assertThat(serviceAt("2026-08-02T16:00:00Z").get(null, null, null).changes())
+            .extracting(RegionalTripChangeResponses.TripChange::serviceDate)
+            .containsExactly(LocalDate.parse("2026-08-02"), LocalDate.parse("2026-08-03"));
+        assertThat(serviceAt("2026-08-05T20:00:00Z").get(null, null, null).changes()).isEmpty();
+    }
+
+    /** A weekday train in a range that starts on a weekend: the next day it runs is the one listed. */
+    @Test
+    void listsTheNextDayTheTrainRunsWhenAStatedDayHasNone() {
+        cancellations(datedCancellation("2026-08-01", "2026-08-06"));
+        runsKitchenerTripOn(LocalDate.parse("2026-08-03"));
+        runsKitchenerTripOn(LocalDate.parse("2026-08-04"));
+
+        assertThat(service.get(null, null, null).changes()).singleElement().satisfies(change -> {
+            assertThat(change.scheduleMatched()).isTrue();
+            assertThat(change.serviceDate()).isEqualTo(LocalDate.parse("2026-08-03"));
+        });
+    }
+
+    /** A notice left up after its stated days is about those days, not about yesterday. */
+    @Test
+    void neverReadsAPastStatedDayAsALaterOne() {
+        cancellations(datedCancellation("2026-07-27", "2026-07-28"));
+        LocalDate.parse("2026-07-27").datesUntil(LocalDate.parse("2026-08-01")).forEach(this::runsKitchenerTripOn);
+
+        assertThat(service.get(null, null, null).changes()).isEmpty();
+        assertThat(recordedCancellations()).extracting(RegionalTripChangeResponses.TripChange::serviceDate)
+            .containsExactly(LocalDate.parse("2026-07-27"));
+    }
+
     @Test
     void exposesOnlyTheConfidentlyMatchedSkippedStopToThatStation() {
         OffsetDateTime observedAt = OffsetDateTime.parse("2026-07-31T15:58:00Z");
@@ -379,6 +499,44 @@ class RegionalTripChangeServiceTest {
         });
     }
 
+    private void cancellations(RegionalAlertClassification... notices) {
+        when(alertStore.findActiveClassifications(eq("trip-cancellation"), any())).thenReturn(
+            java.util.Arrays.stream(notices).map(notice -> new RegionalAlertStore.StoredClassification(
+                notice, OffsetDateTime.parse("2026-07-31T15:58:00Z"))).toList());
+    }
+
+    private List<RegionalTripChangeResponses.TripChange> recordedCancellations() {
+        service.recordCurrentCancellations();
+        org.mockito.ArgumentCaptor<List<RegionalTripChangeResponses.TripChange>> changes =
+            org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(cancellationHistoryStore).record(changes.capture(), any());
+        return changes.getValue();
+    }
+
+    private RegionalTripChangeService serviceAt(String instant) {
+        return new RegionalTripChangeService(operationalRepository, alertStore, scheduleRepository, freshness,
+            cancellationHistoryStore, JsonMapper.builder().findAndAddModules().build(),
+            Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), new MetrolinxProperties());
+    }
+
+    private void runsKitchenerTripOn(LocalDate date) {
+        when(scheduleRepository.findActiveTrip("3218", date))
+            .thenReturn(kitchenerTrip(date.toString().replace("-", "") + "-GT-3218", date, 12 * 3600 + 26 * 60));
+    }
+
+    private RegionalAlertClassification linelessCancellation(String eventId, List<String> tripNumbers, String title) {
+        return cancellation(eventId, List.of(), tripNumbers, title,
+            OffsetDateTime.parse("2026-07-31T11:50:00-04:00"), null, "source-active-period");
+    }
+
+    /** Train 3218 cancelled on the stated days, up to but not on {@code endExclusive}. */
+    private RegionalAlertClassification datedCancellation(String from, String endExclusive) {
+        return cancellation("go-540000", List.of("regional-ki"), List.of("3218"),
+            "Train cancelled - Bramalea GO 12:26 - Union Station 13:05",
+            OffsetDateTime.parse(from + "T00:00:00-04:00"), OffsetDateTime.parse(endExclusive + "T00:00:00-04:00"),
+            "text-date-range");
+    }
+
     private RegionalTripChangeOperationalRepository.OperationalRecord record(
         String sourceSystem,
         String sourceId,
@@ -419,13 +577,20 @@ class RegionalTripChangeServiceTest {
     private RegionalAlertClassification titledCancellation(
         String eventId, List<String> tripNumbers, String lineId, String title, String postedAt
     ) {
-        OffsetDateTime posted = OffsetDateTime.parse(postedAt);
+        return cancellation(eventId, List.of(lineId), tripNumbers, title, OffsetDateTime.parse(postedAt), null,
+            "source-active-period");
+    }
+
+    private RegionalAlertClassification cancellation(
+        String eventId, List<String> lineIds, List<String> tripNumbers, String title,
+        OffsetDateTime start, OffsetDateTime end, String basis
+    ) {
         return new RegionalAlertClassification(
             eventId,
             List.of(new RegionalAlertClassification.SourceReference(MetrolinxSourceSystem.GO_GTFS_ALERTS, eventId)),
-            List.of(lineId), tripNumbers, "current", "trip-cancellation", "cancelled-trip", "scheduled-trip",
+            lineIds, tripNumbers, "current", "trip-cancellation", "cancelled-trip", "scheduled-trip",
             "an equipment issue", null, null, title, title.replace("Train cancelled - ", "The ") + " train is cancelled.",
-            posted, null, "source-active-period", posted, null, posted, List.of(), List.of(), Map.of(), Map.of(), "{}"
+            start, end, basis, start, null, start, List.of(), List.of(), Map.of(), Map.of(), "{}"
         );
     }
 

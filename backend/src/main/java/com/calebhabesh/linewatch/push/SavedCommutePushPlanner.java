@@ -235,6 +235,7 @@ public class SavedCommutePushPlanner {
         }
         return regionalTripChangeService.get(null, null, 250).changes().stream()
             .filter(change -> "cancellation".equals(change.kind()) && change.scheduleMatched())
+            .filter(change -> RegionalTripChangeService.isNearEnoughToPush(change, clock.instant()))
             .map(change -> cancellationOverlap(path.stationIds(), change))
             .filter(java.util.Objects::nonNull)
             .map(overlap -> cancellationCandidate(commute, legId, overlap, tripTimes))

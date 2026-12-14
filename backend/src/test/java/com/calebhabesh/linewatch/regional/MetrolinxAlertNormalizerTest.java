@@ -549,6 +549,101 @@ class MetrolinxAlertNormalizerTest {
         }
     }
 
+    /**
+     * Metrolinx strips a notice's lines, stops and trips as it withdraws it (Nov. 20 and 27, 2026), and could post
+     * one without them. A cancelled train's notice is kept without a line, for Train trip changes to match by its
+     * title; a delay's or a bus's is not, since nothing says where it belongs.
+     */
+    @Test
+    void keepsACancelledTrainsNoticeThatNamesNoLine() throws Exception {
+        MetrolinxFetchedRecord cancelled = untagged("M0000534754", "Train Cancellation",
+            "Train cancelled - Milton GO 08:00 - Union Station 09:03",
+            "The Milton GO 08:00 - Union Station 09:03 train is cancelled due to a track switch issue. Customers can board the next train scheduled to depart Milton GO at 08:15.");
+        MetrolinxFetchedRecord filedAsModified = untagged("M0000534002", "Modified Trip",
+            "Update - Train cancelled –  Durham College Oshawa GO 11:09 - Union Station 12:12",
+            "The Durham College Oshawa GO 11:09 - Union Station 12:12 train is cancelled due to a railway crossing issue. The next train is delayed 20 minutes and a GO shuttle bus will serve Whitby GO.");
+
+        for (MetrolinxFetchedRecord record : List.of(cancelled, filedAsModified)) {
+            assertThat(normalizer.classify(feed(record))).singleElement().satisfies(event -> {
+                assertThat(event.serviceEffect()).isEqualTo("trip-cancellation");
+                assertThat(event.lineIds()).isEmpty();
+            });
+            assertThat(normalizer.normalize(feed(record))).isEmpty();
+        }
+    }
+
+    /** The days a cancellation states are what Train trip changes looks its train up on. */
+    @Test
+    void readsTheDaysACancelledTrainsNoticeStates() throws Exception {
+        for (String[] text : List.of(
+            new String[] {"Aug. 5-6: Train cancelled - Whitby GO 07:46 - Union Station 08:47",
+                "The Whitby GO 07:46 - Union Station 08:47 train is cancelled."},
+            new String[] {"Train cancelled - Whitby GO 07:46 - Union Station 08:47",
+                "The Whitby GO 07:46 - Union Station 08:47 train is cancelled from Aug. 5 to Aug. 6."}
+        )) {
+            assertThat(normalizer.classify(feed(serviceAlert("""
+                {
+                  "Code":"M0000540000",
+                  "PostedDateTime":"2026-07-28 13:48:00",
+                  "SubjectEnglish":"%s",
+                  "BodyEnglish":"%s",
+                  "Category":"Service Disruption",
+                  "SubCategory":"Train Cancellation",
+                  "Lines":[{"Code":"LE"}],
+                  "Stops":[],
+                  "Trips":[{"TripNumber":"9709"}]
+                }
+                """.formatted(text[0], text[1]))))).singleElement().satisfies(event -> {
+                    assertThat(event.serviceEffect()).isEqualTo("trip-cancellation");
+                    assertThat(event.activePeriodBasis()).isEqualTo("text-date-range");
+                    assertThat(event.activePeriodStart()).isEqualTo(OffsetDateTime.parse("2026-08-05T00:00:00-04:00"));
+                    assertThat(event.activePeriodEnd()).isEqualTo(OffsetDateTime.parse("2026-08-07T00:00:00-04:00"));
+                });
+        }
+    }
+
+    @Test
+    void dropsOtherNoticesThatNameNoLine() throws Exception {
+        assertThat(normalizer.classify(feed(untagged("M0000528688", "Train Delay",
+            "Train delay - Union Station 17:04 - Georgetown GO 18:08",
+            "The Union Station 17:04 - Georgetown GO 18:08 train is estimated to be delayed 20 minutes.")))).isEmpty();
+        assertThat(normalizer.classify(feed(untagged("M0000528517", "Bus Cancellation",
+            "Trip cancelled - Union Station Bus Terminal 05:45 - Barrie South GO 07:25",
+            "The 05:45 bus trip is cancelled. Customers can board the next train.")))).isEmpty();
+        // A bus route is a line too, though not one on the map.
+        assertThat(normalizer.classify(feed(serviceAlert("""
+            {
+              "Code":"M0000528518",
+              "PostedDateTime":"2026-07-28 13:48:00",
+              "SubjectEnglish":"Trip cancelled - Bramalea GO 05:45 - Union Station 07:25",
+              "BodyEnglish":"The 05:45 trip is cancelled. Customers can board the next train.",
+              "Category":"Service Disruption",
+              "SubCategory":"Modified Trip",
+              "Lines":[{"Code":"30"}],
+              "Stops":[],
+              "Trips":[]
+            }
+            """)))).isEmpty();
+    }
+
+    private MetrolinxFetchedRecord untagged(
+        String code, String subcategory, String title, String body
+    ) throws Exception {
+        return serviceAlert("""
+            {
+              "Code":"%s",
+              "PostedDateTime":"2026-07-28 13:48:00",
+              "SubjectEnglish":"%s",
+              "BodyEnglish":"%s",
+              "Category":"Service Disruption",
+              "SubCategory":"%s",
+              "Lines":[],
+              "Stops":[],
+              "Trips":[]
+            }
+            """.formatted(code, title, body, subcategory));
+    }
+
     @Test
     void readsTheTripATitleNamesByItsEndsAndTimes() {
         assertThat(MetrolinxAlertNormalizer.titledTripEnds("Train cancelled -  Whitby GO 07:46 - Union Station 08:47", "regional-le"))

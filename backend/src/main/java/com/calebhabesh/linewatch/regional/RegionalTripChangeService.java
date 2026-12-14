@@ -35,9 +35,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RegionalTripChangeService {
     private static final String SOURCE = "Metrolinx GO trip-change feeds";
+    /** The line of a cancellation whose notice names none and whose trip no schedule gives. */
+    private static final String NO_LINE = "";
     private static final ZoneId TORONTO = ZoneId.of("America/Toronto");
     private static final Duration PAST_TOLERANCE = Duration.ofHours(1);
+    /** How far ahead feed changes are listed and cancellations pushed; a rider notice's next train is listed at any distance. */
     private static final Duration FUTURE_HORIZON = Duration.ofHours(48);
+    /** The most stated days of one notice looked up in the timetable, from yesterday on; a later poll reads the rest. */
+    private static final int STATED_DAYS = 14;
     /** GO's timetable runs its last trains past 24:00 of the day before (to 29:26 in Dec. 2026); its first leave at 04:34. */
     private static final LocalTime AFTER_MIDNIGHT_UNTIL = LocalTime.of(6, 0);
     // Push planners call get() per account and commute leg; share one computation across a job run.
@@ -113,6 +118,8 @@ public class RegionalTripChangeService {
         List<TripChange> cancellations = currentChanges(now).changes().values().stream()
             .map(Accumulator::response)
             .filter(change -> "cancellation".equals(change.kind()))
+            // Cancellation history counts trains by line.
+            .filter(change -> !NO_LINE.equals(change.lineId()))
             .toList();
         cancellationHistoryStore.record(cancellations, now);
     }
@@ -169,40 +176,35 @@ public class RegionalTripChangeService {
         ScheduleLookup schedules
     ) {
         RegionalAlertClassification classification = stored.classification();
-        LocalDate serviceDate = serviceDate(classification, now);
         List<String> identities = classification.tripNumbers().isEmpty()
             ? List.of(classification.canonicalEventId())
             : classification.tripNumbers();
+        // A notice naming no line is listed without one when no trip matches it: its line is not ours to guess.
+        List<String> lineIds = classification.lineIds().isEmpty() ? List.of(NO_LINE) : classification.lineIds();
         List<Candidate> candidates = new ArrayList<>();
         for (String identity : identities) {
-            List<MatchedDeparture> schedule = schedules.confidentSchedule(identity, serviceDate);
-            String tripNumber = identity;
-            if ((schedule.isEmpty() || !classification.lineIds().contains(schedule.getFirst().lineId()))
-                && classification.tripNumbers().size() <= 1) {
-                schedule = titledSchedule(classification, now, schedules);
-                tripNumber = schedule.isEmpty() ? identity : schedule.getFirst().tripId();
-            }
-            if (!schedule.isEmpty() && classification.lineIds().contains(schedule.getFirst().lineId())) {
-                MatchedDeparture first = schedule.getFirst();
-                MatchedDeparture last = schedule.getLast();
+            List<CancelledTrain> trains = cancelledTrains(classification, identity, now, schedules);
+            for (CancelledTrain train : trains) {
+                MatchedDeparture first = train.schedule().getFirst();
+                MatchedDeparture last = train.schedule().getLast();
                 String destination = RegionalNetworkCatalog.station(last.stationId())
                     .map(StationResponses.StationSummaryResponse::name)
                     .orElseGet(() -> cleanDestination(first.direction()));
                 candidates.add(new Candidate(
-                    "cancellation", first.tripId(), firstNonBlank(first.tripShortName(), tripNumber),
+                    "cancellation", first.tripId(), firstNonBlank(first.tripShortName(), train.tripNumber()),
                     first.lineId(), destination, first.serviceDate(), scheduledAt(first), stored.lastSeenAt(),
                     true, classification.title(), classification.description(), classification.cause(),
                     classification.sources().stream().map(RegionalAlertClassification.SourceReference::sourceSystem)
                         .distinct().toList(),
-                    scheduleStops(schedule, "cancellation")
+                    scheduleStops(train.schedule(), "cancellation")
                 ));
-                continue;
             }
-            for (String lineId : classification.lineIds()) {
+            if (!trains.isEmpty()) continue;
+            for (String lineId : lineIds) {
                 String destination = sourceDestination(classification, lineId);
                 candidates.add(new Candidate(
                     "cancellation", "notice-" + classification.canonicalEventId() + "-" + identity, identity,
-                    lineId, destination, serviceDate, null, stored.lastSeenAt(), false,
+                    lineId, destination, noticedAt(classification, now).toLocalDate(), null, stored.lastSeenAt(), false,
                     classification.title(), classification.description(), classification.cause(),
                     classification.sources().stream().map(RegionalAlertClassification.SourceReference::sourceSystem)
                         .distinct().toList(),
@@ -214,20 +216,69 @@ public class RegionalTripChangeService {
     }
 
     /**
-     * The one trip the title names by its ends and times ("Train cancelled - Whitby GO 07:46 - Union Station
-     * 08:47"), for a notice whose trip number the schedule does not know or that lists none: Metrolinx's GTFS-RT
-     * copies list none. A time before 6 AM may be the timetable's day before, past 24:00: last night's train
-     * for a notice posted in the morning, tonight's for one posted later. Nothing when no trip or several run it.
+     * The scheduled trains one notice cancels under one trip number, or under its title: one for each day it
+     * states ("Dec. 18-19"). Its next train counts however far ahead it runs, so a notice posted days early is
+     * listed at once, and its later ones only once they are near.
      */
-    private List<MatchedDeparture> titledSchedule(
+    private List<CancelledTrain> cancelledTrains(
         RegionalAlertClassification classification,
+        String identity,
         OffsetDateTime now,
         ScheduleLookup schedules
     ) {
+        List<CancelledTrain> trains = new ArrayList<>();
+        boolean nextListed = false;
+        for (ZonedDateTime day : statedDays(classification, now)) {
+            List<MatchedDeparture> schedule = schedules.confidentSchedule(identity, day.toLocalDate());
+            String tripNumber = identity;
+            if (!onItsLine(schedule, classification) && classification.tripNumbers().size() <= 1) {
+                schedule = titledSchedule(classification, day, schedules);
+                if (!schedule.isEmpty()) tripNumber = schedule.getFirst().tripId();
+            }
+            if (!onItsLine(schedule, classification)) continue;
+            if (nextListed && !isNear(scheduledAt(schedule.getFirst()), now)) break;
+            trains.add(new CancelledTrain(schedule, tripNumber));
+            nextListed |= !isGone(scheduledAt(schedule.getLast()), now);
+        }
+        return trains;
+    }
+
+    /** The trip runs on the notice's line; a notice naming none has the line its trip runs on. */
+    private static boolean onItsLine(List<MatchedDeparture> schedule, RegionalAlertClassification classification) {
+        return !schedule.isEmpty()
+            && (classification.lineIds().isEmpty() || classification.lineIds().contains(schedule.getFirst().lineId()));
+    }
+
+    /** The days the notice's text states, from yesterday on (its last trains run past midnight), else when it was posted. */
+    private List<ZonedDateTime> statedDays(RegionalAlertClassification classification, OffsetDateTime now) {
         ZonedDateTime noticed = noticedAt(classification, now);
+        OffsetDateTime end = classification.activePeriodEnd();
+        if (!"text-date-range".equals(classification.activePeriodBasis()) || end == null) return List.of(noticed);
+        LocalDate yesterday = now.atZoneSameInstant(TORONTO).toLocalDate().minusDays(1);
+        LocalDate last = end.atZoneSameInstant(TORONTO).minusNanos(1).toLocalDate();
+        LocalDate first = noticed.toLocalDate();
+        if (first.isBefore(yesterday)) first = last.isBefore(yesterday) ? last : yesterday;
+        if (!first.isBefore(last)) return List.of(first.atStartOfDay(TORONTO));
+        return first.datesUntil(last.plusDays(1)).limit(STATED_DAYS).map(day -> day.atStartOfDay(TORONTO)).toList();
+    }
+
+    /**
+     * The one trip the title names by its ends and times ("Train cancelled - Whitby GO 07:46 - Union Station
+     * 08:47"), for a notice whose trip number the schedule does not know or that lists none: Metrolinx's GTFS-RT
+     * copies list none. A time before 6 AM may be the timetable's day before, past 24:00: last night's train
+     * for a notice posted in the morning, tonight's for one posted later. A notice naming no line is read on every
+     * line. Nothing when no trip or several run it.
+     */
+    private List<MatchedDeparture> titledSchedule(
+        RegionalAlertClassification classification,
+        ZonedDateTime noticed,
+        ScheduleLookup schedules
+    ) {
         LocalDate day = noticed.toLocalDate();
+        List<String> lineIds = classification.lineIds().isEmpty()
+            ? MetrolinxAlertNormalizer.ALL_LINES : classification.lineIds();
         Map<String, List<MatchedDeparture>> trips = new LinkedHashMap<>();
-        for (String lineId : classification.lineIds()) {
+        for (String lineId : lineIds) {
             MetrolinxAlertNormalizer.TitledTrip titled = MetrolinxAlertNormalizer.titledTripEnds(classification.title(), lineId);
             if (titled == null) continue;
             trips.putAll(running(lineId, titled, day, day, schedules));
@@ -370,9 +421,8 @@ public class RegionalTripChangeService {
 
     private List<AffectedStop> sourceStops(RegionalAlertClassification classification, String lineId) {
         RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
-        if (route == null) return List.of();
         return classification.stationIds().stream()
-            .filter(route.stationIds()::contains)
+            .filter(stationId -> route == null || route.stationIds().contains(stationId))
             .distinct()
             .map(stationId -> new AffectedStop(
                 stationId,
@@ -448,13 +498,28 @@ public class RegionalTripChangeService {
             .filter(java.util.Objects::nonNull).min(OffsetDateTime::compareTo).orElse(change.scheduledStartAt());
         OffsetDateTime last = change.affectedStops().stream().map(AffectedStop::scheduledAt)
             .filter(java.util.Objects::nonNull).max(OffsetDateTime::compareTo).orElse(change.scheduledStartAt());
-        return first != null && last != null
-            && last.isAfter(now.minus(PAST_TOLERANCE))
-            && first.isBefore(now.plus(FUTURE_HORIZON));
+        return first != null && last != null && !isGone(last, now) && (isNear(first, now) || hasRiderNotice(change));
     }
 
-    private LocalDate serviceDate(RegionalAlertClassification classification, OffsetDateTime now) {
-        return noticedAt(classification, now).toLocalDate();
+    /** A rider notice names the train, so the change is news however far ahead the train runs. */
+    private static boolean hasRiderNotice(TripChange change) {
+        return change.sourceSystems().stream().anyMatch(source -> !MetrolinxSourceSystem.isOperational(source));
+    }
+
+    /**
+     * Whether a change may be pushed yet: a train days away is listed, but a push now would read as today's, and
+     * commute schedules match its weekday, not its date. An unmatched notice has no time to wait for.
+     */
+    public static boolean isNearEnoughToPush(TripChange change, Instant now) {
+        return change.scheduledStartAt() == null || isNear(change.scheduledStartAt(), now.atOffset(ZoneOffset.UTC));
+    }
+
+    private static boolean isNear(OffsetDateTime departs, OffsetDateTime now) {
+        return departs.isBefore(now.plus(FUTURE_HORIZON));
+    }
+
+    private static boolean isGone(OffsetDateTime arrives, OffsetDateTime now) {
+        return !arrives.isAfter(now.minus(PAST_TOLERANCE));
     }
 
     /** When the notice took effect, or else was posted, in Toronto. */
@@ -571,6 +636,9 @@ public class RegionalTripChangeService {
         List<String> sourceSystems,
         List<AffectedStop> affectedStops
     ) {}
+
+    /** One train a notice cancels: its schedule rows, and the number the notice or else the timetable gives it. */
+    private record CancelledTrain(List<MatchedDeparture> schedule, String tripNumber) {}
 
     private record CachedChanges(OffsetDateTime computedAt, CurrentChanges changes) {}
 

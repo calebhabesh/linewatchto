@@ -750,6 +750,13 @@ class SavedCommutePushPlannerTest {
                     + "&tripChangeId=regional-trip-change-2026-06-05-ST7824-cancellation&targetLine=regional-st"
             );
         });
+
+        // Schedules match the weekday, so a week before, the same Friday train would push as that day's.
+        SavedCommutePushPlanner weekBefore = new SavedCommutePushPlanner(
+            commutePathService, commuteImpactService, regionalPathService, regionalImpactService,
+            Clock.offset(morning, java.time.Duration.ofDays(-7)), formatter, tripChangeService
+        );
+        assertThat(weekBefore.candidatesFor(commute)).isEmpty();
     }
 
     @Test

@@ -78,6 +78,7 @@ public class RegionalLineSubscriptionPushPlanner {
             tripChangeService.get(null, null, 250).changes().stream()
                 .filter(change -> "cancellation".equals(change.kind()))
                 .filter(change -> subscribedLineIds.contains(change.lineId()))
+                .filter(change -> RegionalTripChangeService.isNearEnoughToPush(change, now))
                 .map(change -> cancellationCandidate(accountId, change))
                 .forEach(candidates::add);
         }

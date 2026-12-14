@@ -11,6 +11,7 @@ import com.calebhabesh.linewatch.regional.RegionalTripChangeResponses;
 import com.calebhabesh.linewatch.regional.RegionalTripChangeService;
 import java.time.LocalDate;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -165,6 +166,27 @@ class RegionalLineSubscriptionPushPlannerTest {
                     + "&tripChangeId=regional-trip-change-2026-07-29-ST7824-cancellation&targetLine=regional-st"
             );
         });
+    }
+
+    /** Train trip changes lists a train days ahead; "Train cancelled" on a phone would read as today's. */
+    @Test
+    void holdsACancellationPushUntilTheTrainIsNear() {
+        RegionalTripChangeService tripChangeService = mock(RegionalTripChangeService.class);
+        RegionalTripChangeResponses.TripChange train = cancellation();
+        java.util.function.Function<Duration, List<PushNotificationCandidate>> candidatesAhead = ahead -> {
+            Clock before = Clock.fixed(train.scheduledStartAt().toInstant().minus(ahead), ZoneOffset.UTC);
+            return new RegionalLineSubscriptionPushPlanner(
+                alertStore, freshness, before, new PushNotificationFormatter(), tripChangeService
+            ).candidatesFor("user_1", List.of("regional-st"), PlannedClosureFollowUpPolicy.SMART);
+        };
+        when(freshness.isFresh()).thenReturn(true);
+        when(alertStore.findActiveAlerts()).thenReturn(List.of());
+        when(tripChangeService.get(null, null, 250)).thenReturn(new RegionalTripChangeResponses.Response(
+            OffsetDateTime.now(clock), true, "Metrolinx GO trip-change feeds", OffsetDateTime.now(clock), 1, List.of(train)
+        ));
+
+        assertThat(candidatesAhead.apply(Duration.ofDays(7))).isEmpty();
+        assertThat(candidatesAhead.apply(Duration.ofHours(47))).hasSize(1);
     }
 
     private RegionalNormalizedAlert alertWithSourceUpdatedAt(String sourceUpdatedAt) {
