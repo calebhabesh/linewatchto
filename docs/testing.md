@@ -158,14 +158,15 @@ it, builds in a private copy of `backend/`, and writes a summary and per-run JSO
 against the previous summary: correct readings, wrong readings the policy would
 apply (high confidence), and, with repeats, cases whose readings differ between runs.
 The summary's headline is readings shown to riders after the policy rules the
-notice text decides (one-train notices, clean running sections), and how many of
-those are wrong; with `repeats >= 2` it also simulates applying a reading only
-when two reads agree. The JSONL keeps each raw reply, so a change to how replies
-are validated or checked can be measured without the model:
+notice text decides (effects and whole-line closures the words state, one-train
+notices, clean running sections), and how many of those are wrong; with
+`repeats >= 2` it also simulates applying a reading only when two reads agree.
+The JSONL keeps each raw reply, so a change to how replies are validated or
+checked can be measured without the model:
 `mvn -f backend/pom.xml test -Dtest=NoticeReadingReplayTest -Dnotice.eval.replay=<run.jsonl>`
 (build in a copy of `backend/` while a dev backend runs from it; `-Dnotice.eval.only`
 and `-Dnotice.eval.closures=true` filter replayed cases the same way).
-Each repeat spends 172 requests from the key's quota (60 with
+Each repeat spends 176 requests from the key's quota (61 with
 `-Dnotice.eval.closures=true`); the default 4 s pause keeps under the per-minute
 limit. The free tier allows 500 requests a day per model (resetting at midnight
 Pacific), so plan at most two full runs a day per model (or use closure-only runs

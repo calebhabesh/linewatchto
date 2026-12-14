@@ -339,6 +339,84 @@ class RegionalAlertExtractionPolicyTest {
     }
 
     @Test
+    void aClosureTheWordsDoNotStateIsReportedAndShownOnlyAsAnAdvisory() {
+        RegionalAlertClassification adjusted = notice("service-adjustment", "Hours change at your station",
+            "Customer service hours are changing at Bloor GO.");
+
+        RegionalAlertExtractionPolicy.Refinement refinement = RegionalAlertExtractionPolicy.decide(adjusted,
+            extraction("no-service", "segment-span", "bloor", "weston", "bus", "high", List.of()), "m");
+
+        // The classifier's answer stands for everything that draws, pushes, or counts a closure ...
+        assertThat(refinement.classification().serviceEffect()).isEqualTo("service-adjustment");
+        assertThat(refinement.classification().replacementService()).isNull();
+        assertThat(refinement.applied(adjusted)).isFalse();
+        assertThat(refinement.overruled()).isEqualTo(
+            new RegionalAlertExtractionPolicy.Overruled("effect-unstated", "service-adjustment", "no-service"));
+        // ... and, in case Metrolinx found a new way to say it, the notice is a possible impact without a place.
+        assertThat(refinement.classification().impacts()).last().satisfies(impact -> {
+            assertThat(impact.uncertainty()).isEqualTo("Effect on train service not confirmed");
+            assertThat(impact.scope()).isEqualTo("unknown");
+            assertThat(impact.stationIds()).isEmpty();
+        });
+        // A delay riders already see needs no second card.
+        RegionalAlertClassification delayed = notice("delay", "UP Express delay", "You may have a longer wait.");
+        assertThat(RegionalAlertExtractionPolicy.decide(delayed,
+            extraction("no-service", "corridor", null, null, "none", "high", List.of()), "m").classification()).isSameAs(delayed);
+        // The same reading of a notice that does say it applies.
+        assertThat(RegionalAlertExtractionPolicy.refine(
+            notice("service-adjustment", "UP Express", "Trains will not stop between Bloor and Weston."),
+            extraction("no-service", "segment-span", "bloor", "weston", "none", "high", List.of()), "m").serviceEffect())
+            .isEqualTo("no-service");
+    }
+
+    /** Sept. 26-27: posted for Unionville to Old Elm, and read as the whole Stouffville line in one run of the eval. */
+    @Test
+    void aWholeLineIsClosedOnlyByWordsThatCloseTheLine() {
+        RegionalAlertExtraction wholeLine = extraction("no-service", "corridor", null, null, "go-bus", "high", List.of());
+        RegionalAlertClassification placed = new RegionalAlertClassification("up-4",
+            List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M4")), List.of("regional-up"),
+            List.of(), "planned", "no-service", null, "listed-stations", "construction", "go-bus", null,
+            "UP Express Service Adjustments", "GO buses replace trains due to planned construction.", START, END,
+            "text-date-range", START, END, START, List.of("bloor", "weston"), List.of(), Map.of(), Map.of(), "{}",
+            List.of(new RegionalAlertClassification.Impact("window-0", "no-service", "listed-stations",
+                List.of("bloor", "weston"), START, END, "text-date-range", "explicit service window", null)));
+
+        RegionalAlertExtractionPolicy.Refinement kept = RegionalAlertExtractionPolicy.decide(placed, wholeLine, "m");
+
+        assertThat(kept.classification()).as("the stations Metrolinx tagged stay closed, and no more").isSameAs(placed);
+        assertThat(kept.overruled()).isEqualTo(
+            new RegionalAlertExtractionPolicy.Overruled("whole-line-unstated", "listed-stations", "corridor"));
+        // With nowhere to put it, the closure has no place, which shows as an advisory.
+        assertThat(RegionalAlertExtractionPolicy.refine(
+            notice("service-adjustment", "Service adjustments", "GO buses replace trains due to planned construction."),
+            wholeLine, "m")).satisfies(refined -> {
+                assertThat(refined.serviceEffect()).isEqualTo("no-service");
+                assertThat(refined.scope()).isEqualTo("unknown");
+                assertThat(refined.spanStationIds()).isEmpty();
+            });
+        assertThat(RegionalAlertExtractionPolicy.refine(
+            notice("service-adjustment", "Service adjustments", "There will be no UP Express train service."),
+            wholeLine, "m").scope()).isEqualTo("corridor");
+    }
+
+    @Test
+    void aBusRidersMayTakeIsNotOneReplacingTrains() {
+        RegionalAlertExtraction reading = extraction("no-service", "segment-span", "bloor", "weston", "bus", "high", List.of());
+
+        assertThat(RegionalAlertExtractionPolicy.refine(notice("service-adjustment", "UP Express",
+            "Trains will not stop between Bloor and Weston. TTC buses are available nearby."), reading, "m").replacementService()).isNull();
+        assertThat(RegionalAlertExtractionPolicy.refine(notice("service-adjustment", "UP Express",
+            "Trains will not stop between Bloor and Weston. Shuttle buses will run."), reading, "m").replacementService()).isEqualTo("bus");
+    }
+
+    private static RegionalAlertClassification notice(String effect, String title, String description) {
+        return new RegionalAlertClassification("up-3",
+            List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M3")), List.of("regional-up"),
+            List.of(), "current", effect, null, "unknown", null, null, null, title, description, START, END,
+            "source-active-period", START, END, START, List.of(), List.of(), Map.of(), Map.of(), "{}", List.of());
+    }
+
+    @Test
     void explicitResolutionNoticesKeepTheirDeterministicStatus() {
         RegionalAlertClassification resolved = classification("service-resumed", "corridor", List.of(), List.of(), null);
 
@@ -350,7 +428,8 @@ class RegionalAlertExtractionPolicyTest {
     void fillsAnUnknownEffectAsAnAdvisoryWithoutInventingTiming() {
         RegionalAlertClassification deterministic = new RegionalAlertClassification("up-2",
             List.of(new RegionalAlertClassification.SourceReference("up-gtfs-alerts", "2")), List.of("regional-up"),
-            List.of(), "unknown", "unknown", null, "unknown", null, null, null, "UP notice", "Text", null, null,
+            List.of(), "unknown", "unknown", null, "unknown", null, null, null, "UP notice",
+            "You may have a longer than usual wait between UP Express trains.", null, null,
             "unknown", null, null, null, List.of(), List.of(), Map.of(), Map.of(), "{}", List.of());
 
         RegionalAlertClassification refined = RegionalAlertExtractionPolicy.refine(deterministic,

@@ -46,7 +46,7 @@ public class RegionalAlertExtractionService {
 
     /**
      * A high-confidence model reading the latest poll set aside by rule ({@code rule}: closure-kept,
-     * one-train, running-section), with the place or effect kept and the one the reading gave. Two
+     * one-train, running-section, effect-unstated, whole-line-unstated), with the place or effect kept and the one the reading gave. Two
      * independent readers disagreeing is where a misread notice shows; these are for review.
      */
     public record OverruledReading(
@@ -154,12 +154,12 @@ public class RegionalAlertExtractionService {
                 if (input != null) eligible++;
                 if (extraction != null) {
                     read++;
-                    if (next != classification) applied++;
+                    if (refinement.applied(classification)) applied++;
                     if (!extraction.highConfidence()) notConfident++;
                     List<String> differences = RegionalAlertExtractionPolicy.differences(
                         RegionalAlertExtractionPolicy.Reading.of(classification), extraction);
                     if (!differences.isEmpty()) {
-                        String outcome = next != classification ? "applied"
+                        String outcome = refinement.applied(classification) ? "applied"
                             : !extraction.highConfidence() ? "not-confident"
                             : refinement.overruled() != null ? "overruled" : "kept";
                         disagreements.add(new Disagreement(classification.canonicalEventId(), classification.lineIds(),
@@ -331,11 +331,12 @@ public class RegionalAlertExtractionService {
         return delay.compareTo(properties.getMaxRetryBackoff()) > 0 ? properties.getMaxRetryBackoff() : delay;
     }
 
-    /** Trip cancellations and timetable announcements are decided by rule; a reading could not change them. */
+    /** Trip cancellations, timetable announcements, and station facility notices are decided by rule; a reading could not change them. */
     private static boolean eligible(RegionalAlertClassification classification) {
         return !classification.lineIds().isEmpty() && !SKIPPED_EFFECTS.contains(classification.serviceEffect())
             && (classification.fieldSources() == null
-                || !classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD));
+                || !classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD)
+                    && !classification.fieldSources().containsKey(MetrolinxAlertNormalizer.STATION_FACILITY_FIELD));
     }
 
     String inputJson(RegionalAlertExtractionInput input) {

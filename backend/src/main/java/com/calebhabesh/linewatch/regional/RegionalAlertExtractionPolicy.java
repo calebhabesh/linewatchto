@@ -14,10 +14,11 @@ import java.util.Set;
  * replacement and skipped stops; dates, timing, delay minutes and rider text stay deterministic
  * because the model does not produce them. The deterministic classification stands when there is
  * no high-confidence reading, when Metrolinx's structure already decides the event (structured
- * trip cancellations, explicit resolution notices, timetable announcements), when the reading cannot say what happened, or
- * when it would turn a closure into a service adjustment or a one-train notice into a whole-line one or a closure,
- * or when it would close other sections than a running section the classifier read cleanly from the
- * notice's own words. Each high-confidence reading a rule overrules is reported ({@link Overruled}) so
+ * trip cancellations, explicit resolution notices, timetable announcements, station facility notices),
+ * when the reading cannot say what happened, when it would turn a closure into a service adjustment or a
+ * one-train notice into a whole-line one or a closure, when it would close other sections than a running
+ * section the classifier read cleanly from the notice's own words, or when it claims a closure or a delay
+ * the notice's words do not state ({@link RegionalRailImpact}). Each high-confidence reading a rule overrules is reported ({@link Overruled}) so
  * the disagreement can be reviewed. A reading never changes which lines the event is on;
  * {@link RegionalLineAttribution} decides that.
  */
@@ -91,10 +92,18 @@ final class RegionalAlertExtractionPolicy {
         static final String CLOSURE_KEPT = "closure-kept";
         static final String ONE_TRAIN = "one-train";
         static final String RUNNING_SECTION = "running-section";
+        static final String EFFECT_UNSTATED = "effect-unstated";
+        static final String WHOLE_LINE_UNSTATED = "whole-line-unstated";
     }
 
     /** The classification to use, and the rule that set the reading aside, if one did. */
-    record Refinement(RegionalAlertClassification classification, Overruled overruled) {}
+    record Refinement(RegionalAlertClassification classification, Overruled overruled) {
+        /** Whether the reading classified the event; an unstated effect at most adds an advisory. */
+        boolean applied(RegionalAlertClassification deterministic) {
+            return classification != deterministic
+                && (overruled == null || !Overruled.EFFECT_UNSTATED.equals(overruled.rule()));
+        }
+    }
 
     /**
      * Classifies the event from a validated reading where the rules allow, or returns the
@@ -119,6 +128,7 @@ final class RegionalAlertExtractionPolicy {
         // A timetable announcement is a Service Notice by rule. A reading of "Saturday schedule ... no GO
         // train service on Richmond Hill or Milton lines" as a closure would close the line it was posted on.
         if (timetableAnnouncement(classification)) return unchanged;
+        if (stationFacility(classification)) return unchanged;
         if (!READING_EFFECTS.contains(extraction.effect())) return unchanged;
         // Service adjustments are not drawn, so a reading that turns a stated closure into one would
         // hide it. Nov. 14-15: "GO trains will run between Mount Pleasant and Mount Dennis GO ... no GO
@@ -143,11 +153,29 @@ final class RegionalAlertExtractionPolicy {
             }
         }
 
+        // A reading may place or name a disruption the classifier missed, never invent one: its closure or
+        // delay must be in the notice's words. Confidence is no evidence; "Elevator out of service" at Port
+        // Credit was read as no train service with buses replacing trains, at high confidence (Dec. 14).
+        // Checked here and not only when a reply arrives, so stored readings are held to it too.
+        if (!extraction.effect().equals(classification.serviceEffect()) && !extraction.closedFromRunningSections()
+            && !RegionalRailImpact.states(extraction.effect(), classification.title(), classification.description())) {
+            return new Refinement(unconfirmed(classification, extraction, provenance),
+                new Overruled(Overruled.EFFECT_UNSTATED, classification.serviceEffect(), extraction.effect()));
+        }
+
         String effect = extraction.effect();
         String scope = extraction.scope();
         List<String> span;
         List<String> scopeStations;
         Overruled overruled = null;
+        // Nor may it widen one: closing a whole line takes a sentence that says the line is closed. Otherwise
+        // the closure stays where the classifier placed it, or is an advisory if that is nowhere.
+        if ("no-service".equals(effect) && "corridor".equals(scope) && !"corridor".equals(classification.scope())
+            && !fromRunningSection(classification) && !RegionalReadingEvidence.closesWholeLine(
+                classification.title(), classification.description(), classification.lineIds())) {
+            overruled = new Overruled(Overruled.WHOLE_LINE_UNSTATED, classification.scope(), "corridor");
+            scope = "unknown";
+        }
         // Sections the classifier read cleanly from "trains will run between X and Y" are the notice's
         // own words carried to the line's ends, so a closure reading keeps them. Readings disagreed
         // with them where the notice was plain: Nov. 14-15 "between Mount Pleasant and Mount Dennis GO"
@@ -188,7 +216,10 @@ final class RegionalAlertExtractionPolicy {
             }
         }
 
-        String replacement = "unknown".equals(extraction.replacement())
+        // "MiWay #23 provides accessible service" is a bus riders may take, not one replacing trains.
+        boolean replacementStated = extraction.replacementService() == null
+            || RegionalRailImpact.statesReplacementBuses(classification.title(), classification.description());
+        String replacement = "unknown".equals(extraction.replacement()) || !replacementStated
             ? classification.replacementService() : extraction.replacementService();
         Map<String, String> roles = new LinkedHashMap<>();
         if (classification.stationRoles() != null) {
@@ -238,6 +269,33 @@ final class RegionalAlertExtractionPolicy {
             overruled);
     }
 
+    /**
+     * The classifier's answer, plus an advisory when it shows riders nothing. The wording check can miss
+     * a new way of saying trains stopped, so a confident reading of one is neither drawn as a closure nor
+     * dropped: the notice shows as a possible impact, without an overlay, commute impact, or push.
+     */
+    private static RegionalAlertClassification unconfirmed(
+        RegionalAlertClassification classification, RegionalAlertExtraction extraction, String provenance
+    ) {
+        if (Set.of("no-service", "delay").contains(classification.serviceEffect())) return classification;
+        List<RegionalAlertClassification.Impact> impacts = new ArrayList<>(classification.impacts());
+        impacts.add(new RegionalAlertClassification.Impact("unconfirmed-effect", extraction.effect(), "unknown",
+            List.of(), classification.activePeriodStart(), classification.activePeriodEnd(),
+            classification.activePeriodBasis(), "model reading", "Effect on train service not confirmed"));
+        Map<String, List<String>> fieldSources = new LinkedHashMap<>(classification.fieldSources() == null
+            ? Map.of() : classification.fieldSources());
+        fieldSources.put(MODEL_READING_FIELD, List.of(provenance));
+        return new RegionalAlertClassification(classification.canonicalEventId(), classification.sources(),
+            classification.lineIds(), classification.tripNumbers(), classification.timing(), classification.serviceEffect(),
+            classification.operatingChange(), classification.scope(), classification.cause(), classification.replacementService(),
+            classification.maximumDelayMinutes(), classification.title(), classification.description(),
+            classification.activePeriodStart(), classification.activePeriodEnd(), classification.activePeriodBasis(),
+            classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
+            classification.publishedAt(), classification.stationIds(), classification.spanStationIds(),
+            classification.stationRoles(), Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts,
+            classification.lineAttribution());
+    }
+
     /** Where a reading places the event, as text for review, or null when it cannot say. */
     private static String place(RegionalAlertExtraction extraction) {
         return switch (extraction.scope()) {
@@ -251,6 +309,11 @@ final class RegionalAlertExtractionPolicy {
     private static boolean timetableAnnouncement(RegionalAlertClassification classification) {
         return classification.fieldSources() != null
             && classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD);
+    }
+
+    private static boolean stationFacility(RegionalAlertClassification classification) {
+        return classification.fieldSources() != null
+            && classification.fieldSources().containsKey(MetrolinxAlertNormalizer.STATION_FACILITY_FIELD);
     }
 
     private static boolean fromRunningSection(RegionalAlertClassification classification) {

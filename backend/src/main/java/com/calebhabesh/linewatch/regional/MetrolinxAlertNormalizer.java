@@ -593,14 +593,20 @@ public class MetrolinxAlertNormalizer {
 
         boolean scheduleAnnouncement = !structuredTripCancellation
             && RegionalScheduleAnnouncement.matches(title, description);
-        String serviceEffect = scheduleAnnouncement ? "service-adjustment"
-            : serviceEffect(searchable, effects, structuredTripCancellation);
+        // An elevator, washroom, or parking notice is never a closure, a delay, or an advisory on the line,
+        // whatever its words or a model reading of them look like.
+        boolean stationFacility = !structuredTripCancellation && !scheduleAnnouncement
+            && ordered.stream().anyMatch(value -> RegionalStationFacility.describes(
+                value.category(), value.subcategory(), title, description));
+        String serviceEffect = scheduleAnnouncement || stationFacility ? "service-adjustment"
+            : serviceEffect(searchable, effects, structuredTripCancellation,
+                RegionalRailImpact.statesClosure(title, description));
         // Added trains filed under "Train Delay" are delays by category alone: as for retimings, words
         // that add service and state no disruption make a service adjustment.
         if ("delay".equals(serviceEffect) && RegionalScheduleAnnouncement.addsServiceOnly(title, description)) {
             serviceEffect = "service-adjustment";
         }
-        if (!scheduleAnnouncement && !"trip-cancellation".equals(serviceEffect)) {
+        if (!scheduleAnnouncement && !stationFacility && !"trip-cancellation".equals(serviceEffect)) {
             String resolution = resolutionEffect(title, description);
             if (resolution != null) serviceEffect = resolution;
         }
@@ -609,7 +615,7 @@ public class MetrolinxAlertNormalizer {
         // buses beyond Guelph Central (Dec. 12-13), or Stouffville trains turning back at Scarborough.
         // Trains that stop short of Union, buses, or "only" make it a closure; "trains will run between
         // Union and Aurora" alone may describe a timetable.
-        RegionalRunningSections.Reading running = scheduleAnnouncement || "trip-cancellation".equals(serviceEffect)
+        RegionalRunningSections.Reading running = scheduleAnnouncement || stationFacility || "trip-cancellation".equals(serviceEffect)
             ? RegionalRunningSections.Reading.NONE : RegionalRunningSections.read(description, lineIds);
         if (running.clean() && !running.closed().isEmpty()
             && Set.of("service-adjustment", "delay", "unknown").contains(serviceEffect)
@@ -633,7 +639,7 @@ public class MetrolinxAlertNormalizer {
             : (startsAt.isAfter(OffsetDateTime.now(clock)) ? "planned"
                 : endsAt != null && !endsAt.isAfter(OffsetDateTime.now(clock)) ? "ended" : "current");
         String cause = classifiedCause(searchable, ordered);
-        String replacementService = replacementService(searchable);
+        String replacementService = stationFacility ? null : replacementService(searchable);
         Integer maximumDelayMinutes = maximumDelay(searchable);
         List<String> disruptedSpan = disruptedSpanStations(description, lineIds);
         // A one-train delay names its trip's terminals ("Stratford GO 6:16 AM - Union Station 8:47 AM");
@@ -649,13 +655,14 @@ public class MetrolinxAlertNormalizer {
         // running clause's ends are unclear the classifier claims no place, and a model reading decides.
         List<String> outsideRunning = "no-service".equals(serviceEffect) && running.clean()
             && disruptedSpan.isEmpty() ? running.closed() : List.of();
-        List<String> spanStations = scheduleAnnouncement || "trip-cancellation".equals(serviceEffect)
+        List<String> spanStations = scheduleAnnouncement || stationFacility || "trip-cancellation".equals(serviceEffect)
             ? List.of()
             : !disruptedSpan.isEmpty() ? disruptedSpan
                 : !outsideRunning.isEmpty() ? outsideRunning
                 : "no-service".equals(serviceEffect) && continuingServiceClause ? List.of()
                     : spanStations(searchable, lineIds, !oneTripDelay);
         String scope = scheduleAnnouncement ? "corridor"
+            : stationFacility ? (structuredStations.isEmpty() ? "unknown" : "listed-stations")
             : scope(searchable, serviceEffect, lineIds, structuredStations, spanStations);
         if ("no-service".equals(serviceEffect) && continuingServiceClause
             && disruptedSpan.isEmpty() && outsideRunning.isEmpty()) scope = "unknown";
@@ -685,6 +692,7 @@ public class MetrolinxAlertNormalizer {
         addSources(fieldSources, "description", ordered, value -> !value.description().isBlank() && riderDescription(title, value).equals(description));
         addSources(fieldSources, "classification", ordered, value -> true);
         if (scheduleAnnouncement) addSources(fieldSources, TIMETABLE_FIELD, ordered, value -> true);
+        if (stationFacility) addSources(fieldSources, STATION_FACILITY_FIELD, ordered, value -> true);
         if (!tripSpan.isEmpty()) addSources(fieldSources, TRIP_SPAN_FIELD, ordered,
             value -> !value.stationIds().isEmpty() || structuredStations.isEmpty());
         if (tripEnd != null) addSources(fieldSources, "tripEnd", ordered, value -> value.title().equals(title));
@@ -729,6 +737,12 @@ public class MetrolinxAlertNormalizer {
      * Service Notice by rule, whatever Metrolinx's delay category or a model reading says.
      */
     static final String TIMETABLE_FIELD = "timetableAnnouncement";
+
+    /**
+     * fieldSources key marking a notice about a station's facilities ({@link RegionalStationFacility}): no
+     * closure, delay, or advisory by rule, so it is not sent to the model and no reading changes it.
+     */
+    static final String STATION_FACILITY_FIELD = "stationFacility";
 
     /** A notice about one train: one listed trip number, or none and a timed trip in the title. */
     static boolean namesOneTrip(String title, List<String> tripNumbers, List<String> lineIds) {
@@ -853,16 +867,18 @@ public class MetrolinxAlertNormalizer {
     private String serviceEffect(
         String searchable,
         Set<String> effects,
-        boolean structuredTripCancellation
+        boolean structuredTripCancellation,
+        boolean statesClosure
     ) {
         // The rider-alert category identifies a single scheduled trip even if a correlated
         // GTFS alert uses the broader NO_SERVICE effect for that same train.
         if (structuredTripCancellation) {
             return "trip-cancellation";
         }
+        // The phrases alone are not enough: a parking garage has a "planned closure" too.
         if (effects.stream().anyMatch(NO_SERVICE_EFFECTS::contains)
-            || containsAny(searchable, NO_SERVICE_PHRASES)
-            || RAIL_REPLACED_BY_BUS.matcher(searchable).find()) {
+            || statesClosure && (containsAny(searchable, NO_SERVICE_PHRASES)
+                || RAIL_REPLACED_BY_BUS.matcher(searchable).find())) {
             return "no-service";
         }
         if (containsAny(searchable, TRIP_CANCELLATION_PHRASES)) {

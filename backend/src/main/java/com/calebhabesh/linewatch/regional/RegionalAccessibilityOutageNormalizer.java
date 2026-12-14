@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -29,8 +28,6 @@ public class RegionalAccessibilityOutageNormalizer {
     private static final List<String> RESTORATION_PHRASES = List.of(
         "back in service", "returned to service", "now in service", "service restored"
     );
-    private static final Pattern TITLE_OUTAGE = Pattern.compile(
-        "(?i)\\b(?:elevator|escalator)s?\\b.*\\b(?:out of (?:service|order)|clos(?:ed|ures?)|outages?|unavailable|maintenance)\\b");
 
     private final ObjectMapper objectMapper;
 
@@ -57,13 +54,12 @@ public class RegionalAccessibilityOutageNormalizer {
     java.util.Optional<RegionalAccessibilityOutage> normalize(
         String sourceId, JsonNode message, OffsetDateTime lastSeenAt, OffsetDateTime now
     ) {
-        boolean outageCategory = "amenity".equalsIgnoreCase(text(message, "Category"))
-            && "elevator-escalator disruption".equalsIgnoreCase(text(message, "SubCategory"));
+        boolean outageCategory = RegionalStationFacility.liftCategory(text(message, "Category"), text(message, "SubCategory"));
         String title = text(message, "SubjectEnglish");
         String description = text(message, "BodyEnglish");
         OffsetDateTime postedAt = parseTimestamp(text(message, "PostedDateTime"), lastSeenAt);
         if (!outageCategory) {
-            if (!TITLE_OUTAGE.matcher(title).find()) return java.util.Optional.empty();
+            if (!RegionalStationFacility.titleSaysLiftOut(title)) return java.util.Optional.empty();
             // "Nov. 23-24: Elevator ... closed", posted on the 20th, is a notice until the 23rd.
             OffsetDateTime statedStart = RegionalNoticeStart.statedAfter(title, description, postedAt);
             if (statedStart != null && statedStart.isAfter(now)) return java.util.Optional.empty();

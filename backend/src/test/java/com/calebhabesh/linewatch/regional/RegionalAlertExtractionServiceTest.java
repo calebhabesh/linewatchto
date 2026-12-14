@@ -23,6 +23,8 @@ import tools.jackson.databind.JsonNode;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -166,15 +168,17 @@ class RegionalAlertExtractionServiceTest {
             eq(RegionalAlertExtractionClient.PROMPT_VERSION), eq("up-1"), anyString(), anyString(), any(), any());
     }
 
-    @Test
-    void neverSendsATimetableAnnouncementForReading() {
+    /** An elevator notice sent for reading could only come back wrong, and spends the daily quota. */
+    @ParameterizedTest
+    @ValueSource(strings = {MetrolinxAlertNormalizer.TIMETABLE_FIELD, MetrolinxAlertNormalizer.STATION_FACILITY_FIELD})
+    void neverSendsANoticeARuleDecidesForReading(String ruleField) {
         var base = classification("service-adjustment");
         var announcement = new RegionalAlertClassification(base.canonicalEventId(), base.sources(), base.lineIds(),
             base.tripNumbers(), base.timing(), base.serviceEffect(), base.operatingChange(), "corridor", base.cause(),
             null, null, base.title(), base.description(), base.activePeriodStart(), base.activePeriodEnd(),
             base.activePeriodBasis(), base.sourceActivePeriodStart(), base.sourceActivePeriodEnd(), base.publishedAt(),
             List.of(), List.of(), Map.of(),
-            Map.of(MetrolinxAlertNormalizer.TIMETABLE_FIELD, List.of("go-service-alerts:M1")), "{}", base.impacts());
+            Map.of(ruleField, List.of("go-service-alerts:M1")), "{}", base.impacts());
 
         service.observe(List.of(announcement));
         service.readNew(List.of(announcement));

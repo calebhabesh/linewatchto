@@ -141,9 +141,10 @@ class NoticeReadingEvalTest {
     /**
      * Whether what riders would see from an applied reading is correct, or null when the policy would
      * not apply it. Replays the rules the notice text decides: high confidence and a decidable effect,
-     * one-train notices never becoming whole-line or closures, and a clean running section keeping its
-     * sections and its closure. Rules that need the classification's structure (resolution notices,
-     * structured trip cancellations, timetable announcements) are not replayed.
+     * a closure or delay the words state and a whole-line closure only where they state one, one-train
+     * notices never becoming whole-line or closures, and a clean running section keeping its sections
+     * and its closure. Rules that need the classification's structure (resolution notices,
+     * structured trip cancellations, timetable announcements, the station facility category) are not.
      */
     static Boolean shown(NoticeReadingCases.Case notice, RegionalAlertExtraction reading) {
         if (!reading.highConfidence() || !APPLIED_EFFECTS.contains(reading.effect())) return null;
@@ -154,6 +155,9 @@ class NoticeReadingEvalTest {
         RegionalRunningSections.Reading parse = RegionalRunningSections.read(notice.description(), notice.lines());
         boolean locked = parse.clean() && !parse.closed().isEmpty();
         if (locked && "service-adjustment".equals(reading.effect())) return null;
+        if (!locked && !RegionalRailImpact.states(reading.effect(), notice.title(), notice.description())) return null;
+        if (!locked && "no-service".equals(reading.effect()) && "corridor".equals(reading.scope())
+            && !RegionalReadingEvidence.closesWholeLine(notice.title(), notice.description(), notice.lines())) return null;
         RegionalAlertExtraction used = locked && "no-service".equals(reading.effect())
             ? new RegionalAlertExtraction("no-service", "segment-span", parse.closed(), List.of(), reading.replacement(),
                 reading.skippedStations(), reading.statedWindow(), reading.confidence())

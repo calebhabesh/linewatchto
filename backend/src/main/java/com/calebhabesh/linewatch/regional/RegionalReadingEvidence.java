@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
  * replace trains, or that trains cannot serve it, so the running section itself is never closed
  * (Dec. 12-13 Stouffville was read as closed between Old Elm and Kennedy, where trains ran).
  * Listed stations Metrolinx tagged on the notice need no quote naming them ("No GO train service at
- * this station").
+ * this station"), but the quote must still say the station is closed and not name another instead.
  */
 final class RegionalReadingEvidence {
     private static final int MAX_QUOTE = 400;
@@ -52,7 +52,8 @@ final class RegionalReadingEvidence {
                 if (BUS.matcher(words).find() || !states(RUNNING, CLOSED, words, sentence(quote, sentences))) {
                     return "running-quote-not-running";
                 }
-                if (!names(words, station(section, "from"), input) || !names(words, station(section, "to"), input)) {
+                if (!names(words, station(section, "from"), input.lineIds())
+                    || !names(words, station(section, "to"), input.lineIds())) {
                     return "running-quote-missing-station";
                 }
             }
@@ -68,23 +69,45 @@ final class RegionalReadingEvidence {
                 if (closure && !states(CLOSED, RUNNING, words, sentence)) return "span-quote-not-closed";
                 String from = station(section, "from");
                 String to = station(section, "to");
-                boolean named = names(words, from, input) && names(words, to, input)
-                    || wholeLine(from, to, input) && namesLine(sentence, input);
+                boolean named = names(words, from, input.lineIds()) && names(words, to, input.lineIds())
+                    || wholeLine(from, to, input) && namesLine(sentence, input.lineIds());
                 if (!named) return "span-quote-missing-station";
             }
         }
         if ("listed-stations".equals(reading.scope())) {
             for (JsonNode listed : reply.path("listedStations")) {
                 String station = listed.isObject() ? station(listed, "station") : listed.asText("").strip().toLowerCase(Locale.ROOT);
-                if (input.structuredStationIds().contains(station)) continue;
+                boolean tagged = input.structuredStationIds().contains(station);
+                // Metrolinx's tag says which station a delay is at; it never says the station is closed.
+                if (tagged && !closure) continue;
                 String quote = listed.isObject() ? quote(listed) : null;
                 if (!inNotice(quote, notice)) return "listed-quote-not-in-notice";
                 String words = words(quote);
                 if (closure && !states(CLOSED, RUNNING, words, sentence(quote, sentences))) return "listed-quote-not-closed";
-                if (!names(words, station, input)) return "listed-quote-missing-station";
+                if (!names(words, station, input.lineIds()) && !(tagged && namesNoStation(words, input))) {
+                    return "listed-quote-missing-station";
+                }
             }
         }
         return null;
+    }
+
+    /**
+     * Whether the notice says every one of its lines is closed from end to end: a sentence that stops trains
+     * names the line and no station ("no GO train service on the Barrie line", but not "no Barrie line service
+     * at Union Station"), or both its ends and none between. "GO buses replace trains", posted for Unionville to Old Elm, was read as the whole Stouffville line.
+     */
+    static boolean closesWholeLine(String title, String description, List<String> lineIds) {
+        List<String> closing = RegionalRailImpact.closingSentences(title, description);
+        return !lineIds.isEmpty() && lineIds.stream().allMatch(lineId ->
+            RegionalNetworkCatalog.route(lineId).map(route -> {
+                List<String> line = List.of(lineId);
+                List<String> ends = List.of(route.stationIds().getFirst(), route.stationIds().getLast());
+                return closing.stream().anyMatch(sentence -> {
+                    List<String> named = route.stationIds().stream().filter(station -> names(sentence, station, line)).toList();
+                    return named.isEmpty() ? namesLine(sentence, line) : named.equals(ends);
+                });
+            }).orElse(false));
     }
 
     /**
@@ -120,9 +143,9 @@ final class RegionalReadingEvidence {
     }
 
     /** Whether the sentence names one of the notice's lines ("on the Stouffville line"). */
-    private static boolean namesLine(String sentence, RegionalAlertExtractionInput input) {
+    private static boolean namesLine(String sentence, List<String> lineIds) {
         if (sentence == null) return false;
-        return input.lineIds().stream().map(RegionalNetworkCatalog::route).flatMap(java.util.Optional::stream)
+        return lineIds.stream().map(RegionalNetworkCatalog::route).flatMap(java.util.Optional::stream)
             .map(route -> words(route.displayName()).replaceFirst(" line$", ""))
             .anyMatch(name -> Pattern.compile("(?<![a-z0-9])" + Pattern.quote(name) + "(?![a-z0-9])").matcher(sentence).find());
     }
@@ -144,12 +167,12 @@ final class RegionalReadingEvidence {
     }
 
     /** Whether the quote names the station, by name, alias, or a station of another line standing for it. */
-    private static boolean names(String words, String stationId, RegionalAlertExtractionInput input) {
+    private static boolean names(String words, String stationId, List<String> lineIds) {
         List<String> phrases = new ArrayList<>();
         phrases.add(stationId.replace('-', ' '));
         RegionalNetworkCatalog.station(stationId).ifPresent(station -> phrases.add(words(station.name())));
         phrases.addAll(ALIASES.getOrDefault(stationId, List.of()));
-        for (String lineId : input.lineIds()) {
+        for (String lineId : lineIds) {
             for (RegionalNetworkCatalog.PassingStation passing : RegionalNetworkCatalog.passingStations(lineId)) {
                 if (passing.routeStationA().equals(stationId) || passing.routeStationB().equals(stationId)) {
                     phrases.add(passing.stationId().replace('-', ' '));
@@ -159,6 +182,10 @@ final class RegionalReadingEvidence {
         }
         return phrases.stream().anyMatch(phrase -> Pattern.compile("(?<![a-z0-9])" + Pattern.quote(phrase) + "(?![a-z0-9])")
             .matcher(words).find());
+    }
+
+    private static boolean namesNoStation(String words, RegionalAlertExtractionInput input) {
+        return input.candidateStationIds().stream().noneMatch(station -> names(words, station, input.lineIds()));
     }
 
     /** Lower case words separated by single spaces, for matching names and wording. */

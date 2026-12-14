@@ -93,14 +93,48 @@ class RegionalReadingEvidenceTest {
 
     @Test
     void listsStationsByTheirOwnWordsOrMetrolinxsTags() {
-        assertThat(check(KITCHENER, """
+        RegionalAlertExtractionInput thisStation = new RegionalAlertExtractionInput("go-527182", List.of("regional-ki"),
+            "Kitchener line service adjusted Oct. 3-4", "No GO train service at this station.", List.of("bloor"));
+        assertThat(check(thisStation, """
             {"effect":"no-service","scope":"listed-stations","listedStations":[{"station":"bloor",
              "quote":"No GO train service at this station."}],"confidence":"high"}
             """)).isNull();
+        // A tag places the notice; it is no evidence that the station is closed, so the words are still checked.
+        assertThat(check(KITCHENER, """
+            {"effect":"no-service","scope":"listed-stations","listedStations":[{"station":"bloor",
+             "quote":"No GO train service at this station."}],"confidence":"high"}
+            """)).isEqualTo("listed-quote-not-in-notice");
         assertThat(check(KITCHENER, """
             {"effect":"no-service","scope":"listed-stations","listedStations":[{"station":"weston",
              "quote":"There will be no GO Transit service at Bloor GO"}],"confidence":"high"}
             """)).isEqualTo("listed-quote-missing-station");
+    }
+
+    @Test
+    void aTaggedStationIsClosedOnlyByWordsThatCloseIt() {
+        // Dec. 14: accepted with no words checked, because Metrolinx tagged Port Credit on the notice.
+        RegionalAlertExtractionInput portCredit = new RegionalAlertExtractionInput("go-536438", List.of("regional-lw"),
+            "Elevator out of service", "The elevator connecting the tunnel to platforms 1 and 2 is out of service. "
+                + "For westbound travel to or from Port Credit GO, please use Clarkson GO as an accessible alternative.",
+            List.of("port-credit"));
+        assertThat(check(portCredit, """
+            {"effect":"no-service","scope":"listed-stations","listedStations":[{"station":"port-credit",
+             "quote":"The elevator connecting the tunnel to platforms 1 and 2 is out of service."}],"confidence":"high"}
+            """)).isEqualTo("listed-quote-not-closed");
+        assertThat(check(portCredit, """
+            {"effect":"no-service","scope":"listed-stations","listedStations":["port-credit"],"confidence":"high"}
+            """)).isEqualTo("listed-quote-not-in-notice");
+        // Another station's closure does not close the tagged one.
+        RegionalAlertExtractionInput two = new RegionalAlertExtractionInput("go-1", List.of("regional-ki"),
+            "Service adjustments", "There will be no GO Transit service at Bloor GO.", List.of("weston", "bloor"));
+        assertThat(check(two, """
+            {"effect":"no-service","scope":"listed-stations","listedStations":[{"station":"weston",
+             "quote":"There will be no GO Transit service at Bloor GO"}],"confidence":"high"}
+            """)).isEqualTo("listed-quote-missing-station");
+        // A delay at a tagged station still needs no quote: the tag says where, and the policy checks the words for a delay.
+        assertThat(check(two, """
+            {"effect":"delay","scope":"listed-stations","listedStations":["weston"],"confidence":"high"}
+            """)).isNull();
     }
 
     private static String check(RegionalAlertExtractionInput input, String json) {
