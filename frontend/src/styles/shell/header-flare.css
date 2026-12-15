@@ -73,6 +73,13 @@
   z-index: 2;
 }
 
+/* Centred on the label's line box, a station heading's line icon sat about
+   1px under the capitals' centre: 1px up, it is level with them. (The
+   accessibility image's artwork already sits level, so it stays put.) */
+.station-subsection-header > svg {
+  top: -1px;
+}
+
 /* Light Theme: Subtle Cerulean Watercolor Plume */
 :root:not(.dark) .station-subsection-header::before,
 :root:not(.dark) .station-connections-title::before,

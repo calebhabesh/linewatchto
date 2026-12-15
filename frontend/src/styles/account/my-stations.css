@@ -570,8 +570,12 @@
   font-weight: 750;
 }
 
+/* Centred on its line box, the circle sat 0.75px under the capitals' centre:
+   1px up, it is level with them, as the bus is with Surface Connections. */
 .saved-station-board .saved-station-board-status .saved-commute-impact-summary-icon {
   height: 16px;
+  position: relative;
+  top: -1px;
   width: 16px;
 }
 
@@ -1313,6 +1317,8 @@
   padding-top: calc(var(--divider-gap) - 7px);
 }
 
+/* Its icon and label sit where Station Alerts' do (a 16px icon at the card's
+   content edge, 6px before the label), so the board's headings share one axis. */
 .saved-station-surface-toggle {
   align-items: center;
   border-radius: 6px;
@@ -1321,11 +1327,18 @@
   display: flex;
   font-size: 13px;
   font-weight: 700;
-  gap: 8px;
+  gap: 6px;
   min-height: 34px;
-  padding: 0 2px 0 1px;
+  padding: 0 2px 0 0;
   text-align: left;
   width: 100%;
+}
+
+/* The bus's wheels hang below its box's centre: 1px up, it sits level with its
+   label as Station Alerts' icon does. */
+.saved-station-surface-toggle > svg:first-child {
+  position: relative;
+  top: -1px;
 }
 
 .dark .saved-station-surface-toggle {
