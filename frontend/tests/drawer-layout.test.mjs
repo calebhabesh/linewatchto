@@ -125,7 +125,8 @@ describe("floating menu layout", () => {
     assert.match(selectedImpactScrollSource, /addEventListener\("animationend", handleWrapperAnimationEnd\)/);
     assert.match(selectedImpactScrollSource, /wrapperAnimationNames\.has\(event\.animationName\)/);
     assert.match(selectedImpactScrollSource, /cancelIntroWait = whenMapSelectionIntroStarts\(selection, highlightCard\);[\s\S]*const wrapper = /);
-    assert.match(selectedImpactScrollSource, /lastSelectionGlow\?\.selection !== selection[\s\S]*pendingSkipGlow\?\.kind === selection\.kind[\s\S]*if \(!lastSelectionGlow\.skipGlow\) \{\s*cancelIntroWait = whenMapSelectionIntroStarts\(selection, highlightCard\);/);
+    // A selection glows once: a panel mounted again with it (Back from My Commutes) never restarts it.
+    assert.match(selectedImpactScrollSource, /new WeakMap<NonNullable<ImpactSelection>, SelectionGlow>\(\)[\s\S]*pendingSkipGlow\?\.kind === selection\.kind[\s\S]*const glowEnded = glow\.startTime !== null && timelineNow\(\) - glow\.startTime >= MAP_SELECTION_INTRO_MS;\s*if \(!glow\.skip && !glowEnded\) \{\s*cancelIntroWait = whenMapSelectionIntroStarts\(selection, highlightCard\);/);
     assert.match(selectedImpactScrollSource, /closest<HTMLElement>\("\.alert-stack, \.closure-stack"\)/);
     assert.match(selectedImpactScrollSource, /getComputedStyle\(card\)\.scrollMarginTop/);
     assert.match(selectedImpactScrollSource, /const alignmentOffset = isMobile/);

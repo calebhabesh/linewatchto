@@ -4809,11 +4809,40 @@ test.describe("speed zones on a saved commute", () => {
     // Speed zones have no Current Service card, so no hint; their full card links.
     await openServiceCategory(page, isMobile, /Reduced Speed Zone/);
     await expect(page.getByRole("heading", { name: "Reduced Speed Zones" })).toBeVisible();
-    const link = page.locator(`[data-impact-card-id="${zoneId}"]`).getByRole("button", { name: "Affects Morning commute: open it in My Commutes" });
+    const zoneCard = page.locator(`[data-impact-card-id="${zoneId}"]`);
+    const link = zoneCard.getByRole("button", { name: "Affects Morning commute: open it in My Commutes" });
     await expect(link).toBeVisible();
+    // Selected, the card glows once with its map flash.
+    await zoneCard.locator(".impact-card-map-btn").click();
+    await expect(zoneCard).toHaveClass(/is-active/);
+    await expect(zoneCard).toHaveClass(/highlight-active-card/);
+    await expect(zoneCard).not.toHaveClass(/highlight-active-card/, { timeout: 5_000 });
     await link.click();
     await expect(page.getByRole("heading", { name: "My Commutes" }).first()).toBeVisible();
-    await expect(page.locator('[data-commute-card-id="commute_demo_finch_union"]')).toBeVisible();
+    const commuteCard = page.locator('[data-commute-card-id="commute_demo_finch_union"]');
+    await expect(commuteCard).toBeVisible();
+    // The card marks the alert it came from, in view.
+    const marked = commuteCard.locator('.commute-alert-row[aria-current="true"]');
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toContainText("Reduced Speed Zone");
+    await expect(marked).toBeInViewport();
+
+    // Back, the card is still selected and does not glow again.
+    await page.evaluate(() => {
+      const record = window as unknown as { cardGlowedAgain?: boolean };
+      record.cardGlowedAgain = false;
+      new MutationObserver((mutations) => {
+        if (mutations.some((mutation) => (mutation.target as Element).classList?.contains("highlight-active-card"))) {
+          record.cardGlowedAgain = true;
+        }
+      }).observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
+    });
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Reduced Speed Zones" })).toBeVisible();
+    await expect(zoneCard).toHaveClass(/is-active/);
+    // Past the longest a card waits for its map flash (selection-intro-sync).
+    await page.waitForTimeout(3_300);
+    expect(await page.evaluate(() => (window as unknown as { cardGlowedAgain?: boolean }).cardGlowedAgain)).toBe(false);
   });
 });
 

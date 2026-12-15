@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeftRight, Bus, CalendarClock, CircleCheck, CircleH
 
 import {
   commuteAlertGroups,
+  LATER_TRIPS_FOLD,
   matchedImpactTitle,
   type CommuteAlertFold,
   type CommuteAlertGroup,
@@ -76,10 +77,14 @@ function ImpactPlace({ impact, leg }: { impact: AccountMatchedImpact; leg: Accou
   );
 }
 
-/** One alert: what it is, where, then when, with its View Alert. The same for every kind and box. */
-function AlertRow({ row, quiet, commute, leg, legs, onView }: {
+/**
+ * One alert: what it is, where, then when, with its View Alert. The same for every kind and box.
+ * `isTarget`: the alert whose card opened this commute ("Affects Work Commute"), shaded as a selected card.
+ */
+function AlertRow({ row, quiet, isTarget, commute, leg, legs, onView }: {
   row: CommuteAlertRow;
   quiet: boolean;
+  isTarget: boolean;
   commute: AccountSavedCommute;
   leg: AccountCommuteLeg;
   legs: readonly AccountCommuteLeg[];
@@ -115,7 +120,11 @@ function AlertRow({ row, quiet, commute, leg, legs, onView }: {
   ];
   const scope = impactDirectionScope(impact, leg.id, legs);
   return (
-    <li className="commute-alert-row" data-kind={impact.kind}>
+    <li
+      className={`commute-alert-row${isTarget ? " is-target" : ""}`}
+      data-kind={impact.kind}
+      aria-current={isTarget ? "true" : undefined}
+    >
       <span className="commute-alert-icon" aria-hidden="true"><ImpactIcon impact={impact} quiet={quiet} /></span>
       <div className="commute-alert-text">
         <p className="commute-alert-title">
@@ -171,13 +180,15 @@ function Standing({ text }: { text: string }) {
  * A direction's alerts, one box per answer (commuteAlertGroups): each is headed by how its alerts meet
  * the rider's trips, with how soon or how many beside it. What misses the trips folds into a line.
  * With no box, one line says the direction is clear, or why that is not known. Last, a line per kind of
- * notice on the GO/UP lines ridden, which says nothing about the direction's status.
+ * notice on the GO/UP lines ridden, which says nothing about the direction's status. `targetImpactId`
+ * marks the alert whose card opened the commute.
  */
-export function CommuteAlerts({ commute, leg, legs, lineNotices = [], isFoldOpen, onToggleFold, onView, onViewLineNotice }: {
+export function CommuteAlerts({ commute, leg, legs, lineNotices = [], targetImpactId = null, isFoldOpen, onToggleFold, onView, onViewLineNotice }: {
   commute: AccountSavedCommute;
   leg: AccountCommuteLeg;
   legs: readonly AccountCommuteLeg[];
   lineNotices?: readonly AccountLineNotice[];
+  targetImpactId?: string | null;
   isFoldOpen: (fold: string) => boolean;
   onToggleFold: (fold: string, isOpen: boolean) => void;
   onView: (impact: AccountMatchedImpact) => void;
@@ -187,7 +198,16 @@ export function CommuteAlerts({ commute, leg, legs, lineNotices = [], isFoldOpen
   const rows = (items: readonly CommuteAlertRow[], quiet = false) => (
     <ul className="commute-alert-rows">
       {items.map((row, index) => (
-        <AlertRow key={`${row.impact.kind}-${row.impact.id}-${index}`} row={row} quiet={quiet} commute={commute} leg={leg} legs={legs} onView={onView} />
+        <AlertRow
+          key={`${row.impact.kind}-${row.impact.id}-${index}`}
+          row={row}
+          quiet={quiet}
+          isTarget={row.impact.id === targetImpactId}
+          commute={commute}
+          leg={leg}
+          legs={legs}
+          onView={onView}
+        />
       ))}
     </ul>
   );
@@ -278,8 +298,8 @@ export function CommuteAlerts({ commute, leg, legs, lineNotices = [], isFoldOpen
       {laterTrips.length > 0 ? (
         <AlertFold
           label={`${laterTrips.reduce((count, group) => count + group.shown.length + group.more.length, 0)} More on Later Trips`}
-          isOpen={isFoldOpen("later-trips")}
-          onToggle={(isOpen) => onToggleFold("later-trips", isOpen)}
+          isOpen={isFoldOpen(LATER_TRIPS_FOLD)}
+          onToggle={(isOpen) => onToggleFold(LATER_TRIPS_FOLD, isOpen)}
         >
           <div className="commute-alert-groups">{laterTrips.map(box)}</div>
         </AlertFold>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { commuteAlertGroups } from "../src/app/commute-alert-groups.ts";
+import { commuteAlertGroups, commuteAlertRowPlace, commuteAlertTarget } from "../src/app/commute-alert-groups.ts";
 import { impactCommutes } from "../src/app/commute-data.ts";
 import { commuteTagLabel } from "../src/app/upcoming-advisory-preview.ts";
 
@@ -130,5 +130,36 @@ describe("alert cards on a saved commute", () => {
     assert.equal(label("now", "trip"), "Affects Work Commute");
     assert.equal(label("now", "soon"), "May Affect Work Commute");
     assert.equal(label("now", "now"), "On Work Commute, Outside Trip Times");
+  });
+});
+
+describe("an alert card's link to a saved commute", () => {
+  it("finds the alert's row, with the folds that hide it", () => {
+    const zones = leg([alert("s1", { tripReach: "trip" }), zone("r1"), zone("r2")]);
+    assert.deepEqual(commuteAlertRowPlace(zones, "s1", duringTrip), { folds: [], missesTrips: false });
+    // The suspension leads; both slow zones fold under it.
+    assert.deepEqual(commuteAlertRowPlace(zones, "r2", duringTrip), { folds: ["now"], missesTrips: false });
+    assert.deepEqual(commuteAlertRowPlace(leg([alert("d1", { kind: "delay" })]), "d1", now), { folds: [], missesTrips: true });
+    assert.equal(commuteAlertRowPlace(zones, "elsewhere", duringTrip), null);
+
+    const work = leg(["a", "b", "c", "d", "e"].map((id) => planned(id)), {
+      firstAffectedTrips: [first("a", "05"), first("b", "08"), first("c", "14"), first("d", "14"), first("e", "14")],
+    });
+    assert.deepEqual(commuteAlertRowPlace(work, "c", now), { folds: ["later-trips"], missesTrips: false });
+    const laterBox = commuteAlertGroups(work, now).laterTrips[0];
+    assert.deepEqual(commuteAlertRowPlace(work, "e", now), { folds: ["later-trips", laterBox.key], missesTrips: false });
+    // Planned work outside the trip times folds into one line.
+    assert.deepEqual(commuteAlertRowPlace(leg([planned("x", { outsideTripTimes: true })]), "x", now), { folds: ["outside"], missesTrips: true });
+  });
+
+  it("shows it in the direction where it meets the trips, the one on screen when both do", () => {
+    const outbound = (impacts) => ({ id: "outbound", ...leg(impacts) });
+    const back = (impacts) => ({ id: "return", ...leg(impacts) });
+    const meets = [alert("s1", { tripReach: "soon" })];
+    const misses = [alert("s1")];
+    assert.deepEqual(commuteAlertTarget([outbound(misses), back(meets)], "s1", "outbound", now), { legId: "return", folds: [] });
+    assert.deepEqual(commuteAlertTarget([outbound(meets), back(meets)], "s1", "return", now), { legId: "return", folds: [] });
+    assert.deepEqual(commuteAlertTarget([outbound(misses), back([])], "s1", "return", now), { legId: "outbound", folds: [] });
+    assert.equal(commuteAlertTarget([outbound([]), back([])], "s1", "outbound", now), null);
   });
 });

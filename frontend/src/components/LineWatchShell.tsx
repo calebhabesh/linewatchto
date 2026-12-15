@@ -1775,6 +1775,8 @@ export function LineWatchShell({
   const [alertHistoryFocus, setAlertHistoryFocus] = useState<(AlertHistoryFocus & { requestId: number }) | null>(null);
   const [lineImpactTapNotice, setLineImpactTapNotice] = useState<{ lineId: string; notice: NotificationTapNoticeValue } | null>(null);
   const [focusTripChangeId, setFocusTripChangeId] = useState<string | null>(null);
+  // The alert whose card's "Affects <commute>" opened My Commutes: that card marks its row.
+  const [commuteAlertTarget, setCommuteAlertTarget] = useState<{ commuteId: string; impactId: string } | null>(null);
 
   const selectedNetworkRef = useRef(selectedNetwork);
   useEffect(() => {
@@ -1965,11 +1967,14 @@ export function LineWatchShell({
   }, [isMobile, navigateForward, openLineImpacts, pushBrowserNavigationEntry, selectionBackBehaviorRef, selectionRef, setActiveView, setCommutePathPreview, setCommutesFocusedCommuteId, setMobileInspectorDetent, setSelectedStationId, setSelection, setSelectionAttentionGeneration, setSurfaceNoticeInitialContent]);
 
   // An alert card's "Affects <commute>" opens that commute in My Commutes, as a
-  // commute notification does.
+  // commute notification does, with the alert's row marked.
   const affectedCommutes = useMemo<AffectedCommutesValue | null>(() => (
     commutesByImpact.size === 0 ? null : {
       commutesFor: (impactId) => commutesByImpact.get(impactId) ?? [],
-      openCommute: (commuteId) => applyNotificationDestination({ type: "commutes", network: null, commuteId }),
+      openCommute: (commuteId, impactId) => {
+        setCommuteAlertTarget({ commuteId, impactId });
+        applyNotificationDestination({ type: "commutes", network: null, commuteId });
+      },
     }
   ), [applyNotificationDestination, commutesByImpact]);
 
@@ -2007,6 +2012,7 @@ export function LineWatchShell({
     if (activeView !== "alert-history") setAlertHistoryFocus(null);
     if (activeView !== "line-impacts") setLineImpactTapNotice(null);
     if (activeView !== "surface-notices") setFocusTripChangeId(null);
+    if (activeView !== "commutes") setCommuteAlertTarget(null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [activeView]);
 
@@ -3338,6 +3344,7 @@ export function LineWatchShell({
             networkId={selectedNetwork}
             focusedCommuteId={commutesFocusedCommuteId}
             onFocusedCommuteIdChange={setCommutesFocusedCommuteId}
+            alertTarget={commuteAlertTarget}
             viewedCommuteId={commutesFocusedCommuteId ?? commutePathPreview?.commuteId ?? commutePathPreview?.id ?? null}
             viewedPathPreviewId={commutePathPreview?.id ?? null}
             viewedPathPreviewNetworkId={commutePathPreview?.networkId ?? null}
