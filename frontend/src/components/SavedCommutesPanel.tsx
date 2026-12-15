@@ -53,6 +53,7 @@ import { ToolbarSelectMenu, type ToolbarSelectOption } from "./ImpactListToolbar
 import { PanelHeader } from "./PanelHeader";
 import { SavedCommuteCard } from "./SavedCommuteCard";
 import { SavedCommuteRouteDraftEditor, type SavedCommuteStationPickerId } from "./SavedCommuteRouteDraftEditor";
+import { AccountPromptActions } from "./AccountPromptActions";
 
 // drawer-layout.test.mjs compatibility: grid-cols-1
 // drawer-layout.test.mjs compatibility: flex-wrap
@@ -107,6 +108,8 @@ interface Props {
   onClearViewedPath: (commuteId: string) => void;
   onRequestSignIn: () => void;
   onRequestCreateAccount: () => void;
+  /** Name Google beside Email under the sign-in buttons; only when this environment offers it. */
+  googleSignInAvailable?: boolean;
   onOpenNotificationSettings: () => void;
   notificationSummary?: {
     label: string;
@@ -155,6 +158,7 @@ export function SavedCommutesPanel({
   onClearViewedPath,
   onRequestSignIn,
   onRequestCreateAccount,
+  googleSignInAvailable = false,
   onOpenNotificationSettings,
   notificationSummary,
   activeView: propActiveView,
@@ -923,14 +927,11 @@ export function SavedCommutesPanel({
                 </div>
               </div>
 
-              <div className="account-action-row mt-1">
-                <button type="button" onClick={onRequestSignIn}>
-                  Sign In
-                </button>
-                <button type="button" onClick={onRequestCreateAccount} className="saved-commute-signup-btn">
-                  Create Account
-                </button>
-              </div>
+              <AccountPromptActions
+                googleSignInAvailable={googleSignInAvailable}
+                onRequestSignIn={onRequestSignIn}
+                onRequestCreateAccount={onRequestCreateAccount}
+              />
             </div>
           </div>
         ) : null}
