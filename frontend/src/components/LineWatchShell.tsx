@@ -3356,6 +3356,7 @@ export function LineWatchShell({
             onClose={handleClosePanel}
             onRequestSignIn={() => openAuthChoice("login")}
             onRequestCreateAccount={() => openAuthChoice("register")}
+            googleSignInAvailable={authConfig.googleSignInAvailable}
             onOpenNotificationSettings={() => navigateForward("notifications")}
             notificationSummary={notificationSummary}
             activeView={commutesActiveTab}
@@ -3398,6 +3399,7 @@ export function LineWatchShell({
             onClose={handleClosePanel}
             onRequestSignIn={() => openAuthChoice("login")}
             onRequestCreateAccount={() => openAuthChoice("register")}
+            googleSignInAvailable={authConfig.googleSignInAvailable}
             listModeEpoch={myStationsListModeEpoch}
           />
         );
@@ -3412,6 +3414,7 @@ export function LineWatchShell({
             onClose={handleClosePanel}
             onRequestSignIn={() => openAuthChoice("login")}
             onRequestCreateAccount={() => openAuthChoice("register")}
+            googleSignInAvailable={authConfig.googleSignInAvailable}
           />
         );
       case "accessibility-outages":

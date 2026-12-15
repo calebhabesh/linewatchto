@@ -60,6 +60,7 @@ import { SavedStationBoardMessage, SavedStationBoardRows, SavedStationBoardSkele
 import { SavedStationSurfaceConnections } from "./SavedStationSurfaceConnections";
 import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
+import { AccountPromptActions } from "./AccountPromptActions";
 import { dashboardDisruptionFacts } from "../app/disruption-row-facts";
 
 type Props = {
@@ -85,6 +86,8 @@ type Props = {
   onClose: () => void;
   onRequestSignIn?: () => void;
   onRequestCreateAccount?: () => void;
+  /** Name Google beside Email under the sign-in buttons; only when this environment offers it. */
+  googleSignInAvailable?: boolean;
   /** Increment to imperatively reset the panel to list mode (e.g. from the toast button). */
   listModeEpoch?: number;
 };
@@ -621,6 +624,7 @@ export function MyStationsPanel({
   onClose,
   onRequestSignIn,
   onRequestCreateAccount,
+  googleSignInAvailable = false,
   listModeEpoch,
 }: Props) {
   const dashboard = useDashboardData();
@@ -1012,10 +1016,11 @@ export function MyStationsPanel({
                 </div>
               </div>
 
-              <div className="account-action-row mt-1">
-                <button type="button" onClick={onRequestSignIn}>Sign In</button>
-                <button type="button" onClick={onRequestCreateAccount} className="saved-commute-signup-btn">Create Account</button>
-              </div>
+              <AccountPromptActions
+                googleSignInAvailable={googleSignInAvailable}
+                onRequestSignIn={onRequestSignIn}
+                onRequestCreateAccount={onRequestCreateAccount}
+              />
             </div>
           </div>
         ) : (

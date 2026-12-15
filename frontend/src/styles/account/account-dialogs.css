@@ -11,7 +11,7 @@
  * .account-link-button), status/validation badges (.account-linked-status,
  * .account-reset-status, .account-reset-dev-note, .account-reset-hint), and signed-out
  * feature preview cards and buttons (.account-feature-preview, .account-action-row,
- * .saved-commute-account-prompt, .notification-settings-prompt button,
+ * .account-method-icons, .saved-commute-account-prompt, .notification-settings-prompt button,
  * .saved-commute-signup-btn).
  */
 
@@ -652,6 +652,43 @@
 .account-action-row {
   display: grid;
   gap: 0.375rem;
+}
+
+/* Sign In / Create Account name the ways in beside their label: a one-colour
+   Google G, a divider and a mail icon, in the label's colour, so they follow
+   every theme and hover. The label and icons stay centred as one group. */
+.account-action-row > button {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.account-method-icons {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.account-method-icon {
+  flex: 0 0 auto;
+  height: 14px;
+  width: 14px;
+}
+
+.account-method-divider {
+  background: currentColor;
+  flex: 0 0 auto;
+  height: 12px;
+  opacity: 0.4;
+  width: 1px;
+}
+
+/* The Notifications card colours every span in it (.dark .notification-settings-prompt
+   span, 0,2,1); the icons keep the button's label colour. 0,3,0 wins in any import order. */
+:is(.saved-commute-account-prompt, .notification-settings-prompt) .account-action-row :is(.account-method-icons, .account-method-divider) {
+  color: inherit;
 }
 
 .saved-commute-account-prompt:not(.account-feature-preview) {

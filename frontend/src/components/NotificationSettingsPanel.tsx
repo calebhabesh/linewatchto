@@ -20,6 +20,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
 import SquishSwitch from "./SquishSwitch";
+import { AccountPromptActions } from "./AccountPromptActions";
 
 type Props = {
   accountState: AccountState;
@@ -29,6 +30,8 @@ type Props = {
   onClose?: () => void;
   onRequestSignIn: () => void;
   onRequestCreateAccount: () => void;
+  /** Name Google beside Email under the sign-in buttons; only when this environment offers it. */
+  googleSignInAvailable?: boolean;
 };
 
 function NotificationSwitch({
@@ -63,6 +66,7 @@ export function NotificationSettingsPanel({
   onClose,
   onRequestSignIn,
   onRequestCreateAccount,
+  googleSignInAvailable = false,
 }: Props) {
   const [subscriptionNetwork, setSubscriptionNetwork] = useState<NetworkId>(networkId);
   const {
@@ -179,10 +183,11 @@ export function NotificationSettingsPanel({
               </div>
             </div>
 
-            <div className="account-action-row mt-1">
-              <button type="button" onClick={onRequestSignIn}>Sign In</button>
-              <button type="button" onClick={onRequestCreateAccount} className="saved-commute-signup-btn">Create Account</button>
-            </div>
+            <AccountPromptActions
+              googleSignInAvailable={googleSignInAvailable}
+              onRequestSignIn={onRequestSignIn}
+              onRequestCreateAccount={onRequestCreateAccount}
+            />
           </div>
         ) : null}
 

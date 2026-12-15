@@ -374,6 +374,23 @@ describe("account UI source", () => {
     assert.doesNotMatch(globalCss, /\.saved-commute-section-(grid|select)/);
   });
 
+  it("marks the feature cards' Sign In and Create Account with their methods, Google only when offered", () => {
+    const promptActionsSource = readFileSync(new URL("../src/components/AccountPromptActions.tsx", import.meta.url), "utf8");
+    // The G (one-colour, in the label's colour) and its divider only where Google sign-in works.
+    assert.match(promptActionsSource, /\{googleSignInAvailable \? \(\s*<>\s*<GoogleLogo [^>]*monochrome \/>\s*<span className="account-method-divider" \/>/);
+    assert.match(promptActionsSource, /<Mail className="account-method-icon/);
+    // Icons are decoration; the names stay "Sign In" / "Create Account" and the methods are a description.
+    assert.match(promptActionsSource, /className="account-method-icons" aria-hidden="true"/);
+    assert.equal(promptActionsSource.match(/aria-describedby=\{methodsId\}/g)?.length, 2);
+    assert.match(promptActionsSource, /googleSignInAvailable \? "Google or email" : "Email"/);
+    assert.match(googleSignInSource, /monochrome \?[\s\S]*?fill="currentColor"/);
+    for (const source of [savedCommutesSource, myStationsSource, notificationSettingsSource]) {
+      assert.match(source, /<AccountPromptActions\s+googleSignInAvailable=\{googleSignInAvailable\}/);
+    }
+    assert.equal(shellSource.match(/googleSignInAvailable=\{authConfig\.googleSignInAvailable\}/g)?.length, 4);
+    assert.match(globalCss, /\.account-method-icons/);
+  });
+
   it("does not show fixture demo commute cards for signed-out or empty account states", () => {
     assert.doesNotMatch(savedCommutesSource, /!\s*accountState\.authenticated\s*\|\|\s*accountCommutes\.length\s*===\s*0/);
     assert.doesNotMatch(savedCommutesSource, /commuteImpacts\.map/);
