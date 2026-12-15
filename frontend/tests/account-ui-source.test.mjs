@@ -384,6 +384,9 @@ describe("account UI source", () => {
     assert.equal(promptActionsSource.match(/aria-describedby=\{methodsId\}/g)?.length, 2);
     assert.match(promptActionsSource, /googleSignInAvailable \? "Google or email" : "Email"/);
     assert.match(googleSignInSource, /monochrome \?[\s\S]*?fill="currentColor"/);
+    // Create Account leads; Sign In follows as the outlined secondary, tinted on hover only where hover exists.
+    assert.match(promptActionsSource, /className="saved-commute-signup-btn"[\s\S]*?Create Account[\s\S]*?className="account-prompt-signin"[\s\S]*?Sign In/);
+    assert.match(globalCss, /@media \(hover: hover\)\s*\{[^}]*button\.account-prompt-signin:hover/);
     for (const source of [savedCommutesSource, myStationsSource, notificationSettingsSource]) {
       assert.match(source, /<AccountPromptActions\s+googleSignInAvailable=\{googleSignInAvailable\}/);
     }

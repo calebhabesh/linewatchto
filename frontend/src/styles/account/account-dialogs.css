@@ -485,6 +485,49 @@
   background: rgb(241, 245, 249);
 }
 
+/* Sign In is the secondary action under Create Account: an outline in the card's
+   own colours. The outline is an inset ring, not a border, so Sign In keeps Create
+   Account's exact height. Hover (pointer devices only: a tap would leave it tinted)
+   adds a faint fill and a firmer ring, in literal colours so the shell's 160ms
+   button transition fades them. High contrast keeps its global hover inversion
+   (high-contrast.css). Each rule outranks the solid prompt-button rule for the
+   same theme and state. */
+:is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+  color: rgb(15, 23, 42);
+}
+
+.dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  color: rgb(226, 232, 240);
+}
+
+.high-contrast :is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff;
+  color: #ffffff;
+}
+
+/* Undo the solid buttons' hover fill where hover can't happen. */
+:is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin:hover:not(:disabled),
+.dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin:hover:not(:disabled) {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  :is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin:hover:not(:disabled) {
+    background: rgba(15, 23, 42, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.34);
+  }
+
+  .dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.account-prompt-signin:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  }
+}
+
 .account-link-button {
   align-items: center;
   border-radius: 8px;
@@ -662,6 +705,13 @@
   display: flex;
   gap: 10px;
   justify-content: center;
+}
+
+/* 44px tap targets on phones and touch screens, matching the sign-in dialog's buttons. */
+@media (max-width: 767px), (pointer: coarse) {
+  :is(.saved-commute-account-prompt, .notification-settings-prompt) .account-action-row > button {
+    min-height: 44px;
+  }
 }
 
 .account-method-icons {
