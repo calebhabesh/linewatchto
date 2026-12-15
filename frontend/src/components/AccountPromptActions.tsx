@@ -16,6 +16,8 @@ type AccountPromptActionsProps = {
  * so nobody has to open the dialog to find out: a one-colour Google G (only
  * when this environment offers Google), a divider, and a mail icon, all in the
  * label's colour. The full-colour G would lose its green on Create Account.
+ * These cards speak mostly to new riders, so Create Account leads (green, first)
+ * and Sign In follows as an outlined secondary button.
  */
 export function AccountPromptActions({
   googleSignInAvailable,
@@ -37,12 +39,12 @@ export function AccountPromptActions({
 
   return (
     <div className="account-action-row mt-1">
-      <button type="button" onClick={onRequestSignIn} aria-describedby={methodsId}>
-        Sign In
-        {methods}
-      </button>
       <button type="button" onClick={onRequestCreateAccount} className="saved-commute-signup-btn" aria-describedby={methodsId}>
         Create Account
+        {methods}
+      </button>
+      <button type="button" onClick={onRequestSignIn} className="account-prompt-signin" aria-describedby={methodsId}>
+        Sign In
         {methods}
       </button>
       <span id={methodsId} className="sr-only">
