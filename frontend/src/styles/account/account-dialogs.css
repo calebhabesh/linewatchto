@@ -471,18 +471,33 @@
   color: white;
 }
 
-:is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled),
-.dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled) {
-  background: rgb(5, 150, 105);
-}
-
 .high-contrast :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn {
   background: rgb(226, 232, 240);
   color: rgb(15, 23, 42);
 }
 
+/* Create Account darkens on hover only where the pointer can hover: a tap would
+   leave a phone's button tinted. Elsewhere its hover keeps the base colour, which
+   also outranks the solid prompt buttons' shared hover (navy / slate). High
+   contrast's global hover inversion (high-contrast.css) still applies. */
+:is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled),
+.dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled) {
+  background: rgb(16, 185, 129);
+}
+
 .high-contrast :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled) {
-  background: rgb(241, 245, 249);
+  background: rgb(226, 232, 240);
+}
+
+@media (hover: hover) {
+  :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled),
+  .dark :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled) {
+    background: rgb(5, 150, 105);
+  }
+
+  .high-contrast :is(.saved-commute-account-prompt, .notification-settings-prompt) button.saved-commute-signup-btn:hover:not(:disabled) {
+    background: rgb(241, 245, 249);
+  }
 }
 
 /* Sign In is the secondary action under Create Account: an outline in the card's
