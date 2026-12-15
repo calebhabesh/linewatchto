@@ -119,6 +119,13 @@ for (const entry of ["status", "pull-up sheet"] as const) {
     }
     const incidents = page.locator(entry === "status" ? ".desktop-status-incident-row" : ".current-service-impact--compact");
     await incidents.filter({ hasText: "Planned Closure · In Effect" }).click();
+    if (isMobile) {
+      // Phones open the alert's details over the map, then its list on request.
+      const inspector = page.locator("[data-mobile-impact-inspector]");
+      await expect(inspector.getByRole("heading", { name: "Suspension", exact: true })).toBeVisible();
+      await expect(inspector.getByRole("button", { name: "View related planned advisory details" })).toBeVisible();
+      await inspector.getByRole("button", { name: "View in List" }).click();
+    }
     await expect(page.getByRole("heading", { name: "Suspensions", exact: true })).toBeVisible();
     const alertCard = page.locator('[data-impact-card-id="stub-closure-line-1"]');
     await expect(alertCard).toHaveClass(/suspension-card-border/);

@@ -19,10 +19,11 @@ for (const back of ["card", "browser", "header"] as const) {
     const card = page.locator('[data-impact-card-id="stub-delay-line-4"]');
     await expect(card).toHaveClass(/is-active/);
     for (const theme of ["dark", "light"]) {
-      const arrowStrokes = await card.locator(".impact-card-back-icon path").evaluateAll(paths => paths.map(path => getComputedStyle(path).stroke));
-      const buttonColor = await card.locator(".impact-card-map-btn").evaluate(button => getComputedStyle(button).color);
-      expect(arrowStrokes.length).toBeGreaterThan(0);
-      expect(arrowStrokes.every(stroke => stroke === buttonColor)).toBeTruthy();
+      // Polled, in one read: the button's colour fades when the theme changes.
+      await expect.poll(() => card.locator(".impact-card-map-btn").evaluate((button) => {
+        const strokes = [...button.querySelectorAll(".impact-card-back-icon path")].map(path => getComputedStyle(path).stroke);
+        return strokes.length > 0 && strokes.every(stroke => stroke === getComputedStyle(button).color);
+      })).toBe(true);
       if (theme === "dark") await page.getByRole("button", { name: "Switch to light theme" }).click();
     }
     if (back === "card") await card.getByRole("button", { name: /^Back to Map:/ }).click();
@@ -105,6 +106,8 @@ test("mobile overlapping map details group Back and Close and restore the prior 
   const close = controls.getByRole("button", { name: "Close Details" });
   await expect(back).toBeVisible();
   await expect(close).toBeVisible();
+  // Back arrives with a short entrance; measure once it has settled.
+  await expect.poll(async () => Math.abs((await back.boundingBox())!.y - (await close.boundingBox())!.y)).toBeLessThan(0.5);
   const backBox = await back.boundingBox();
   const closeBox = await close.boundingBox();
   const titleBox = await inspector.locator(".mobile-impact-inspector-title-row").boundingBox();

@@ -6,6 +6,11 @@ const stubUrl = "http://127.0.0.1:4174";
 
 export default defineConfig({
   testDir: "./tests/smoke",
+  // The nightly sweep (test:browser-sweep) runs every spec except the screenshot
+  // baselines, which are captured on the owner's machine and differ on Ubuntu.
+  testIgnore: process.env.LINEWATCH_BROWSER_SWEEP
+    ? /(visual-baselines|desktop-visual-acceptance|opaque-surfaces)\.spec\.ts$/
+    : undefined,
   outputDir: "/tmp/linewatch-playwright-test-results",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

@@ -43,7 +43,8 @@ test("both map compasses use explicit theme fills without image filters", async 
       }
       const compass = page.locator('[aria-label="Cardinal North Compass"]');
       await expect(compass.locator("path").first()).toHaveCSS("fill", theme === "dark" ? "rgb(255, 255, 255)" : "rgb(0, 0, 0)");
-      await expect(compass.locator("svg")).toHaveCSS("filter", "none");
+      // The compass artwork nests an <svg> in its frame; neither may carry a filter.
+      expect(await compass.locator("svg").evaluateAll((svgs) => svgs.length > 0 && svgs.every((svg) => getComputedStyle(svg).filter === "none"))).toBe(true);
       await expect(compass.locator("image")).toHaveCount(0);
     }
   }

@@ -27,6 +27,7 @@ import {
   defaultSubmenuBackFallback,
   impactReturnContext,
   mobileInspectorBackTarget,
+  impactStepBackLabel,
   transitionCloseImpactToMap,
 } from "../src/app/navigation-transitions.ts";
 
@@ -618,5 +619,20 @@ describe("Navigation Transition Table — Required Rows", () => {
     assert.equal(defaultSubmenuBackFallback("notifications", true), "more");
     assert.equal(defaultSubmenuBackFallback("alerts", false), "status");
     assert.equal(defaultSubmenuBackFallback("notifications", false), "more");
+  });
+});
+
+describe("impact card Back label", () => {
+  it("names the list a hop returns to, and the map only when it returns to the map", () => {
+    const delays = transitionNavigateForward(transitionNavigateRoot(INITIAL_NAVIGATION_STATE, "status").nextState, "delays").nextState;
+    const delay = transitionSelectImpactDetails(delays, { kind: "delay", id: "child" }, "delays").nextState;
+    const advisory = transitionSelectImpactDetails(delay, { kind: "planned-closure", id: "advisory" }, "closures").nextState;
+    assert.equal(impactStepBackLabel(impactReturnContext(advisory)), "Back to Delays");
+    assert.equal(transitionSubmenuBack(advisory, { isMobile: false }).nextState.activeView, "delays");
+
+    const history = transitionNavigateRoot(INITIAL_NAVIGATION_STATE, "alert-history").nextState;
+    const fromHistory = transitionSelectImpactDetails(history, { kind: "delay", id: "a" }, "delays").nextState;
+    assert.equal(impactStepBackLabel(impactReturnContext(fromHistory)), "Back to Alert History");
+    assert.equal(impactStepBackLabel(null), "Back to Map");
   });
 });

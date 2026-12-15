@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } from './test-support';
+
+/** Phones show the connection notice over the map; desktop, in the sidebar. */
+function connectionNotice(page: Page) {
+  return page.locator(page.viewportSize()!.width < 768
+    ? '.dashboard-availability-notice'
+    : '.desktop-status-overview .mobile-service-sheet-notice-row--connection');
+}
 
 test.beforeEach(async ({ page, request }) => {
   await setStubMode(request, 'regional-live');
@@ -16,10 +23,10 @@ test('saved dashboard reopens offline and recovers on reconnect', async ({ page,
   await expect(page.locator('[data-system-map=ttc] .map-stage')).toHaveAttribute('data-raster-map-ready', 'true');
   const before = await page.evaluate(() => JSON.parse(localStorage.getItem('linewatch-dashboard-snapshot-v1:ttc')!).savedAt);
   await context.setOffline(true);
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('Offline');
+  await expect(connectionNotice(page)).toContainText('Offline');
   await page.reload();
   await expect(page.locator('.linewatch-shell')).toBeVisible();
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('Saved');
+  await expect(connectionNotice(page)).toContainText('Saved');
   await expect(page.locator('[data-system-map=ttc] .map-stage')).toHaveAttribute('data-raster-map-ready', 'true');
   if (!test.info().project.name.startsWith("mobile")) {
     await expect(page.locator(".mobile-service-sheet-recessed-badge")).toHaveText(/Cached/i);
@@ -47,7 +54,7 @@ test('saved dashboard reopens offline and recovers on reconnect', async ({ page,
   }
   await page.screenshot({path: `/tmp/linewatch-offline-${page.viewportSize()!.width}.png`});
   await context.setOffline(false);
-  await expect(page.locator('.dashboard-availability-notice')).toHaveCount(0);
+  await expect(connectionNotice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -56,11 +63,11 @@ test('backend outage on reload prefers a saved real snapshot to fixtures', async
   await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('linewatch-dashboard-snapshot-v1:ttc')))).toBe(true);
   await setStubMode(request, 'unavailable');
   await page.reload();
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('Saved');
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('Service may have changed');
+  await expect(connectionNotice(page)).toContainText('Saved');
+  await expect(connectionNotice(page)).toContainText('Service may have changed');
   await setStubMode(request, 'regional-live');
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.locator('.dashboard-availability-notice')).toHaveCount(0);
+  await expect(connectionNotice(page)).toHaveCount(0);
 });
 
 test('offline shell without a snapshot shows an unknown state and usable map', async ({ page, context }) => {
@@ -74,13 +81,13 @@ test('offline shell without a snapshot shows an unknown state and usable map', a
   await context.setOffline(true);
   await page.evaluate(() => { localStorage.removeItem('linewatch-dashboard-snapshot-v1:ttc'); localStorage.removeItem('linewatch-dashboard-snapshot-v1:regional'); });
   await page.reload();
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('No saved dashboard');
+  await expect(connectionNotice(page)).toContainText('No saved dashboard');
   await expect(page.locator('[data-system-map=ttc] .map-stage')).toHaveAttribute('data-raster-map-ready', 'true');
   await expect(page.locator('.asset-alert-path')).toHaveCount(0);
   await page.getByRole('group', {name: 'Select transit network'}).getByRole('button', {name:'GO/UP', exact:true}).click();
   await waitForNetworkTransition(page, 'regional');
   await expect(page.locator('[data-system-map=regional] .map-stage')).toHaveAttribute('data-raster-map-ready','true');
-  await expect(page.locator('.dashboard-availability-notice')).toContainText('No saved dashboard');
+  await expect(connectionNotice(page)).toContainText('No saved dashboard');
 });
 
  test('both networks retain independent snapshots through offline switching', async ({page, context}) => {
@@ -94,11 +101,11 @@ test('offline shell without a snapshot shows an unknown state and usable map', a
    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match('/offline')))).toBe(true);
    await context.setOffline(true);
    await page.reload();
-   await expect(page.locator('.dashboard-availability-notice')).toContainText('Saved');
+   await expect(connectionNotice(page)).toContainText('Saved');
    await selector.getByRole('button', {name:'GO/UP',exact:true}).click();
    await waitForNetworkTransition(page,'regional');
    await expect(page.locator('[data-system-map=regional] .map-stage')).toHaveAttribute('data-raster-map-ready','true');
-   await expect(page.locator('.dashboard-availability-notice')).toContainText('Saved');
+   await expect(connectionNotice(page)).toContainText('Saved');
    await selector.getByRole('button', {name:'TTC',exact:true}).click();
    await waitForNetworkTransition(page,'ttc');
    await expect(page.locator('[data-system-map=ttc] .map-stage')).toHaveAttribute('data-raster-map-ready','true');
@@ -121,7 +128,7 @@ test('installed launches open the cached start page rendered with current prefer
   await page.reload();
   await expect(page.locator('.linewatch-shell')).toBeVisible();
   await expect(page.locator('[data-system-map=ttc] .map-stage')).toHaveAttribute('data-raster-map-ready', 'true');
-  await expect(page.locator('.dashboard-availability-notice')).toHaveCount(0);
+  await expect(connectionNotice(page)).toHaveCount(0);
   expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0] instanceof PerformanceNavigationTiming
     && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).workerStart > 0)).toBe(true);
   expect(errors).toEqual([]);

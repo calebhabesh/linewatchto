@@ -1536,7 +1536,8 @@
     align-self: stretch;
     flex-shrink: 0;
     width: auto;
-    margin: 12px 16px 10.5px 16px;
+    /* 12px either side: the sidebar header above already ends in 10px. */
+    margin: 2px 16px 10.5px 16px;
   }
 
   .station-search-content { padding-top: 0; }

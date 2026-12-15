@@ -234,6 +234,19 @@ export const SEARCH_RETURN_LABELS: Record<string, string> = {
   feedback: "Leave Feedback",
 };
 
+/**
+ * The card's Back when it steps back through the impact trail: names the list
+ * the step returns to ("Back to Delays" after a hop to its planned advisory),
+ * or the map when the step returns to the map.
+ */
+export function impactStepBackLabel(context: ImpactNavigationContext | null): string {
+  const view = context?.origin.activeView;
+  if (!view || view === "map") return "Back to Map";
+  if (view === "search") return "Back to Search Results";
+  const label = SEARCH_RETURN_LABELS[view];
+  return label ? `Back to ${label}` : "Back";
+}
+
 /** `desktop`: the "more" destination is Settings in the desktop rail (More on phones). */
 export function searchReturnDestinationAndLabel(
   context: SearchReturnContext | null,

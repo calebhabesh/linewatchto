@@ -1,0 +1,65 @@
+name: Nightly browser sweep
+
+# Every browser spec, nightly. CI runs only the release gate's few suites, so
+# the rest (dashboard, line status, limited service, navigation, ...) drifted
+# out of date unnoticed: 52 failures had built up by 2026-12-14. This run never
+# deploys or blocks a deploy; a failure only reports. Screenshot baselines are
+# left out (playwright.config.ts), and the real-Chrome budget specs skip on CI.
+on:
+  schedule:
+    # 08:00 UTC, 3 AM in Toronto (4 AM in summer).
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-sweep
+  cancel-in-progress: true
+
+jobs:
+  sweep:
+    name: All browser specs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Build
+        run: npm --prefix frontend run build
+        env:
+          BACKEND_URL: http://127.0.0.1:4174
+          NEXT_PUBLIC_LINEWATCH_API_BASE_URL: http://127.0.0.1:4174
+          LINEWATCH_TEST_HARNESS: "true"
+
+      # desktop-chrome uses the runner's installed Google Chrome; mobile-chromium needs Chromium.
+      - name: Install Chromium
+        working-directory: frontend
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser specs
+        run: npm --prefix frontend run test:browser-sweep
+        env:
+          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
+
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-sweep-failures
+          path: /tmp/linewatch-playwright-test-results
+          if-no-files-found: ignore
+          retention-days: 7

@@ -26,6 +26,7 @@ flows, not repeat every data-shape or styling assertion from the fast suite.
 | Analytics | `npm --prefix frontend run test:analytics` | Reliability Analytics pages (`/ttc/analytics` and `/go-up/analytics`): date presets, clipping, charts, table views, drill-down, CSV export, offline/demo/error states, and responsive themes on desktop-chrome and mobile-chromium. Also in CI. |
 | Map budgets | `npm --prefix frontend run test:map-budgets` | Manual, local only (real Chrome on a display and GPU; skipped in CI). Plan 09's budgets for every System Map at 2560 × 1309 on heavy data: tile-memory warnings, frame p95, frames over 20 ms, long animation frames, drawing-layer area at rest and one camera commit per gesture, across a wheel burst, a released drag and a hover sweep; plus a phone pass at 4× CPU (station-tap INP, longest frame during a live refresh, layers during a pinch). `LINEWATCH_MAP_BUDGET_URL=http://localhost:3000` measures live data. Run after changing map layers, overlays, gestures or what a selection renders. |
 | Map zoom memory | `npm --prefix frontend run test:map-zoom-memory` | Manual, local only (real Chrome on a display and GPU; skipped in CI). Fast-zooms TTC and GO/UP at 2560 × 1309 with the alert chooser open and fails if Chrome logs too many `tile memory limits exceeded` warnings, the cause of page-wide flicker. Run after changing map layers, overlay effects, or zoom handling. |
+| Browser sweep | `npm --prefix frontend run test:browser-sweep` | Every browser spec on desktop-chrome and mobile-chromium except the screenshot baselines (real-Chrome budget specs skip on CI). Runs nightly in GitHub Actions (`.github/workflows/browser-sweep.yml`, 08:00 UTC, or by hand); it never deploys or blocks a deploy, it only reports. Most of these specs are in no CI gate, so a red sweep is the first sign one has gone stale. |
 | Full release gate | `npm --prefix frontend run test:release` | Consolidated release candidate verification: runs fast tests, all script tools, typecheck, lint, build, smoke, browser-compat, map-fit, map-interactions, offline, and lifecycle gates. |
 
 `test:fixtures` remains as a backwards-compatible alias for `test:fast`, and
@@ -49,6 +50,8 @@ pull request skips both jobs when that pull request already passed them with exa
 In an emergency, a pushed commit can skip them with a line reading exactly `[skip tests]` in its message
 ([production runbook](production-vps.md#emergency-deploy-without-tests)). Then
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.
+
+The nightly browser sweep runs everything else, so a spec outside those gates still fails within a day of the change that breaks it.
 
 The smoke suite stays intentionally small. Add a scenario only when its failure means
 the deployed dashboard is broadly unusable and the behavior is not already

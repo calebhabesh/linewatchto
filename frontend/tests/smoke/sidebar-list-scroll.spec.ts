@@ -1,6 +1,9 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { installDismissedTransientUi, setStubMode, stubUrl } from "./test-support";
 
+// The service worker would answer account reads before page.route sees them.
+test.use({ serviceWorkers: "block" });
+
 async function expectLastItemReachable(item: Locator) {
   // Scroll only user-scrollable ancestors. scrollIntoView can also move hidden
   // overflow containers and conceal the clipping bug this test guards against.
@@ -129,7 +132,7 @@ for (const network of ["ttc", "regional"] as const) {
     }
     if (network === "regional") {
       const overview = page.locator(isMobile ? ".mobile-status-content-scroll" : ".desktop-status-overview");
-      await overview.getByRole("button", { name: /Service Notices/ }).click();
+      await overview.getByRole("button", { name: /^Service Notices/ }).click();
       await expectLastItemReachable(page.getByText("Final notice details 3", { exact: true }));
       await page.getByRole("button", { name: /^Back/ }).first().click();
       await overview.getByRole("button", { name: /Accessibility Outages/ }).click();
@@ -137,7 +140,7 @@ for (const network of ["ttc", "regional"] as const) {
       await expect(outages).toBeVisible();
       await expectLastItemReachable(outages.locator("*").filter({ visible: true }).last());
       await outages.getByRole("button", { name: /Elevator Outages/ }).click();
-      const finalStation = outages.getByRole("button", { name: /Scroll station 7/ });
+      const finalStation = outages.getByRole("button", { name: /^Scroll station 7/ });
       await expectLastItemReachable(finalStation);
       await finalStation.click();
       const finalDetails = outages.locator("*").filter({ visible: true }).last();

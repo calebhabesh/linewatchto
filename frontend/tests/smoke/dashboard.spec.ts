@@ -25,6 +25,14 @@ async function openDashboardMenu(page: Page, isMobile = false) {
   }
 }
 
+/** Alert-toned cards draw one shared rim light in their --edge tone (card-elevation.css). */
+async function expectAlertEdge(card: Locator, tone: string) {
+  await expect.poll(() => card.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { tone: style.getPropertyValue("--edge").trim(), drawn: style.backgroundImage.includes("linear-gradient") };
+  })).toEqual({ tone, drawn: true });
+}
+
 type DesktopDestination =
   | "status" | "sign-in" | "stations" | "commutes" | "alert-history" | "more" | "source-status" | "analytics"
   | "accessibility-outages" | "surface-notices" | "announcements"
@@ -1504,7 +1512,8 @@ test("renders fresh Metrolinx impacts in regional mode", async ({ page, request,
   );
   // Hovering an overlap badge outlines its whole group (fad18679) instead of
   // marking each alert hovered.
-  const groupPreview = page.locator("[data-system-map=regional] .map-impact-preview-outline");
+  // The last badge's outline may still be fading out beside it.
+  const groupPreview = page.locator("[data-system-map=regional] .map-impact-preview-outline:not([data-map-preview-leaving])");
   await expect(groupPreview).toHaveAttribute("data-map-preview-impacts", /delay:regional-demo-delay/);
   await expect(groupPreview).toHaveAttribute("data-map-preview-impacts", /planned-closure:regional-demo-planned/);
   await expect(page.locator("#regional-dynamic-hover-layer .map-segment-hit-target")).toHaveCount(0);
@@ -2518,7 +2527,7 @@ test("alert submenus persist one per-device card or list preference", async ({ p
   await expect(firstCompactRow).toContainText("Updated:");
   const secondCompactRow = compactRows.nth(1);
   await expect(secondCompactRow).toContainText("Directions:");
-  await expect(firstCompactRow).toHaveCSS("border-left-color", "rgba(245, 158, 11, 0.85)");
+  await expectAlertEdge(firstCompactRow, "#f59e0b");
   await expect(firstCompactRow).toHaveCSS("border-left-width", cardEdgeWidth);
   await expect(firstCompactRow.locator(".compact-impact-list-item__facts")).toBeVisible();
   // Reduced speed zone rows align their Directions facts in column 2.
@@ -2531,7 +2540,7 @@ test("alert submenus persist one per-device card or list preference", async ({ p
   await openServiceCategory(page, isMobile, /Delay/);
   await expect(page.locator(".alert-stack")).toHaveClass(/is-list-view/);
   await expect(page.locator(".compact-impact-list-item").first()).toBeVisible();
-  await expect(page.locator(".compact-impact-list-item").first()).toHaveCSS("border-left-color", "rgba(254, 236, 65, 0.85)");
+  await expectAlertEdge(page.locator(".compact-impact-list-item").first(), "#feec41");
 
   await page.getByRole("button", { name: "Card view" }).click();
   await expect(page.locator(".alert-stack")).not.toHaveClass(/is-list-view/);
@@ -3795,7 +3804,7 @@ for (const sameIdProjection of [false, true]) {
     await expect(page.getByRole("heading", { name: "Suspensions" })).toBeVisible();
     const alertCard = page.locator(`[data-impact-card-id="${activeAlertId}"]`);
     for (const card of await page.locator(".alert-card").all()) {
-      await expect(card).toHaveCSS("border-left-color", "rgba(239, 68, 68, 0.85)");
+      await expectAlertEdge(card, "#ef4444");
     }
     await expect(alertCard.locator(".impact-card-badges").getByRole("button", { name: "View related planned advisory details" })).toBeVisible();
     await alertCard.screenshot({ path: testInfo.outputPath("active-alert-card.png") });
@@ -3805,7 +3814,7 @@ for (const sameIdProjection of [false, true]) {
     await expect(closureCard.getByText("Current Window", { exact: true })).toBeVisible();
     await closureCard.getByRole("button", { name: "View current impact", exact: true }).click();
     await page.getByRole("button", { name: "List view", exact: true }).click();
-    await expect(alertCard).toHaveCSS("border-left-color", "rgba(239, 68, 68, 0.85)");
+    await expectAlertEdge(alertCard, "#ef4444");
     await alertCard.getByText("Details", { exact: true }).click();
     await alertCard.getByRole("button", { name: "View related planned advisory details" }).click();
     await expect(page.getByRole("heading", { name: "Planned Advisories" })).toBeVisible();
@@ -3936,7 +3945,7 @@ test("shows a compact map hint when multiple alert types overlap", async ({ page
   await expect(overlapChooser.locator('[data-overlap-choice-kind="planned-closure"] .overlap-chooser-choice-date'))
     .toHaveText("Thu, Jul 23 – Fri, Jul 24, Nightly 11:00 PM – 2:00 AM");
   await expect(overlapChooser.locator(".overlap-chooser-choice-action")).toHaveCount(0);
-  await expect(overlapChooser.locator('[data-overlap-choice-kind="planned-closure"]').first()).toHaveCSS("border-left-width", "2px");
+  await expectAlertEdge(overlapChooser.locator('[data-overlap-choice-kind="planned-closure"]').first(), "#3b82f6");
   if (!isMobile) {
     await overlapChooser.locator('[data-overlap-choice-id="stub-alert-line-1"]').hover();
     const foregroundImpact = page.locator('.map-impact-hover-foreground[data-map-hover-owner="chooser:suspension:stub-alert-line-1"]').first();
@@ -4517,8 +4526,7 @@ test("global search opens a condensed alert result in its detailed card and mobi
 
   const result = page.getByRole("button", { name: /Delay: Line 4,.*Sheppard-Yonge to Don Mills/i });
   await expect(result).toBeVisible();
-  await expect(result).toHaveCSS("border-left-width", "2px");
-  await expect(result).toHaveCSS("border-left-color", "rgb(254, 236, 65)");
+  await expectAlertEdge(result, "#feec41");
   await expect(result.locator(".global-search-impact-badges")).toHaveCount(0);
   await result.click();
 

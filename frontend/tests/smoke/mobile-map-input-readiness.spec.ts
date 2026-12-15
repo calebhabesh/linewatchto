@@ -179,6 +179,8 @@ for (const network of ["ttc", "regional"] as const) {
       // A browser-generated click at the end of a drag must not become a tap.
       await badge.dispatchEvent("click", { detail: 1 });
       await expect(page.locator("[data-overlap-chooser]")).toHaveCount(0);
+      // A person's gap: Chromium sends no click for a touch within ~100 ms of the last release.
+      await page.waitForTimeout(300);
       await badge.tap();
       await expect(page.locator("[data-overlap-chooser]")).toBeVisible();
     });

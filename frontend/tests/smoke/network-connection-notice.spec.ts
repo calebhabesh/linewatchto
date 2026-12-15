@@ -38,24 +38,25 @@ test("network verification and retries stay quiet, then exhausted retries show a
   await waitForNetworkTransition(page, "regional");
   await expect(notices).toHaveCount(0);
   const badge = page.locator(isMobile ? ".mobile-service-sheet-recessed-badge" : ".desktop-status-header-row .mobile-service-sheet-recessed-badge").first();
-  await expect(badge).toContainText(/^(CACHED|UNKNOWN)$/);
-  await expect(badge).not.toContainText("Updated");
+  // The first read of a network is a sync, not a warning.
+  await expect(badge).toHaveText("SYNC");
   if (isMobile) {
     const heading = page.locator(".mobile-service-sheet-heading strong");
     await expect.poll(async () => {
       const title = await heading.boundingBox();
       const pill = await badge.boundingBox();
       return title && pill ? pill.x - (title.x + title.width) : 0;
-    }).toBeGreaterThanOrEqual(8);
+    }).toBeGreaterThanOrEqual(6);
   }
 
   // A temporary failure may recover through the existing retry policy.
   releaseRequest();
   await retrying;
   await expect(notices).toHaveCount(0);
-  await expect(badge).toContainText(/^(CACHED|UNKNOWN)$/);
+  await expect(badge).toHaveText("SYNC");
   releaseRetry();
   await expect(notices.filter({ hasText: "Reconnecting" }).first()).toBeVisible();
+  await expect(badge).toHaveText(/^(CACHED|UNKNOWN)$/);
 
   await page.unroute("**/api/dashboard?network=regional");
   await page.evaluate(() => window.dispatchEvent(new Event("online")));

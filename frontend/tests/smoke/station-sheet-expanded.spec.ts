@@ -40,18 +40,20 @@ for (const network of ["ttc", "regional"] as const) {
   });
 }
 
-test("TTC station labels activate on click without opening during pointerup", async ({ page, request, isMobile }) => {
+test("TTC station names open on release, not on press", async ({ page, request, isMobile }) => {
   test.skip(!isMobile);
   await installDismissedTransientUi(page);
   await setStubMode(request, "unavailable");
   await page.goto("/");
-  const label = page.locator(".station-label-hit-target").first();
+  await expect(page.locator('[data-network-map-layer="ttc"]')).toHaveAttribute("data-map-ready", "true");
+  const label = page.locator('.station-label-hit-target[data-station-label-id="finch"]');
   await expect(label).toBeAttached();
+  const sheet = page.locator(".station-detail-panel");
   for (let attempt = 0; attempt < 3; attempt++) {
-    await label.dispatchEvent("pointerup", { pointerType: "touch", button: 0 });
-    await expect(page.locator(".station-detail-panel")).toHaveCount(0);
-    await label.dispatchEvent("click", { detail: 1 });
-    const sheet = page.locator(".station-detail-panel");
+    const touch = { pointerType: "touch", pointerId: 45, button: 0, isPrimary: true };
+    await label.dispatchEvent("pointerdown", touch);
+    await expect(sheet).toHaveCount(0);
+    await label.dispatchEvent("pointerup", touch);
     await expect(sheet).toBeVisible();
     await sheet.getByRole("button", { name: "Close station details" }).click();
     await expect(sheet).toHaveCount(0);

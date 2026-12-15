@@ -149,13 +149,13 @@ test("saved commute preview leaves room around its route", async ({ page, isMobi
     await expect.poll(clearOfSidebar).toBeGreaterThanOrEqual(0);
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(sidebar).toHaveClass(/desktop-sidebar-container--collapsed/);
-    // With the sidebar out of the way, the toolbar and the chip both sit on the map's centre.
-    const offsetFromToolbar = async () => {
+    // With the sidebar out of the way, the chip sits on the map's centre.
+    const offsetFromCentre = async () => {
       const bannerBox = (await banner.boundingBox())!;
-      const toolbar = (await page.locator(".desktop-map-control-rail:visible").first().boundingBox())!;
-      return Math.abs(bannerBox.x + bannerBox.width / 2 - (toolbar.x + toolbar.width / 2));
+      const map = (await page.locator("[data-system-map=ttc] .system-map-viewport").boundingBox())!;
+      return Math.abs(bannerBox.x + bannerBox.width / 2 - (map.x + map.width / 2));
     };
-    await expect.poll(offsetFromToolbar).toBeLessThan(2);
+    await expect.poll(offsetFromCentre).toBeLessThan(2);
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   }
   const routeBounds = (await route.boundingBox())!;

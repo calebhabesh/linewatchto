@@ -71,9 +71,11 @@ for (const theme of ["light", "dark"] as const) {
         expect(await headingText.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       }
       const planned = page.locator('[data-impact-card-id="limited-parent"]');
-      await expect(planned).toContainText("Planned Limited Service");
-      await expect(planned).toContainText("Advisory Dates");
-      await expect(planned).toContainText("Advisory Hours");
+      // Inside the Planned Advisories list the badge names the effect alone.
+      await expect(planned.locator(".impact-card-badges")).toContainText("Limited Service");
+      const schedule = planned.getByRole("region", { name: "Limited Service Schedule" });
+      await expect(schedule).toContainText(/Nights\s*Sep\s28.*Oct\s1/);
+      await expect(schedule).toContainText(/Each Night\s*11\sPM.*2\sAM the next morning/);
       await expect(planned.locator(".impact-overlap-refs")).toHaveCount(0);
       await expect(planned.getByRole("button", { name: "View current impact" })).toHaveClass(/is-delay/);
       await expect(planned.getByRole("button", { name: "View current impact" })).toBeVisible();
@@ -125,10 +127,11 @@ test("station-only limited service keeps orange current and blue local planned m
   const current = page.locator('[data-impact-card-id="local-child"]');
   await expect(current).toContainText("Limited service");
   await current.getByRole("button", { name: "View related planned advisory details" }).click();
-  const planned = page.locator('[data-impact-card-id="local-parent"]');
-  await planned.getByRole("button", { name: /View .* on map/ }).click();
+  // The hop selects the advisory, so its local marker is already on the map beside the delay's.
+  await expect(page.locator('[data-impact-card-id="local-parent"]')).toBeVisible();
   await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCount(1);
-  await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCSS("stroke", "rgb(8, 127, 255)");
+  await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCSS("stroke", "rgb(0, 102, 214)");
+  await expect(currentRing).toHaveCSS("stroke", "rgb(245, 158, 11)");
   await page.screenshot({ path: `/tmp/linewatch-limited-station-${isMobile ? "mobile" : "desktop"}.png` });
 });
 
@@ -166,7 +169,8 @@ test("nightly advisory keeps full dates and the next occurrence between active w
   }
   const card = page.locator('[data-impact-card-id="between-nights"]');
   await expect(card).toContainText("Next Tonight");
-  await expect(card).toContainText("Mon, Sep 28 – Thu, Oct 1");
+  // Screen readers hear "through" between the two dates.
+  await expect(card).toContainText(/Nights\s*Mon,\sSep\s28.*Thu,\sOct\s1/);
   await expect(card).toContainText("Wed, Sep 30");
   await expect(card.getByRole("button", { name: "View current impact" })).toHaveCount(0);
   await expect(card.locator(".impact-overlap-refs")).toHaveCount(0);

@@ -163,9 +163,8 @@ export function NetworkMap({
   }, [onMapReady]);
   const reducedMotion = Boolean(props.reducedMotion);
   const revealIncomingView = useCallback(() => {
-    const still = reducedMotion || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-    setHandoff(current => !current || current.revealed ? current : still ? null : { ...current, revealed: true });
-  }, [reducedMotion]);
+    setHandoff(current => !current || current.revealed ? current : { ...current, revealed: true });
+  }, []);
 
   // Hold the old view until the new one has drawn: the Map View reports it
   // (onSettled); a System Map is ready once its network's layer is, with its
@@ -202,12 +201,20 @@ export function NetworkMap({
   useLayoutEffect(() => {
     if (!fading) return;
     const finish = () => setHandoff(current => current === fading ? null : current);
+    // With reduced motion the views swap without a fade, but not in the frame the
+    // held chrome is released: the System Map reframes for the toolbar's place on
+    // the next frame, which the Map View must still cover (as the fade's first
+    // frames do), or the map visibly jumps.
+    if (reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      let frame = window.requestAnimationFrame(() => { frame = window.requestAnimationFrame(finish); });
+      return () => window.cancelAnimationFrame(frame);
+    }
     const frames = fading.to === "geographic" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
     const faded = geographicLayerRef.current?.querySelectorAll(".geographic-network-map > :not(.map-control-rail)") ?? [];
     const animations = [...faded].map(element => element.animate(frames, { ...MAP_VIEW_CROSSFADE, fill: "both" }));
     void Promise.all(animations.map(animation => animation.finished)).then(finish, () => undefined);
     return () => animations.forEach(animation => animation.cancel());
-  }, [fading]);
+  }, [fading, reducedMotion]);
 
   const roleOf = (layerView: MapViewPreference) =>
     !handoff ? undefined : layerView === handoff.from ? "leaving" as const : handoff.revealed ? undefined : "entering" as const;

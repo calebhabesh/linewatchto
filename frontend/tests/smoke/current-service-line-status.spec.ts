@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { installDismissedTransientUi, setStubMode, stubUrl } from "./test-support";
 
+// The service worker would answer some API reads before page.route sees them.
+test.use({ serviceWorkers: "block" });
+
 for (const network of ["ttc", "regional"] as const) {
   for (const theme of ["light", "dark"] as const) {
     test(`${network} line conditions distinguish normal service in ${theme} mode`, async ({ page, request, isMobile }) => {
@@ -34,6 +37,12 @@ for (const network of ["ttc", "regional"] as const) {
         await route.fulfill({ response, json: payload });
       });
 
+      // Service Notices are counted among a GO/UP line's advisories; this is about its planned work.
+      if (network === "regional") await page.route("**/api/surface-notices?**", async (route) => {
+        const response = await request.get(`${stubUrl}/api/surface-notices?network=regional`);
+        await route.fulfill({ response, json: { ...await response.json(), notices: [] } });
+      });
+
       await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
       if (isMobile) await page.getByRole("button", { name: "Expand service sheet" }).click();
       const service = isMobile
@@ -48,11 +57,12 @@ for (const network of ["ttc", "regional"] as const) {
       await expect(affected).toBeVisible();
       await expect(affected.locator(".current-service-good-service-icon")).toHaveCount(0);
       await expect(service.locator(".line-service-advisory-count")).toHaveCount(network === "ttc" ? 1 : 0);
-      if (network === "ttc") await expect(affected.locator(".line-service-advisory-count")).toHaveText("1 Advisory");
+      // The count sits on the Other Advisories heading, under the line's row.
+      if (network === "ttc") await expect(service.locator(".line-service-advisory-summary:not(.upcoming-advisories-label)")).toHaveText("Other Advisories1 Advisory");
       await expect(service.getByText("Normal Service", { exact: true }).first()).toBeVisible();
       const textFits = await affected.evaluate((button) => {
         const bounds = button.getBoundingClientRect();
-        return [...button.querySelectorAll("strong, .line-service-advisory-count")].every((item) => {
+        return [...button.querySelectorAll("strong")].every((item) => {
           const rect = item.getBoundingClientRect();
           return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
         });
@@ -70,7 +80,7 @@ for (const network of ["ttc", "regional"] as const) {
   }
 }
 
-test("urgent line rows list upcoming advisories and speed zones without repeating a count", async ({ page, request, isMobile }) => {
+test("urgent line rows list upcoming advisories and speed zones, counting only the zones", async ({ page, request, isMobile }) => {
   await setStubMode(request, "seeded");
   await installDismissedTransientUi(page);
   await page.setViewportSize({ width: isMobile ? 360 : 1440, height: 900 });
@@ -103,8 +113,8 @@ test("urgent line rows list upcoming advisories and speed zones without repeatin
   await expect(upcoming).toBeVisible();
   await expect(upcoming).toContainText("In 5 Days");
   await expect(line.getByRole("button", { name: /1 Reduced Speed Zone/ })).toBeVisible();
-  // The pill already counts the speed zone; Other Advisories repeats no count.
-  await expect(line.locator(".line-service-advisory-count")).toHaveCount(0);
+  // Other Advisories counts its pills; the upcoming advisory has its own card.
+  await expect(line.locator(".line-service-advisory-count")).toHaveText("1 Advisory");
   const cardFits = await upcoming.evaluate((card) => {
     const bounds = card.getBoundingClientRect();
     return [...card.querySelectorAll("strong, .upcoming-advisory-countdown, .upcoming-advisory-span, .upcoming-advisory-line")].every((item) => {

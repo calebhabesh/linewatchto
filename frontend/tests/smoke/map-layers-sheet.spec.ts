@@ -128,8 +128,7 @@ test.describe("Phone Layers sheet", () => {
       }],
     ];
     for (const [name, close] of closers) {
-      await button(page).click();
-      await expect(sheet(page), name).toBeVisible();
+      await openSheet(page);
       await expect(sheet(page), `${name}: focus moves in`).toBeFocused();
       await close();
       await expect(sheet(page), name).toHaveCount(0);

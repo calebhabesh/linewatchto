@@ -168,6 +168,7 @@ import {
 import {
   type ImpactCategoryView,
   mobileInspectorBackTarget,
+  impactStepBackLabel,
   parseNavigationDeepLinks,
   replaceBrowserSearchParams,
 } from "../app/navigation-transitions";
@@ -2660,9 +2661,7 @@ export function LineWatchShell({
       ? commutePathPreview?.returnView === "alert-history" ? "Back to Alert History" : "Back to My Commutes"
       : desktopImpactIsMapFocused
       ? "Back to Map"
-      : impactBackContext?.origin.activeView === "search"
-        ? "Back to Search Results"
-        : impactBackContext?.origin.activeView === "alert-history" ? "Back to Alert History" : "Back to Map";
+      : impactStepBackLabel(impactBackContext);
 
   const handleSearchSelectStation = (stationId: string, networkId: NetworkId) => {
     if (searchClosingTimeoutRef.current) {
