@@ -4,7 +4,7 @@ import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } fr
 test.use({ serviceWorkers: "block" });
 
 for (const touchDelay of [0, 200]) {
-  test(`native launch pan stays responsive with ${touchDelay}ms before touch`, async ({ page, request, isMobile, browserName }) => {
+  test(`native launch pan stays responsive with ${touchDelay}ms before touch`, { tag: touchDelay > 0 ? "@frame-timing" : [] }, async ({ page, request, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== "chromium", "native Android Chromium input regression");
     await installDismissedTransientUi(page);
     await setStubMode(request, "regional-live");

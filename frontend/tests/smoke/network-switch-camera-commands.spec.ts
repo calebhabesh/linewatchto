@@ -40,7 +40,7 @@ test("zooming one network leaves the hidden network's camera alone", async ({ pa
   expect((await cameras(page)).regional).toBe(before.regional);
 });
 
-test("map controls pressed during a network switch move neither map", async ({ page, isMobile }) => {
+test("map controls pressed during a network switch move neither map", { tag: "@frame-timing" }, async ({ page, isMobile }) => {
   await page.goto("/");
   await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
   await networkSwitch(page, isMobile).getByRole("button", { name: "GO/UP", exact: true }).click();

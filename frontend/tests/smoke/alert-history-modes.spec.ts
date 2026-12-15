@@ -163,7 +163,7 @@ test.describe("Alert History modes", () => {
     await expect(cardView(page, LIVE_NOTICE.title)).toHaveText("View");
   });
 
-  test("a past notice's View frames its stops from a System Map with a Past Notice chip, and Back restores the history and the System Map", async ({ page, isMobile }) => {
+  test("a past notice's View frames its stops from a System Map with a Past Notice chip, and Back restores the history and the System Map", { tag: "@frame-timing" }, async ({ page, isMobile }) => {
     const past = "41 Keele: Detour via Sheppard";
     await start(page, { mapView: "diagram", modes: { ttc: "surface" } });
     await page.goto("/");

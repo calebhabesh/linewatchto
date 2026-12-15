@@ -3,7 +3,7 @@ import { installDismissedTransientUi, setStubMode } from "./test-support";
 
 test.use({ serviceWorkers: "block" });
 
-test("the first GO/UP transition matches the return to TTC after idle preparation", async ({ page, request, isMobile, browserName }) => {
+test("the first GO/UP transition matches the return to TTC after idle preparation", { tag: "@frame-timing" }, async ({ page, request, isMobile, browserName }) => {
   test.skip(!isMobile || browserName !== "chromium", "mobile Chromium timing regression");
   await installDismissedTransientUi(page);
   await setStubMode(request, "regional-live");

@@ -3821,7 +3821,7 @@ for (const sameIdProjection of [false, true]) {
   });
 }
 
-test("shows a compact map hint when multiple alert types overlap", async ({ page, request, isMobile }) => {
+test("shows a compact map hint when multiple alert types overlap", { tag: "@frame-timing" }, async ({ page, request, isMobile }) => {
   await setStubMode(request, "seeded");
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");

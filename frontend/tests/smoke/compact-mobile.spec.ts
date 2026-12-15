@@ -450,7 +450,7 @@ test("fixed mobile pinch zoom keeps one stable camera surface across both networ
   await exerciseFixedPinch("regional");
 });
 
-test("rotated mobile pinch zoom keeps one oriented map camera across both networks", async ({ page, request, isMobile }) => {
+test("rotated mobile pinch zoom keeps one oriented map camera across both networks", { tag: "@frame-timing" }, async ({ page, request, isMobile }) => {
   test.skip(!isMobile, "rotated camera coverage runs in the touch-device project");
 
   await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });

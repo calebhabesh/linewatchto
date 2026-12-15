@@ -68,7 +68,7 @@ test.describe("System Map and Map View switch", () => {
     await expect(layer(page, "diagram").locator("[data-network-map-layer=ttc]")).toHaveAttribute("data-map-ready", "true");
   });
 
-  test("a drawn map stays on screen throughout, in both directions", async ({ page }) => {
+  test("a drawn map stays on screen throughout, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
     await recordFrames(page);
     for (const view of ["geographic", "diagram"] as const) {
       await page.evaluate(() => { window.__mapViewFrames!.length = 0; });
@@ -294,7 +294,7 @@ test.describe("System Map and Map View switch", () => {
       }
     }
 
-    test("an alert stays framed as the maps change, in both directions", async ({ page }) => {
+    test("an alert stays framed as the maps change, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
       await selectAlert(page);
       const framed = await page.locator("[data-system-map=ttc] .map-stage").evaluate((stage) => getComputedStyle(stage).transform);
 
@@ -315,7 +315,7 @@ test.describe("System Map and Map View switch", () => {
       numbers(reframed).forEach((value, index) => expect(Math.abs(value - numbers(framed)[index])).toBeLessThan(2));
     });
 
-    test("the selection pulses on without the fast flash, in both directions", async ({ page }) => {
+    test("the selection pulses on without the fast flash, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
       await selectAlert(page);
       await switchView(page, "geographic");
       const frames = await switchView(page, "diagram");
@@ -330,7 +330,7 @@ test.describe("System Map and Map View switch", () => {
     });
 
     for (const view of ["diagram", "geographic"] as const) {
-      test(`viewing an alert that is already framed flashes at once (${view})`, async ({ page }) => {
+      test(`viewing an alert that is already framed flashes at once (${view})`, { tag: "@frame-timing" }, async ({ page }) => {
         await selectAlert(page);
         if (view === "geographic") await switchView(page, "geographic");
         const button = viewAlert(page, alertId);
@@ -409,7 +409,7 @@ test.describe("System Map and Map View switch", () => {
       expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
     });
 
-    test("a station stays framed as the maps change, in both directions", async ({ page }) => {
+    test("a station stays framed as the maps change, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
       await page.goto(`${previewUrl}&network=ttc&station=finch`);
       await expect(page.locator(".station-detail-panel")).toBeVisible();
       await expect(page.locator("[data-system-map=ttc] [data-map-selected-station-id=finch]")).toBeAttached();
@@ -428,7 +428,7 @@ test.describe("System Map and Map View switch", () => {
       expectSystemMapInPlace(await switchView(page, "diagram"));
     });
 
-    test("a GO/UP alert stays framed as the maps change, in both directions", async ({ page, request }) => {
+    test("a GO/UP alert stays framed as the maps change, in both directions", { tag: "@frame-timing" }, async ({ page, request }) => {
       await setStubMode(request, "regional-live");
       await page.locator(".desktop-sidebar-container .network-btn-regional").first().click();
       await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", "regional");
@@ -441,7 +441,7 @@ test.describe("System Map and Map View switch", () => {
       expectSystemMapInPlace(await switchView(page, "diagram"));
     });
 
-    test("a surface stop left open comes back framed on the Map View", async ({ page }) => {
+    test("a surface stop left open comes back framed on the Map View", { tag: "@frame-timing" }, async ({ page }) => {
       await page.goto(`${previewUrl}&stop=465`);
       await settled(page, "geographic");
       await expect(page.locator("[data-surface-stop-panel]")).toBeVisible();

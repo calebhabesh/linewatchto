@@ -717,7 +717,7 @@ for (const network of MAPS) {
         await expect(selectedEmphasis(page)).toHaveCount(0);
       });
 
-      test("a drag released while moving glides on, then ends the gesture", async ({ page }) => {
+      test("a drag released while moving glides on, then ends the gesture", { tag: "@frame-timing" }, async ({ page }) => {
         await openMap(page, network);
         await fling(page, await blankPoint(page, network));
         const released = await camera(page, network);
@@ -893,7 +893,7 @@ for (const network of MAPS) {
         }
       });
 
-      test("a commute's View Alert pans, fades the alert in over its route, then flashes, with no jump", async ({ page }) => {
+      test("a commute's View Alert pans, fades the alert in over its route, then flashes, with no jump", { tag: "@frame-timing" }, async ({ page }) => {
         // The alert jumped above the route in one frame, then waited for its flash.
         const id = network === "ttc" ? "stub-alert-line-1" : "regional-demo-lw-corridor-delay";
         const commute = await withMapCommute(page, network, [{ id, lineId: "regional-lw", title: "Delay" }]);

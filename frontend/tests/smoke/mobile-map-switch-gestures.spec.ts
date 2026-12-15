@@ -88,7 +88,7 @@ for (const { gesture, cpuRate } of [
   { gesture: "pan", cpuRate: 4 },
   { gesture: "pinch", cpuRate: 4 },
 ] as const) {
-  test(`GO/UP accepts a ${gesture} immediately after switching at ${cpuRate}x CPU slowdown`, async ({ page, request, isMobile, browserName }) => {
+  test(`GO/UP accepts a ${gesture} immediately after switching at ${cpuRate}x CPU slowdown`, { tag: cpuRate > 1 ? "@frame-timing" : [] }, async ({ page, request, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== "chromium", "native touch injection requires mobile Chromium");
     const cpuSession = await page.context().newCDPSession(page);
     if (cpuRate > 1) {

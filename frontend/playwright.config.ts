@@ -11,6 +11,10 @@ export default defineConfig({
   testIgnore: process.env.LINEWATCH_BROWSER_SWEEP
     ? /(visual-baselines|desktop-visual-acceptance|opaque-surfaces)\.spec\.ts$/
     : undefined,
+  // It also leaves out tests tagged @frame-timing: frame-by-frame fades, mid-gesture
+  // cameras and CPU-throttled input that GitHub's GPU-less runners draw too slowly
+  // for. They run locally and in their own suites; see docs/testing.md.
+  grepInvert: process.env.LINEWATCH_BROWSER_SWEEP ? /@frame-timing/ : undefined,
   outputDir: "/tmp/linewatch-playwright-test-results",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
