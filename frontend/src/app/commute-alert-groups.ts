@@ -225,3 +225,53 @@ export function commuteAlertGroups(
   }
   return { groups, laterTrips: planned.slice(SHOWN), folds };
 }
+
+/** The line that opens planned-work boxes past the first two (CommuteAlerts). */
+export const LATER_TRIPS_FOLD = "later-trips";
+
+/**
+ * Where a direction lists an alert: the folds to open to show its row, outermost first (none when it
+ * shows as is), and whether it is with alerts that miss the trips. Null when the direction does not list it.
+ */
+export function commuteAlertRowPlace(
+  leg: Pick<AccountCommuteLeg, "impact" | "nextTrip" | "firstAffectedTrips">,
+  impactId: string,
+  now: number = Date.now(),
+): { folds: string[]; missesTrips: boolean } | null {
+  const { groups, laterTrips, folds } = commuteAlertGroups(leg, now);
+  const lists = (rows: readonly CommuteAlertRow[]) => rows.some((row) => row.impact.id === impactId);
+  const inBox = (box: CommuteAlertGroup, outer: string[]) => (
+    lists(box.shown) ? { folds: outer, missesTrips: box.tone === "quiet" }
+      : lists(box.more) ? { folds: [...outer, box.key], missesTrips: box.tone === "quiet" }
+        : null
+  );
+  for (const box of groups) {
+    const place = inBox(box, []);
+    if (place) return place;
+  }
+  for (const box of laterTrips) {
+    const place = inBox(box, [LATER_TRIPS_FOLD]);
+    if (place) return place;
+  }
+  const fold = folds.find((entry) => lists(entry.rows));
+  return fold ? { folds: [fold.key], missesTrips: true } : null;
+}
+
+/**
+ * The direction to show an alert in when its alert card opens the commute: the one on screen if it
+ * lists the alert where it meets the trips, else the first that does, else the first that lists it at
+ * all (the one on screen first). With the folds to open there; null when no direction lists it.
+ */
+export function commuteAlertTarget<LegId extends string>(
+  legs: readonly (Pick<AccountCommuteLeg, "impact" | "nextTrip" | "firstAffectedTrips"> & { id: LegId })[],
+  impactId: string,
+  shownLegId: LegId,
+  now: number = Date.now(),
+): { legId: LegId; folds: string[] } | null {
+  const ordered = [...legs].sort((a, b) => Number(b.id === shownLegId) - Number(a.id === shownLegId));
+  const places = ordered
+    .map((leg) => ({ legId: leg.id, place: commuteAlertRowPlace(leg, impactId, now) }))
+    .filter((entry) => entry.place !== null);
+  const best = places.find((entry) => !entry.place!.missesTrips) ?? places[0];
+  return best ? { legId: best.legId, folds: best.place!.folds } : null;
+}

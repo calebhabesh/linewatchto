@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Check, Info, Navigation, Plus, Rows3, Search } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import type { AccountState } from "../app/auth-data.ts";
@@ -45,6 +45,7 @@ import {
 } from "../app/commute-notification-edit-model.ts";
 import type { NetworkId } from "../app/regional-data.ts";
 import { defaultCommuteLegId } from "../app/commute-leg-status.ts";
+import { commuteAlertTarget } from "../app/commute-alert-groups.ts";
 import type { StationSummary } from "../app/station-data.ts";
 import { MOBILE_VIEWPORT_QUERY } from "../hooks/useMobilePerformanceMode";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
@@ -95,6 +96,11 @@ interface Props {
   viewedPathPreviewNetworkId?: NetworkId | null;
   focusedCommuteId?: string | null;
   onFocusedCommuteIdChange?: (id: string | null) => void;
+  /**
+   * The alert whose card opened My Commutes ("Affects Work Commute"): its commute's card shows the
+   * direction listing it, opens the folds over its row and marks the row. A new object each time.
+   */
+  alertTarget?: { commuteId: string; impactId: string } | null;
   onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId, networkId?: NetworkId) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
   onViewLineNotice: (notice: AccountLineNotice) => void;
@@ -142,6 +148,7 @@ export function SavedCommutesPanel({
   viewedPathPreviewNetworkId,
   focusedCommuteId: propFocusedCommuteId,
   onFocusedCommuteIdChange,
+  alertTarget = null,
   onViewPath,
   onViewImpactOnPath,
   onViewLineNotice,
@@ -267,6 +274,24 @@ export function SavedCommutesPanel({
       setInternalSelectedLegIds(updater);
     }
   };
+
+  // Once per arrival from an alert card: show its row, then the rider's own choices stand.
+  const appliedAlertTargetRef = useRef<typeof alertTarget>(null);
+  useLayoutEffect(() => {
+    if (!alertTarget || appliedAlertTargetRef.current === alertTarget) return;
+    const commute = accountCommutes.find((candidate) => candidate.id === alertTarget.commuteId);
+    if (!commute) return;
+    appliedAlertTargetRef.current = alertTarget;
+    const shownLegId = legIdFor(commute);
+    const target = commuteAlertTarget(commuteLegsForCommute(commute), alertTarget.impactId, shownLegId);
+    if (!target) return;
+    // Applied before the first paint of the arrival, like a notification's destination.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (target.legId !== shownLegId) setSelectedLegIds((current) => ({ ...current, [commute.id]: target.legId }));
+    for (const fold of target.folds) {
+      if (!isAlertFoldOpen(commute.id, target.legId, fold)) handleToggleAlertFold(commute.id, target.legId, fold, true);
+    }
+  });
 
   const handleToggleLeg = (
     commuteId: string,
@@ -492,6 +517,11 @@ export function SavedCommutesPanel({
         block: "center",
         behavior: "auto",
       });
+      // The alert whose card opened this one, when a tall card centred leaves it out of view.
+      card.querySelector<HTMLElement>(".commute-alert-row.is-target")?.scrollIntoView({
+        block: "nearest",
+        behavior: "auto",
+      });
       return true;
     };
 
@@ -512,7 +542,7 @@ export function SavedCommutesPanel({
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       if (postAnimationTimeoutId !== undefined) window.clearTimeout(postAnimationTimeoutId);
     };
-  }, [activeView, focusedCommuteId, viewedCommuteId, listedCommutesKey]);
+  }, [activeView, alertTarget, focusedCommuteId, viewedCommuteId, listedCommutesKey]);
 
   useEffect(() => {
     if (!deletingCommuteId || !window.matchMedia(MOBILE_VIEWPORT_QUERY).matches) return;
@@ -1130,6 +1160,7 @@ export function SavedCommutesPanel({
                         onViewImpactOnPath={handleViewImpactOnPath}
                         lineNotices={lineNotices}
                         onViewLineNotice={handleViewLineNotice}
+                        targetImpactId={alertTarget?.commuteId === commute.id ? alertTarget.impactId : null}
                         stopsExpanded={expandedCommuteId === commute.id}
                         onToggleStops={(id) => setExpandedCommuteId((current) => (current === id ? null : id))}
                         isAlertFoldOpen={isAlertFoldOpen}

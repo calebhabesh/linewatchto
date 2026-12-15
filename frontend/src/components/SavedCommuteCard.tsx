@@ -535,6 +535,8 @@ export interface SavedCommuteCardProps {
   /** The GO/UP lines' notices; each direction shows those of the lines it rides. */
   lineNotices?: readonly AccountLineNotice[];
   onViewLineNotice: (commute: AccountSavedCommute, notice: AccountLineNotice) => void;
+  /** The alert whose card opened this commute ("Affects Work Commute"): its row is marked. */
+  targetImpactId?: string | null;
   stopsExpanded: boolean;
   onToggleStops: (commuteId: string) => void;
   /** Each direction's folded alerts are open or closed on their own (`fold`, from CommuteAlerts). */
@@ -567,6 +569,7 @@ export function SavedCommuteCard({
   onViewImpactOnPath,
   lineNotices,
   onViewLineNotice,
+  targetImpactId = null,
   stopsExpanded,
   onToggleStops,
   isAlertFoldOpen,
@@ -751,6 +754,7 @@ export function SavedCommuteCard({
                 onToggleFold={(fold, isOpen) => onToggleAlertFold(commute.id, leg.id, fold, isOpen)}
                 onView={(impact) => onViewImpactOnPath(commute, leg.id, impact)}
                 lineNotices={lineNotices}
+                targetImpactId={targetImpactId}
                 onViewLineNotice={(notice) => onViewLineNotice(commute, notice)}
               />
             </>

@@ -12,7 +12,8 @@ import { commuteDisplayName } from "../app/upcoming-advisory-preview";
  */
 export type AffectedCommutesValue = {
   commutesFor: (impactId: string) => ImpactCommute[];
-  openCommute: (commuteId: string) => void;
+  /** Opens the commute with the impact's row marked. */
+  openCommute: (commuteId: string, impactId: string) => void;
 };
 
 export const AffectedCommutesContext = createContext<AffectedCommutesValue | null>(null);
@@ -21,7 +22,7 @@ export const AffectedCommutesContext = createContext<AffectedCommutesValue | nul
  * An alert card's link to each saved commute its impact lies on: a muted amber
  * fill (apart from the cards' red "in effect" and blue planned colours), My
  * Commutes' green icon, the commute's name in white, and an arrow. Pressing it opens that
- * commute in My Commutes ("May Affect …" for an alert on now that may still be
+ * commute in My Commutes with this alert's row marked ("May Affect …" for an alert on now that may still be
  * on for its next trip). One that misses a commute's trips follows, in neutral
  * grey: "Work Commute · Outside Trip Times".
  */
@@ -39,7 +40,7 @@ export function AffectedCommuteLinks({ impactId }: { impactId: string }) {
           className={`affected-commute-link${commute.outsideTripTimes ? " affected-commute-link--outside" : ""}`}
           onClick={(event) => {
             event.stopPropagation();
-            context.openCommute(commute.id);
+            context.openCommute(commute.id, impactId);
           }}
           aria-label={commute.outsideTripTimes
             ? `On ${commuteDisplayName(commute.label)}, outside its trip times: open it in My Commutes`

@@ -4,7 +4,7 @@
  * A direction's alerts under its trip time (CommuteAlerts): the stack and its seam (.commute-alerts),
  * one box per way its alerts stand against the rider's trips (.commute-alert-group, tone-danger,
  * tone-warning, tone-maybe, tone-quiet), its rows (.commute-alert-rows,
- * .commute-alert-row, .commute-alert-icon, .commute-alert-text, .commute-alert-title,
+ * .commute-alert-row, .commute-alert-row.is-target for the alert whose card opened it, .commute-alert-icon, .commute-alert-text, .commute-alert-title,
  * .commute-alert-scope, .commute-alert-place, .commute-alert-view, .commute-alert-facts,
  * .commute-alert-fact-extra for a word narrow cards drop, .commute-alert-detail), the lines that open what is folded away
  * (.commute-alert-fold, .commute-alert-fold-label), and the line shown with no box
@@ -137,22 +137,24 @@
 
 /* Alerts in a box are parted by an engraved groove (a dark line over a highlight), so the card's own
    tapered seams still mark only its sections. */
-.commute-alert-rows > .commute-alert-row + .commute-alert-row {
+.commute-alert-rows > .commute-alert-row + .commute-alert-row,
+.commute-alert-fold.is-more .commute-alert-rows > .commute-alert-row:first-child {
   background: linear-gradient(180deg, var(--alert-groove-dark) 0 1px, var(--alert-groove-light) 1px 2px) top / 100% 2px no-repeat;
   padding-top: 12px;
 }
 
-.commute-alert-rows {
+.commute-alert-rows,
+.commute-alert-fold.is-more {
   --alert-groove-dark: rgba(15, 23, 42, 0.13);
   --alert-groove-light: rgba(255, 255, 255, 0.95);
 }
 
-.dark .commute-alert-rows {
+.dark :is(.commute-alert-rows, .commute-alert-fold.is-more) {
   --alert-groove-dark: rgba(0, 0, 0, 0.6);
   --alert-groove-light: rgba(255, 255, 255, 0.075);
 }
 
-.high-contrast .commute-alert-rows {
+.high-contrast :is(.commute-alert-rows, .commute-alert-fold.is-more) {
   --alert-groove-dark: rgba(255, 255, 255, 0.6);
   --alert-groove-light: transparent;
 }
@@ -162,6 +164,69 @@
   column-gap: 8px;
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+
+/* The alert whose card opened this commute ("Affects Work Commute"): selection blue, as a selected alert
+   card, over the row's whole slot, from box edge to box edge and from the groove over it to the groove
+   under it. Where no groove parts it, the slot ends at the box's heading or its edge; the box clips it
+   to its round corners. It fades in once and then stays still. */
+.commute-alert-row.is-target {
+  isolation: isolate;
+  position: relative;
+  scroll-margin: 16px;
+}
+
+.commute-alert-group:has(.commute-alert-row.is-target) {
+  overflow: clip;
+}
+
+.commute-alert-row.is-target::before {
+  --target-shade: rgba(191, 219, 254, 0.8);
+  animation: commute-alert-target-in 420ms ease-out 120ms both;
+  background: var(--target-shade);
+  bottom: -10px;
+  content: "";
+  left: -11px;
+  pointer-events: none;
+  position: absolute;
+  right: -11px;
+  top: -6px;
+  z-index: -1;
+}
+
+.dark .commute-alert-row.is-target::before {
+  --target-shade: rgba(30, 58, 138, 0.85);
+}
+
+.high-contrast .commute-alert-row.is-target::before {
+  --target-shade: #172554;
+}
+
+/* Under a groove (its 2px stay visible). */
+.commute-alert-rows > .commute-alert-row + .commute-alert-row.is-target::before,
+.commute-alert-fold.is-more .commute-alert-rows > .commute-alert-row.is-target:first-child::before {
+  top: 2px;
+}
+
+/* First in a box with no heading: a folded box of alerts that miss the trips. */
+.commute-alert-group > .commute-alert-rows:first-child > .commute-alert-row.is-target:first-child::before {
+  top: -9px;
+}
+
+@keyframes commute-alert-target-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.motion-paused .commute-alert-row.is-target::before {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commute-alert-row.is-target::before {
+    animation: none;
+  }
 }
 
 .commute-alert-icon {
@@ -400,10 +465,15 @@
   margin-bottom: 8px;
 }
 
-/* In a box: level with its rows' text. The wrapper hides overflow while it opens, so it gets room at
-   the sides for a focused button's ring. */
+/* In a box, the "3 More …" line is an entry of the list: a groove over it, as over each row, and, open,
+   one over the first row it shows, so what it opens reads as the rest of the same list. The groove sits
+   as far from the line's text as from a row's (its 24px leaves 4px over the text). Level with the rows'
+   text. The wrapper hides overflow while it opens, so it gets the box's own padding at the sides: room
+   for a focused button's ring and a marked row's shade. */
 .commute-alert-fold.is-more {
-  margin: 6px 0 -4px;
+  background: linear-gradient(180deg, var(--alert-groove-dark) 0 1px, var(--alert-groove-light) 1px 2px) top / 100% 2px no-repeat;
+  margin: 10px 0 -4px;
+  padding-top: 8px;
 }
 
 .commute-alert-fold.is-more > summary {
@@ -415,12 +485,12 @@
 }
 
 .commute-alert-fold.is-more > .saved-commute-impact-content-wrapper {
-  margin-inline: -6px;
-  padding-inline: 6px;
+  margin-inline: -11px;
+  padding-inline: 11px;
 }
 
 .commute-alert-fold.is-more .commute-alert-rows {
-  padding: 8px 0 4px;
+  padding: 6px 0 4px;
 }
 
 .commute-alert-fold > .saved-commute-impact-content-wrapper {

@@ -9,9 +9,29 @@ import { MAP_SELECTION_INTRO_MS } from "../components/map-overlays/selection-int
 // Shared across panels: the badge that swaps between a planned advisory and its
 // current impact moves the selection to another panel, and the outgoing and
 // incoming panels can both be mounted during the view transition. Every panel
-// reuses the decision made for the same selection object.
+// reuses the decision made for the same selection object, and the glow's start:
+// a selection glows once, when it is made. A panel mounted again with it (Back
+// from a view it opened, such as My Commutes from "Affects Work Commute") picks
+// up a glow still running and never starts a finished one again.
+type SelectionGlow = { skip: boolean; startTime: number | null };
 let pendingSkipGlow: NonNullable<ImpactSelection> | null = null;
-let lastSelectionGlow: { selection: NonNullable<ImpactSelection>; skipGlow: boolean } | null = null;
+const selectionGlows = new WeakMap<NonNullable<ImpactSelection>, SelectionGlow>();
+
+function glowFor(selection: NonNullable<ImpactSelection>): SelectionGlow {
+  const skipRequested = pendingSkipGlow?.kind === selection.kind && pendingSkipGlow.id === selection.id;
+  let glow = selectionGlows.get(selection);
+  if (!glow || skipRequested) {
+    pendingSkipGlow = null;
+    glow = { skip: skipRequested, startTime: glow?.startTime ?? null };
+    selectionGlows.set(selection, glow);
+  }
+  return glow;
+}
+
+function timelineNow(): number {
+  const now = document.timeline?.currentTime;
+  return typeof now === "number" ? now : performance.now();
+}
 
 /** Call before selecting from an in-card badge: the card swaps in place, so it should not glow. */
 export function skipNextImpactCardGlow(selection: NonNullable<ImpactSelection>) {
@@ -23,13 +43,11 @@ export function useScrollSelectedImpactCard(
   kind: ImpactKind,
 ) {
   useEffect(() => {
-    if (!selection) {
-      lastSelectionGlow = null;
-      return;
-    }
+    if (!selection) return;
     const isMatch = selection.kind === kind ||
       (kind === "suspension" && selection.kind === "planned-closure");
     if (!isMatch) return;
+    const glow = glowFor(selection);
 
     let highlightTimeout: number | undefined;
     let cancelIntroWait: (() => void) | undefined;
@@ -40,25 +58,31 @@ export function useScrollSelectedImpactCard(
 
     // The glow pulses with the map's flash when the map flashes this
     // selection: its animation takes the flash's start time, so both run on
-    // one clock however late this runs.
+    // one clock however late this runs. Its start is kept with the selection,
+    // so a card mounted again joins the same glow or, once it has ended, stays
+    // still: the selected card's blue already marks it.
     const highlightCard = (flashStartTime: number | null) => {
       const card = selectedCard();
       if (!card) return;
 
+      const now = timelineNow();
+      if (glow.startTime === null) {
+        glow.startTime = flashStartTime !== null && now - flashStartTime < MAP_SELECTION_INTRO_MS
+          ? flashStartTime
+          : now;
+      }
+      // Negative while the flash is still to come.
+      const elapsedMs = now - glow.startTime;
+      if (elapsedMs >= MAP_SELECTION_INTRO_MS) return;
+
       card.classList.remove("highlight-active-card");
       void card.offsetWidth;
       card.classList.add("highlight-active-card");
-      let elapsedMs = 0;
-      if (flashStartTime !== null && typeof card.getAnimations === "function") {
-        const now = document.timeline?.currentTime;
-        const glow = card.getAnimations({ subtree: true }).find((animation) => (
-          (animation as CSSAnimation).animationName === "selection-card-glow"
+      if (elapsedMs !== 0 && typeof card.getAnimations === "function") {
+        const animation = card.getAnimations({ subtree: true }).find((candidate) => (
+          (candidate as CSSAnimation).animationName === "selection-card-glow"
         ));
-        if (glow && typeof now === "number" && now - flashStartTime < MAP_SELECTION_INTRO_MS) {
-          glow.startTime = flashStartTime;
-          // Negative while the flash is still to come.
-          elapsedMs = now - flashStartTime;
-        }
+        if (animation) animation.startTime = glow.startTime;
       }
       highlightTimeout = window.setTimeout(() => {
         card.classList.remove("highlight-active-card");
@@ -89,12 +113,8 @@ export function useScrollSelectedImpactCard(
       });
     };
 
-    if (lastSelectionGlow?.selection !== selection) {
-      const skipGlow = pendingSkipGlow?.kind === selection.kind && pendingSkipGlow.id === selection.id;
-      pendingSkipGlow = null;
-      lastSelectionGlow = { selection, skipGlow };
-    }
-    if (!lastSelectionGlow.skipGlow) {
+    const glowEnded = glow.startTime !== null && timelineNow() - glow.startTime >= MAP_SELECTION_INTRO_MS;
+    if (!glow.skip && !glowEnded) {
       cancelIntroWait = whenMapSelectionIntroStarts(selection, highlightCard);
     }
 
