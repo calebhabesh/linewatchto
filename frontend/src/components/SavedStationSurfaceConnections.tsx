@@ -96,7 +96,7 @@ export function SavedStationSurfaceConnections({
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
       >
-        <Bus size={15} aria-hidden="true" />
+        <Bus size={16} aria-hidden="true" />
         <span>Surface Connections</span>
         <span className="saved-station-board-count">{rows.length}</span>
         <ChevronDown className="saved-station-surface-chevron" size={15} aria-hidden="true" />

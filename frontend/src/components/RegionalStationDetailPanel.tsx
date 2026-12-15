@@ -741,7 +741,7 @@ export function RegionalStationDetailPanel({
               >
                 <div className="station-subsection-header flex items-center gap-2.5">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
-                  <ConciergeBell size={14} className="shrink-0 text-slate-700 dark:text-white" aria-hidden="true" />
+                  <ConciergeBell size={14} className="mx-[3px] shrink-0 text-slate-700 dark:text-white" aria-hidden="true" />
                   <h4 className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-white">
                     Services and Amenities
                   </h4>
@@ -1505,7 +1505,7 @@ export function RegionalStationDetailPanel({
                       width={20}
                       height={20}
                       aria-hidden="true"
-                      className="w-5 h-5 shrink-0"
+                      className="h-[20px] w-[20px] shrink-0"
                     />
                     <span className="min-w-0 truncate">Accessibility Outages</span>
                     <span
