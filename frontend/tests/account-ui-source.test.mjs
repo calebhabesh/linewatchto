@@ -387,6 +387,8 @@ describe("account UI source", () => {
     // Create Account leads; Sign In follows as the outlined secondary, tinted on hover only where hover exists.
     assert.match(promptActionsSource, /className="saved-commute-signup-btn"[\s\S]*?Create Account[\s\S]*?className="account-prompt-signin"[\s\S]*?Sign In/);
     assert.match(globalCss, /@media \(hover: hover\)\s*\{[^}]*button\.account-prompt-signin:hover/);
+    // Create Account's darker green is hover-only too, so a tap doesn't leave a phone's button tinted.
+    assert.match(globalCss, /@media \(hover: hover\)\s*\{[^}]*button\.saved-commute-signup-btn:hover:not\(:disabled\)\s*\{\s*background: rgb\(5, 150, 105\)/);
     for (const source of [savedCommutesSource, myStationsSource, notificationSettingsSource]) {
       assert.match(source, /<AccountPromptActions\s+googleSignInAvailable=\{googleSignInAvailable\}/);
     }
