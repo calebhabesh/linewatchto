@@ -144,7 +144,7 @@ Sept.-Nov. 2026, near-duplicates dropped, with every correct reading listed.
 every running section the classifier reads cleanly (which overrules a reading) closes
 what the graded answer closes. `RegionalEffectAuthorityTest` files every case under
 each Metrolinx train category and applies every possible reading: none may show an
-effect its grade does not accept. Add a case, graded by hand from the notice's own
+effect its grade does not accept, nor shrink an accepted place to one it does not. Add a case, graded by hand from the notice's own
 words, for every misread notice; when it fails, teach `RegionalRailImpact` the wording.
 
 The live run needs a Gemini key, so it is opt-in and never runs in CI:

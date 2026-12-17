@@ -24,19 +24,20 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 - A running clause claims a section only when its ends are exactly two clear station groups on the notice's one line; otherwise the [model reading](go-up-model-readings.md) decides. An end naming alternatives ("Old Elm/Mount Joy") reaches the farther stop.
 - One event projects one impact covering every section, following segment connectivity so a branch is never inside a section passing it. Its location names every section in cards, push, and commutes.
 - "No train service on <route name>" closes the whole route.
+- No service at a line's end closes the section from it to the first station served.
 - A delay of one train (one listed trip number, or a timed trip in the title) is never a station list or a whole-line impact. Its remaining listed stops and where the notice says it is late or holding bound one span (without listed stops, that place and the trip's destination), labelled one way in the trip's direction. Its terminals alone never bound it, and naming no place makes it an advisory.
 - `wholeLine` marks notices naming no stations or every stop, not one train's unless it states a service gap. A whole-line notice is one way only when it says that direction is disrupted, names no trip, and mentions no other.
 
 ## Planned work and windows
 
-- Provenance is decided once, when normalized, and stored: planned work is `planned-closure`, an incident `suspension`. Metrolinx links no notices, so the text decides: posted an hour or more ahead or, unless it describes an incident, a construction or maintenance cause, "planned", "this weekend", or dates in the title.
+- Provenance is decided once, when normalized, and stored: planned work is `planned-closure`, an incident `suspension`. The text decides: posted an hour or more ahead or, unless it describes an incident, a construction or maintenance cause, "planned", "this weekend", or dates in the title.
 - Planned work in effect stays a planned advisory and is a current closure with severity `planned` sharing its id (`activeNow`); an incident is only a suspension, an advisory until it starts. A day-of copy links to the one overlapping ahead-announced closure on its line containing its places (`relatedPlannedClosureId`), none if several, is no advisory of its own, and hides or merges nothing.
-- Stated dates are service days, never midnight bounds. A stated return time ends the window that last day, commute matching counts the day, and cards say service, not regular service, resumes then: such notices go on to adjust it. Regular service resuming is claimed only when no other closure or delay on the line is under way at that end or starts that day, its own day-of copies aside. The posted period (`source-period`) claims nothing.
+- Stated dates are service days, never midnight bounds. A stated return time ends the window that last day, commute matching counts the day, and cards say service, not regular service, resumes then. Regular service resuming is claimed only when no other closure or delay on the line is under way at that end or starts that day, its own day-of copies aside. The posted period (`source-period`) claims nothing.
 - An undated notice saying "this weekend" covers that publication week's Saturday and Sunday. Stated dates win, but weekdays the body dates after the titled weekend are separate clauses.
 
 ## Copies and restatements
 
-- An exact republication under a new notice ID is one event with every record: same lines, trips, effect, scope, title, body, period, span, and impacts, with listed stops equal or absent on one side. The event keeps the lowest notice ID, so a copy is never a new event. Differing wording or listed stops stay separate.
+- An exact republication under a new notice ID is one event with every record: same lines, trips, effect, scope, title, body, period, span, and impacts, with listed stops equal or absent on one side. The event keeps the lowest notice ID. Differing wording or listed stops stay separate.
 - One title and body on the same lines and trips is one event whatever its category (`SAME_TEXT`). The most severe copy leads. Windows known to be apart, or different listed stops, stay separate.
 - A later line notice restating an earlier one folds into the earliest, which keeps its ID and content. Both need the same lines, trips, effect, scope, span, and period, and compatible stops; the later one may add no window, station, replacement service, or delay. Titles must match, unless both windows come from stated dates and neither title marks `Update`, `Final`, or `Resolved`.
 - A station-list copy folds into the line notice with the same line, effect, title, and period when its stops lie in one of that notice's sections.
@@ -47,7 +48,7 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 - A resolution title (`Final`, `Resolved`, `Service resumes`) under a new notice ID completes the incident only when the body reports resolution and states no closure; it then leaves impacts, overlays, commutes, and push, staying in Service Notices. Stated delays make it an advisory. Wording alone, an expired window, or leaving the feed never restores service.
 - A notice one feed drops stands in while another feed lists it; an event with nothing listed is held 5 minutes from its newest sighting, unless it or a listed notice on its lines reports resolution.
-- An undated delay or closure of one timed trip named in its title ends at the latest with that trip: Metrolinx leaves a rolling end.
+- An undated delay or closure of one timed trip named in its title ends at the latest with that trip.
 
 ## Categories and timetables
 

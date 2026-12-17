@@ -269,15 +269,82 @@ class RegionalAlertExtractionPolicyTest {
             assertThat(impact.start()).isEqualTo(START);
         });
 
-        // Model-chosen listed stations replace a wrong deterministic span.
+        // Listed stations the words name as passed replace a wrong deterministic span.
         RegionalAlertClassification listed = RegionalAlertExtractionPolicy.refine(
-            classification("no-service", "segment-span", List.of("union", "weston"), List.of(), null),
+            classification("no-service", "segment-span", List.of("union", "weston"), List.of(), null,
+                "UP Express trains will not stop at Bloor GO."),
             new RegionalAlertExtraction("no-service", "listed-stations", List.of(), List.of("bloor"), "none",
                 List.of(), null, "high"), "m");
         assertThat(listed.scope()).isEqualTo("listed-stations");
         assertThat(listed.spanStationIds()).isEmpty();
         assertThat(listed.impacts()).singleElement()
             .satisfies(impact -> assertThat(impact.stationIds()).containsExactly("bloor"));
+    }
+
+    /**
+     * A smaller place lowers the effect for every rider outside it, so a reading narrows the classifier's only where
+     * the words bound it. Dec. 15: "UP Express service is not running to or from Union Station" was read as Union only.
+     */
+    @Test
+    void aReadingNarrowsAPlaceOnlyWhereTheWordsBoundIt() {
+        String unbounded = "UP Express service is not running to or from Union Station due to unplanned track work.";
+        RegionalAlertClassification wholeLine = classification("no-service", "corridor", List.of("union", "pearson-airport"),
+            List.of(), "go-bus", unbounded);
+        RegionalAlertExtractionPolicy.Refinement union = RegionalAlertExtractionPolicy.decide(wholeLine,
+            new RegionalAlertExtraction("no-service", "listed-stations", List.of(), List.of("union"), "go-bus",
+                List.of(), null, "high"), "m");
+        assertThat(union.classification()).isSameAs(wholeLine);
+        assertThat(union.overruled()).isEqualTo(new RegionalAlertExtractionPolicy.Overruled(
+            RegionalAlertExtractionPolicy.Overruled.PLACE_UNBOUNDED, "whole line", "listed union"));
+
+        // A section is no narrower bound: "not running to or from Union" does not say trains reach Bloor.
+        RegionalAlertExtractionPolicy.Refinement section = RegionalAlertExtractionPolicy.decide(wholeLine,
+            extraction("no-service", "segment-span", "union", "bloor", "go-bus", "high", List.of()), "m");
+        assertThat(section.classification()).isSameAs(wholeLine);
+        assertThat(section.overruled().rule()).isEqualTo(RegionalAlertExtractionPolicy.Overruled.PLACE_UNBOUNDED);
+
+        // Nor are stations the track between them: a ring at Weston and Pearson leaves their section open.
+        RegionalAlertClassification between = classification("no-service", "segment-span", List.of("weston", "pearson-airport"),
+            List.of(), null, "No UP Express service between Weston GO and Pearson Airport.");
+        assertThat(RegionalAlertExtractionPolicy.decide(between, new RegionalAlertExtraction("no-service", "listed-stations",
+            List.of(), List.of("weston", "pearson-airport"), "none", List.of(), null, "high"), "m").overruled().rule())
+            .isEqualTo(RegionalAlertExtractionPolicy.Overruled.PLACE_UNBOUNDED);
+
+        // "Between X and Y" in the words bounds the section the reading gives.
+        RegionalAlertClassification stated = classification("no-service", "corridor", List.of("union", "pearson-airport"),
+            List.of(), "go-bus", "No UP Express service between Union Station and Bloor GO. GO buses replace trains.");
+        RegionalAlertExtractionPolicy.Refinement bounded = RegionalAlertExtractionPolicy.decide(stated,
+            extraction("no-service", "segment-span", "union", "bloor", "go-bus", "high", List.of()), "m");
+        assertThat(bounded.overruled()).isNull();
+        assertThat(bounded.classification().scope()).isEqualTo("segment-span");
+        assertThat(bounded.classification().spanStationIds()).containsExactly("union", "bloor");
+
+        // So do the sections a closure says trains still run beside: the reading closed the rest of the line.
+        RegionalAlertExtractionPolicy.Refinement running = RegionalAlertExtractionPolicy.decide(wholeLine,
+            new RegionalAlertExtraction("no-service", "segment-span", List.of("union", "bloor"), List.of(), "go-bus",
+                List.of(), null, "high", List.of("bloor", "pearson-airport")), "m");
+        assertThat(running.overruled()).isNull();
+        assertThat(running.classification().spanStationIds()).containsExactly("union", "bloor");
+
+        // A closure the reading found where the classifier saw a delay is not spread over the delay's place.
+        RegionalAlertClassification delay = classification("delay", "corridor", List.of("union", "pearson-airport"),
+            List.of(), null, "Expect delays. UP Express trains may proceed as far as Weston GO.");
+        RegionalAlertExtractionPolicy.Refinement raised = RegionalAlertExtractionPolicy.decide(delay,
+            extraction("no-service", "segment-span", "weston", "pearson-airport", "none", "high", List.of()), "m");
+        assertThat(raised.overruled()).isNull();
+        assertThat(raised.classification().spanStationIds()).containsExactly("weston", "pearson-airport");
+
+        // One late train is not late everywhere its trip runs (go-532043), so a reading may place it.
+        RegionalAlertClassification oneTrain = classification("delay", "segment-span", List.of("union", "pearson-airport"),
+            List.of(), null, "The train is delayed 12 minutes.", List.of("9231"));
+        assertThat(RegionalAlertExtractionPolicy.decide(oneTrain,
+            extraction("delay", "segment-span", "union", "weston", "none", "high", List.of()), "m")
+            .classification().spanStationIds()).containsExactly("union", "weston");
+
+        // With no place of the classifier's to narrow, the reading decides.
+        RegionalAlertClassification unplaced = classification("no-service", "unknown", List.of(), List.of(), null, unbounded);
+        assertThat(RegionalAlertExtractionPolicy.decide(unplaced, new RegionalAlertExtraction("no-service", "listed-stations",
+            List.of(), List.of("union"), "none", List.of(), null, "high"), "m").overruled()).isNull();
     }
 
     @Test
@@ -476,11 +543,24 @@ class RegionalAlertExtractionPolicyTest {
     private static RegionalAlertClassification classification(
         String effect, String scope, List<String> span, List<String> stations, String replacement
     ) {
+        return classification(effect, scope, span, stations, replacement, "GO buses replace UP Express trains.");
+    }
+
+    private static RegionalAlertClassification classification(
+        String effect, String scope, List<String> span, List<String> stations, String replacement, String description
+    ) {
+        return classification(effect, scope, span, stations, replacement, description, List.of());
+    }
+
+    private static RegionalAlertClassification classification(
+        String effect, String scope, List<String> span, List<String> stations, String replacement, String description,
+        List<String> tripNumbers
+    ) {
         List<String> impactStations = "segment-span".equals(scope) ? span : stations;
         return new RegionalAlertClassification("up-1",
             List.of(new RegionalAlertClassification.SourceReference("go-service-alerts", "M1")),
-            List.of("regional-up"), List.of(), "planned", effect, null, scope, "construction", replacement, null,
-            "Weekend service adjustments", "GO buses replace UP Express trains.", START, END, "text-date-range",
+            List.of("regional-up"), tripNumbers, "planned", effect, null, scope, "construction", replacement, null,
+            "Weekend service adjustments", description, START, END, "text-date-range",
             START, END, START.minusDays(1), stations, span, Map.of(), Map.of("title", List.of("go-service-alerts:M1")),
             "{}", List.of(new RegionalAlertClassification.Impact("window-0", effect, scope, impactStations,
                 START, END, "text-date-range", "explicit service window", null)));

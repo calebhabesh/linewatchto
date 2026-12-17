@@ -101,6 +101,43 @@ final class RegionalSpans {
         return List.copyOf(closed);
     }
 
+    /**
+     * Closed stations at an end of the line as the end sections they make, as span pairs: trains cannot pass
+     * their terminus, so "no service at Union" means the line ends short of Union, at the first station still
+     * served. A run of closed stations from the end closes the track to the first station not listed. Empty
+     * unless every listed station lies in such a run, so stations elsewhere on the line stay closures at those
+     * stations.
+     */
+    static List<String> endSections(RegionalNetworkCatalog.Route route, List<String> listed) {
+        if (listed.isEmpty()) return List.of();
+        java.util.Map<String, List<String>> neighbours = new java.util.LinkedHashMap<>();
+        for (RegionalNetworkCatalog.Segment segment : RegionalNetworkCatalog.segments()) {
+            if (!route.id().equals(segment.lineId())) continue;
+            neighbours.computeIfAbsent(segment.stationAId(), ignored -> new ArrayList<>()).add(segment.stationBId());
+            neighbours.computeIfAbsent(segment.stationBId(), ignored -> new ArrayList<>()).add(segment.stationAId());
+        }
+        java.util.Set<String> covered = new java.util.HashSet<>();
+        List<List<String>> sections = new ArrayList<>();
+        for (String end : route.stationIds()) {
+            if (neighbours.getOrDefault(end, List.of()).size() != 1 || !listed.contains(end) || covered.contains(end)) continue;
+            String previous = null;
+            String current = end;
+            covered.add(end);
+            while (true) {
+                String from = previous;
+                List<String> next = neighbours.get(current).stream().filter(station -> !station.equals(from)).toList();
+                if (next.size() != 1) break;
+                previous = current;
+                current = next.getFirst();
+                if (!listed.contains(current) || neighbours.get(current).size() > 2) break;
+                covered.add(current);
+            }
+            if (!current.equals(end)) sections.add(List.of(end, current));
+        }
+        if (sections.isEmpty() || !covered.containsAll(listed)) return List.of();
+        return normalize(List.of(route.id()), sections);
+    }
+
     /** Segments of every section on the line, in route order. */
     static List<String> segmentIds(String lineId, List<String> span) {
         List<String> ids = new ArrayList<>();

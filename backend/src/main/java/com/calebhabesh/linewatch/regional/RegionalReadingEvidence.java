@@ -29,6 +29,8 @@ final class RegionalReadingEvidence {
     private static final Pattern SENTENCE = Pattern.compile("(?<!\\bSt)\\.(?=\\s*[A-Z])|[;!?\\n]");
     private static final Pattern CLOSED = Pattern.compile("\\b(?:no|not|replace|replaces|replaced|replacing|closed|closure"
         + "|suspended|cancelled|canceled|unable|bypass|bypasses|bypassing|without)\\b");
+    /** "between X and Y": the words naming each end, so a station named elsewhere in the sentence bounds nothing. */
+    private static final Pattern BETWEEN = Pattern.compile("\\bbetween ((?:[\\p{L}\\p{N}']+ ){1,6}?)and ((?:[\\p{L}\\p{N}']+(?: |$)){1,6})");
     private static final Pattern THIS_STATION = Pattern.compile("\\b(?:this|your) station\\b");
     /** Names riders and Metrolinx use besides the catalog name. */
     private static final Map<String, List<String>> ALIASES = Map.of(
@@ -109,6 +111,26 @@ final class RegionalReadingEvidence {
                     return named.isEmpty() ? namesLine(sentence, line) : named.equals(ends);
                 });
             }).orElse(false));
+    }
+
+    /**
+     * Whether the notice bounds each section itself: a sentence that states the effect names its ends as "between X
+     * and Y" ("No GO train service between Aldershot GO and Hamilton GO Centre", "delays between
+     * Bramalea and Brampton"). A closing sentence must also say trains do not run, so "trains will run between
+     * Union and Aurora only" bounds where they run, not a closure.
+     */
+    static boolean boundsSections(String title, String description, List<String> lineIds, String effect, List<String> span) {
+        List<List<String>> pairs = RegionalSpans.pairs(span);
+        List<String> stating = "no-service".equals(effect)
+            ? RegionalRailImpact.closingSentences(title, description).stream().filter(CLOSED.asPredicate()).toList()
+            : "delay".equals(effect) ? RegionalRailImpact.delaySentences(title, description) : List.of();
+        return !pairs.isEmpty() && pairs.stream().allMatch(pair -> stating.stream().anyMatch(sentence ->
+            BETWEEN.matcher(sentence).results().anyMatch(between -> {
+                String from = between.group(1);
+                String to = between.group(2);
+                return names(from, pair.getFirst(), lineIds) && names(to, pair.getLast(), lineIds)
+                    || names(from, pair.getLast(), lineIds) && names(to, pair.getFirst(), lineIds);
+            })));
     }
 
     /**

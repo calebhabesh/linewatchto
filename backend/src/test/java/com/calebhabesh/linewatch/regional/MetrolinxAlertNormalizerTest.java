@@ -70,6 +70,34 @@ class MetrolinxAlertNormalizerTest {
         });
     }
 
+    /** "No service at Union" means UP trains end at Bloor: the end section is closed, not a ring at Union. */
+    @Test
+    void noServiceAtALinesEndClosesItsEndSection() throws Exception {
+        MetrolinxFetchedRecord union = upAlert("up-union", """
+            {
+              "id":"up-union",
+              "is_deleted":false,
+              "alert":{
+                "active_period":[{"start":1785261600,"end":1785265200}],
+                "effect":"NO_SERVICE",
+                "header_text":{"translation":[{"text":"UP Express service modified","language":"en"}]},
+                "description_text":{"translation":[{"text":"There is no UP Express service at Union Station.","language":"en"}]},
+                "informed_entity":[{"stop_id":"UN"}]
+              }
+            }
+            """);
+
+        assertThat(normalizer.normalize(new MetrolinxFeed(OffsetDateTime.parse("2026-07-28T18:12:32Z"), List.of(union),
+            java.util.Map.of(MetrolinxSourceSystem.UP_GTFS_ALERTS, true))))
+            .singleElement().satisfies(alert -> {
+                assertThat(RegionalAlertProjection.at(alert, CLOCK.instant()).impactKind()).isEqualTo("suspension");
+                // Bloor still has trains to Pearson, so the alert does not name it as closed.
+                assertThat(alert.stationIds()).containsExactly("union");
+                assertThat(alert.affectedSegmentIds()).containsExactly("segment-up-union-bloor");
+                assertThat(RegionalStationSpan.describe(alert).displayLocation()).isEqualTo("Union");
+            });
+    }
+
     @Test
     void normalizesDedicatedUpFeedAndSuppressesExpiredEntities() throws Exception {
         MetrolinxFetchedRecord active = upAlert("up-active", """
