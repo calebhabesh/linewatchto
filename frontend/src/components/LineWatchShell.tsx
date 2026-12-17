@@ -19,6 +19,13 @@ const DelaysPanel = preloadablePanel(() => import("./DelaysPanel").then((mod) =>
 const ReducedSpeedZonesPanel = preloadablePanel(() => import("./ReducedSpeedZonesPanel").then((mod) => mod.ReducedSpeedZonesPanel));
 const PlannedClosuresPanel = preloadablePanel(() => import("./PlannedClosuresPanel").then((mod) => mod.PlannedClosuresPanel));
 const LineImpactsPanel = preloadablePanel(() => import("./LineImpactsPanel").then((mod) => mod.LineImpactsPanel));
+/** The impact lists the rail, Status and the map open, by view. */
+const IMPACT_LIST_PANELS = {
+  alerts: ActiveAlertsPanel,
+  delays: DelaysPanel,
+  "reduced-speed-zones": ReducedSpeedZonesPanel,
+  closures: PlannedClosuresPanel,
+};
 const SavedCommutesPanel = preloadablePanel(() => import("./SavedCommutesPanel").then((mod) => mod.SavedCommutesPanel));
 import {
   persistedExpandedImpactDisclosures,
@@ -2521,6 +2528,18 @@ export function LineWatchShell({
     }
   };
 
+  // Every impact list, and a line's panel of them, selects, returns and closes the same way.
+  const impactPanelProps = {
+    selection,
+    onSelectImpact: handleMapSelectImpact,
+    onSelectRelatedImpact: handleRelatedImpact,
+    onReturnToMap: handleReturnImpactToMap,
+    returnToMapLabel: impactReturnLabel,
+    onBack: handleSubmenuBack,
+    onClose: handleClosePanel,
+    onFocusMap: handleFocusMapFromPanel,
+  };
+
   const renderPanelContent = () => {
     switch (activeView) {
       case "status":
@@ -2544,77 +2563,23 @@ export function LineWatchShell({
             key={`line-impacts-${lineImpactLaunch.lineId}-${lineImpactLaunch.requestId}`}
             lineId={lineImpactLaunch.lineId}
             initialCategory={lineImpactLaunch.category}
-            selection={selection}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectRelatedImpact={handleRelatedImpact}
-            onReturnToMap={handleReturnImpactToMap}
-            returnToMapLabel={impactReturnLabel}
-            onBack={handleSubmenuBack}
-            onClose={handleClosePanel}
-            onFocusMap={handleFocusMapFromPanel}
+            {...impactPanelProps}
             tapNotice={lineImpactTapNotice?.lineId === lineImpactLaunch.lineId ? lineImpactTapNotice.notice : null}
           />
         ) : null;
       case "alerts":
-        return (
-          <ActiveAlertsPanel
-            key={`alerts-${impactListLaunch.requestId}`}
-            selection={selection}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectRelatedImpact={handleRelatedImpact}
-            onReturnToMap={handleReturnImpactToMap}
-            returnToMapLabel={impactReturnLabel}
-            onBack={handleSubmenuBack}
-            onClose={handleClosePanel}
-            onFocusMap={handleFocusMapFromPanel}
-            initialLineId={impactListLaunch.lineId}
-          />
-        );
       case "delays":
-        return (
-          <DelaysPanel
-            key={`delays-${impactListLaunch.requestId}`}
-            selection={selection}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectRelatedImpact={handleRelatedImpact}
-            onReturnToMap={handleReturnImpactToMap}
-            returnToMapLabel={impactReturnLabel}
-            onBack={handleSubmenuBack}
-            onClose={handleClosePanel}
-            onFocusMap={handleFocusMapFromPanel}
-            initialLineId={impactListLaunch.lineId}
-          />
-        );
       case "reduced-speed-zones":
+      case "closures": {
+        const ImpactListPanel = IMPACT_LIST_PANELS[activeView];
         return (
-          <ReducedSpeedZonesPanel
-            key={`reduced-speed-zones-${impactListLaunch.requestId}`}
-            selection={selection}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectRelatedImpact={handleRelatedImpact}
-            onReturnToMap={handleReturnImpactToMap}
-            returnToMapLabel={impactReturnLabel}
-            onBack={handleSubmenuBack}
-            onClose={handleClosePanel}
-            onFocusMap={handleFocusMapFromPanel}
+          <ImpactListPanel
+            key={`${activeView}-${impactListLaunch.requestId}`}
+            {...impactPanelProps}
             initialLineId={impactListLaunch.lineId}
           />
         );
-      case "closures":
-        return (
-          <PlannedClosuresPanel
-            key={`closures-${impactListLaunch.requestId}`}
-            selection={selection}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectRelatedImpact={handleRelatedImpact}
-            onReturnToMap={handleReturnImpactToMap}
-            returnToMapLabel={impactReturnLabel}
-            onBack={handleSubmenuBack}
-            onClose={handleClosePanel}
-            onFocusMap={handleFocusMapFromPanel}
-            initialLineId={impactListLaunch.lineId}
-          />
-        );
+      }
       case "commutes":
         return (
           <SavedCommutesPanel
