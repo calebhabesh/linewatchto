@@ -9,14 +9,17 @@ on:
   workflow_dispatch:
 
 jobs:
-  # A merged pull request already ran Backend and Frontend on the same files, so main only builds its
-  # images. A pushed commit with a line reading exactly "[skip tests]" in its message skips them too:
-  # an emergency lane, which still publishes, rehearses on staging and waits for risky-release approval.
-  # A direct push, a difference or a failed lookup leaves `skip` empty and runs both here.
+  # Says whether Backend and Frontend can be skipped. On a pull request, when only Markdown changed and
+  # the tests that read it pass here; GitHub counts the skipped jobs as passed for main's merge rule.
+  # On main, when the merged pull request already ran both on the same files, or only Markdown changed
+  # since a main that passed; main then only builds its images. A pushed commit with a line reading
+  # exactly "[skip tests]" in its message skips them too: an emergency lane, which still publishes,
+  # rehearses on staging and waits for risky-release approval.
+  # Anything else, a failed lookup included, leaves `skip` empty and runs both.
   # It never fails the run: a failed CI run on main would block the deploy.
   tested:
-    name: Already tested
-    if: github.event_name == 'push'
+    name: Check whether tests can be skipped
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
@@ -31,29 +34,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Look for the pull request's CI run
+      - name: Look at the changed files and earlier CI runs
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
+          PULL_BASE: ${{ github.event.pull_request.base.ref }}
+          PULL_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          bash .github/scripts/ci-already-tested.sh "$GITHUB_SHA" "$BEFORE" | tee "$RUNNER_TEMP/tested"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            bash .github/scripts/ci-docs-only.sh "$PULL_BASE" "$PULL_HEAD" | tee "$RUNNER_TEMP/tested"
+          else
+            bash .github/scripts/ci-already-tested.sh "$GITHUB_SHA" "$BEFORE" | tee "$RUNNER_TEMP/tested"
+          fi
           cat "$RUNNER_TEMP/tested" >> "$GITHUB_OUTPUT"
           run="$(sed -n 's/^run=//p' "$RUNNER_TEMP/tested")"
           reason="$(sed -n 's/^reason=//p' "$RUNNER_TEMP/tested")"
           skip="$(sed -n 's/^skip=//p' "$RUNNER_TEMP/tested")"
           if [[ "$skip" == true && -n "$run" ]]; then
             echo "Tests skipped: $reason ([run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run))." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$skip" == true && "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo "Tests skipped: $reason." >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$skip" == true ]]; then
             echo "::warning title=Tests skipped::$reason. Backend and Frontend did not run for this release."
             echo "**Tests skipped:** $reason. Backend and Frontend did not run for this release." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Tests run on main: $reason." >> "$GITHUB_STEP_SUMMARY"
+            echo "Tests run: $reason." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # `tested` is skipped on pull requests and manual runs, so both jobs always run there.
+  # `tested` is skipped on manual runs, so both jobs always run there.
   backend:
     name: Backend
     needs: tested
