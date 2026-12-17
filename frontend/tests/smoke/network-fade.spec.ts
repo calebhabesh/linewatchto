@@ -5,7 +5,8 @@ type MapFadeSample = { target: string; duration: number; started: number; networ
 declare global { interface Window {
   __linewatchMapFadeProbe?: MapFadeSample[];
   __linewatchPauseMapFadeIn?: boolean;
-  __linewatchTogglePaints?: { requested: string; displayed: string | undefined; delay: number }[];
+  __linewatchTogglePaints?: { requested: string; displayed: string | undefined; started: number; delay: number }[];
+  __linewatchGliderTransitions?: number;
   __linewatchPhysicalToggleTap?: (x: number, y: number) => Promise<void>;
   __linewatchPhysicalToggleHover?: (x: number, y: number) => Promise<void>;
   __linewatchToggleHoverStarted?: number;
@@ -50,6 +51,15 @@ test.describe('network artwork fades', () => {
       localStorage.setItem('linewatch-map-view-v1', 'diagram');
       window.__linewatchMapFadeProbe = [];
       window.__linewatchTogglePaints = [];
+      window.__linewatchGliderTransitions = 0;
+      document.addEventListener('transitionrun', event => {
+        if (event.propertyName === 'transform'
+          && event.target instanceof HTMLElement
+          && event.target.classList.contains('network-selector-glider')
+          && parseFloat(getComputedStyle(event.target).transitionDuration) > 0) {
+          window.__linewatchGliderTransitions = (window.__linewatchGliderTransitions ?? 0) + 1;
+        }
+      }, true);
       document.addEventListener('pointerover', event => {
         const button = event.target instanceof Element ? event.target.closest('.network-selector-btn') : null;
         if (button && !(event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) {
@@ -63,7 +73,7 @@ test.describe('network artwork fades', () => {
         const selector = button.closest<HTMLElement>('.network-selector')!;
         const started = performance.now();
         requestAnimationFrame(() => window.__linewatchTogglePaints!.push({ requested,
-          displayed: selector.dataset.network, delay: performance.now() - started }));
+          displayed: selector.dataset.network, started, delay: performance.now() - started }));
       }, true);
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (keyframes, options) {
@@ -93,17 +103,12 @@ test.describe('network artwork fades', () => {
     }
     const ttcStations = await page.locator('[data-system-map=ttc] .map-stage .station-hit-target').count();
     expect(ttcStations).toBeGreaterThan(0);
-    const taps: number[] = [];
     for (const network of ['regional', 'ttc', 'regional', 'ttc']) {
-      taps.push(await page.evaluate(() => performance.now()));
+      await page.evaluate(() => { window.__linewatchGliderTransitions = 0; });
       await networkButton(page, isMobile, network).click();
       await expect(page.locator('.network-selector:visible').first()).toHaveAttribute('data-network', network);
       await expect(page.locator('.network-switch-notice')).toHaveCount(0);
-      expect(await page.locator('.network-selector:visible').first().locator('.network-selector-glider').evaluate(element =>
-        element.getAnimations().some(animation => animation.effect instanceof KeyframeEffect
-          && Number(animation.effect.getComputedTiming().duration) > 0
-          && animation.effect.getKeyframes().some(frame => frame.transform !== undefined)),
-      )).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__linewatchGliderTransitions ?? 0)).toBeGreaterThan(0);
       await settled(page, network);
       await expect(activeDiagram(page, network)).toBeVisible();
       const other = activeDiagram(page, network === 'ttc' ? 'regional' : 'ttc');
@@ -124,13 +129,14 @@ test.describe('network artwork fades', () => {
     expect(fades).toHaveLength(8);
     expect(fades.every(fade => fade.target === 'artwork')).toBe(true);
     expect(fades.map(fade => fade.duration)).toEqual([100, 150, 100, 150, 100, 150, 100, 150]);
+    expect(togglePaints).toHaveLength(4);
     for (let index = 0; index < fades.length; index += 2) {
-      expect(fades[index].started - taps[index / 2]).toBeLessThan(250);
+      // Measure from the browser's click timestamp rather than before Playwright's click IPC.
+      expect(fades[index].started - togglePaints[index / 2].started).toBeLessThan(250);
       // Allow headless rendering variance while catching the previous delayed handoff.
       expect(fades[index + 1].started - fades[index].started).toBeLessThan(250);
     }
     expect(fades.every(fade => fade.keyframes.every(frame => frame.transform === undefined))).toBe(true);
-    expect(togglePaints).toHaveLength(4);
     expect(togglePaints.every(paint => paint.requested === paint.displayed && paint.delay < 100)).toBe(true);
   });
 
@@ -191,7 +197,7 @@ test.describe('network artwork fades', () => {
     await settled(page, 'ttc');
   });
 
-  test('pointer taps and hover remain responsive immediately after every swap', async ({ page, isMobile }) => {
+  test('pointer taps and hover remain responsive immediately after every swap', { tag: '@frame-timing' }, async ({ page, isMobile }) => {
     await page.goto(previewUrl);
     await prepareBothDiagrams(page, isMobile);
     const session = await page.context().newCDPSession(page);
@@ -252,7 +258,7 @@ test.describe('network artwork fades', () => {
     await settled(page, 'ttc');
   });
 
-  test('map badges and overlays accept hover on the first frame after each fade', async ({ page, request, isMobile }) => {
+  test('map badges and overlays accept hover on the first frame after each fade', { tag: '@frame-timing' }, async ({ page, request, isMobile }) => {
     test.skip(isMobile, 'Mouse hover requires a desktop pointer');
     await setStubMode(request, 'regional-live');
     await page.goto(previewUrl);
