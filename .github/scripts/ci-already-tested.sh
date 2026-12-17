@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Decides whether CI on main skips Backend and Frontend for a pushed commit: a merged pull request
-# already tested it, or the commit asks to skip them.
+# already tested it, only Markdown changed, or the commit asks to skip them.
 #
 # Usage: ci-already-tested.sh PUSHED_SHA PREVIOUS_MAIN_SHA   (needs GH_TOKEN and GITHUB_REPOSITORY)
 #
@@ -9,6 +9,9 @@
 # A pushed commit whose message has a line reading exactly "[skip tests]" skips them by request: the
 # emergency lane for a fix that cannot wait for the full run. Images still build, and the deploy still
 # rehearses on staging and waits for approval when the release is risky.
+#
+# A push that changes only Markdown (ci-docs-only.sh) skips them when the previous main passed its own CI
+# run. Without that, a docs merge would turn a failed main green and the automatic deploy would ship it.
 #
 # Otherwise a pull request run counts only when:
 #   - the commit is a merged pull request into main,
@@ -44,6 +47,17 @@ fi
 for sha in "$SHA" "$BEFORE"; do
   [[ "$sha" =~ ^[0-9a-f]{40}$ && ! "$sha" =~ ^0+$ ]] || result '' 'the push has no readable commit range'
 done
+
+# The previous main must be an ancestor, or the comparison would miss what a rewritten main dropped.
+if [[ "$(get "compare/$BEFORE...$SHA" .behind_by)" == 0 ]]; then
+  previous="$(get "actions/workflows/ci.yml/runs?head_sha=$BEFORE&event=push&branch=main&per_page=100" \
+    "[.workflow_runs[] | select(.head_sha == \"$BEFORE\" and .event == \"push\")]
+    | max_by(.run_number) | select(.status == \"completed\" and .conclusion == \"success\") | .id")" || previous=""
+  if [[ "$previous" =~ ^[0-9]+$ ]] &&
+    grep -qx 'skip=true' <<< "$(bash "$(dirname "${BASH_SOURCE[0]}")/ci-docs-only.sh" "$BEFORE" "$SHA")"; then
+    result "$previous" "only Markdown changed since ${BEFORE:0:12}, which passed CI"
+  fi
+fi
 
 # GitHub can take a moment to link a fresh merge to its pull request.
 pull=""

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for .github/scripts/ci-already-tested.sh against a fake GitHub API.
+# Tests for .github/scripts/ci-already-tested.sh and ci-docs-only.sh against a fake GitHub API.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -121,6 +121,83 @@ for path in "commits/$MAIN/pulls" "git/commits/$MAIN" "git/commits/$HEAD_SHA" "c
 done
 passing
 check "tests the first push to a branch" $'run=\nreason=the push has no readable commit range' "$(sha 0)"
+
+# Markdown-only changes. The tests that read Markdown are replaced by a command that passes or fails.
+export CI_DOCS_ONLY_CHECK=true
+
+# changed FILE...: GitHub's comparison, for the pull request and for the push. "old>new" is a rename.
+changed() {
+  local files
+  files="$(printf '%s\n' "$@" | jq -R 'split(">") | if length == 2 then {filename: .[1], previous_filename: .[0]} else {filename: .[0]} end' | jq -s .)"
+  api "compare/main...$HEAD_SHA" "$(jq -n --argjson files "$files" '{behind_by: 3, files: $files}')"
+  api "compare/$BEFORE...$MAIN" "$(jq -n --argjson files "$files" '{behind_by: 0, files: $files}')"
+}
+
+# check_docs NAME EXPECTED [BASE]: what the pull request's own run decides.
+check_docs() {
+  local output status=0
+  output="$(PATH="$TEST_TMP/bin:$PATH" GITHUB_REPOSITORY=owner/app \
+    bash "$ROOT_DIR/.github/scripts/ci-docs-only.sh" "${3:-main}" "$HEAD_SHA" 2>&1)" || status=$?
+  if [[ "$status" -eq 0 && "$output" == "$2" ]]; then
+    printf 'ok   %s\n' "$1"
+  else
+    printf 'FAIL %s\n  expected: %s\n  got (exit %s): %s\n' "$1" "$2" "$status" "$output"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+docs_skipped=$'reason=only Markdown changed, and the tests that read it passed\nskip=true'
+docs_other=$'reason=files other than Markdown changed\nskip='
+docs_unknown=$'reason=could not list the changed files\nskip='
+passing; changed docs/plan.md AGENTS.md
+check_docs "skips a pull request that changes only Markdown" "$docs_skipped"
+CI_DOCS_ONLY_CHECK=false check_docs "tests a pull request whose Markdown fails its tests" $'reason=a test that reads Markdown failed\nskip='
+passing; changed docs/plan.md frontend/src/app/page.tsx
+check_docs "tests a pull request with code beside its Markdown" "$docs_other"
+passing; changed docs/data/stations.csv
+check_docs "tests data under docs" "$docs_other"
+passing; changed "scripts/deploy.sh>docs/deploy.md"
+check_docs "tests code renamed to Markdown" "$docs_other"
+passing; changed docs/plan.md.sh
+check_docs "tests a name that only contains .md" "$docs_other"
+passing; mapfile -t many < <(printf 'docs/%s.md\n' {1..300}); changed "${many[@]}"
+check_docs "tests a change too large for GitHub to list" "$docs_unknown"
+passing; api "compare/main...$HEAD_SHA" '{"behind_by":0,"files":[]}'
+check_docs "tests a pull request with no files" "$docs_unknown"
+passing
+check_docs "tests when GitHub cannot list the files" "$docs_unknown"
+check_docs "tests a change with no base" $'reason=the change has no readable commit range\nskip=' "$(sha 0)"
+
+# merged_docs MAIN_CONCLUSION...: a Markdown pull request, its tests skipped, merged onto a main with these push runs.
+merged_docs() {
+  local previous
+  passing; changed docs/plan.md
+  api actions/runs/101/jobs "$(jobs skipped skipped)"
+  previous="$(runs "$@" | jq --arg before "$BEFORE" '[.workflow_runs[] | .id += 100 | .head_sha = $before | .event = "push"]')"
+  api actions/workflows/ci.yml/runs "$(runs success | jq --argjson previous "$previous" '.workflow_runs += $previous')"
+}
+merged_docs success
+check "skips merged Markdown when main had passed" $'run=201\nreason=only Markdown changed since bbbbbbbbbbbb, which passed CI\nskip=true'
+merged_docs success failure
+check "tests merged Markdown when main had failed" $'run=\nreason=Backend and Frontend did not both pass'
+merged_docs
+check "tests merged Markdown when main had no finished run" $'run=\nreason=Backend and Frontend did not both pass'
+merged_docs success
+CI_DOCS_ONLY_CHECK=false check "tests merged Markdown that fails its tests" $'run=\nreason=Backend and Frontend did not both pass'
+merged_docs success; changed docs/plan.md Caddyfile
+check "tests merged Markdown with another file beside it" $'run=\nreason=Backend and Frontend did not both pass'
+merged_docs success; api "compare/$BEFORE...$MAIN" '{"behind_by":1,"files":[{"filename":"docs/plan.md"}]}'
+check "tests Markdown pushed over a rewritten main" $'run=\nreason=Backend and Frontend did not both pass'
+
+# A Markdown change must run every test that reads Markdown.
+while read -r file; do
+  if grep -qF "  $file" "$ROOT_DIR/.github/scripts/ci-docs-only.sh"; then
+    printf 'ok   a Markdown change runs %s\n' "$file"
+  else
+    printf 'FAIL %s reads a Markdown file; add it to MARKDOWN_TESTS in ci-docs-only.sh\n' "$file"
+    FAILURES=$((FAILURES + 1))
+  fi
+done < <(cd "$ROOT_DIR" && grep -lE "\.md[\"'\`]" scripts/tests/*.test.mjs frontend/tests/*.test.mjs)
 
 [[ "$FAILURES" -eq 0 ]] || { printf '%s already-tested test(s) failed\n' "$FAILURES"; exit 1; }
 printf 'All already-tested tests passed\n'
