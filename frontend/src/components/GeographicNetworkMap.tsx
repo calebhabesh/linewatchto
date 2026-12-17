@@ -43,7 +43,6 @@ import {
   projectCommutePreviewParts,
   commutePreviewCoordinates,
   getProjectedSelectionBounds,
-  getProjectedImpactGroup,
   getPointAlongPolyline,
 } from "../app/geographic-overlays";
 import type { EstimatedTrainMarker } from "../app/train-markers";
@@ -104,7 +103,6 @@ import {
   installBusVehicleLayers,
   removeBusVehicleLayers,
   setBusVehicleData,
-  busVehicleKeyAtPoint,
 } from "./geographic-bus-vehicles";
 import {
   GO_BUS_VEHICLE_MIN_ZOOM,
@@ -128,10 +126,8 @@ import {
   type NightStopCatalog,
 } from "../app/night-route-catalog";
 import {
-  NIGHT_PRESS_LAYERS,
   NIGHT_SELECTION_TARGETS,
   NIGHT_STOP_SELECTION_TARGET,
-  addMissingNightBadgeImage,
   hasNightLayers,
   installNightLayers,
   installNightSelectionSources,
@@ -144,8 +140,6 @@ import {
   applySurfaceStretchLayers,
   drawnSurfaceSelectionLayers,
   applySurfaceSelectionAttentionFrame,
-  surfaceSelectionStopCodeAtPoint,
-  surfaceSelectionStopLayers,
   surfaceSelectionLayerIds,
   BRANCH_SELECTION_SOURCE,
   setBranchSelectionSource,
@@ -166,18 +160,15 @@ import {
   type SurfaceSelectionLayer,
 } from "../app/surface-map-selection";
 import {
-  goBusVehicleKeyAtPoint,
   hasGoBusVehicleLayers,
   installGoBusVehicleLayers,
   removeGoBusVehicleLayers,
   setGoBusVehicleData,
 } from "./geographic-go-bus-vehicles";
 import {
-  STREETCAR_VEHICLE_LAYER,
   hasStreetcarVehicleLayers,
   installStreetcarVehicleLayers,
   setStreetcarVehicleData,
-  streetcarVehicleKeyAtPoint,
 } from "./geographic-streetcar-vehicles";
 import {
   cachedStreetcarCatalog,
@@ -190,24 +181,15 @@ import {
   type StreetcarStopFeature,
 } from "../app/geographic-surface-catalog";
 import {
-  STREETCAR_BADGE_LAYER,
-  STREETCAR_HIT_LAYER,
   STREETCAR_SELECTION_TARGET,
-  STREETCAR_STOP_LAYER,
   hasStreetcarLayers,
   installStreetcarLayers,
   installStreetcarSelectionSources,
   removeStreetcarLayers,
-  streetcarStopCodeAtPoint,
   updateStreetcarStopSelection,
 } from "./geographic-streetcar-layers";
 import {
-  BUS_BADGE_LAYER,
-  BUS_HIT_LAYER,
   BUS_SELECTION_TARGET,
-  BUS_STOP_LAYER,
-  addMissingBusBadgeImage,
-  busStopCodeAtPoint,
   hasBusLayers,
   hasBusStopLayers,
   installBusLayers,
@@ -218,12 +200,7 @@ import {
   updateBusStopSelection,
 } from "./geographic-bus-layers";
 import {
-  GO_BUS_BADGE_LAYER,
-  GO_BUS_HIT_LAYER,
   GO_BUS_SELECTION_TARGET,
-  GO_BUS_STOP_LAYER,
-  addMissingGoBusBadgeImage,
-  goBusStopCodeAtPoint,
   hasGoBusLayers,
   hasGoBusStopLayers,
   installGoBusLayers,
@@ -238,7 +215,6 @@ import {
   goBusCardRows,
   loadGoBusCatalog,
   loadGoBusStops,
-  nearestGoBusStop,
   type GoBusCatalog,
   type GoBusStopCatalog,
   type GoBusStopFeature,
@@ -259,13 +235,10 @@ import {
 import { MapLayerSwitchList } from "./MapLayerSwitchList";
 import { MapLayersSheet } from "./MapLayersSheet";
 import {
-  STATION_PLAN_BAY_LAYER,
-  addMissingStationBayImage,
   hasStationPlanLayers,
   installStationPlanLayers,
   prepareStationPlanImages,
   requestStationPlans,
-  stationBayStopCodeAtPoint,
 } from "./geographic-station-plan-layers";
 import { STATION_PLANS_LOAD_ZOOM } from "../app/geographic-station-plans";
 import {
@@ -299,12 +272,8 @@ import { overlapChooserSize, streetcarCardSize, streetcarVehicleCardSize } from 
 import { chooserKindFilters, chooserShownImpacts } from "../app/overlap-chooser-rows";
 import { useMapGestureInterruption } from "../hooks/useMapGestureInterruption";
 import {
-  generateOverlapBadgeSvg,
   getOverlapBadgeKey,
-  parseOverlapBadgeKey,
-  createSvgImage,
   getOverlapBadgeDimensions,
-  mapBadgePixelRatio,
   MAP_BADGE_DISPLAY_SCALE,
 } from "./map-overlap-svg";
 import { countUniqueImpactsByKind } from "../app/map-alert-selector";
@@ -336,8 +305,6 @@ import {
   updateGeographicLineFilter,
   updateGeographicStationSelection,
   updateGeographicStationHover,
-  createGeographicStationHoverAnimator,
-  createGeographicImpactHoverFade,
   updateGeographicImpactSelection,
   geographicSelectionWidthExpression,
   GEOGRAPHIC_SELECTION_BAND_WIDTHS,
@@ -350,6 +317,8 @@ import {
 import { getLinkFeatures } from "../app/geographic-catalog";
 import { measureDesktopMapInsets } from "../app/desktop-sidebar-state";
 import { readMapOccludedInsets } from "./map-camera/useMapFraming";
+import { impactTargetPress, type GeographicMapPress, type GeographicOverlapChooserState } from "./geographic-map-press";
+import { attachGeographicMapListeners, type GeographicMapListeners } from "./geographic-map-listeners";
 import { DEFAULT_STATION_LABEL_PLACEMENT, stationLabelPlacements } from "../app/geographic-station-label-placement";
 
 export {
@@ -362,7 +331,6 @@ export {
   updateGeographicImpactSelection,
 } from "./geographic-map-operations.ts";
 
-const GEOGRAPHIC_IMPACT_BADGE_MIN_HIT_DIAMETER_PX = 44;
 
 export type GeographicNetworkMapProps = {
   network: NetworkId;
@@ -461,15 +429,6 @@ declare global {
     __geographicMapDebug?: { map: MapLibreMap };
   }
 }
-
-type GeographicOverlapChooserState = {
-  markerId: string;
-  targetId: string;
-  targetType: "segment" | "station";
-  label: string;
-  impacts: MapImpact[];
-  coordinate: [number, number];
-};
 
 /** One shared empty collection, so an absent layer's data keeps its identity across renders. */
 const EMPTY_OVERLAY_COLLECTION = { type: "FeatureCollection" as const, features: [] as never[] };
@@ -647,44 +606,12 @@ function geographicMobileSurfaceSelectionPadding(container: HTMLElement) {
   return { top: Math.floor(top * scale), bottom: Math.floor(bottom * scale), left: 72, right: 72 };
 }
 
-/** Routes on the streetcar lines under a press, in route order (MapLibre returns array properties as JSON). */
-function streetcarRoutesFromFeatures(features: Array<{ properties?: Record<string, unknown> | null }>): string[] {
-  const routes = new Set<string>();
-  for (const feature of features) {
-    const value = feature.properties?.routes;
-    const list = typeof value === "string" ? (() => {
-      try { return JSON.parse(value) as unknown; } catch { return []; }
-    })() : value;
-    if (Array.isArray(list)) for (const route of list) if (typeof route === "string") routes.add(route);
-  }
-  return [...routes].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-}
-
 const GEOGRAPHIC_MOBILE_SELECTION_MAX_ZOOM = 14.75;
 
 /** Every layer that can draw a surface selection (plan 14, U4). */
 const SURFACE_SELECTION_PREFIXES = [
   STREETCAR_SELECTION_TARGET, BUS_SELECTION_TARGET, ...NIGHT_SELECTION_TARGETS, NIGHT_STOP_SELECTION_TARGET, GO_BUS_SELECTION_TARGET,
 ].map((target) => target.prefix);
-
-/** Layers a press acts on; the cursor shows a pointer over them. */
-const GEOGRAPHIC_POINTER_LAYERS = [
-  "transit-planned-station-selection",
-  "transit-impact-badges",
-  "transit-station-impacts",
-  "transit-impacts-line",
-  "transit-impact-arrows",
-  STREETCAR_HIT_LAYER,
-  STREETCAR_STOP_LAYER,
-  STREETCAR_VEHICLE_LAYER,
-  BUS_HIT_LAYER,
-  BUS_STOP_LAYER,
-  GO_BUS_HIT_LAYER,
-  GO_BUS_STOP_LAYER,
-  STATION_PLAN_BAY_LAYER,
-  ...[STREETCAR_SELECTION_TARGET, BUS_SELECTION_TARGET, NIGHT_STOP_SELECTION_TARGET, GO_BUS_SELECTION_TARGET]
-    .flatMap((target) => surfaceSelectionStopLayers(target.prefix)),
-];
 
 function geographicMobileSelectionPadding(container: HTMLElement) {
   const topPillBottom = readMobilePillBottom(container);
@@ -739,16 +666,6 @@ function geographicDesktopFocusPadding(container: HTMLElement) {
   const [left, right] = fit(Math.max(insets.left, sidebarLeft) + margin, insets.right + margin, container.clientWidth);
   const [top, bottom] = fit(insets.top + margin, insets.bottom + margin, container.clientHeight);
   return { top, bottom, left, right };
-}
-
-function uniqueMapImpacts(impacts: MapImpact[]): MapImpact[] {
-  const seen = new Set<string>();
-  return impacts.filter((impact) => {
-    const key = `${impact.kind}:${impact.cardId}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 function isWebGL2Supported(): boolean {
@@ -1369,11 +1286,7 @@ export function GeographicNetworkMap({
   const initGenerationRef = useRef<number>(0);
 
   const activeFilteredLine = filteredLineId ?? null;
-  const isDraggingRef = useRef(false);
-  const hoveredStationIdRef = useRef<string | null>(null);
-  const hoveredStationNameDrawnRef = useRef(true);
-  const stationHoverAnimatorRef = useRef<ReturnType<typeof createGeographicStationHoverAnimator> | null>(null);
-  const impactHoverFadeRef = useRef<ReturnType<typeof createGeographicImpactHoverFade> | null>(null);
+  const mapListenersRef = useRef<GeographicMapListeners | null>(null);
 
   // Resolve real-time dashboard data with stable references
   const dashboardData = useOptionalDashboardData();
@@ -1667,512 +1580,97 @@ export function GeographicNetworkMap({
       targetType: "segment" | "station",
       targetId: string,
       coordinate: [number, number],
-      { badge: fromBadge = false }: { badge?: boolean } = {},
+      options?: { badge?: boolean },
     ) => {
-      const data = overlayDataRef.current;
-      // A badge lists every alert it counts, which a badge joining touching
-      // overlaps gathers from several stretches; a stretch or station lists its own.
-      const group = fromBadge ? null : getProjectedImpactGroup(
-        targetType,
-        targetId,
-        data.impactedLinks.features,
-        data.impactedStations.features,
-      );
-      if (!group) {
-        const badge = data.impactBadges.features.find(
-          (f) => f.properties.targetType === targetType && f.properties.targetId === targetId,
-        );
-        if (badge) {
-          const raw = badge.properties.rawImpacts ?? [];
-          if (raw.length <= 1 && raw[0]) {
-            callbacksRef.current.onSelectImpact?.({ kind: raw[0].kind, id: raw[0].cardId });
-          } else if (raw.length > 1) {
-            setHoveredOverlapImpact(null);
-            setOverlapChooser({
-              markerId: `geographic-${targetType}-${targetId}`,
-              targetId,
-              targetType,
-              label: badge.properties.label ?? "Alerts",
-              impacts: raw.map((r) => ({
-                kind: r.kind,
-                cardId: r.cardId,
-                travelDirection: r.travelDirection ?? "bidirectional",
-                sourceAlertIds: r.sourceAlertIds ?? [r.cardId],
-              })),
-              coordinate,
-            });
-          }
-        }
-        return;
+      const press = impactTargetPress(overlayDataRef.current, targetType, targetId, coordinate, options);
+      if (press?.kind === "select") {
+        callbacksRef.current.onSelectImpact?.(press.selection);
+      } else if (press?.kind === "chooser") {
+        setHoveredOverlapImpact(null);
+        setOverlapChooser(press.chooser);
       }
-      const impacts = uniqueMapImpacts(group.impacts);
-      if (impacts.length <= 1) {
-        const impact = impacts[0];
-        if (impact) {
-          callbacksRef.current.onSelectImpact?.({ kind: impact.kind, id: impact.cardId });
-        }
-        return;
-      }
-      setHoveredOverlapImpact(null);
-      setOverlapChooser({
-        markerId: `geographic-${targetType}-${targetId}`,
-        targetId,
-        targetType,
-        label: group.label,
-        impacts,
-        coordinate,
-      });
     },
     [],
   );
 
-  const attachMapListeners = useCallback((map: MapLibreMap) => {
-    // A badge hidden behind its open chooser takes no press, so the alert under it does.
-    const impactBadgeAtPoint = (point: ReturnType<MapLibreMap["project"]>) => {
-      const exactBadge = map.getLayer("transit-impact-badges")
-        ? map.queryRenderedFeatures(point, { layers: ["transit-impact-badges"] })
-          .find((feature) => !feature.properties?.chooserOpen)
-        : undefined;
-      if (exactBadge?.properties?.targetType && exactBadge.properties.targetId) return exactBadge;
-
-      const hitRadius = GEOGRAPHIC_IMPACT_BADGE_MIN_HIT_DIAMETER_PX / 2;
-      return overlayDataRef.current.impactBadges.features
-        .filter((feature) => (feature.properties.kindCounts?.length ?? 0) === 1 && !feature.properties.chooserOpen)
-        .map((feature) => ({
-          feature,
-          distance: map.project(feature.geometry.coordinates).dist(point),
-        }))
-        .filter(({ distance }) => distance <= hitRadius)
-        .sort((a, b) => a.distance - b.distance)[0]?.feature;
-    };
-
-    // The station a press at `point` selects: its marker (a little enlarged)
-    // or its name. As on the System Map, an overlap badge or a station alert
-    // ring under the point takes the press instead, and a station drawn over
-    // a line alert takes it from the line.
-    const stationAtPoint = (point: ReturnType<MapLibreMap["project"]>): string | null => {
-      if (impactBadgeAtPoint(point)) return null;
-      if (map.getLayer("transit-station-impacts")
-        && map.queryRenderedFeatures(point, { layers: ["transit-station-impacts"] }).length > 0) return null;
-      if (map.getLayer("transit-planned-station-selection")
-        && map.queryRenderedFeatures(point, { layers: ["transit-planned-station-selection"] }).length > 0) return null;
-      const layers = ["transit-stations-hit", "transit-station-labels", "transit-station-labels-hover"]
-        .filter((layerId) => map.getLayer(layerId));
-      if (layers.length === 0) return null;
-      const stationId = map.queryRenderedFeatures(point, { layers })[0]?.properties?.stationId;
-      return typeof stationId === "string" && stationId ? stationId : null;
-    };
-
-    // Whether the station's own name is drawn (not lost to a collision).
-    const stationNameDrawn = (stationId: string) => {
-      const coordinates = catalogRef.current && getStationCoordinates(catalogRef.current, stationId);
-      const labelLayers = ["transit-station-labels", "transit-commute-endpoint-labels"].filter((id) => map.getLayer(id));
-      if (!coordinates || labelLayers.length === 0) return false;
-      const point = map.project(coordinates);
-      return map.queryRenderedFeatures(
-        [[point.x - 160, point.y - 80], [point.x + 160, point.y + 80]],
-        { layers: labelLayers },
-      ).some((feature) => feature.properties?.stationId === stationId);
-    };
-
-    // Hover eases in and out like the System Map's; reduced motion jumps.
-    const hoverReducedMotion = () => reducedMotionRef.current
-      || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    stationHoverAnimatorRef.current?.dispose();
-    const stationHoverAnimator = createGeographicStationHoverAnimator(map, { reducedMotion: hoverReducedMotion });
-    stationHoverAnimatorRef.current = stationHoverAnimator;
-    impactHoverFadeRef.current?.dispose();
-    const impactHoverFade = createGeographicImpactHoverFade(map, { reducedMotion: hoverReducedMotion });
-    impactHoverFadeRef.current = impactHoverFade;
-
-    const setHoveredStation = (stationId: string | null) => {
-      if (hoveredStationIdRef.current === stationId) return;
-      hoveredStationIdRef.current = stationId;
-      stationHoverAnimator.setHovered(stationId);
-      hoveredStationNameDrawnRef.current = stationId ? stationNameDrawn(stationId) : true;
-      updateGeographicStationHover(map, stationId, selectedStationIdRef.current ?? null, {
-        nameDrawn: hoveredStationNameDrawnRef.current,
-      });
-      const container = containerRef.current;
-      if (container) {
-        if (stationId) container.dataset.hoveredStation = stationId;
-        else delete container.dataset.hoveredStation;
-      }
-    };
-
-    // Station hover: the same ring and lifted name as the System Map, so a
-    // pointer shows which station a press selects. Touch has no hover.
-    // Taps send compatibility mouse events; only a hovering pointer shows
-    // hover (the System Map's `(hover: hover) and (pointer: fine)`).
-    const pointerHovers = typeof window.matchMedia === "function"
-      ? window.matchMedia("(hover: hover) and (pointer: fine)")
-      : null;
-    map.on("mousemove", (e) => {
-      if (isDraggingRef.current || (pointerHovers && !pointerHovers.matches)) return;
-      const stationId = stationAtPoint(e.point);
-      setHoveredStation(stationId);
-      if (stationId) {
-        setHoveredMapTarget((current) => (current?.type === "segment" ? null : current));
-      }
-      map.getCanvas().style.cursor = stationId || map.queryRenderedFeatures(e.point, {
-        layers: GEOGRAPHIC_POINTER_LAYERS.filter((layerId) => map.getLayer(layerId)),
-      }).length > 0 || impactBadgeAtPoint(e.point) ? "pointer" : "";
-    });
-    map.getCanvasContainer().addEventListener("mouseleave", () => setHoveredStation(null));
-    map.on("style.load", () => {
-      hoveredStationIdRef.current = null;
-      stationHoverAnimator.reset();
-      impactHoverFade.reset();
-      const container = containerRef.current;
-      if (container) delete container.dataset.hoveredStation;
-    });
-
-    // Hover on Disruption Badges
-    map.on("mousemove", "transit-impact-badges", (e) => {
-      // The badge behind an open chooser is hidden and takes no hover.
-      const props = e.features?.find((feature) => !feature.properties?.chooserOpen)?.properties;
-      if (!props) {
-        setHoveredBadge(null);
+  // What a press resolved to (geographic-map-press.ts): open its alert,
+  // station, card or stop, or clear the selection on the empty map.
+  const handleMapPress = useCallback((press: GeographicMapPress, coordinate: [number, number]) => {
+    setStreetcarCard(null);
+    switch (press.kind) {
+      case "impact-badge":
+        activateImpactTarget(press.targetType, press.targetId, press.coordinate, { badge: true });
         return;
-      }
-      if ((props?.targetType === "segment" || props?.targetType === "station") && props.targetId) {
-        setHoveredMapTarget((current) => current?.type === props.targetType && current?.id === props.targetId
-          ? current
-          : { type: props.targetType, id: props.targetId });
-        // Mouse only: a tap's emulated mousemove would leave the outline stuck on.
-        if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-          setHoveredBadge(`${props.targetType}:${props.targetId}`);
-        }
-      }
-      if (props?.rawImpacts) {
-        try {
-          const raw = typeof props.rawImpacts === "string" ? JSON.parse(props.rawImpacts) : props.rawImpacts;
-          if (Array.isArray(raw) && raw.length > 0) {
-            setHoveredOverlapImpact({
-              kind: raw[0].kind,
-              cardId: raw[0].cardId,
-              travelDirection: raw[0].travelDirection ?? "bidirectional",
-              sourceAlertIds: raw[0].sourceAlertIds ?? [raw[0].cardId],
-            });
-            return;
-          }
-        } catch {}
-      }
-      if (props?.impactKind && props?.cardId) {
-        setHoveredOverlapImpact({
-          kind: props.impactKind,
-          cardId: props.cardId,
-          travelDirection: props.travelDirection ?? "bidirectional",
-          sourceAlertIds: props.allCardIds ?? [props.cardId],
-        });
-      }
-    });
-    map.on("mouseleave", "transit-impact-badges", () => {
-      setHoveredOverlapImpact(null);
-      setHoveredMapTarget(null);
-      setHoveredBadge(null);
-    });
-
-    for (const [layerId, type, property] of [
-      ["transit-impacts-line", "segment", "segmentId"],
-      ["transit-station-impacts", "station", "stationId"],
-    ] as const) {
-      map.on("mousemove", layerId, (event) => {
-        const id = event.features?.[0]?.properties?.[property];
-        if (!id) return;
-        if (type === "segment" && stationAtPoint(event.point)) return;
-        setHoveredMapTarget((current) => current?.type === type && current.id === id
-          ? current
-          : { type, id });
-      });
-      map.on("mouseleave", layerId, () => setHoveredMapTarget(null));
-    }
-
-    // Bus route badges (S5, S6) and station plan bay badges (S7) are drawn
-    // when the map first needs them, only for those in view. MapLibre 6 asks
-    // the resolver before drawing; a styleimagemissing listener cannot supply
-    // the image for the request that fired it.
-    map.setMissingStyleImageResolver((id) => {
-      if (addMissingBusBadgeImage(map, id) || addMissingGoBusBadgeImage(map, id) || addMissingNightBadgeImage(map, id)) return;
-      addMissingStationBayImage(map, id);
-    });
-    // Dynamic style image fallback for overlap badges.
-    map.on("styleimagemissing", (e) => {
-      const id = e.id;
-      if (!id || !id.startsWith("overlap-badge:")) return;
-      const badgeInfo = parseOverlapBadgeKey(id);
-      if (!badgeInfo) return;
-      const pixelRatio = mapBadgePixelRatio();
-      const svg = generateOverlapBadgeSvg(badgeInfo, pixelRatio);
-      createSvgImage(svg)
-        .then((img) => {
-          if (map && map.hasImage && !map.hasImage(id)) {
-            map.addImage(id, img, { pixelRatio });
-          }
-        })
-        .catch(() => {});
-    });
-
-    // Click on Station Impacts
-    map.on("click", "transit-station-impacts", (e) => {
-      if (impactBadgeAtPoint(e.point)) return;
-      if (!e.features || e.features.length === 0) return;
-      const props = e.features[0].properties;
-      if (props?.stationId) {
-        activateImpactTarget("station", props.stationId, e.lngLat.toArray());
-      }
-    });
-
-    // Click on Impacted Segments
-    map.on("click", "transit-impacts-line", (e) => {
-      if (impactBadgeAtPoint(e.point) || stationAtPoint(e.point)) return;
-      if (!e.features || e.features.length === 0) return;
-      const props = e.features[0].properties;
-      if (props?.segmentId) {
-        activateImpactTarget("segment", props.segmentId, e.lngLat.toArray());
-      }
-    });
-
-    // Click on Impact Direction Arrows
-    map.on("click", "transit-impact-arrows", (e) => {
-      if (impactBadgeAtPoint(e.point) || stationAtPoint(e.point)) return;
-      if (!e.features || e.features.length === 0) return;
-      const props = e.features[0].properties;
-      if (props && callbacksRef.current.onSelectImpact) {
-        callbacksRef.current.onSelectImpact({
-          kind: props.impactKind,
-          id: props.impactCardId,
-        });
-      }
-    });
-
-    // Station presses (marker or name) are resolved in the map click
-    // handler below, through stationAtPoint, so one press selects one thing.
-
-    map.on("click", "transit-planned-station-selection", () => {
-      if (selectionRef.current?.kind === "planned-closure") {
-        callbacksRef.current.onSelectImpact?.(selectionRef.current);
-      }
-    });
-
-    // Badge clicks use exact rendered-symbol hits first. Single-circle badges
-    // also receive a 44px minimum target so their interaction area does not
-    // shrink below the visible marker at low zoom or high pixel density.
-    map.on("click", (e) => {
-      setStreetcarCard(null);
-      const badge = impactBadgeAtPoint(e.point);
-      if (badge) {
-        activateImpactTarget(
-          badge.properties.targetType,
-          badge.properties.targetId,
-          (badge.geometry as GeoJSON.Point).coordinates as [number, number],
-          { badge: true },
-        );
+      case "station":
+        callbacksRef.current.onSelectStationId?.(press.stationId);
         return;
-      }
-
-      const stationId = stationAtPoint(e.point);
-      if (stationId) {
-        callbacksRef.current.onSelectStationId?.(stationId);
-        return;
-      }
-
-      // A live streetcar (S4), drawn over stop pills, opens its card: route, report age, next stop.
-      const vehicleKey = streetcarVehicleKeyAtPoint(map, e.point);
-      if (vehicleKey) {
+      case "vehicle": {
         setOverlapChooser(null);
         setHoveredOverlapImpact(null);
-        const vehicle = findStreetcarVehicle(streetcarPositionsRef.current, vehicleKey);
+        const vehicle = press.card === "vehicle"
+          ? findStreetcarVehicle(streetcarPositionsRef.current, press.key)
+          : press.card === "bus-vehicle"
+            ? findBusVehicle(busPositionsRef.current, press.key)
+            : findGoBusVehicle(goBusPositionsRef.current, press.key);
         setStreetcarCard({
-          kind: "vehicle",
-          key: vehicleKey,
-          coordinate: vehicle ? [vehicle.longitude, vehicle.latitude] : e.lngLat.toArray() as [number, number],
+          kind: press.card,
+          key: press.key,
+          coordinate: vehicle ? [vehicle.longitude, vehicle.latitude] : coordinate,
         });
         return;
       }
-
-      // A live bus (S8), drawn under live cars and over stop labels, opens its card.
-      const busKey = busVehicleKeyAtPoint(map, e.point);
-      if (busKey) {
+      case "surface-stop":
         setOverlapChooser(null);
         setHoveredOverlapImpact(null);
-        const bus = findBusVehicle(busPositionsRef.current, busKey);
-        setStreetcarCard({
-          kind: "bus-vehicle",
-          key: busKey,
-          coordinate: bus ? [bus.longitude, bus.latitude] : e.lngLat.toArray() as [number, number],
-        });
+        callbacksRef.current.onSelectSurfaceStop?.(press.stopCode);
         return;
-      }
-
-      // A live GO bus (S9), on GO/UP, drawn under the train markers, opens its card.
-      const goBusKey = goBusVehicleKeyAtPoint(map, e.point);
-      if (goBusKey) {
+      case "surface-routes": {
         setOverlapChooser(null);
         setHoveredOverlapImpact(null);
-        const bus = findGoBusVehicle(goBusPositionsRef.current, goBusKey);
-        setStreetcarCard({
-          kind: "go-bus-vehicle",
-          key: goBusKey,
-          coordinate: bus ? [bus.longitude, bus.latitude] : e.lngLat.toArray() as [number, number],
-        });
+        const { mode, routes, nearestStop } = press;
+        setStreetcarCard({ kind: "routes", mode, routes, coordinate: press.coordinate, nearestStop });
         return;
       }
-
-      // A stop-number pill opens that stop's departures (streetcar stops are drawn
-      // over bus stops); a station plan's bus bay badge (S7) is drawn over both.
-      const stopCode = stationBayStopCodeAtPoint(map, e.point)
-        ?? streetcarStopCodeAtPoint(map, e.point) ?? busStopCodeAtPoint(map, e.point)
-        ?? surfaceSelectionStopCodeAtPoint(map, e.point, NIGHT_STOP_SELECTION_TARGET.prefix)
-        ?? goBusStopCodeAtPoint(map, e.point);
-      if (stopCode && callbacksRef.current.onSelectSurfaceStop) {
-        setOverlapChooser(null);
-        setHoveredOverlapImpact(null);
-        callbacksRef.current.onSelectSurfaceStop(stopCode);
-        return;
-      }
-
-      // A streetcar line under the press shows its routes, unless an alert
-      // drawn there takes the press (its own click handler acts on it).
-      const alertLayers = [
-        "transit-station-impacts",
-        "transit-impacts-line",
-        "transit-impact-arrows",
-        "transit-planned-station-selection",
-      ].filter((layerId) => map.getLayer(layerId));
-      const onAlert = alertLayers.length > 0
-        && map.queryRenderedFeatures(e.point, { layers: alertLayers }).length > 0;
-      const streetcarLayers = [STREETCAR_HIT_LAYER, STREETCAR_BADGE_LAYER].filter((layerId) => map.getLayer(layerId));
-      if (!onAlert && streetcarLayers.length > 0) {
-        const routes = streetcarRoutesFromFeatures(map.queryRenderedFeatures(
-          [[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]],
-          { layers: streetcarLayers },
-        ));
-        if (routes.length > 0) {
-          setOverlapChooser(null);
-          setHoveredOverlapImpact(null);
-          const coordinate = e.lngLat.toArray() as [number, number];
-          const streetcars = cachedStreetcarCatalog();
-          const nearestStop = streetcars && callbacksRef.current.onSelectSurfaceStop
-            ? nearestStreetcarStop(streetcars, coordinate, routes)?.stop ?? null
-            : null;
-          setStreetcarCard({ kind: "routes", mode: "streetcar", routes, coordinate, nearestStop });
-          return;
-        }
-      }
-
-      // A bus line (S5), drawn under the streetcars, shows its routes the same way.
-      const busLayers = [BUS_HIT_LAYER, BUS_BADGE_LAYER].filter((layerId) => map.getLayer(layerId));
-      if (!onAlert && busLayers.length > 0) {
-        const routes = streetcarRoutesFromFeatures(map.queryRenderedFeatures(
-          [[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]],
-          { layers: busLayers },
-        ));
-        if (routes.length > 0) {
-          setOverlapChooser(null);
-          setHoveredOverlapImpact(null);
-          const coordinate = e.lngLat.toArray() as [number, number];
-          const busStops = cachedBusStops();
-          const nearestStop = busStops && callbacksRef.current.onSelectSurfaceStop
-            ? nearestBusStop(busStops, coordinate, routes)?.stop ?? null
-            : null;
-          setStreetcarCard({ kind: "routes", mode: "bus", routes, coordinate, nearestStop });
-          return;
-        }
-      }
-
-      // A night line (S10), drawn under the daytime lines, shows its night routes.
-      const nightLayers = NIGHT_PRESS_LAYERS.filter((layerId) => map.getLayer(layerId));
-      if (!onAlert && nightLayers.length > 0) {
-        const routes = streetcarRoutesFromFeatures(map.queryRenderedFeatures(
-          [[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]],
-          { layers: nightLayers },
-        ));
-        if (routes.length > 0) {
-          setOverlapChooser(null);
-          setHoveredOverlapImpact(null);
-          setStreetcarCard({ kind: "routes", mode: "night", routes, coordinate: e.lngLat.toArray() as [number, number], nearestStop: null });
-          return;
-        }
-      }
-
-      // A GO bus line (S6), drawn under the GO/UP rail lines, shows its routes the same way.
-      const goBusLayers = [GO_BUS_HIT_LAYER, GO_BUS_BADGE_LAYER].filter((layerId) => map.getLayer(layerId));
-      if (!onAlert && goBusLayers.length > 0) {
-        const routes = streetcarRoutesFromFeatures(map.queryRenderedFeatures(
-          [[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]],
-          { layers: goBusLayers },
-        ));
-        if (routes.length > 0) {
-          setOverlapChooser(null);
-          setHoveredOverlapImpact(null);
-          const coordinate = e.lngLat.toArray() as [number, number];
-          const goStops = cachedGoBusStops();
-          const nearestStop = goStops && callbacksRef.current.onSelectSurfaceStop
-            ? nearestGoBusStop(goStops, coordinate, routes)?.stop ?? null
-            : null;
-          setStreetcarCard({ kind: "routes", mode: "go-bus", routes, coordinate, nearestStop });
-          return;
-        }
-      }
-
-      // Empty map background clicks clear selection and filters.
-      const interactiveLayers = [
-        "transit-station-impacts",
-        "transit-impacts-line",
-        "transit-impact-arrows",
-        "transit-stations-outer",
-        "transit-stations-hit",
-        "transit-station-labels",
-        "transit-planned-station-selection",
-      ].filter((l) => map.getLayer(l));
-
-      const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
-      if (features.length === 0) {
+      case "background":
         callbacksRef.current.onSelectSurfaceStop?.(null);
         callbacksRef.current.onSelectStationId?.(null);
-        callbacksRef.current.onSelectImpact?.(null as unknown as ImpactSelection);
-      }
-    });
-
-    // The pointer cursor is set by the map mousemove handler above.
-
-    map.on("dragstart", () => {
-      cameraAdjustedByUserRef.current = true;
-      isDraggingRef.current = true;
-      setHoveredMapTarget(null);
-      setHoveredStation(null);
-    });
-
-    map.on("dragend", () => {
-      window.setTimeout(() => {
-        isDraggingRef.current = false;
-      }, 80);
-    });
-
-    // The selection flash keeps its cadence through user pans and zooms.
-    map.on("zoomstart", (e) => {
-      if (e.originalEvent) cameraAdjustedByUserRef.current = true;
-    });
-
-    map.on("zoom", () => {
-      if (sliderRef.current) {
-        sliderRef.current.value = String(map.getZoom());
-      }
-    });
-
-    map.on("moveend", () => {
-      recordGeographicMapLifecycle("moveend");
-      if (sliderRef.current) {
-        sliderRef.current.value = String(map.getZoom());
-      }
-      setCurrentZoom(map.getZoom());
-      callbacksRef.current.persistCamera();
-
-      // The previous flight stopping, not the one still waiting to start.
-      if (!selectionFlightRef.current.pending) selectionFlightEndRef.current();
-    });
+        callbacksRef.current.onSelectImpact?.(null);
+        return;
+      case "none":
+        return;
+    }
   }, [activateImpactTarget]);
+
+  // The listeners read through refs, so they are attached once per map.
+  const attachMapListeners = useCallback((map: MapLibreMap) => {
+    mapListenersRef.current?.dispose();
+    mapListenersRef.current = attachGeographicMapListeners(map, {
+      overlays: () => overlayDataRef.current,
+      catalog: () => catalogRef.current,
+      selectedStationId: () => selectedStationIdRef.current ?? null,
+      selection: () => selectionRef.current ?? null,
+      reducedMotion: () => reducedMotionRef.current,
+      canSelectSurfaceStop: () => Boolean(callbacksRef.current.onSelectSurfaceStop),
+      container: () => containerRef.current,
+      zoomSlider: () => sliderRef.current,
+      hoverAlert: (target) => setHoveredMapTarget((current) => (
+        target && current?.type === target.type && current.id === target.id ? current : target
+      )),
+      hoverStationOverAlert: () => setHoveredMapTarget((current) => (current?.type === "segment" ? null : current)),
+      hoverBadge: setHoveredBadge,
+      hoverBadgeImpact: setHoveredOverlapImpact,
+      pressImpactTarget: (targetType, targetId, coordinate) => activateImpactTarget(targetType, targetId, coordinate),
+      selectImpact: (impact) => callbacksRef.current.onSelectImpact?.(impact),
+      press: handleMapPress,
+      cameraAdjustedByUser: () => { cameraAdjustedByUserRef.current = true; },
+      moveEnd: (zoom) => {
+        setCurrentZoom(zoom);
+        callbacksRef.current.persistCamera();
+        // The previous flight stopping, not the one still waiting to start.
+        if (!selectionFlightRef.current.pending) selectionFlightEndRef.current();
+      },
+    });
+  }, [activateImpactTarget, handleMapPress]);
 
   // Main Map lifecycle: owns creation, initial catalog acquisition, listeners, and cleanup.
   // Network switches update transit layers without recreating the base map or camera.
@@ -2324,10 +1822,8 @@ export function GeographicNetworkMap({
       stopPrefetch?.();
       if (mapRef.current) {
         recordGeographicMapLifecycle("removal", "cleanup");
-        stationHoverAnimatorRef.current?.dispose();
-        stationHoverAnimatorRef.current = null;
-        impactHoverFadeRef.current?.dispose();
-        impactHoverFadeRef.current = null;
+        mapListenersRef.current?.dispose();
+        mapListenersRef.current = null;
         mapRef.current.remove();
         mapRef.current = null;
         appliedStyleUrlRef.current = null;
@@ -2483,7 +1979,7 @@ export function GeographicNetworkMap({
       raisedArrows: Boolean(rowRaised),
     });
     // The outlines fade in and out, as on the System Map.
-    impactHoverFadeRef.current?.setHovered({ segmentIds, stationIds });
+    mapListenersRef.current?.fadeHoveredImpacts({ segmentIds, stationIds });
 
     const container = containerRef.current;
     if (container) {
@@ -3415,9 +2911,8 @@ export function GeographicNetworkMap({
     if (!map || loadStatus !== "ready") return;
 
     updateGeographicStationSelection(map, selectedStationId ?? null);
-    updateGeographicStationHover(map, hoveredStationIdRef.current, selectedStationId ?? null, {
-      nameDrawn: hoveredStationNameDrawnRef.current,
-    });
+    const hovered = mapListenersRef.current?.hoveredStation() ?? { stationId: null, nameDrawn: true };
+    updateGeographicStationHover(map, hovered.stationId, selectedStationId ?? null, { nameDrawn: hovered.nameDrawn });
     const container = containerRef.current;
     if (container) {
       if (selectedStationId) container.dataset.selectedStation = selectedStationId;

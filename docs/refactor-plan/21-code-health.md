@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H9 done; H5 in progress). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H9 done; H5 and H7 in progress). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -21,7 +21,7 @@ visible change. There is no line-count target.
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
-| H7 | Split `GeographicNetworkMap` | H6 | – |
+| H7 | Split `GeographicNetworkMap` | H6 | H7a listener wiring done 2026-12-17 |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
 
@@ -314,6 +314,29 @@ as H2–H8 reach them, not in a separate pass.
 Separate listener wiring, surface layers and selection sync. Read
 [map renderer parity](../map-renderer-parity.md) first, and measure frame cost
 before and after.
+
+- **H7a, listener wiring (2026-12-17):** `attachGeographicMapListeners`
+  ([geographic-map-listeners.ts](../../frontend/src/components/geographic-map-listeners.ts))
+  wires the pointer, press and camera events once per map through a host of
+  reads and intents (hover an alert or badge, a press, the camera moved), and
+  owns the station hover and alert hover fades. What a press lands on is pure
+  in [geographic-map-press.ts](../../frontend/src/components/geographic-map-press.ts):
+  `resolveGeographicMapPress` (badge, station, vehicle, stop, surface line or
+  the empty map, front to back), `impactTargetPress` (one alert or the
+  chooser) and the hit tests, unit-tested over a fake MapLibre map
+  (`tests/helpers/fake-maplibre-map.mjs`). Source checks read the Map View's
+  modules through `readGeographicMapSource()` (`tests/helpers/map-source.mjs`).
+  `GeographicNetworkMap.tsx` went from 4,523 lines to 4,018.
+  - Measured with a temporary probe on the production build, in real Chrome
+    on the GPU (1680 × 905; phone 412 × 915 at 4× CPU), TTC and GO/UP: a
+    wheel burst, a drag, a 240-move hover sweep, 12 presses and 12 phone taps,
+    two runs before and three after. Script time, frame p95 and long frames
+    stayed within run-to-run noise (TTC hover sweep 278–379 ms of script
+    before, 384–388 after; GO/UP 511–536 and 506–564), with no tile-memory
+    warnings.
+- **Next:** surface layers (catalog loads, `syncBusLayers`, `syncGoBusLayers`,
+  vehicle polling), then selection sync (`syncSurfaceSelection`, the
+  selection attention loops and framing).
 
 ## Checks and releases
 

@@ -15,6 +15,8 @@ import {
   projectGeographicLinePaths,
 } from "../src/app/map-line-badges.ts";
 import { readTtcMapSource } from "./helpers/map-source.mjs";
+import { createFakeMap } from "./helpers/fake-maplibre-map.mjs";
+import { attachGeographicMapListeners } from "../src/components/geographic-map-listeners.ts";
 
 const frontendRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -119,21 +121,26 @@ describe("map line badges", () => {
   });
 
   it("keeps geographic badges decorative and releases collision space at detail zoom", async () => {
-    const [operationsSource, mapSource] = await Promise.all([
-      readFile(`${frontendRoot}/src/components/geographic-map-operations.ts`, "utf8"),
-      readFile(`${frontendRoot}/src/components/GeographicNetworkMap.tsx`, "utf8"),
-    ]);
+    const operationsSource = await readFile(`${frontendRoot}/src/components/geographic-map-operations.ts`, "utf8");
     const layerStart = operationsSource.indexOf('id: "transit-line-badges"');
     const layerEnd = operationsSource.indexOf("}", operationsSource.indexOf("map.addLayer(", layerStart));
     const layer = operationsSource.slice(layerStart, layerEnd + 10);
-    const listenerSection = mapSource.slice(mapSource.indexOf("map.on(\"click\""));
 
     assert.ok(layerStart > -1);
     assert.match(layer, /maxzoom: GEOGRAPHIC_LINE_BADGE_HIDDEN_ZOOM/);
     assert.equal(GEOGRAPHIC_LINE_BADGE_HIDDEN_ZOOM, 14);
     assert.match(layer, /"icon-allow-overlap": false/);
     assert.match(layer, /"icon-ignore-placement": false/);
-    assert.doesNotMatch(listenerSection, /map\.on\([^\n]*transit-line-badges/);
+    // Decorative: the Map View listens to no event on them (geographic-map-listeners.test.mjs).
+    globalThis.window ??= globalThis;
+    globalThis.window.matchMedia ??= () => ({ matches: false });
+    const fake = createFakeMap();
+    const ignore = () => undefined;
+    attachGeographicMapListeners(fake.map, new Proxy({}, { get: (_, name) => (name === "overlays"
+      ? () => ({ impactedLinks: { features: [] }, impactedStations: { features: [] }, impactBadges: { features: [] } })
+      : ignore) }));
+    assert.ok(fake.registrations().includes("click"), "the listeners attached");
+    assert.deepEqual(fake.registrations().filter((name) => name.includes("transit-line-badges")), []);
     assert.match(operationsSource, /REGIONAL_ROUTE_DEFINITIONS\.map\(\(route\) =>/);
   });
 

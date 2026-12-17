@@ -57,7 +57,7 @@ export type CommuteWalkFeature = {
   properties: { outdoor: boolean; routeLabel: string };
 };
 
-type ProjectedImpactLinkFeature = {
+export type ProjectedImpactLinkFeature = {
   type: "Feature";
   id: string;
   geometry: {
@@ -82,7 +82,7 @@ type ProjectedImpactLinkFeature = {
   };
 };
 
-type ProjectedImpactStationFeature = {
+export type ProjectedImpactStationFeature = {
   type: "Feature";
   id: string;
   geometry: {
@@ -102,7 +102,7 @@ type ProjectedImpactStationFeature = {
   };
 };
 
-type ProjectedImpactBadgeFeature = {
+export type ProjectedImpactBadgeFeature = {
   type: "Feature";
   id: string;
   geometry: {
