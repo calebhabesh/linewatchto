@@ -1,8 +1,9 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Info, Megaphone, Plus } from "lucide-react";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
 import { possibleImpactLabel, serviceNoticeLabel } from "../app/line-advisories";
+import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { transitLineBadgeColors } from "./TransitLineBadge";
 
 /** What a line's notice pill opens: its panel on Possible Impacts, or on Service Notices. */
@@ -61,36 +62,74 @@ export function LineAdvisorySummary({ count }: { count: number }) {
   );
 }
 
+/** A line advisory pill's colour: speed zone amber, notice blue, or neutral for Service Notices. */
+export type LineServicePillTone = "speed-zone" | "possible-impacts" | "service-notices";
+
+/**
+ * One pill under a line's Other Advisories heading, in Current Service and the desktop sidebar
+ * alike (current-service.css): a button that opens the line's panel on what the pill counts.
+ */
+function LineServicePill({ tone, icon, label, title, ariaLabel, onOpen }: {
+  tone: LineServicePillTone;
+  icon: ReactNode;
+  label: string;
+  title: string;
+  ariaLabel: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" className="line-service-pill-button" onClick={onOpen} title={title} aria-label={ariaLabel}>
+      <span className="line-service-pill" data-tone={tone}>
+        {icon}
+        <span>{label}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A TTC line's Reduced Speed Zones pill; it opens the Reduced Speed Zones panel on that line. */
+export function LineSpeedZonePill({ lineName, count, onOpen }: {
+  lineName: string;
+  count: number;
+  onOpen: () => void;
+}) {
+  const label = `${count} Reduced Speed ${count === 1 ? "Zone" : "Zones"}`;
+  return (
+    <LineServicePill
+      tone="speed-zone"
+      icon={<ImpactTypeIcon kind="reduced-speed-zone" size={11} />}
+      label={label}
+      title={`View ${lineName} Reduced Speed Zones`}
+      ariaLabel={`${lineName}: ${label}`}
+      onOpen={onOpen}
+    />
+  );
+}
+
 /**
  * A GO/UP line's Possible Impacts and Service Notices (line-advisories.ts), as pills under its Other
  * Advisories heading beside any Reduced Speed Zones. Each opens the line's panel on what it counts.
  */
-export function LineNoticePills({ lineName, possibleImpacts = 0, serviceNotices = 0, className, onOpen }: {
+export function LineNoticePills({ lineName, possibleImpacts = 0, serviceNotices = 0, onOpen }: {
   lineName: string;
   possibleImpacts?: number;
   serviceNotices?: number;
-  /** The panel's pill button reset: desktop-status- or current-service-badge-incident-button. */
-  className: string;
   onOpen: (view: LineNoticeView) => void;
 }) {
   const pills = [
-    { view: "line-advisories", name: "Possible Impacts", count: possibleImpacts, label: possibleImpactLabel(possibleImpacts), Icon: Info },
-    { view: "line-service-notices", name: "Service Notices", count: serviceNotices, label: serviceNoticeLabel(serviceNotices), Icon: Megaphone },
+    { view: "line-advisories", tone: "possible-impacts", name: "Possible Impacts", count: possibleImpacts, label: possibleImpactLabel(possibleImpacts), Icon: Info },
+    { view: "line-service-notices", tone: "service-notices", name: "Service Notices", count: serviceNotices, label: serviceNoticeLabel(serviceNotices), Icon: Megaphone },
   ] as const;
-  return pills.filter(({ count }) => count > 0).map(({ view, name, label, Icon }) => (
-    <button
+  return pills.filter(({ count }) => count > 0).map(({ view, tone, name, label, Icon }) => (
+    <LineServicePill
       key={view}
-      type="button"
-      className={className}
-      onClick={() => onOpen(view)}
+      tone={tone}
+      icon={<Icon size={11} strokeWidth={2.5} aria-hidden="true" />}
+      label={label}
       title={`View ${lineName} ${name}`}
-      aria-label={`${lineName}: ${label}`}
-    >
-      <span className="line-service-notice-pill" data-view={view}>
-        <Icon size={11} strokeWidth={2.5} aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    </button>
+      ariaLabel={`${lineName}: ${label}`}
+      onOpen={() => onOpen(view)}
+    />
   ));
 }
 

@@ -35,7 +35,7 @@ test("mobile Current Service badges open their matching impact panels", async ({
 
   await page.getByRole("button", { name: "Close Details", exact: true }).click();
   await page.getByRole("button", { name: "Expand service sheet" }).click();
-  const reducedSpeedZoneBadge = page.locator(".current-service-badge-incident-button").filter({ hasText: "Reduced Speed Zone" });
+  const reducedSpeedZoneBadge = service.getByRole("button", { name: /: \d+ Reduced Speed Zones?$/ });
   await expect(reducedSpeedZoneBadge).toBeVisible();
   await reducedSpeedZoneBadge.click();
   await expect(page.getByRole("heading", { name: "Reduced Speed Zones", exact: true })).toBeVisible();

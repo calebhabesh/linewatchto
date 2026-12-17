@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62; H5a in progress). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H9 done; H5a done; H5c started). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -18,8 +18,8 @@ visible change. There is no line-count target.
 | H1 | Fix the nightly browser sweep | – | Done 2026-12-17 (PR #59) |
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
-| H4 | One owner for Back navigation | H2 | Open (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a in progress (decision confirmed 2026-12-17) |
+| H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c started (line advisory pill) |
 | H6 | Extract the shell's layout | H4 | – |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -72,6 +72,8 @@ Also remove the unused `useRouter()` call (line 286) and the empty `if` in
 `handleStationSelectImpact`.
 
 ### H4: One owner for Back
+
+Done 2026-12-17 (PR #62).
 
 [useNavigationTransitions](../../frontend/src/hooks/useNavigationTransitions.ts)
 owns Back for alerts, stations, search and commutes. The shell has a second
@@ -212,7 +214,7 @@ This changes nothing on screen, and the rest is not worth doing without it.
 
 ### H5: Tokens, then components
 
-1. **Colour (H5a, zero visual change):** extended
+1. **Colour (H5a, zero visual change, done 2026-12-17, PR #64):** extended
    [tokens.css](../../frontend/src/styles/foundation/tokens.css) and
    [themes.css](../../frontend/src/styles/foundation/themes.css) across light,
    dark and high contrast with semantic status tones (`--status-closure*`,
@@ -230,6 +232,18 @@ This changes nothing on screen, and the rest is not worth doing without it.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.
+   - **Line advisory pill (H5c, 2026-12-17, zero visual change):** the Reduced
+     Speed Zones, Possible Impacts and Service Notices pills under a line's Other
+     Advisories are one `LineServicePill` in
+     [LineServiceStatus](../../frontend/src/components/LineServiceStatus.tsx):
+     `LineSpeedZonePill` and `LineNoticePills` in Current Service and the desktop
+     sidebar. One `.line-service-pill` rule set in `current-service.css` with a
+     `data-tone` per colour replaces the `current-service-` and
+     `desktop-status-` copies (`*-rsz-pill`, `*-badge-incident-button`) and
+     `.line-service-notice-pill`. Computed styles (rest and hover) and
+     screenshots matched exactly across TTC and GO/UP, light, dark and high
+     contrast, desktop and phone. Ceilings: `3,832 → 3,792` / `1,308 → 1,303`
+     graph; `3,884 → 3,844` / `1,332 → 1,327` authored.
 4. **Themes:** as each screen moves to tokens, delete the dark and high-contrast
    rules it no longer needs.
 

@@ -794,7 +794,11 @@
 .mobile-service-sheet .current-service-line[data-line-wash] + .current-service-line,
 .mobile-service-sheet .current-service-line + .current-service-line[data-line-wash] { margin-top: 8px; }
 
-.current-service-badge-incident-button {
+/* A line's advisory pills under Other Advisories (LineServicePill), in Current Service and the
+   desktop sidebar alike: Reduced Speed Zones take amber, Possible Impacts the notice blue, and
+   Service Notices stay neutral, as they never change a line's status. Each tone sets the pill's
+   colours; the shape is shared. */
+.line-service-pill-button {
   align-items: center;
   background: transparent;
   border: none;
@@ -808,71 +812,18 @@
   width: fit-content;
 }
 
-.current-service-badge-incident-button:hover .current-service-rsz-pill {
-  background: rgba(217, 119, 6, 0.20);
-  border-color: rgba(217, 119, 6, 0.45);
-}
-
-.dark .current-service-badge-incident-button:hover .current-service-rsz-pill {
-  background: rgba(245, 158, 11, 0.25);
-  border-color: rgba(245, 158, 11, 0.50);
-}
-
-.current-service-badge-incident-button:focus-visible {
+.line-service-pill-button:focus-visible {
   outline: 2px solid var(--logo-blue, #2563eb);
   outline-offset: 1px;
 }
 
-.current-service-rsz-pill {
+.line-service-pill {
   align-items: center;
-  background: rgba(217, 119, 6, 0.12);
-  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: var(--line-service-pill-fill);
+  border: 1px solid var(--line-service-pill-border);
   border-radius: 9999px;
   box-sizing: border-box;
-  color: #b45309;
-  display: inline-flex;
-  flex-shrink: 0;
-  font-size: clamp(11.5px, 3.8cqi, 12px);
-  font-weight: 600;
-  gap: 3.5px;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-  margin-left: 0;
-  min-height: 24px;
-  padding: 3px 5px;
-  white-space: nowrap;
-}
-
-.dark .current-service-rsz-pill {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.32);
-  color: #fcd34d;
-}
-
-.current-service-rsz-pill svg {
-  flex-shrink: 0;
-  height: 12px;
-  opacity: 0.85;
-  width: 12px;
-}
-
-@container (max-width: 320px) {
-  .current-service-rsz-pill {
-    gap: 2px;
-    padding-inline: 3px;
-  }
-}
-
-/* A GO/UP line's notice pills (LineNoticePills): the speed zone pill's shape, in Current Service and
-   the desktop sidebar alike. Possible Impacts take the notice blue; Service Notices stay neutral,
-   as they never change a line's status. */
-.line-service-notice-pill {
-  align-items: center;
-  background: rgba(2, 132, 199, 0.1);
-  border: 1px solid rgba(2, 132, 199, 0.28);
-  border-radius: 9999px;
-  box-sizing: border-box;
-  color: #0369a1;
+  color: var(--line-service-pill-ink);
   display: inline-flex;
   flex-shrink: 0;
   font-size: clamp(11.5px, 3.8cqi, 12px);
@@ -885,55 +836,68 @@
   white-space: nowrap;
 }
 
-.dark .line-service-notice-pill {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.32);
-  color: #7dd3fc;
+.line-service-pill-button:hover .line-service-pill {
+  background: var(--line-service-pill-hover-fill);
+  border-color: var(--line-service-pill-hover-border);
 }
 
-.line-service-notice-pill svg {
+.line-service-pill svg {
   flex-shrink: 0;
   height: 12px;
   opacity: 0.85;
   width: 12px;
 }
 
-.current-service-badge-incident-button:hover .line-service-notice-pill,
-.desktop-status-badge-incident-button:hover .line-service-notice-pill {
-  background: rgba(2, 132, 199, 0.18);
-  border-color: rgba(2, 132, 199, 0.45);
+.line-service-pill[data-tone="speed-zone"] {
+  --line-service-pill-fill: rgba(217, 119, 6, 0.12);
+  --line-service-pill-border: rgba(217, 119, 6, 0.28);
+  --line-service-pill-ink: #b45309;
+  --line-service-pill-hover-fill: rgba(217, 119, 6, 0.20);
+  --line-service-pill-hover-border: rgba(217, 119, 6, 0.45);
 }
 
-.dark .current-service-badge-incident-button:hover .line-service-notice-pill,
-.dark .desktop-status-badge-incident-button:hover .line-service-notice-pill {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(56, 189, 248, 0.5);
+.dark .line-service-pill[data-tone="speed-zone"] {
+  --line-service-pill-fill: rgba(245, 158, 11, 0.16);
+  --line-service-pill-border: rgba(245, 158, 11, 0.32);
+  --line-service-pill-ink: #fcd34d;
+  --line-service-pill-hover-fill: rgba(245, 158, 11, 0.25);
+  --line-service-pill-hover-border: rgba(245, 158, 11, 0.50);
 }
 
-.line-service-notice-pill[data-view="line-service-notices"] {
-  background: rgba(100, 116, 139, 0.1);
-  border-color: rgba(100, 116, 139, 0.32);
-  color: #475569;
+.line-service-pill[data-tone="possible-impacts"] {
+  --line-service-pill-fill: rgba(2, 132, 199, 0.1);
+  --line-service-pill-border: rgba(2, 132, 199, 0.28);
+  --line-service-pill-ink: #0369a1;
+  --line-service-pill-hover-fill: rgba(2, 132, 199, 0.18);
+  --line-service-pill-hover-border: rgba(2, 132, 199, 0.45);
 }
 
-.dark .line-service-notice-pill[data-view="line-service-notices"] {
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.34);
-  color: #cbd5e1;
+.dark .line-service-pill[data-tone="possible-impacts"] {
+  --line-service-pill-fill: rgba(56, 189, 248, 0.14);
+  --line-service-pill-border: rgba(56, 189, 248, 0.32);
+  --line-service-pill-ink: #7dd3fc;
+  --line-service-pill-hover-fill: rgba(56, 189, 248, 0.22);
+  --line-service-pill-hover-border: rgba(56, 189, 248, 0.5);
 }
 
-button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
-  background: rgba(100, 116, 139, 0.18);
-  border-color: rgba(100, 116, 139, 0.5);
+.line-service-pill[data-tone="service-notices"] {
+  --line-service-pill-fill: rgba(100, 116, 139, 0.1);
+  --line-service-pill-border: rgba(100, 116, 139, 0.32);
+  --line-service-pill-ink: #475569;
+  --line-service-pill-hover-fill: rgba(100, 116, 139, 0.18);
+  --line-service-pill-hover-border: rgba(100, 116, 139, 0.5);
 }
 
-.dark button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
-  background: rgba(148, 163, 184, 0.22);
-  border-color: rgba(148, 163, 184, 0.5);
+.dark .line-service-pill[data-tone="service-notices"] {
+  --line-service-pill-fill: rgba(148, 163, 184, 0.14);
+  --line-service-pill-border: rgba(148, 163, 184, 0.34);
+  --line-service-pill-ink: #cbd5e1;
+  --line-service-pill-hover-fill: rgba(148, 163, 184, 0.22);
+  --line-service-pill-hover-border: rgba(148, 163, 184, 0.5);
 }
 
 @container (max-width: 320px) {
-  .line-service-notice-pill {
+  .line-service-pill {
     gap: 2px;
     padding-inline: 3px;
   }
