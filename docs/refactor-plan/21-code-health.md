@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62; H5a done; H5c started). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H9 done; H5a done; H5c started). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -18,7 +18,7 @@ visible change. There is no line-count target.
 | H1 | Fix the nightly browser sweep | – | Done 2026-12-17 (PR #59) |
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
-| H4 | One owner for Back navigation | H2 | Open (PR #62) |
+| H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c started (line advisory pill) |
 | H6 | Extract the shell's layout | H4 | – |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
@@ -72,6 +72,8 @@ Also remove the unused `useRouter()` call (line 286) and the empty `if` in
 `handleStationSelectImpact`.
 
 ### H4: One owner for Back
+
+Done 2026-12-17 (PR #62).
 
 [useNavigationTransitions](../../frontend/src/hooks/useNavigationTransitions.ts)
 owns Back for alerts, stations, search and commutes. The shell has a second
