@@ -5,7 +5,6 @@ import type { ComponentProps, CSSProperties, Dispatch, KeyboardEvent, SetStateAc
 import { flushSync } from "react-dom";
 import { preloadablePanel } from "./preloadable-panel";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { DynamicBackground } from "./DynamicBackground";
 import { startMapSurfaceTransition, type MapFadeController } from "../app/map-surface-transition";
 import { shellViewportOffsetTop } from "../app/visual-viewport-offset";
@@ -283,7 +282,6 @@ export function LineWatchShell({
   initialPasswordResetToken?: string;
   initialVisualPreferences?: InitialVisualPreferences;
 }) {
-  useRouter();
   const [selectedNetwork, setSelectedNetwork] = useState<NetworkId>(initialVisualPreferences.defaultNetwork);
   const [defaultNetworkPreference, setDefaultNetworkPreference] = useState<NetworkId>(initialVisualPreferences.defaultNetwork);
 
@@ -668,7 +666,6 @@ export function LineWatchShell({
     isClosingSearch,
     activeViewRef,
     selectedStationIdRef,
-    stationDrilldownOriginRef,
     stationDrilldownOrigin,
     stationPanelRestore,
     clearStationPanelRestore,
@@ -685,7 +682,7 @@ export function LineWatchShell({
     handleSelectStationId: navSelectStationId,
     closeSelectedStation,
     handleMapSelectImpact: navMapSelectImpact,
-    handleStationSelectImpact: navStationSelectImpact,
+    handleStationSelectImpact,
     clearCommutePreview,
     openImpactCategory,
     openLineImpacts,
@@ -1015,13 +1012,6 @@ export function LineWatchShell({
     if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
     recordPwaInstallEngagement();
   }, [activeView, desktopSidebarCollapsed, isMobile, navSelectStationId, recordPwaInstallEngagement, selectedNetwork, selectedStationId, setSelection]);
-
-  const handleStationSelectImpact = useCallback((nextSelection: ImpactSelection) => {
-    if (stationDrilldownOriginRef.current) {
-      // Station drilldown origin is preserved for back navigation
-    }
-    navStationSelectImpact(nextSelection);
-  }, [navStationSelectImpact, stationDrilldownOriginRef]);
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -3734,116 +3724,128 @@ export function LineWatchShell({
   const returningToTripChanges = returningToRegionalNotices && surfaceNoticeInitialContent === "trip-changes";
   const returningToGoBus = returningToRegionalNotices && surfaceNoticeInitialContent === "bus";
 
+  const stationDetailPanel = selectedStationId ? (
+    selectedNetwork === "ttc" ? (
+      <StationDetailPanel
+        key={`${selectedStationId}:${stationPanelActivationKey}`}
+        onOpenSurfaceStop={handleStationOpenSurfaceStop}
+        initialSection={stationInitialSection?.stationId === selectedStationId ? stationInitialSection.section : undefined}
+        onInitialSectionShown={clearStationInitialSection}
+        stationResult={visibleStationResult}
+        loading={stationLoading}
+        updating={stationLoading && Boolean(visibleStationResult?.data)}
+        selectedStationName={stationSummaries.find((station) => station.id === selectedStationId)?.name}
+        onClose={() => closeSelectedStation(selectedStationId)}
+        onSelectImpact={handleStationSelectImpact}
+        restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
+        onRestorePositionApplied={clearStationPanelRestore}
+        reducedMotion={reducedMotion}
+        authenticated={accountState.authenticated || accountState.source === "unavailable"}
+        saved={savedStationIds.has(selectedStationId)}
+        savePending={pendingSavedStationIds.has(selectedStationId)}
+        onToggleSaved={handleToggleSavedStation}
+        onRequestSignIn={() => openAuthChoice("register")}
+      />
+    ) : (
+      <RegionalStationDetailPanel
+        key={`${selectedStationId}:${stationPanelActivationKey}`}
+        station={stationSummaries.find((station) => station.id === selectedStationId) ?? regionalStationSummaries.stations[0]}
+        accessibilityOutages={Array.from(new Map(
+          (accessibilityOutageResult?.groups ?? [])
+            .flatMap((group) => group.stations)
+            .filter((station) => station.stationId === selectedStationId)
+            .flatMap((station) => station.outages)
+            .map((outage) => [outage.id, outage]),
+        ).values())}
+        accessibilityFresh={!displayData.snapshot && accessibilityOutageResult?.fresh === true}
+        reducedMotion={reducedMotion}
+        onClose={() => closeSelectedStation(selectedStationId)}
+        onSelectImpact={handleStationSelectImpact}
+        restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
+        onRestorePositionApplied={clearStationPanelRestore}
+        authenticated={accountState.authenticated || accountState.source === "unavailable"}
+        saved={savedStationIds.has(selectedStationId)}
+        savePending={pendingSavedStationIds.has(selectedStationId)}
+        onToggleSaved={handleToggleSavedStation}
+        onRequestSignIn={() => openAuthChoice("register")}
+      />
+    )
+  ) : null;
+
+  const stationSearchPanel = (isMobile ? !showClosedScreen : activeView === "search") ? (
+    <StationSearchPanel
+      open={isMobile ? (activeView === "search" || isClosingSearch) : true}
+      isClosing={isClosingSearch}
+      stationCatalogs={stationCatalogs}
+      currentNetwork={selectedNetwork}
+      selectedStationId={selectedStationId}
+      onSelectStation={handleSearchSelectStation}
+      onSelectImpact={handleSearchSelectImpact}
+      onOpenImpactCategory={handleSearchOpenImpactCategory}
+      onClose={isMobile ? () => {
+        if (searchClosingTimeoutRef.current) {
+          window.clearTimeout(searchClosingTimeoutRef.current);
+          searchClosingTimeoutRef.current = null;
+        }
+        setIsClosingSearch(false);
+        setActiveView("map");
+        setStationSearchQuery("");
+      } : handleCloseSearch}
+      desktopReturnLabel={isMobile ? undefined : (returningToTripChanges ? "Back to Trip Changes" : returningToGoBus ? "Back to GO Bus Notices" : searchReturnLabel)}
+      desktopReturnDestination={isMobile ? undefined : (returningToTripChanges ? "trip-changes" : returningToGoBus ? "go-bus-notices" : searchReturnDestination)}
+      onDismiss={handleCloseSearch}
+      onClosedFocusTarget={isMobile ? () => { if (!isMobile) stationSearchInputRef.current?.focus(); } : undefined}
+      query={stationSearchQuery}
+      onQueryChange={setStationSearchQuery}
+      expandedLineId={isMobile ? undefined : searchExpandedLineId}
+      onExpandedLineIdChange={isMobile ? undefined : setSearchExpandedLineId}
+      inputRef={isMobile ? stationSearchInputRef : desktopSearchInputRef}
+      keyDownHandlerRef={stationKeyDownHandlerRef}
+      isMobile={isMobile}
+      externalMobileInput
+      authenticated={accountState.authenticated || accountState.source === "unavailable"}
+      savedStationKeys={savedStationKeys}
+      pendingSavedStationIds={pendingSavedStationIds}
+      onToggleSavedStation={handleToggleSavedStation}
+      onRequestSignIn={() => openAuthChoice("register")}
+      savedCommutes={accountCommutes}
+      surfaceSearchEnabled
+      onOpenDestination={(view) => {
+        if (view === "go-bus-notices" || view === "surface-notices") {
+          openServiceNotices(view);
+          return;
+        }
+        if (view === "commutes") {
+          setCommutesActiveTab("saved");
+          setCommutesDraft(null);
+          clearPersistedCommuteDraft();
+        }
+        navigateForward(view);
+      }}
+      onOpenSavedCommute={() => {
+        setCommutesActiveTab("saved");
+        setCommutesDraft(null);
+        clearPersistedCommuteDraft();
+        navigateForward("commutes");
+      }}
+      onOpenSurfaceNotice={handleSearchOpenSurfaceNotice}
+      onViewSurfaceNotice={handleSearchViewSurfaceNotice}
+      onOpenSurfaceStop={handleSearchOpenSurfaceStop}
+      onOpenSurfaceRoute={handleSearchOpenSurfaceRoute}
+    />
+  ) : null;
+
   const renderDesktopSidebarContent = () => {
     const renderDesktopActivePanel = () => {
       if ((selectedSurfaceStopCode || visibleSurfaceRoute) && !selectedStationId) {
         return renderSurfaceStopPanel();
       }
       if (selectedStationId) {
-        if (selectedNetwork === "ttc") {
-          return (
-            <StationDetailPanel
-              key={`${selectedStationId}:${stationPanelActivationKey}`}
-              onOpenSurfaceStop={handleStationOpenSurfaceStop}
-              initialSection={stationInitialSection?.stationId === selectedStationId ? stationInitialSection.section : undefined}
-              onInitialSectionShown={clearStationInitialSection}
-              stationResult={visibleStationResult}
-              loading={stationLoading}
-              updating={stationLoading && Boolean(visibleStationResult?.data)}
-              selectedStationName={stationSummaries.find((station) => station.id === selectedStationId)?.name}
-              onClose={() => closeSelectedStation(selectedStationId)}
-              onSelectImpact={handleStationSelectImpact}
-              restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
-              onRestorePositionApplied={clearStationPanelRestore}
-              reducedMotion={reducedMotion}
-              authenticated={accountState.authenticated || accountState.source === "unavailable"}
-              saved={savedStationIds.has(selectedStationId)}
-              savePending={pendingSavedStationIds.has(selectedStationId)}
-              onToggleSaved={handleToggleSavedStation}
-              onRequestSignIn={() => openAuthChoice("register")}
-            />
-          );
-        }
-        return (
-          <RegionalStationDetailPanel
-            key={`${selectedStationId}:${stationPanelActivationKey}`}
-            station={stationSummaries.find((station) => station.id === selectedStationId) ?? regionalStationSummaries.stations[0]}
-            accessibilityOutages={Array.from(new Map(
-              (accessibilityOutageResult?.groups ?? [])
-                .flatMap((group) => group.stations)
-                .filter((station) => station.stationId === selectedStationId)
-                .flatMap((station) => station.outages)
-                .map((outage) => [outage.id, outage]),
-            ).values())}
-            accessibilityFresh={!displayData.snapshot && accessibilityOutageResult?.fresh === true}
-            reducedMotion={reducedMotion}
-            onClose={() => closeSelectedStation(selectedStationId)}
-            onSelectImpact={handleStationSelectImpact}
-              restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
-              onRestorePositionApplied={clearStationPanelRestore}
-            authenticated={accountState.authenticated || accountState.source === "unavailable"}
-            saved={savedStationIds.has(selectedStationId)}
-            savePending={pendingSavedStationIds.has(selectedStationId)}
-            onToggleSaved={handleToggleSavedStation}
-            onRequestSignIn={() => openAuthChoice("register")}
-          />
-        );
+        return stationDetailPanel;
       }
 
       if (activeView === "search") {
-        return (
-          <StationSearchPanel
-            open
-            isClosing={isClosingSearch}
-            stationCatalogs={stationCatalogs}
-            currentNetwork={selectedNetwork}
-            selectedStationId={selectedStationId}
-            onSelectStation={handleSearchSelectStation}
-            onSelectImpact={handleSearchSelectImpact}
-            onOpenImpactCategory={handleSearchOpenImpactCategory}
-            onClose={handleCloseSearch}
-            desktopReturnLabel={returningToTripChanges ? "Back to Trip Changes" : returningToGoBus ? "Back to GO Bus Notices" : searchReturnLabel}
-            desktopReturnDestination={returningToTripChanges ? "trip-changes" : returningToGoBus ? "go-bus-notices" : searchReturnDestination}
-            onDismiss={handleCloseSearch}
-            query={stationSearchQuery}
-            onQueryChange={setStationSearchQuery}
-            expandedLineId={searchExpandedLineId}
-            onExpandedLineIdChange={setSearchExpandedLineId}
-            inputRef={desktopSearchInputRef}
-            keyDownHandlerRef={stationKeyDownHandlerRef}
-            isMobile={false}
-            externalMobileInput
-            authenticated={accountState.authenticated || accountState.source === "unavailable"}
-            savedStationKeys={savedStationKeys}
-            pendingSavedStationIds={pendingSavedStationIds}
-            onToggleSavedStation={handleToggleSavedStation}
-            onRequestSignIn={() => openAuthChoice("register")}
-            savedCommutes={accountCommutes}
-            surfaceSearchEnabled
-            onOpenDestination={(view) => {
-              if (view === "go-bus-notices" || view === "surface-notices") {
-                openServiceNotices(view);
-                return;
-              }
-              if (view === "commutes") {
-                setCommutesActiveTab("saved");
-                setCommutesDraft(null);
-                clearPersistedCommuteDraft();
-              }
-              navigateForward(view);
-            }}
-            onOpenSavedCommute={() => {
-              setCommutesActiveTab("saved");
-              setCommutesDraft(null);
-              clearPersistedCommuteDraft();
-              navigateForward("commutes");
-            }}
-            onOpenSurfaceNotice={handleSearchOpenSurfaceNotice}
-            onViewSurfaceNotice={handleSearchViewSurfaceNotice}
-            onOpenSurfaceStop={handleSearchOpenSurfaceStop}
-            onOpenSurfaceRoute={handleSearchOpenSurfaceRoute}
-          />
-        );
+        return stationSearchPanel;
       }
 
       if (activeView === "status" || activeView === "map") {
@@ -4130,6 +4132,69 @@ export function LineWatchShell({
     } : {}),
   } as CSSProperties;
 
+  const networkMap = (
+    <NetworkMap
+      network={selectedNetwork}
+      preparingNetwork={preparingNetwork}
+      diagramData={{ ttc: ttcData, regional: regionalData }}
+      diagramStations={stationCatalogs}
+      warmingNetwork={warmingNetwork}
+      onPreparedMapReady={() => preparedMapReadyRef.current?.resolve()}
+      geographicFadeRef={geographicFadeRef}
+      isMapActive={!isMobile ? !showClosedScreen : activeView === "map" && !isClosingSearch}
+      animateInitialEntrance={false}
+      deferInitialEntrance={disclaimerVisible
+        || (selectedNetwork === "ttc" && subwayOperatingState.status === "closed" && !closedScreenAcknowledged)
+        || (selectedNetwork === "regional" && regionalRailOperatingState.status === "closed" && !closedScreenAcknowledged)}
+      onMapReady={handleMapReady}
+      mobileAnnouncementVisible={selectedNetwork === "ttc"
+        ? subwayOperatingState.closingSoon
+          || (subwayOperatingState.status === "closed" && closedMapPeek)
+        : regionalRailOperatingState.closingSoon
+          || (regionalRailOperatingState.status === "closed" && closedMapPeek)}
+      legendProps={legendProps}
+      mapChromeVisible={!showClosedScreen}
+      selection={selection}
+      selectedStationId={selectedStationId}
+      stations={stationSummaries}
+      onSelectImpact={handleMapSelectImpact}
+      onSelectStationId={handleSelectStationId}
+      selectedSurfaceStopCode={selectedSurfaceStopCode}
+      onSelectSurfaceStop={handleSelectSurfaceStop}
+      onOpenSurfaceRoute={handleMapOpenSurfaceRoute}
+      surfaceSelection={shownSurfaceSelection}
+      busesEnabled={busesEnabled}
+      onToggleBuses={handleToggleBuses}
+      goBusesEnabled={goBusesEnabled}
+      onToggleGoBuses={handleToggleGoBuses}
+      trainMarkersControl={trainMarkersControl}
+      layersSheetOpen={mapLayersSheetOpen}
+      onCloseLayersSheet={closeMapLayersSheet}
+      onLayersCustomizedChange={setMapLayersCustomized}
+      isDark={isDark}
+      highContrast={highContrast}
+      layoutResetSignal={mapLayoutSignal}
+      recenterSignal={recenterSignal}
+      zoomInSignal={zoomInSignal}
+      zoomOutSignal={zoomOutSignal}
+      reducedMotion={reducedMotion}
+      mobilePerformanceMode={mobileMapPerformanceMode}
+      preserveCameraOnSelectionClear
+      commutePathPreview={commutePathPreview}
+      onClearCommutePathPreview={handleClearCommutePathPreview}
+      pastNotice={pastNoticeChip}
+      onShowCommutePart={handleShowCommutePart}
+      viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
+      estimatedTrainsEnabled={estimatedTrainMarkersVisible}
+      estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}
+      onNetworkChange={!isMobile ? handleNetworkChange : undefined}
+      mapView={mapViewPreference}
+      onMapViewChange={setMapViewPreference}
+      selectionAttentionGeneration={selectionAttentionGeneration}
+      selectionIntroKey={selectionIntroKey}
+    />
+  );
+
   return (
     <DataProvider data={displayData}>
       <AffectedCommutesContext.Provider value={affectedCommutes}>
@@ -4207,62 +4272,7 @@ export function LineWatchShell({
       >
         {isMobile && (
         <div className="flex items-start gap-3 pointer-events-auto relative">
-          <StationSearchPanel
-            open={activeView === "search" || isClosingSearch}
-            isClosing={isClosingSearch}
-            stationCatalogs={stationCatalogs}
-            currentNetwork={selectedNetwork}
-            selectedStationId={selectedStationId}
-            onSelectStation={handleSearchSelectStation}
-            onSelectImpact={handleSearchSelectImpact}
-            onOpenImpactCategory={handleSearchOpenImpactCategory}
-            onClose={() => {
-              if (searchClosingTimeoutRef.current) {
-                window.clearTimeout(searchClosingTimeoutRef.current);
-                searchClosingTimeoutRef.current = null;
-              }
-              setIsClosingSearch(false);
-              setActiveView("map");
-              setStationSearchQuery("");
-            }}
-            onDismiss={handleCloseSearch}
-            onClosedFocusTarget={() => { if (!isMobile) stationSearchInputRef.current?.focus(); }}
-            query={stationSearchQuery}
-            onQueryChange={setStationSearchQuery}
-            inputRef={stationSearchInputRef}
-            keyDownHandlerRef={stationKeyDownHandlerRef}
-            isMobile={isMobile}
-            externalMobileInput
-            authenticated={accountState.authenticated || accountState.source === "unavailable"}
-            savedStationKeys={savedStationKeys}
-            pendingSavedStationIds={pendingSavedStationIds}
-            onToggleSavedStation={handleToggleSavedStation}
-            onRequestSignIn={() => openAuthChoice("register")}
-            savedCommutes={accountCommutes}
-            surfaceSearchEnabled
-            onOpenDestination={(view) => {
-              if (view === "go-bus-notices" || view === "surface-notices") {
-                openServiceNotices(view);
-                return;
-              }
-              if (view === "commutes") {
-                setCommutesActiveTab("saved");
-                setCommutesDraft(null);
-                clearPersistedCommuteDraft();
-              }
-              navigateForward(view);
-            }}
-            onOpenSavedCommute={() => {
-              setCommutesActiveTab("saved");
-              setCommutesDraft(null);
-              clearPersistedCommuteDraft();
-              navigateForward("commutes");
-            }}
-            onOpenSurfaceNotice={handleSearchOpenSurfaceNotice}
-            onViewSurfaceNotice={handleSearchViewSurfaceNotice}
-            onOpenSurfaceStop={handleSearchOpenSurfaceStop}
-            onOpenSurfaceRoute={handleSearchOpenSurfaceRoute}
-          />
+          {stationSearchPanel}
         </div>
         )}
 
@@ -4569,66 +4579,7 @@ export function LineWatchShell({
               ref={networkMapSurfaceRef}
               className={`network-map-transition-surface absolute inset-0 z-auto md:z-10 ${showClosedScreen ? "subway-closed-map-backdrop" : ""}`}
             >
-              <NetworkMap
-                network={selectedNetwork}
-                preparingNetwork={preparingNetwork}
-                diagramData={{ ttc: ttcData, regional: regionalData }}
-                diagramStations={stationCatalogs}
-                warmingNetwork={warmingNetwork}
-                onPreparedMapReady={() => preparedMapReadyRef.current?.resolve()}
-                geographicFadeRef={geographicFadeRef}
-                isMapActive={!showClosedScreen}
-                animateInitialEntrance={false}
-                deferInitialEntrance={disclaimerVisible
-                  || (selectedNetwork === "ttc" && subwayOperatingState.status === "closed" && !closedScreenAcknowledged)
-                  || (selectedNetwork === "regional" && regionalRailOperatingState.status === "closed" && !closedScreenAcknowledged)}
-                onMapReady={handleMapReady}
-                mobileAnnouncementVisible={selectedNetwork === "ttc"
-                  ? subwayOperatingState.closingSoon
-                    || (subwayOperatingState.status === "closed" && closedMapPeek)
-                  : regionalRailOperatingState.closingSoon
-                    || (regionalRailOperatingState.status === "closed" && closedMapPeek)}
-                legendProps={legendProps}
-                mapChromeVisible={!showClosedScreen}
-                selection={selection}
-                selectedStationId={selectedStationId}
-                stations={stationSummaries}
-                onSelectImpact={handleMapSelectImpact}
-                onSelectStationId={handleSelectStationId}
-                selectedSurfaceStopCode={selectedSurfaceStopCode}
-                onSelectSurfaceStop={handleSelectSurfaceStop}
-                onOpenSurfaceRoute={handleMapOpenSurfaceRoute}
-                surfaceSelection={shownSurfaceSelection}
-                busesEnabled={busesEnabled}
-                onToggleBuses={handleToggleBuses}
-                goBusesEnabled={goBusesEnabled}
-                onToggleGoBuses={handleToggleGoBuses}
-                trainMarkersControl={trainMarkersControl}
-                layersSheetOpen={mapLayersSheetOpen}
-                onCloseLayersSheet={closeMapLayersSheet}
-                onLayersCustomizedChange={setMapLayersCustomized}
-                isDark={isDark}
-                highContrast={highContrast}
-                layoutResetSignal={mapLayoutSignal}
-                recenterSignal={recenterSignal}
-                zoomInSignal={zoomInSignal}
-                zoomOutSignal={zoomOutSignal}
-                reducedMotion={reducedMotion}
-                mobilePerformanceMode={mobileMapPerformanceMode}
-                preserveCameraOnSelectionClear
-                commutePathPreview={commutePathPreview}
-                onClearCommutePathPreview={handleClearCommutePathPreview}
-                pastNotice={pastNoticeChip}
-                onShowCommutePart={handleShowCommutePart}
-                viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
-                estimatedTrainsEnabled={estimatedTrainMarkersVisible}
-                estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}
-                onNetworkChange={handleNetworkChange}
-                mapView={mapViewPreference}
-                onMapViewChange={setMapViewPreference}
-                selectionAttentionGeneration={selectionAttentionGeneration}
-                selectionIntroKey={selectionIntroKey}
-              />
+              {networkMap}
             </main>
             {/* Desktop Collapsed Map Notice (Bottom Center) */}
             {desktopSidebarCollapsed && desktopNotice ? (
@@ -4643,65 +4594,7 @@ export function LineWatchShell({
           ref={networkMapSurfaceRef}
           className={`network-map-transition-surface absolute inset-0 z-auto md:z-10 ${showClosedScreen ? "subway-closed-map-backdrop" : ""}`}
         >
-          <NetworkMap
-            network={selectedNetwork}
-            preparingNetwork={preparingNetwork}
-            diagramData={{ ttc: ttcData, regional: regionalData }}
-            diagramStations={stationCatalogs}
-            warmingNetwork={warmingNetwork}
-            onPreparedMapReady={() => preparedMapReadyRef.current?.resolve()}
-            geographicFadeRef={geographicFadeRef}
-            isMapActive={activeView === "map" && !isClosingSearch}
-            animateInitialEntrance={false}
-            deferInitialEntrance={disclaimerVisible
-              || (selectedNetwork === "ttc" && subwayOperatingState.status === "closed" && !closedScreenAcknowledged)
-              || (selectedNetwork === "regional" && regionalRailOperatingState.status === "closed" && !closedScreenAcknowledged)}
-            onMapReady={handleMapReady}
-            mobileAnnouncementVisible={selectedNetwork === "ttc"
-              ? subwayOperatingState.closingSoon
-                || (subwayOperatingState.status === "closed" && closedMapPeek)
-              : regionalRailOperatingState.closingSoon
-                || (regionalRailOperatingState.status === "closed" && closedMapPeek)}
-            legendProps={legendProps}
-            mapChromeVisible={!showClosedScreen}
-            selection={selection}
-            selectedStationId={selectedStationId}
-            stations={stationSummaries}
-            onSelectImpact={handleMapSelectImpact}
-            onSelectStationId={handleSelectStationId}
-            selectedSurfaceStopCode={selectedSurfaceStopCode}
-            onSelectSurfaceStop={handleSelectSurfaceStop}
-            onOpenSurfaceRoute={handleMapOpenSurfaceRoute}
-            surfaceSelection={shownSurfaceSelection}
-            busesEnabled={busesEnabled}
-            onToggleBuses={handleToggleBuses}
-            goBusesEnabled={goBusesEnabled}
-            onToggleGoBuses={handleToggleGoBuses}
-            trainMarkersControl={trainMarkersControl}
-            layersSheetOpen={mapLayersSheetOpen}
-            onCloseLayersSheet={closeMapLayersSheet}
-            onLayersCustomizedChange={setMapLayersCustomized}
-            isDark={isDark}
-            highContrast={highContrast}
-            layoutResetSignal={mapLayoutSignal}
-            recenterSignal={recenterSignal}
-            zoomInSignal={zoomInSignal}
-            zoomOutSignal={zoomOutSignal}
-            reducedMotion={reducedMotion}
-            mobilePerformanceMode={mobileMapPerformanceMode}
-            preserveCameraOnSelectionClear
-            commutePathPreview={commutePathPreview}
-            onClearCommutePathPreview={handleClearCommutePathPreview}
-            pastNotice={pastNoticeChip}
-            onShowCommutePart={handleShowCommutePart}
-            viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
-            estimatedTrainsEnabled={estimatedTrainMarkersVisible}
-            estimatedTrainMarkers={estimatedTrainMarkersVisible ? estimatedTrainSnapshot.markers : []}
-            mapView={mapViewPreference}
-            onMapViewChange={setMapViewPreference}
-            selectionAttentionGeneration={selectionAttentionGeneration}
-            selectionIntroKey={selectionIntroKey}
-          />
+          {networkMap}
 
           {selectedNetwork === "ttc" && (!initialMapReady || mobileMapPerformanceMode) ? (
             <div
@@ -4806,53 +4699,7 @@ export function LineWatchShell({
           />
         ) : null}
 
-      {isMobile && !showClosedScreen && !rotatedMapMode && selectedNetwork === "ttc" && selectedStationId && (
-        <StationDetailPanel
-          key={`${selectedStationId}:${stationPanelActivationKey}`}
-          onOpenSurfaceStop={handleStationOpenSurfaceStop}
-          initialSection={stationInitialSection?.stationId === selectedStationId ? stationInitialSection.section : undefined}
-          onInitialSectionShown={clearStationInitialSection}
-          stationResult={visibleStationResult}
-          loading={stationLoading}
-          updating={stationLoading && Boolean(visibleStationResult?.data)}
-          selectedStationName={stationSummaries.find((station) => station.id === selectedStationId)?.name}
-          onClose={() => closeSelectedStation(selectedStationId)}
-          onSelectImpact={handleStationSelectImpact}
-              restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
-              onRestorePositionApplied={clearStationPanelRestore}
-          reducedMotion={reducedMotion}
-          authenticated={accountState.authenticated || accountState.source === "unavailable"}
-          saved={savedStationIds.has(selectedStationId)}
-          savePending={pendingSavedStationIds.has(selectedStationId)}
-          onToggleSaved={handleToggleSavedStation}
-          onRequestSignIn={() => openAuthChoice("register")}
-        />
-      )}
-
-      {isMobile && !showClosedScreen && !rotatedMapMode && selectedNetwork === "regional" && selectedStationId ? (
-        <RegionalStationDetailPanel
-          key={`${selectedStationId}:${stationPanelActivationKey}`}
-          station={stationSummaries.find((station) => station.id === selectedStationId) ?? regionalStationSummaries.stations[0]}
-          accessibilityOutages={Array.from(new Map(
-            (accessibilityOutageResult?.groups ?? [])
-              .flatMap((group) => group.stations)
-              .filter((station) => station.stationId === selectedStationId)
-              .flatMap((station) => station.outages)
-              .map((outage) => [outage.id, outage]),
-          ).values())}
-          accessibilityFresh={!displayData.snapshot && accessibilityOutageResult?.fresh === true}
-          reducedMotion={reducedMotion}
-          onClose={() => closeSelectedStation(selectedStationId)}
-          onSelectImpact={handleStationSelectImpact}
-              restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
-              onRestorePositionApplied={clearStationPanelRestore}
-          authenticated={accountState.authenticated || accountState.source === "unavailable"}
-          saved={savedStationIds.has(selectedStationId)}
-          savePending={pendingSavedStationIds.has(selectedStationId)}
-          onToggleSaved={handleToggleSavedStation}
-          onRequestSignIn={() => openAuthChoice("register")}
-        />
-      ) : null}
+      {isMobile && !showClosedScreen && !rotatedMapMode ? stationDetailPanel : null}
 
       {selectedNetwork === "ttc" && (showTtcClosedScreen || isClosedScreenExiting) ? (
         <SubwayClosedScreen

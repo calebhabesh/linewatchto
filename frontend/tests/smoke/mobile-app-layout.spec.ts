@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } from "./test-support";
 
 test.beforeEach(async ({ page, request }) => {
   await setStubMode(request, "seeded");
@@ -140,4 +140,77 @@ test("mobile search dismisses with a sleek slide out and fade out animation", as
   await expect(page.getByRole("navigation", { name: "Dashboard shortcuts" })).toBeVisible();
   await expect(search).toHaveValue("");
   await expect(search).not.toBeFocused();
+});
+
+test("keeps mobile map mounted across search, tabs, and station details without desktop map switcher", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto("/");
+  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+  await expect(page.getByRole("group", { name: "Map network switcher" })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const surface = document.querySelector("main.network-map-transition-surface") as (HTMLElement & { __mapSentinel?: string }) | null;
+    const ttcMap = document.querySelector("[data-system-map=ttc]") as (HTMLElement & { __mapSentinel?: string }) | null;
+    if (surface) surface.__mapSentinel = "initial-surface";
+    if (ttcMap) ttcMap.__mapSentinel = "initial-ttc-map";
+  });
+
+  const search = page.getByRole("searchbox", { name: "Station Search" });
+  await search.click();
+  await expect(page.locator(".station-search-panel")).toBeVisible();
+  await search.fill("Stub");
+  await page.getByRole("button", { name: "Close search", exact: true }).click();
+  await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-active-view", "map");
+
+  const nav = page.getByRole("navigation", { name: "Primary mobile navigation" });
+  await nav.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Saved sections" })).toBeVisible();
+  await nav.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-active-view", "map");
+
+  await page.getByRole("button", { name: "Stub Station station details" }).dispatchEvent("click");
+  await expect(page.getByRole("complementary", { name: "Stub Station station details" })).toBeVisible();
+  await page.getByRole("button", { name: "Close station details" }).click();
+  await expect(page.getByRole("complementary", { name: "Stub Station station details" })).toHaveCount(0);
+
+  const sentinels = await page.evaluate(() => ({
+    surface: (document.querySelector("main.network-map-transition-surface") as (HTMLElement & { __mapSentinel?: string }) | null)?.__mapSentinel,
+    ttcMap: (document.querySelector("[data-system-map=ttc]") as (HTMLElement & { __mapSentinel?: string }) | null)?.__mapSentinel,
+  }));
+  expect(sentinels).toEqual({
+    surface: "initial-surface",
+    ttcMap: "initial-ttc-map",
+  });
+});
+
+test("hides portrait station detail sheets while rotated mode is active on both TTC and GO/UP", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+
+  // TTC rotated mode: tapping a station shows the rotated selection card instead of the portrait sheet.
+  await page.getByRole("button", { name: "Rotate map" }).click();
+  await expect(page.locator(".linewatch-shell")).toHaveClass(/mobile-map-rotated/);
+  await page.getByRole("button", { name: "Stub Station station details" }).dispatchEvent("click");
+  await expect(page.locator("[data-rotated-map-selection-card]")).toContainText("Stub Station");
+  await expect(page.locator(".station-detail-panel")).toHaveCount(0);
+  await page.locator("[data-rotated-map-selection-card]").getByRole("button", { name: "Details" }).click();
+  await expect(page.locator(".linewatch-shell")).not.toHaveClass(/mobile-map-rotated/);
+  await expect(page.getByRole("complementary", { name: "Stub Station station details" })).toBeVisible();
+  await page.getByRole("button", { name: "Close station details" }).click();
+  await expect(page.getByRole("complementary", { name: "Stub Station station details" })).toHaveCount(0);
+
+  // GO/UP rotated mode: same behavior for regional station details.
+  await page.locator(".mobile-map-network-switch").getByRole("button", { name: "GO/UP", exact: true }).click();
+  await waitForNetworkTransition(page, "regional");
+  await expect(page.locator("[data-system-map=regional] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+  await page.getByRole("button", { name: "Rotate map" }).click();
+  await expect(page.locator(".linewatch-shell")).toHaveClass(/mobile-map-rotated/);
+  await page.locator('.station-hit-target[data-station-id="weston"]').dispatchEvent("click");
+  await expect(page.locator("[data-rotated-map-selection-card]")).toContainText("Weston");
+  await expect(page.locator(".station-detail-panel")).toHaveCount(0);
+  await page.locator("[data-rotated-map-selection-card]").getByRole("button", { name: "Details" }).click();
+  await expect(page.locator(".linewatch-shell")).not.toHaveClass(/mobile-map-rotated/);
+  await expect(page.getByRole("complementary", { name: "Weston regional station details" })).toBeVisible();
 });

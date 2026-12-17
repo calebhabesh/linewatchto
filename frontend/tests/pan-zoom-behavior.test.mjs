@@ -395,7 +395,9 @@ describe("pan zoom behavior guardrails", () => {
   it("opens diagram maps at the fitted camera", () => {
     assert.doesNotMatch(shellSource, /mapEntranceSignal|previousEntranceViewRef/);
     assert.doesNotMatch(shellSource, /entranceSignal=/);
-    assert.equal((shellSource.match(/animateInitialEntrance=\{false\}/g) ?? []).length, 2);
+    const mapInstances = (shellSource.match(/<NetworkMap\b/g) ?? []).length;
+    assert.equal(mapInstances, 1);
+    assert.equal((shellSource.match(/animateInitialEntrance=\{false\}/g) ?? []).length, mapInstances);
   });
 
   it("uses a paint-only mobile entrance reveal without animating map-stage opacity or entrance fade", () => {

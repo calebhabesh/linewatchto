@@ -190,7 +190,8 @@ describe("network-scoped regional dashboard", () => {
     assert.doesNotMatch(networkChangeBody, /setMapEntranceSignal/);
     assert.doesNotMatch(networkMapSource, /key=\{network\}/);
     assert.doesNotMatch(regionalMapSource, /startInitialFlyIn/);
-    assert.equal((shellSource.match(/animateInitialEntrance=\{false\}/g) ?? []).length, 2);
+    assert.doesNotMatch(shellSource, /animateInitialEntrance=\{true\}/);
+    assert.match(shellSource, /animateInitialEntrance=\{false\}/);
     assert.match(regionalMapSource, /if \(focusTargetKey\) moveToDefaultCamera\(false, false\);\s*else initializeCamera\(\);/);
     assert.match(
       networkMapSource,

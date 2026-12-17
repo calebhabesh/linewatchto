@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 import { readShellSource } from "./helpers/shell-source.mjs";
+import {
+  INITIAL_NAVIGATION_STATE,
+  transitionBrowserBack,
+  transitionSelectStation,
+  transitionSelectStationImpact,
+  transitionSubmenuBack,
+} from "../src/app/navigation-transitions.ts";
 
 const panelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
 const regionalPanelSource = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
@@ -285,10 +292,33 @@ describe("station detail panel layout", () => {
   });
 
   it("reopens the station submenu when pressing back from an impact details view", () => {
-    assert.match(shellSource, /stationDrilldownOriginRef/);
-    assert.match(shellSource, /handleStationSelectImpact/);
-    assert.match(shellSource, /onSelectImpact=\{handleStationSelectImpact\}/);
-    assert.match(shellSource, /if \(stationDrilldownOriginRef\.current\) \{/);
+    const stationOpen = transitionSelectStation(INITIAL_NAVIGATION_STATE, "st-clair").nextState;
+
+    const desktopImpact = transitionSelectStationImpact(stationOpen, {
+      selection: { kind: "delay", id: "delay-1" },
+      targetView: "delays",
+      isMobile: false,
+    }).nextState;
+    assert.equal(desktopImpact.selectedStationId, null);
+    assert.equal(desktopImpact.stationDrilldownOrigin, "st-clair");
+
+    const desktopBack = transitionSubmenuBack(desktopImpact, { isMobile: false }).nextState;
+    assert.equal(desktopBack.selectedStationId, "st-clair");
+    assert.equal(desktopBack.stationDrilldownOrigin, null);
+    assert.equal(desktopBack.selection, null);
+
+    const mobileImpact = transitionSelectStationImpact(stationOpen, {
+      selection: { kind: "delay", id: "delay-1" },
+      targetView: "delays",
+      isMobile: true,
+    }).nextState;
+    assert.equal(mobileImpact.selectedStationId, null);
+    assert.equal(mobileImpact.stationDrilldownOrigin, "st-clair");
+
+    const mobileBack = transitionBrowserBack(mobileImpact, { isMobile: true }).nextState;
+    assert.equal(mobileBack.selectedStationId, "st-clair");
+    assert.equal(mobileBack.stationDrilldownOrigin, null);
+    assert.equal(mobileBack.selection, null);
   });
 
   it("defines station marker and reduced motion styles", () => {
