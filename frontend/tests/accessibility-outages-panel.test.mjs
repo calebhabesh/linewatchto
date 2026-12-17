@@ -19,7 +19,8 @@ describe("accessibility outages panel and routing source verification", () => {
     assert.match(shellSource, /"accessibility-outages"/);
     assert.match(shellSource, /<AccessibilityOutagesPanel/);
     assert.match(shellSource, /accessibilityOutageResult/);
-    assert.match(shellSource, /activeView === "accessibility-outages" \?/);
+    // The phone's Accessibility shortcut chip opens it, marked current while open.
+    assert.match(shellSource, /aria-current=\{current\("accessibility-outages"\)\} onClick=\{\(\) => onShortcut\("accessibility-outages"\)\}/);
   });
 
   it("verifies AccessibilityOutagesPanel uses the three existing SVG assets", () => {

@@ -6,8 +6,11 @@ import { readFileSync } from "node:fs";
 export const SHELL_SOURCE_FILES = [
   "../../src/components/LineWatchShell.tsx",
   "../../src/components/DesktopNoticeBanner.tsx",
+  "../../src/components/SourceStatusPanel.tsx",
+  "../../src/components/MobileAppTopBar.tsx",
   "../../src/app/shell-service-notices.ts",
   "../../src/app/network-switch.ts",
+  "../../src/app/status-categories.ts",
   "../../src/hooks/useTtcStationDetail.ts",
   "../../src/hooks/useNetworkServiceFeeds.ts",
   "../../src/hooks/useEstimatedTrains.ts",

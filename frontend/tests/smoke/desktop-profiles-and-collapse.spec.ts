@@ -175,9 +175,11 @@ test.describe("Desktop Adaptive Profiles, Layout Budgets, and Transient Collapse
     const ttcBox = await sidebar.boundingBox();
     expect(ttcBox?.width).toBe(420);
 
-    // Switch to GO/UP
+    // Switch to GO/UP. The warmed GO/UP map can be ready before the switch applies;
+    // searching mid-switch would have the switch land on Status over the search.
     await sidebar.getByRole("button", { name: "GO/UP", exact: true }).click();
     await expect(page.locator("[data-system-map=regional] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    await waitForNetworkTransition(page, "regional");
     const goUpBox = await sidebar.boundingBox();
     expect(goUpBox?.width).toBe(420);
 
