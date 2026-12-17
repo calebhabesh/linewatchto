@@ -113,18 +113,35 @@ test.describe("Desktop Adaptive Profiles, Layout Budgets, and Transient Collapse
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
 
     const sidebar = page.locator("#desktop-sidebar-container");
+    // Record width transitions as they start: a 160ms CSS transition can finish
+    // before Playwright's next evaluate IPC arrives on a loaded runner.
+    await sidebar.evaluate((element) => {
+      const target = element as HTMLElement & { __widthTransitions?: number };
+      target.__widthTransitions = 0;
+      element.addEventListener("transitionrun", (event) => {
+        if (event.target === element && (event as TransitionEvent).propertyName === "width") {
+          target.__widthTransitions = (target.__widthTransitions ?? 0) + 1;
+        }
+      });
+    });
+    const resetWidthTransitions = () => sidebar.evaluate((element) => {
+      (element as HTMLElement & { __widthTransitions?: number }).__widthTransitions = 0;
+    });
+    const expectWidthTransitioned = async () => {
+      await expect.poll(() => sidebar.evaluate((element) =>
+        (element as HTMLElement & { __widthTransitions?: number }).__widthTransitions ?? 0
+      )).toBeGreaterThan(0);
+    };
+
     const toggle = page.getByRole("button", { name: "Collapse sidebar" });
     await toggle.click();
-    expect(await sidebar.evaluate((element) => element.getAnimations().some((animation) =>
-      animation instanceof CSSTransition && animation.transitionProperty === "width"
-    ))).toBe(true);
+    await expectWidthTransitioned();
     await expect(sidebar).toHaveCSS("width", "0px");
     await expect(sidebar).toHaveAttribute("inert", "");
 
+    await resetWidthTransitions();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
-    expect(await sidebar.evaluate((element) => element.getAnimations().some((animation) =>
-      animation instanceof CSSTransition && animation.transitionProperty === "width"
-    ))).toBe(true);
+    await expectWidthTransitioned();
     await expect(sidebar).toHaveCSS("width", "420px");
     await expect(sidebar).not.toHaveAttribute("inert", "");
 
@@ -140,10 +157,9 @@ test.describe("Desktop Adaptive Profiles, Layout Budgets, and Transient Collapse
     await expect(backView).toBeVisible();
     await expect(backView).toHaveCSS("animation-name", "panel-container-back");
 
+    await resetWidthTransitions();
     await page.locator('[data-dest="source-status"]').click();
-    expect(await sidebar.evaluate((element) => element.getAnimations().some((animation) =>
-      animation instanceof CSSTransition && animation.transitionProperty === "width"
-    ))).toBe(true);
+    await expectWidthTransitioned();
     await expect(sidebar).toHaveCSS("width", "560px");
   });
 

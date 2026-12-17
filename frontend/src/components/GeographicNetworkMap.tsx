@@ -318,6 +318,7 @@ import {
   settleMapSelectionIntro,
 } from "../app/selection-intro-sync";
 import {
+  mapChooserKeepoutRect,
   observeMapChooserKeepouts,
   visibleMapChooserKeepouts,
 } from "./map-chooser-keepouts";
@@ -3789,7 +3790,7 @@ export function GeographicNetworkMap({
         // App controls over the map, in map-container pixels, with `gap` around each.
         const keepoutsWithGap = (gap: number) => {
           const boxes = visibleKeepoutElements
-            .map((element) => element.getBoundingClientRect())
+            .map((element) => mapChooserKeepoutRect(element))
             .filter((rect) => (
               rect.right > containerRect.left
               && rect.left < containerRect.right

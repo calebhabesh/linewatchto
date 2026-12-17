@@ -1174,6 +1174,7 @@ test("regional segment selections flash quickly then breathe", async ({ page, re
   await page.getByRole("group", { name: "Select transit network" })
     .getByRole("button", { name: "GO/UP", exact: true })
     .click();
+  await waitForNetworkTransition(page, "regional");
 
   // GO/UP draws TTC's selection emphasis (the shared overlay layer) in its
   // selected-alert layer, above every alert and below station artwork.
@@ -1670,10 +1671,12 @@ test("regional corridor hover encloses the entire referenced impact", async ({ p
   await waitForNetworkTransition(page, "regional");
 
   // One target covers the whole corridor alert (TTC's model); focus, hover
-  // and selection all outline the entire alert.
-  const target = page.locator('[data-system-map=regional] .map-segment-hit-target[data-map-impact-id="regional-demo-lw-corridor-delay"]');
+  // and selection all outline the entire alert. Lakeshore West carries two
+  // identical corridor delays, so pointer hover hits the topmost one.
+  const impactId = "regional-demo-lw-overlapping-delay";
+  const target = page.locator(`[data-system-map=regional] .map-segment-hit-target[data-map-impact-id="${impactId}"]`);
   const hoverForeground = page.locator(
-    '#regional-dynamic-hover-layer .map-impact-hover-foreground[data-map-hover-impact-id="regional-demo-lw-corridor-delay"]',
+    `#regional-dynamic-hover-layer .map-impact-hover-foreground[data-map-hover-impact-id="${impactId}"]`,
   );
   await expect(target).toHaveCount(1);
 
@@ -1682,12 +1685,25 @@ test("regional corridor hover encloses the entire referenced impact", async ({ p
   await target.focus();
   await expect(hoverForeground).toHaveAttribute("data-map-impact-hovered", "true");
   await expect(hoverForeground).not.toHaveAttribute("mask");
+  // Focus reveals an off-screen corridor by panning the camera; wait for it to
+  // land and clear focus before proving pointer hover raises the corridor.
+  await expect(page.locator("[data-system-map=regional]")).toHaveAttribute("data-map-camera-moving", "false");
+  await target.evaluate((element) => (element as SVGElement).blur());
+  await expect(hoverForeground).not.toHaveAttribute("data-map-impact-hovered", "true");
 
   const hoverPoint = await target.evaluate((path) => {
     const geometry = path as SVGPathElement;
-    const point = geometry.getPointAtLength(geometry.getTotalLength() / 3);
-    const screenPoint = point.matrixTransform(geometry.getScreenCTM()!);
-    return { x: screenPoint.x, y: screenPoint.y };
+    const length = geometry.getTotalLength();
+    const matrix = geometry.getScreenCTM()!;
+    for (const fraction of [1 / 3, 0.25, 0.5, 0.75, 0.15, 0.85]) {
+      const screenPoint = geometry.getPointAtLength(length * fraction).matrixTransform(matrix);
+      const stack = document.elementsFromPoint(screenPoint.x, screenPoint.y);
+      if (stack.some((el) => el.closest(".overlap-indicator, .desktop-sidebar-container, .map-control-rail"))) continue;
+      const topTarget = stack.find((el) => el.classList.contains("map-segment-hit-target"));
+      if (topTarget === geometry) return { x: screenPoint.x, y: screenPoint.y };
+    }
+    const fallback = geometry.getPointAtLength(length / 3).matrixTransform(matrix);
+    return { x: fallback.x, y: fallback.y };
   });
   await page.mouse.move(hoverPoint.x, hoverPoint.y);
   await expect(hoverForeground).toHaveAttribute("data-map-impact-hovered", "true");
@@ -1695,7 +1711,7 @@ test("regional corridor hover encloses the entire referenced impact", async ({ p
 
   await target.dispatchEvent("click");
   const emphasis = page.locator(
-    '#regional-dynamic-selected-segment-layer [data-selected-impact-emphasis="regional-demo-lw-corridor-delay"]',
+    `#regional-dynamic-selected-segment-layer [data-selected-impact-emphasis="${impactId}"]`,
   );
   await expect(emphasis.first()).toBeAttached();
   await target.focus();

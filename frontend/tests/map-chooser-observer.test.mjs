@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeMapChooserKeepouts } from '../src/components/map-chooser-keepouts.ts';
+import { mapChooserKeepoutRect, observeMapChooserKeepouts } from '../src/components/map-chooser-keepouts.ts';
 
 test('closed chooser ignores pan attributes; opening measures, closing cancels and disconnects', () => {
   const originals = Object.fromEntries(['window', 'document', 'Element', 'MutationObserver', 'ResizeObserver'].map(key => [key, globalThis[key]]));
@@ -49,6 +49,54 @@ test('closed chooser ignores pan attributes; opening measures, closing cancels a
     stop();
     assert.equal(frames.size, 0);
     assert.equal(children.options, null);
+  } finally {
+    for (const [key, value] of Object.entries(originals)) {
+      if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
+    }
+  }
+});
+
+test('mapChooserKeepoutRect uses the resting edge of an expanding desktop sidebar', () => {
+  const originals = { window: globalThis.window, DOMMatrixReadOnly: globalThis.DOMMatrixReadOnly };
+  try {
+    globalThis.DOMMatrixReadOnly = class {
+      constructor(value) {
+        const match = /translate3d\(([-\d.]+)px/.exec(value);
+        this.m41 = match ? Number(match[1]) : 0;
+      }
+    };
+    globalThis.window = {
+      getComputedStyle: (element) => element.__style,
+    };
+    const slidingSidebar = {
+      __style: { display: 'flex', transform: 'translate3d(-12px, 0px, 0px)' },
+      classList: { contains: () => false },
+      style: { getPropertyValue: (name) => (name === '--desktop-sidebar-width' ? '420px' : '') },
+      getAttribute: () => null,
+      matches: (selector) => selector === '.desktop-sidebar-container',
+      getBoundingClientRect: () => ({ left: 68, top: 0, right: 488, bottom: 900, width: 420, height: 900 }),
+    };
+    assert.deepEqual(mapChooserKeepoutRect(slidingSidebar), {
+      left: 80,
+      top: 0,
+      right: 500,
+      bottom: 900,
+      width: 420,
+      height: 900,
+    });
+
+    const toolbar = {
+      matches: () => false,
+      getBoundingClientRect: () => ({ left: 520, top: 20, right: 860, bottom: 76, width: 340, height: 56 }),
+    };
+    assert.deepEqual(mapChooserKeepoutRect(toolbar), {
+      left: 520,
+      top: 20,
+      right: 860,
+      bottom: 76,
+      width: 340,
+      height: 56,
+    });
   } finally {
     for (const [key, value] of Object.entries(originals)) {
       if (value === undefined) delete globalThis[key]; else globalThis[key] = value;

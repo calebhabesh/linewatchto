@@ -15,7 +15,7 @@ import type { MapViewportOrientation, PanZoomTransform } from "../../hooks/panZo
 import { clientRectToLogicalViewportBounds } from "../../hooks/panZoomMath";
 import { useCommittedCamera, type MapCameraStore } from "../map-camera/camera-store";
 import { chooserBadgeInView, type ChooserFollowAnchor } from "../map-chooser-follow";
-import { observeMapChooserKeepouts, visibleMapChooserKeepouts } from "../map-chooser-keepouts";
+import { mapChooserKeepoutRect, observeMapChooserKeepouts, visibleMapChooserKeepouts } from "../map-chooser-keepouts";
 import {
   boundsListsMatch,
   overlapChooserPreferredBox,
@@ -98,7 +98,7 @@ export function useMapOverlapChooser({
       const viewportRect = viewport.getBoundingClientRect();
       const boxes = visibleMapChooserKeepouts()
         .map((element) => clientRectToLogicalViewportBounds(
-          element.getBoundingClientRect(),
+          mapChooserKeepoutRect(element),
           viewportRect,
           viewportOrientation,
         ))
