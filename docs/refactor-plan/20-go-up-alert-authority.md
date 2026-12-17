@@ -26,7 +26,7 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 | G2 | Production repair: history rows, snapshots, reliability rebuild | After the stack is live (needs owner approval) |
 | G3 | Presence: an event lasts while any copy is listed, with a short hold | Built 2026-12-16 (branch `plan-20-g3-presence`, on G1, not pushed); staging with the stack |
 | G4 | Placement: a reading never narrows a place the words do not bound | Built 2026-12-16 (branch `plan-20-g4-placement`, on G3, not pushed); staging with the stack |
-| G5 | Docs, health, close | Not started |
+| G5 | Docs, health, close | Docs and health done 2026-12-16 (branch `plan-20-g5-docs`, on G4, not pushed); the production check runs a week after G2 |
 
 Order: build G0, G1, G3, G4, then G5's docs, one phase per session, each a
 commit on its own branch stacked on the last (owner, 2026-12-16: build the
@@ -376,5 +376,42 @@ Result (2026-12-16, built, not yet on staging):
   - [reliability](../domain/reliability.md): stated windows only.
   - Keep within the doc budgets (`node --test scripts/tests/agent-docs.test.mjs`).
 - Update the Status table above and the memory note.
-- Re-check production after a week of incidents: health `heldRecords` and
-  `PLACE_UNBOUNDED` entries, and no incident-worded `planned-closure` rows.
+- Re-check production a week after G2 (below).
+
+Result (2026-12-16, docs and health):
+- G1, G3 and G4 had already edited their domain rules in place. Each was checked against the code here and
+  none needed a change. G1 dropped "push and commute matching ignore provenance", which is no longer true:
+  an incident announced before it starts is an advisory, so it is not pushed.
+- The public methodology page stays as it is: "planned closures during their applicable active windows" is
+  true of v2, which production serves until G2, and of v3.
+- `heldRecords` covers only the latest poll and nothing recorded past ones, so the check below would have had
+  nothing to read. `RegionalSourcePresence` now logs each stand-in once when it starts, as set-aside readings
+  already were.
+- [Production VPS](../production-vps.md) explains `heldRecords` and `overruledReadings`. It also said a fresh
+  database starts on methodology v2; it starts on v3. The feature reference covers presence and placement.
+
+Production check, a week after G2:
+1. Backend log since the last deploy (it rotates at 30 MB): `is unlisted and stands in for event` and
+   `was set aside (place-unbounded)`. Read each `place-unbounded` notice: the kept place should be the right one.
+2. Alerts that cleared and came back within 15 minutes. None should come from one feed dropping a copy:
+
+   ```sql
+   with s as (
+     select alert_id, title, active, snapshot_time,
+            lag(active) over w as was, lag(snapshot_time) over w as cleared_at
+     from regional_alert_snapshots window w as (partition by alert_id order by snapshot_time, id)
+   )
+   select alert_id, title, cleared_at, snapshot_time - cleared_at as gap from s
+   where active and not was and snapshot_time - cleared_at < interval '15 minutes'
+     and snapshot_time > now() - interval '7 days' order by cleared_at;
+   ```
+
+3. Closures stored as planned work that were not posted ahead. None should describe an incident:
+
+   ```sql
+   select a.id, a.title, a.description, a.cause from regional_alerts a
+   left join metrolinx_alert_source_records s on s.source_system = a.source_system and s.source_id = a.source_id
+   where a.impact_kind = 'planned-closure' and a.source_updated_at > now() - interval '7 days'
+     and a.active_period_start < coalesce(
+       (s.deterministic_classification ->> 'publishedAt')::timestamptz + interval '1 hour', 'infinity');
+   ```

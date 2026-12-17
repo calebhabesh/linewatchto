@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * <p>Normalization ({@link MetrolinxAlertNormalizer}) asks this once per closure and stores the answer
  * as the kind: {@code planned-closure} for planned work, {@code suspension} for an incident. Alert
  * History, reliability, notice links, commutes and push read the kind and never ask again
- * ({@code RegionalPlannedWorkGuardTest}).</p>
+ * ({@code RegionalStoredKindTest}).</p>
  *
  * <p>Metrolinx publishes no parent/child link between a planned notice and the closure it
  * becomes. Its category does not say either: weekend construction arrives as

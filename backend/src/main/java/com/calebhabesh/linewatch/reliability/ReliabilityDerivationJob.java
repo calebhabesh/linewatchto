@@ -68,8 +68,9 @@ public class ReliabilityDerivationJob {
             : nowToronto.toLocalDate().minusDays(1);
         int version = derivationService.currentMethodologyVersion();
         // On a fresh deployment where v1 has never derived yet, initialize straight onto the
-        // latest methodology version via rebuildAndSwitch. Existing v1 databases remain on v1
-        // until an explicit rebuildAndSwitch builds v2 beside v1 and switches atomically.
+        // latest methodology version via rebuildAndSwitch. A database that has derived an older
+        // version stays on it until an explicit rebuildAndSwitch builds the new one beside it
+        // and switches atomically.
         if (version < ReliabilityDerivationService.LATEST_METHODOLOGY_VERSION
             && derivationService.derivationStatuses(version).stream().allMatch(s -> s.derivedThrough() == null)) {
             captureAndRollUp();

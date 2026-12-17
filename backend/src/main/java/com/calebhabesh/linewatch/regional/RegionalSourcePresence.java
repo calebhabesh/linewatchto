@@ -15,6 +15,8 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,6 +40,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RegionalSourcePresence {
+    private static final Logger log = LoggerFactory.getLogger(RegionalSourcePresence.class);
     public static final Duration HOLD = Duration.ofMinutes(5);
     public static final String COPY_LISTED = "copy-listed";
     public static final String HELD = "hold";
@@ -73,8 +76,21 @@ public class RegionalSourcePresence {
     public Assembled assemble(MetrolinxFeed polled, Function<MetrolinxFeed, List<RegionalAlertClassification>> classify) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         Assembled assembled = assemble(polled, store.findCurrentCopies(now.minus(HOLD)), now, classify);
+        logNew(assembled.held(), heldRecords);
         heldRecords = assembled.held();
         return assembled;
+    }
+
+    /** Logs each stand-in when it starts: health lists only the latest poll's, and most last a poll or two. */
+    private static void logNew(List<HeldRecord> held, List<HeldRecord> before) {
+        Set<String> known = before.stream().map(RegionalSourcePresence::standIn).collect(Collectors.toSet());
+        held.stream().filter(record -> !known.contains(standIn(record))).forEach(record ->
+            log.info("Metrolinx record {}:{} is unlisted and stands in for event {} ({}), last seen {}",
+                record.sourceSystem(), record.sourceId(), record.eventId(), record.reason(), record.lastSeenAt()));
+    }
+
+    private static String standIn(HeldRecord record) {
+        return record.sourceSystem() + ":" + record.sourceId() + ":" + record.reason();
     }
 
     /** The latest poll's stand-ins, for health ({@code heldRecords}). */
