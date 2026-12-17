@@ -333,7 +333,7 @@ public class RegionalAlertExtractionService {
     }
 
     /** Trip cancellations, timetable announcements, and station facility notices are decided by rule; a reading could not change them. */
-    private static boolean eligible(RegionalAlertClassification classification) {
+    static boolean eligible(RegionalAlertClassification classification) {
         return !classification.lineIds().isEmpty() && !SKIPPED_EFFECTS.contains(classification.serviceEffect())
             && (classification.fieldSources() == null
                 || !classification.fieldSources().containsKey(MetrolinxAlertNormalizer.TIMETABLE_FIELD)
