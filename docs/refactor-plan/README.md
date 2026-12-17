@@ -61,6 +61,7 @@ unused export, defect, or publication issue has been found.
 | [Reliability analytics](17-reliability-analytics.md) | Reliability history over any range: preserve schedule spans and polling coverage, derive episodes and daily facts, a range API and an analytics page, revised disruption metrics, off-host backups, and gated new sources (owner request, 2026-11-24) |
 | [Alert History for every mode](18-alert-history-all-modes.md) | Streetcar, bus and GO Bus notices and GO/UP service notices recorded beside rail alerts with 31-day retention; a remembered All / trains / surface selector; GTFS-RT outage and GO/UP advisory fixes (owner request, 2026-11-30) |
 | [My Stations redesign](19-my-stations-redesign.md) | Compact station boards with a fixed grid of arrival tiles in place of a full arrivals panel per saved station; a 44px-row Add Station picker; offline, empty and no-match states (owner decision, 2026-11-30) |
+| [GO/UP alert authority](20-go-up-alert-authority.md) | Stored kind tells planned from unplanned work, reliability counts what riders saw, an event lasts while any feed copy is listed, and a model reading never narrows a place the words don't bound; production history repaired (owner request, 2026-12-16) |
 
 Root and scoped `AGENTS.md` remain authoritative. Read
 [domain invariants](../domain-invariants.md) for the affected behavior and

@@ -170,7 +170,7 @@ checked can be measured without the model:
 `mvn -f backend/pom.xml test -Dtest=NoticeReadingReplayTest -Dnotice.eval.replay=<run.jsonl>`
 (build in a copy of `backend/` while a dev backend runs from it; `-Dnotice.eval.only`
 and `-Dnotice.eval.closures=true` filter replayed cases the same way).
-Each repeat spends 196 requests from the key's quota (66 with
+Each repeat spends 202 requests from the key's quota (68 with
 `-Dnotice.eval.closures=true`); the default 4 s pause keeps under the per-minute
 limit. The free tier allows 500 requests a day per model (resetting at midnight
 Pacific), so plan at most two full runs a day per model (or use closure-only runs
@@ -180,6 +180,19 @@ production's. Gemini 3.5 Flash-Lite and later ignore temperature, so only the
 model and thinking level (`linewatch.ingestion.metrolinx.extraction.thinking-level`)
 are compared; changing either in production also needs a `PROMPT_VERSION` bump,
 since stored readings are keyed by model and prompt version.
+
+### GO/UP history replay
+
+A change to how GO/UP notices are classified, read, placed or projected is judged
+against production's notice history, not one good example. `RegionalHistoryReplayTest`
+(opt-in, never in CI) replays exported `metrolinx_alert_source_records` and stored
+readings every 30 minutes, with both feeds and with each feed missing, and writes
+`backend/target/regional-replay/<label>.jsonl` and `.md`: each alert's stored kind,
+what riders were shown, its place and window, and the rule that decided each. Run
+it at `main` and with the change (`-Dregional.replay.baseline=<main run>.jsonl`), in a
+copy of `backend/`, and review every alert the summary lists as changed. The read-only
+export queries are in the test's Javadoc; exports hold raw provider payloads, so keep
+them in a private scratch directory, never in the repository.
 
 The native `mobile/` workspace has no app or checks yet. Add platform-specific
 checks when an Android or iOS project is created.
