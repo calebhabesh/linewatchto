@@ -22,17 +22,21 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 | Phase | Owns | State |
 | --- | --- | --- |
 | G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 (branch `plan-20-g0-history-replay`, not pushed) |
-| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging and owner approval next |
-| G2 | Production repair: history rows, snapshots, reliability rebuild | Not started (needs owner approval) |
+| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging with the stack |
+| G2 | Production repair: history rows, snapshots, reliability rebuild | After the stack is live (needs owner approval) |
 | G3 | Presence: an event lasts while any copy is listed, with a short hold | Not started |
 | G4 | Placement: a reading never narrows a place the words do not bound | Not started |
 | G5 | Docs, health, close | Not started |
 
-Order: G0 → G1 → G2 → G3 → G4 → G5. One phase per session. Each of G1, G3
-and G4 is its own PR. Each changes what push sends, so it is rehearsed on
-staging and waits for the owner's approval there before merging to `main`.
-G2 writes to production and needs the owner's approval before it runs. If you
-stop partway, leave this table accurate.
+Order: build G0, G1, G3, G4, then G5's docs, one phase per session, each a
+commit on its own branch stacked on the last (owner, 2026-12-16: build the
+whole plan before anything goes live; the bugs meanwhile are acceptable).
+Then rehearse the whole stack on staging once and get the owner's approval
+there: G1, G3 and G4 each change what push sends. Merge them as stacked PRs
+(merging to `main` deploys), then run G2, which writes to production and
+needs the owner's approval first, then close with G5. Keep each phase's
+replay output: a staging problem is traced phase by phase from those diffs.
+If you stop partway, leave this table accurate.
 
 ## Decisions
 
