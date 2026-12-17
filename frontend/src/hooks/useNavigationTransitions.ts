@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ActiveView,
   type ImpactCategoryView,
@@ -17,7 +17,6 @@ import {
   impactReturnContext,
   type ImpactNavigationContext,
   transitionBrowserBack,
-  isStatusSubView,
   searchReturnDestinationAndLabel,
   VIEW_SCROLL_SELECTORS,
 } from "../app/navigation-transitions";
@@ -27,17 +26,10 @@ import type { NetworkId } from "../app/regional-data";
 import type { RegionalNoticeContent } from "../app/surface-notice-data";
 import type { AccountCommutePathPreview } from "../app/commute-data";
 import { pathPreviewCommuteId, pathPreviewReturnView } from "../app/path-preview";
-import { currentBrowserLocalPath } from "../components/account-dialog-state";
 import type { LineImpactCategory } from "../components/LineImpactsPanel";
 import { skipNextImpactCardGlow } from "./useScrollSelectedImpactCard";
 import { captureStationPanelPosition, STATION_PANEL_SCROLL_SELECTOR, type StationPanelPosition } from "../app/station-panel-position";
-
-const BROWSER_NAVIGATION_STATE_KEY = "linewatchNavigation";
-
-interface BrowserNavigationState {
-  sessionId: string;
-  depth: number;
-}
+import type { BrowserHistoryController } from "./useNavigationBack";
 
 export interface AccessibilityOutageTarget {
   assetType: "elevator" | "escalator";
@@ -48,8 +40,7 @@ export interface UseNavigationTransitionsOptions {
   isMobile: boolean;
   reducedMotion: boolean;
   selectedNetwork: NetworkId;
-  accountDialogOpen: boolean;
-  onCloseAccountDialog: () => void;
+  browserHistory: BrowserHistoryController;
   onNetworkChange: (networkId: NetworkId) => void;
   onClearPersistedCommuteDraft: () => void;
   onResetMapPresentation?: () => void;
@@ -58,12 +49,6 @@ export interface UseNavigationTransitionsOptions {
   onRecordPwaEngagement?: () => void;
   onDesktopSidebarEnsureOpen?: () => void;
   onAnnounceDesktop?: (message: string) => void;
-  onDesktopEscapeSearch?: () => void;
-  isSearchFocused?: () => boolean;
-  /** Browser Back for state the shell owns (a surface stop or route panel); true when handled. */
-  onBrowserBack?: () => boolean;
-  /** Desktop Escape for state the shell owns (a notice's View); true when handled. */
-  onDesktopEscape?: () => boolean;
   viewForImpactSelection: (selection: NonNullable<ImpactSelection>) => ActiveView;
 }
 
@@ -72,8 +57,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     isMobile,
     reducedMotion,
     selectedNetwork,
-    accountDialogOpen,
-    onCloseAccountDialog,
+    browserHistory,
     onNetworkChange,
     onClearPersistedCommuteDraft,
     onResetMapPresentation,
@@ -82,12 +66,13 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     onRecordPwaEngagement,
     onDesktopSidebarEnsureOpen,
     onAnnounceDesktop: announceDesktop,
-    onDesktopEscapeSearch,
-    isSearchFocused,
-    onBrowserBack,
-    onDesktopEscape,
     viewForImpactSelection,
   } = options;
+  const {
+    depthRef: browserNavigationDepthRef,
+    pushEntry: pushBrowserNavigationEntry,
+    consumeEntries: consumeBrowserNavigationEntries,
+  } = browserHistory;
 
   // Primary navigation state
   const [activeView, setActiveView] = useState<ActiveView>("map");
@@ -150,11 +135,6 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   const crossNetworkStationSelectionRef = useRef<{ networkId: NetworkId; stationId: string } | null>(null);
   const viewScrollPositionsRef = useRef<Partial<Record<ActiveView, number>>>({});
 
-  // Browser navigation history session
-  const browserNavigationSessionRef = useRef("");
-  const browserNavigationDepthRef = useRef(0);
-  const suppressedPopstateCountRef = useRef(0);
-
   // Keep refs synchronized
   useEffect(() => {
     activeViewRef.current = activeView;
@@ -209,29 +189,6 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       setSurfaceNoticeInitialId(null);
     }
   }, [activeView, surfaceNoticeInitialId, surfaceNoticeInitialQuery]);
-
-  // Browser navigation push
-  const pushBrowserNavigationEntry = useCallback(() => {
-    if (typeof window === "undefined" || !browserNavigationSessionRef.current) return;
-    browserNavigationDepthRef.current += 1;
-    window.history.pushState({
-      ...window.history.state,
-      [BROWSER_NAVIGATION_STATE_KEY]: {
-        sessionId: browserNavigationSessionRef.current,
-        depth: browserNavigationDepthRef.current,
-      } satisfies BrowserNavigationState,
-    }, "", currentBrowserLocalPath());
-  }, []);
-
-  // Browser navigation consume
-  const consumeBrowserNavigationEntries = useCallback((requestedCount = 1) => {
-    if (typeof window === "undefined" || !browserNavigationSessionRef.current) return;
-    const count = Math.min(requestedCount, browserNavigationDepthRef.current);
-    if (count <= 0) return;
-    browserNavigationDepthRef.current -= count;
-    suppressedPopstateCountRef.current += 1;
-    window.history.go(-count);
-  }, []);
 
   const getCurrentNavigationState = useCallback((): NavigationState => ({
     activeView: activeViewRef.current,
@@ -314,7 +271,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     consumeBrowserNavigationEntries(browserNavigationDepthRef.current);
     applyImpactBack(nextState, undefined);
     return true;
-  }, [applyImpactBack, consumeBrowserNavigationEntries, getCurrentNavigationState]);
+  }, [applyImpactBack, browserNavigationDepthRef, consumeBrowserNavigationEntries, getCurrentNavigationState]);
 
   const revisitImpact = useCallback((nextSelection: NonNullable<ImpactSelection>) => {
     const revisit = transitionImpactRevisit(getCurrentNavigationState(), nextSelection);
@@ -354,7 +311,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     setNavDirection(result.nextState.navDirection);
     setViewHistory(result.nextState.viewHistory);
     setActiveView(result.nextState.activeView);
-  }, [consumeBrowserNavigationEntries, getCurrentNavigationState, pushBrowserNavigationEntry]);
+  }, [browserNavigationDepthRef, consumeBrowserNavigationEntries, getCurrentNavigationState, pushBrowserNavigationEntry]);
 
   // Navigate Forward
   const navigateForward = useCallback((nextView: ActiveView) => {
@@ -406,7 +363,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       onSetMobileInspectorDetent?.("map-focus");
       setAccessibilityOutageTarget(null);
     }, reducedMotion ? 0 : isMobile ? 240 : 380);
-  }, [consumeBrowserNavigationEntries, isClosingPanel, isMobile, onClearPersistedCommuteDraft, onResetMapPresentation, onSetMobileInspectorDetent, reducedMotion]);
+  }, [browserNavigationDepthRef, consumeBrowserNavigationEntries, isClosingPanel, isMobile, onClearPersistedCommuteDraft, onResetMapPresentation, onSetMobileInspectorDetent, reducedMotion]);
 
   /** Hands the saved position to the station panel Back is returning to. */
   const restoreStationPanelPosition = useCallback((stationId: string) => {
@@ -914,31 +871,25 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     setStationDrilldownOriginState(stationDrilldownOriginRef.current);
   }, []);
 
-  // Popstate Listener
-  const handlePopState = useEffectEvent((event: PopStateEvent) => {
-    const navState = event.state?.[BROWSER_NAVIGATION_STATE_KEY] as BrowserNavigationState | undefined;
-    browserNavigationDepthRef.current = navState?.sessionId === browserNavigationSessionRef.current ? navState.depth : 0;
-
-    if (suppressedPopstateCountRef.current > 0) {
-      suppressedPopstateCountRef.current -= 1;
-      return;
-    }
-
-    if (!accountDialogOpen && onBrowserBack?.()) return;
-
+  const prepareForBrowserBack = useCallback(() => {
     setNavDirection("back");
     onResetMapPresentation?.();
     onSetMobileInspectorDetent?.("map-focus");
+  }, [onResetMapPresentation, onSetMobileInspectorDetent]);
 
-    if (accountDialogOpen) {
-      onCloseAccountDialog();
-      return;
-    }
+  const clearSelection = useCallback(() => {
+    selectionRef.current = null;
+    setSelection(null);
+  }, []);
+
+  // Primary browser Back handler (invoked by the unified useNavigationBack coordinator).
+  const handleBrowserBack = useCallback(() => {
+    prepareForBrowserBack();
 
     const currentState = getCurrentNavigationState();
     const backResult = transitionBrowserBack(currentState, {
       isMobile,
-      accountDialogOpen,
+      accountDialogOpen: false,
     });
     if (impactReturnContext(currentState) && !currentState.selectedStationId && !currentState.commutePathPreview && !currentState.stationDrilldownOrigin) {
       applyImpactBack(backResult.nextState);
@@ -947,7 +898,6 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
 
     switch (backResult.actionTaken) {
       case "close-account-dialog":
-        onCloseAccountDialog();
         return;
 
       case "close-station":
@@ -1044,73 +994,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       case "none":
         return;
     }
-  });
-
-  useEffect(() => {
-    const sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    browserNavigationSessionRef.current = sessionId;
-    browserNavigationDepthRef.current = 0;
-    window.history.replaceState({
-      ...window.history.state,
-      [BROWSER_NAVIGATION_STATE_KEY]: { sessionId, depth: 0 } satisfies BrowserNavigationState,
-    }, "", currentBrowserLocalPath());
-
-    const listener = (event: PopStateEvent) => handlePopState(event);
-    window.addEventListener("popstate", listener);
-    return () => {
-      window.removeEventListener("popstate", listener);
-      browserNavigationSessionRef.current = "";
-    };
-  }, []);
-
-  // Desktop Escape Listener
-  useEffect(() => {
-    if (isMobile) return;
-
-    const handleDesktopKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (document.querySelector("[role='dialog'][aria-modal='true'], [role='alertdialog'][aria-modal='true']")) {
-        return;
-      }
-
-      if (activeViewRef.current === "search" || isSearchFocused?.()) {
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        if (onDesktopEscapeSearch) {
-          onDesktopEscapeSearch();
-        } else {
-          handleCloseSearch();
-        }
-        return;
-      }
-
-      if (onDesktopEscape?.()) {
-        event.preventDefault();
-        return;
-      }
-
-      if (selectedStationIdRef.current) {
-        event.preventDefault();
-        closeSelectedStation(selectedStationIdRef.current);
-        return;
-      }
-
-      if (selectionRef.current) {
-        event.preventDefault();
-        selectionRef.current = null;
-        setSelection(null);
-        return;
-      }
-
-      if (isStatusSubView(activeViewRef.current) || activeViewRef.current === "notifications" || activeViewRef.current === "release-notes" || activeViewRef.current === "alert-history" || activeViewRef.current === "privacy-acknowledgements") {
-        event.preventDefault();
-        handleSubmenuBack();
-      }
-    };
-
-    window.addEventListener("keydown", handleDesktopKeyDown);
-    return () => window.removeEventListener("keydown", handleDesktopKeyDown);
-  }, [closeSelectedStation, handleCloseSearch, handleSubmenuBack, isMobile, isSearchFocused, onDesktopEscape, onDesktopEscapeSearch]);
+  }, [applyImpactBack, getCurrentNavigationState, handleSubmenuBack, isMobile, prepareForBrowserBack, restoreStationPanelPosition]);
 
   const { destination: searchReturnDestination, label: searchReturnLabel } = searchReturnDestinationAndLabel(searchReturnContext, { desktop: !isMobile });
 
@@ -1189,6 +1073,9 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     restoreMapDrilldownOrigin,
     pushBrowserNavigationEntry,
     consumeBrowserNavigationEntries,
+    prepareForBrowserBack,
+    handleBrowserBack,
+    clearSelection,
 
     // Setters & refs
     setActiveView,
