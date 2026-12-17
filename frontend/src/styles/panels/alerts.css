@@ -240,27 +240,27 @@
 
 .impact-card-type-badge.planned-closure,
 .impact-card-service-badge.shuttle {
-  background: rgba(59, 130, 246, 0.1);
-  border-color: rgba(59, 130, 246, 0.24);
-  color: #2563eb;
+  background: var(--status-planned-soft);
+  border-color: var(--status-planned-border);
+  color: var(--status-planned-ink);
 }
 
 .impact-card-type-badge.delay {
-  background: rgba(254, 236, 65, 0.1);
-  border-color: rgba(202, 172, 0, 0.28);
+  background: var(--status-delay-soft);
+  border-color: var(--status-delay-border);
   color: #806f00;
 }
 
 .impact-card-type-badge.reduced-speed-zone {
-  background: var(--impact-rsz-soft);
-  border-color: var(--impact-rsz-border);
+  background: var(--status-speed-zone-soft);
+  border-color: var(--status-speed-zone-border);
   color: #9a6400;
 }
 
 .impact-card-type-badge.suspension {
-  background: rgba(239, 68, 68, 0.08);
-  border-color: rgba(239, 68, 68, 0.22);
-  color: #dc2626;
+  background: var(--status-closure-soft);
+  border-color: var(--status-closure-border);
+  color: var(--status-closure-ink);
 }
 
 /* Planned effect: an outlined pink tint, never the solid red "Active Now" fill. */
@@ -294,21 +294,12 @@
   color: #c4b5fd;
 }
 
-.dark .impact-card-type-badge.planned-closure,
-.dark .impact-card-service-badge.shuttle {
-  color: #60a5fa;
-}
-
 .dark .impact-card-type-badge.delay {
   color: #fdec41;
 }
 
 .dark .impact-card-type-badge.reduced-speed-zone {
   color: #f4b942;
-}
-
-.dark .impact-card-type-badge.suspension {
-  color: #f87171;
 }
 
 .impact-card-narrative {
@@ -1329,7 +1320,7 @@
 
 .line-impact-total-badge {
   border: 1px solid rgba(59, 130, 246, 0.26);
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--status-planned-soft);
   color: rgb(37, 99, 235);
   text-transform: uppercase;
   letter-spacing: 0.035em;
@@ -1705,11 +1696,11 @@
 }
 
 .compact-impact-list-item.rsz-card-border {
-  border-left-color: var(--impact-rsz);
+  border-left-color: var(--status-speed-zone);
 }
 
 .compact-impact-list-item.suspension-card-border {
-  border-left-color: #ef4444;
+  border-left-color: var(--status-closure);
 }
 
 .compact-impact-list-item.delay-card-border {
@@ -1717,7 +1708,7 @@
 }
 
 .compact-impact-list-item.planned-closure-card-border {
-  border-left-color: #3b82f6;
+  border-left-color: var(--status-planned);
 }
 
 .compact-impact-list-item.is-active {
@@ -1774,16 +1765,12 @@
   align-items: center;
   gap: 3px;
   border-radius: 4px;
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--status-planned-soft);
   padding: 2px 5px;
-  color: rgb(37, 99, 235);
+  color: var(--status-planned-ink);
   font-size: 10px;
   font-weight: 850;
   text-transform: uppercase;
-}
-
-.dark .compact-impact-list-item__status {
-  color: rgb(96, 165, 250);
 }
 
 .compact-impact-list-item__location {
@@ -2035,22 +2022,12 @@
 }
 
 .rsz-tone {
-  color: var(--impact-rsz-ink);
-}
-
-.dark .rsz-tone,
-.high-contrast .rsz-tone {
-  color: var(--impact-rsz);
+  color: var(--status-speed-zone-ink);
 }
 
 .rsz-count-badge {
-  background: var(--impact-rsz-soft);
-  color: var(--impact-rsz-ink);
-}
-
-.dark .rsz-count-badge,
-.high-contrast .rsz-count-badge {
-  color: var(--impact-rsz);
+  background: var(--status-speed-zone-soft);
+  color: var(--status-speed-zone-ink);
 }
 
 .delay-tone,
@@ -2068,7 +2045,7 @@
 
 .suspension-card-border,
 [data-station-impact-tone="active"] {
-  border-left-color: #ef4444;
+  border-left-color: var(--status-closure);
   --highlight-color: rgba(239, 68, 68, 0.95);
   --highlight-glow: rgba(239, 68, 68, 0.55);
 }
@@ -2082,31 +2059,26 @@
 
 .planned-closure-card-border,
 [data-station-impact-tone="planned"] {
-  border-left-color: #3b82f6;
+  border-left-color: var(--status-planned);
   --highlight-color: rgba(59, 130, 246, 0.95);
   --highlight-glow: rgba(59, 130, 246, 0.55);
 }
 
 .rsz-card-border,
 [data-station-impact-tone="reduced-speed-zone"] {
-  border-left-color: var(--impact-rsz);
+  border-left-color: var(--status-speed-zone);
   --highlight-color: rgba(245, 158, 11, 0.95);
   --highlight-glow: rgba(245, 158, 11, 0.55);
 }
 
 .legend-rsz-button {
-  color: var(--impact-rsz-ink);
-  border-color: var(--impact-rsz-border);
+  color: var(--status-speed-zone-ink);
+  border-color: var(--status-speed-zone-border);
 }
 
 .legend-rsz-button:hover,
 .legend-rsz-button:focus-visible {
-  background: var(--impact-rsz-soft);
-}
-
-.dark .legend-rsz-button,
-.high-contrast .legend-rsz-button {
-  color: var(--impact-rsz);
+  background: var(--status-speed-zone-soft);
 }
 
 .legend-delay-button,

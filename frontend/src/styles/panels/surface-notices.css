@@ -420,21 +420,21 @@
   --edge: var(--notice-edge);
 }
 .surface-notice-route-group[data-emphasis="no-service"],
-.surface-notice-route-group[data-emphasis="trip-cancelled"] { --notice-edge: #ef4444; }
+.surface-notice-route-group[data-emphasis="trip-cancelled"] { --notice-edge: var(--status-closure); }
 .surface-notice-route-group[data-emphasis="delay"] { --notice-edge: #eab308; }
 .surface-notice-route-group[data-emphasis="schedule"],
-.surface-notice-route-group[data-emphasis="service-change"] { --notice-edge: #3b82f6; }
+.surface-notice-route-group[data-emphasis="service-change"] { --notice-edge: var(--status-planned); }
 .surface-notice-route-group[data-emphasis="detour"] { --notice-edge: #a855f7; }
-.surface-notice-route-group[data-emphasis="bypass"] { --notice-edge: #f59e0b; }
+.surface-notice-route-group[data-emphasis="bypass"] { --notice-edge: var(--status-delay); }
 
 /* GO train trip changes share the notice cards' rim light, toned by change kind. */
 .regional-trip-change-card {
-  --notice-edge: #3b82f6;
+  --notice-edge: var(--status-planned);
   --edge: var(--notice-edge);
   border-radius: 8px;
 }
-.regional-trip-change-card[data-trip-change-kind="cancellation"] { --notice-edge: #ef4444; }
-.regional-trip-change-card[data-trip-change-kind="skipped-stop"] { --notice-edge: #f59e0b; }
+.regional-trip-change-card[data-trip-change-kind="cancellation"] { --notice-edge: var(--status-closure); }
+.regional-trip-change-card[data-trip-change-kind="skipped-stop"] { --notice-edge: var(--status-delay); }
 .regional-trip-change-card.notification-target-highlight {
   --highlight-color: var(--notice-edge);
 }

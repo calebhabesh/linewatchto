@@ -6,6 +6,40 @@
   --color-logo-blue: #81c9ff;
 }
 
+/* Wire Tailwind v4 colour utilities to theme-scoped custom properties (themes.css). */
+@theme inline {
+  --color-panel: var(--panel);
+  --color-panel-opaque: var(--panel-opaque);
+  --color-panel-strong: var(--panel-strong);
+  --color-panel-soft: var(--panel-soft);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-quiet: var(--quiet);
+  --color-focus-ring: var(--focus-ring);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-ok: var(--ok);
+  --color-planned: var(--planned);
+  --color-status-closure: var(--status-closure);
+  --color-status-closure-ink: var(--status-closure-ink);
+  --color-status-closure-soft: var(--status-closure-soft);
+  --color-status-closure-border: var(--status-closure-border);
+  --color-status-delay: var(--status-delay);
+  --color-status-delay-ink: var(--status-delay-ink);
+  --color-status-delay-soft: var(--status-delay-soft);
+  --color-status-delay-border: var(--status-delay-border);
+  --color-status-planned: var(--status-planned);
+  --color-status-planned-ink: var(--status-planned-ink);
+  --color-status-planned-soft: var(--status-planned-soft);
+  --color-status-planned-border: var(--status-planned-border);
+  --color-status-speed-zone: var(--status-speed-zone);
+  --color-status-speed-zone-ink: var(--status-speed-zone-ink);
+  --color-status-speed-zone-soft: var(--status-speed-zone-soft);
+  --color-status-speed-zone-border: var(--status-speed-zone-border);
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -74,6 +108,23 @@
   --trip-change-ink: #92400e;
   --trip-change-soft: rgba(245, 158, 11, 0.14);
   --trip-change-border: rgba(245, 158, 11, 0.4);
+  /* Semantic status tone defaults (light; themed per mode in themes.css) */
+  --status-closure: #ef4444;
+  --status-closure-ink: #dc2626;
+  --status-closure-soft: rgba(239, 68, 68, 0.08);
+  --status-closure-border: rgba(239, 68, 68, 0.22);
+  --status-delay: #f59e0b;
+  --status-delay-ink: #b45309;
+  --status-delay-soft: rgba(254, 236, 65, 0.1);
+  --status-delay-border: rgba(202, 172, 0, 0.28);
+  --status-planned: #3b82f6;
+  --status-planned-ink: #2563eb;
+  --status-planned-soft: rgba(59, 130, 246, 0.1);
+  --status-planned-border: rgba(59, 130, 246, 0.24);
+  --status-speed-zone: var(--impact-rsz);
+  --status-speed-zone-ink: var(--impact-rsz-ink);
+  --status-speed-zone-soft: var(--impact-rsz-soft);
+  --status-speed-zone-border: var(--impact-rsz-border);
 
   /* Regional Rail / Metrolinx Line Palette (Official July 2026) */
   --line-up: #4084cd;

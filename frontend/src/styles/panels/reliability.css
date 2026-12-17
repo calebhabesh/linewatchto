@@ -65,10 +65,10 @@
   --reliability-tint-strength: 16%;
   --reliability-tint-hover: 34%;
   --reliability-accent: #7c3aed;
-  --reliability-stopped: #dc2626;
+  --reliability-stopped: var(--status-closure-ink);
   --reliability-delay: #ea580c;
   --reliability-slow: #d97706;
-  --reliability-planned: #2563eb;
+  --reliability-planned: var(--status-planned-ink);
   --reliability-active: #92400e;
 }
 
@@ -83,10 +83,8 @@
   --reliability-tint-strength: 20%;
   --reliability-tint-hover: 40%;
   --reliability-accent: #a78bfa;
-  --reliability-stopped: #f87171;
   --reliability-delay: #fb923c;
   --reliability-slow: #fbbf24;
-  --reliability-planned: #60a5fa;
   --reliability-active: #fbbf24;
 }
 

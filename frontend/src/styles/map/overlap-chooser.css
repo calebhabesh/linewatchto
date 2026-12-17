@@ -269,7 +269,7 @@
 }
 
 .overlap-chooser-filter-icon.suspension {
-  color: #ef4444;
+  color: var(--status-closure);
 }
 
 .overlap-chooser-filter-icon.planned-closure {
@@ -281,7 +281,7 @@
 }
 
 .overlap-chooser-filter-icon.reduced-speed-zone {
-  color: var(--impact-rsz);
+  color: var(--status-speed-zone);
 }
 
 /* The badge's red count bubble (red-count-bubbles-stay: never neutral). */
@@ -334,7 +334,7 @@
 /* The rim light (card-elevation.css) draws the edge, in the alert's tone. */
 .overlap-chooser-choice.rsz-card-border,
 .overlap-chooser-choice.reduced-speed-zone {
-  --edge: #f59e0b;
+  --edge: var(--status-speed-zone);
 }
 
 .overlap-chooser-choice.delay-card-border,
@@ -344,12 +344,12 @@
 
 .overlap-chooser-choice.suspension-card-border,
 .overlap-chooser-choice.suspension {
-  --edge: #ef4444;
+  --edge: var(--status-closure);
 }
 
 .overlap-chooser-choice.planned-closure-card-border,
 .overlap-chooser-choice.planned-closure {
-  --edge: #3b82f6;
+  --edge: var(--status-planned);
 }
 
 /* Hover, focus and the keyboard selection shade the surface and deepen the tone's wash and glow. */

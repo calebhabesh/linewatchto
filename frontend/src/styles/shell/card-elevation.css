@@ -149,7 +149,7 @@
 .compact-impact-list-item.rsz-card-border,
 .commute-card.warning,
 .saved-station-rich-row.is-affected {
-  --edge: #f59e0b;
+  --edge: var(--status-speed-zone);
 }
 
 .alert-card.delay-card-border,
@@ -165,7 +165,7 @@
 .compact-impact-list-item.suspension-card-border,
 .commute-card.danger,
 .commute-card.planned {
-  --edge: #ef4444;
+  --edge: var(--status-closure);
 }
 
 .closure-card.planned-closure-card-border,
@@ -173,7 +173,7 @@
 .station-impact-card.planned-closure-card-border,
 .station-impact-card[data-station-impact-tone="planned"],
 .compact-impact-list-item.planned-closure-card-border {
-  --edge: #3b82f6;
+  --edge: var(--status-planned);
 }
 
 .commute-card.ok,

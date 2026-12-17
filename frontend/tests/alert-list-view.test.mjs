@@ -64,10 +64,10 @@ describe("alert card and list views", () => {
     assert.match(globalCss, /\.compact-impact-list-item__detail\s*\{[^}]*grid-column:\s*2 \/ 4;/s);
     assert.match(globalCss, /\.compact-impact-list-item__facts\s*\{[^}]*display:\s*flex;/s);
     assert.match(globalCss, /@container compact-impact \(max-width: 520px\)/);
-    assert.match(globalCss, /\.compact-impact-list-item\.rsz-card-border\s*\{[^}]*border-left-color:\s*var\(--impact-rsz\);/s);
-    assert.match(globalCss, /\.compact-impact-list-item\.suspension-card-border\s*\{[^}]*border-left-color:\s*#ef4444;/s);
+    assert.match(globalCss, /\.compact-impact-list-item\.rsz-card-border\s*\{[^}]*border-left-color:\s*var\(--status-speed-zone\);/s);
+    assert.match(globalCss, /\.compact-impact-list-item\.suspension-card-border\s*\{[^}]*border-left-color:\s*var\(--status-closure\);/s);
     assert.match(globalCss, /\.compact-impact-list-item\.delay-card-border\s*\{[^}]*border-left-color:\s*#FEEC41;/s);
-    assert.match(globalCss, /\.compact-impact-list-item\.planned-closure-card-border\s*\{[^}]*border-left-color:\s*#3b82f6;/s);
+    assert.match(globalCss, /\.compact-impact-list-item\.planned-closure-card-border\s*\{[^}]*border-left-color:\s*var\(--status-planned\);/s);
     assert.match(globalCss, /\.compact-impact-location__station/);
     assert.match(globalCss, /\.compact-impact-list-item__map-action\s*\{[^}]*width:\s*68px;[^}]*min-width:\s*68px;/s);
     // Same rounded-rectangle View as the card view, not a pill; the row carries selection.

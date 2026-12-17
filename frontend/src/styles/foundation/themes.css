@@ -38,6 +38,23 @@
   --planned: #2563eb;
   --planned-preview-rail: #cbd5e1;
   --planned-preview-ink: #0066d6;
+  /* Semantic status tones (closure, delay, planned, speed-zone) */
+  --status-closure: #ef4444;
+  --status-closure-ink: #dc2626;
+  --status-closure-soft: rgba(239, 68, 68, 0.08);
+  --status-closure-border: rgba(239, 68, 68, 0.22);
+  --status-delay: #f59e0b;
+  --status-delay-ink: #b45309;
+  --status-delay-soft: rgba(254, 236, 65, 0.1);
+  --status-delay-border: rgba(202, 172, 0, 0.28);
+  --status-planned: #3b82f6;
+  --status-planned-ink: #2563eb;
+  --status-planned-soft: rgba(59, 130, 246, 0.1);
+  --status-planned-border: rgba(59, 130, 246, 0.24);
+  --status-speed-zone: var(--impact-rsz);
+  --status-speed-zone-ink: var(--impact-rsz-ink);
+  --status-speed-zone-soft: var(--impact-rsz-soft);
+  --status-speed-zone-border: var(--impact-rsz-border);
   --shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
   --map-canvas-bg: #f8fafc;
   --map-control-bg: #ffffff;
@@ -127,6 +144,23 @@
   --planned: #4aa3ff;
   --planned-preview-rail: #f1f5f9;
   --planned-preview-ink: #087fff;
+  /* Semantic status tones (closure, delay, planned, speed-zone) */
+  --status-closure: #ef4444;
+  --status-closure-ink: #f87171;
+  --status-closure-soft: rgba(239, 68, 68, 0.08);
+  --status-closure-border: rgba(239, 68, 68, 0.22);
+  --status-delay: #f59e0b;
+  --status-delay-ink: #fbbf24;
+  --status-delay-soft: rgba(254, 236, 65, 0.1);
+  --status-delay-border: rgba(202, 172, 0, 0.28);
+  --status-planned: #3b82f6;
+  --status-planned-ink: #60a5fa;
+  --status-planned-soft: rgba(59, 130, 246, 0.1);
+  --status-planned-border: rgba(59, 130, 246, 0.24);
+  --status-speed-zone: var(--impact-rsz);
+  --status-speed-zone-ink: var(--impact-rsz);
+  --status-speed-zone-soft: var(--impact-rsz-soft);
+  --status-speed-zone-border: var(--impact-rsz-border);
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
   --map-canvas-bg: #0e1622;
   --map-control-bg: #34363a;
@@ -251,6 +285,23 @@
   --planned: #4ab5ff;
   --planned-preview-rail: #ffffff;
   --planned-preview-ink: #087fff;
+  /* Semantic status tones (closure, delay, planned, speed-zone) */
+  --status-closure: #ef4444;
+  --status-closure-ink: #f87171;
+  --status-closure-soft: rgba(239, 68, 68, 0.08);
+  --status-closure-border: rgba(239, 68, 68, 0.22);
+  --status-delay: #f59e0b;
+  --status-delay-ink: #fbbf24;
+  --status-delay-soft: rgba(254, 236, 65, 0.1);
+  --status-delay-border: rgba(202, 172, 0, 0.28);
+  --status-planned: #3b82f6;
+  --status-planned-ink: #60a5fa;
+  --status-planned-soft: rgba(59, 130, 246, 0.1);
+  --status-planned-border: rgba(59, 130, 246, 0.24);
+  --status-speed-zone: var(--impact-rsz);
+  --status-speed-zone-ink: var(--impact-rsz);
+  --status-speed-zone-soft: var(--impact-rsz-soft);
+  --status-speed-zone-border: var(--impact-rsz-border);
   /* Mobile theme-specific chrome styles (High Contrast) */
   --mobile-chrome-background: #000000;
   --mobile-chrome-border: #ffffff;
