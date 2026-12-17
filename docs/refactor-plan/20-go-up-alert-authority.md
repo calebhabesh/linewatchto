@@ -21,12 +21,12 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 
 | Phase | Owns | State |
 | --- | --- | --- |
-| G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 (branch `plan-20-g0-history-replay`, not pushed) |
-| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging with the stack |
-| G2 | Production repair: history rows, snapshots, reliability rebuild | After the stack is live (needs owner approval) |
-| G3 | Presence: an event lasts while any copy is listed, with a short hold | Built 2026-12-16 (branch `plan-20-g3-presence`, on G1, not pushed); staging with the stack |
-| G4 | Placement: a reading never narrows a place the words do not bound | Built 2026-12-16 (branch `plan-20-g4-placement`, on G3, not pushed); staging with the stack |
-| G5 | Docs, health, close | Docs and health done 2026-12-16 (branch `plan-20-g5-docs`, on G4, not pushed); the production check runs a week after G2 |
+| G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 (PR #55) |
+| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Live 2026-12-16 (PR #55) |
+| G2 | Production repair: history rows, snapshots, reliability rebuild | Done 2026-12-16 (owner approved) |
+| G3 | Presence: an event lasts while any copy is listed, with a short hold | Live 2026-12-16 (PR #55) |
+| G4 | Placement: a reading never narrows a place the words do not bound | Live 2026-12-16 (PR #55) |
+| G5 | Docs, health, close | Docs and health done 2026-12-16 (PR #55); the production check is due 2026-12-23 |
 
 Order: build G0, G1, G3, G4, then G5's docs, one phase per session, each a
 commit on its own branch stacked on the last (owner, 2026-12-16: build the
@@ -253,6 +253,21 @@ review the list with the owner, change in one transaction, rebuild, verify.
 5. Verify: Alert History shows the Dec 15 UP outages as red suspensions.
    Reliability shows them unplanned, at about 63 and 357 minutes, and the Dec
    1, Dec 4 and Nov 19 incidents likewise.
+
+Result (2026-12-16, 10:55 PM Toronto):
+- Comparing every stored closure with what today's code draws, not only the planned ones the decider rejects,
+  found more to repair than the plan expected. The owner approved 27 rows; a rolled-back trial matched. Backup:
+  VPS `~/backups/plan20-g2-2026-12-16.jsonl`.
+  - 11 incidents became `suspension`, with their snapshots.
+  - 14 closures that never happened there or then were deleted: 3 single trains ending early, 4 on lines the
+    notice was not about, and 7 that counted "this weekend" on a weekday.
+  - 2 Dec. 12-13 closures got their stated dates back. A final GTFS-RT-only copy had left them a posted period
+    (Gap 3), which counted the Kitchener one for about 10 days.
+- Reliability serves v3. Dec. 15 UP: both outages unplanned, 63 and 336 minutes (from the republished 3:28 PM
+  start). TTC totals are unchanged.
+- A closure whose trains Metrolinx removed from the timetable (Lakeshore East, Nov. 28-29) still counts almost
+  nothing, as under v2: only scheduled service is counted.
+- Not repaired: places stored before G4. up-536659 is still Union only in history.
 
 ## G3 — Presence from every copy
 
