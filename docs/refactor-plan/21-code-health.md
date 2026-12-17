@@ -1,8 +1,7 @@
 # Code health: shell, CSS and the checks around them
 
-Status: proposed 2026-12-16, not started. The owner asked for it to be recorded
-and will return to it later. Measured at `f7194a3c`. Line numbers are from that
-commit; find the named symbol again before editing.
+Status: in progress 2026-12-17 (H1 done). Baseline measured at `f7194a3c`;
+line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
 shell and the stylesheets. Both grow for the same reason. New features have no
@@ -14,17 +13,17 @@ visible change. There is no line-count target.
 
 ## Order
 
-| Step | Change | Depends on |
-| --- | --- | --- |
-| H1 | Fix the nightly browser sweep | – |
-| H2 | Remove the shell's duplicated panels and map | – |
-| H3 | Stop the CSS growing: metrics and ceilings | – |
-| H4 | One owner for Back navigation | H2 |
-| H5 | Design tokens, then shared components | H3 |
-| H6 | Extract the shell's layout | H4 |
-| H7 | Split `GeographicNetworkMap` | H6 |
-| H8 | Load panel CSS with its panel | H5 |
-| H9 | Decide what the release gate watches | owner decision |
+| Step | Change | Depends on | State |
+| --- | --- | --- | --- |
+| H1 | Fix the nightly browser sweep | – | Done 2026-12-17 |
+| H2 | Remove the shell's duplicated panels and map | – | – |
+| H3 | Stop the CSS growing: metrics and ceilings | – | – |
+| H4 | One owner for Back navigation | H2 | – |
+| H5 | Design tokens, then shared components | H3 | – |
+| H6 | Extract the shell's layout | H4 | – |
+| H7 | Split `GeographicNetworkMap` | H6 | – |
+| H8 | Load panel CSS with its panel | H5 | – |
+| H9 | Decide what the release gate watches | owner decision | – |
 
 Plan 20 reached production on 2026-12-16 (`abb930ac`), so nothing blocks H1–H3.
 Each step is its own reviewable change; H4 and H5 are several.
@@ -259,14 +258,30 @@ before and after.
 
 ### H1: Nightly browser sweep
 
-The last two runs failed (49709589768 and 49873751498), both on
-`sidebar-list-scroll.spec.ts:152`, phone, Notifications step. The screenshot
-shows both sign-in buttons fully in view. The likely cause is the test: it checks
-the last visible element, which since #52 is probably the screen-reader-only
-"Google or email" label. Confirm by running it, then make the test skip
-screen-reader-only elements.
+Done 2026-12-17 (pending next scheduled/manual sweep run after merge).
 
-The same run had four flaky tests, two of them in `network-fade.spec.ts`.
+- Confirmed `sidebar-list-scroll.spec.ts:152` (phone Notifications step, failing
+  on runs 49709589768, 49873751498 and 50080050611) was matching the
+  out-of-flow `.sr-only` label from #52. Updated all container scroll checks in
+  `sidebar-list-scroll.spec.ts` to skip screen-reader-only elements (`.sr-only`
+  and clip-hidden labels) and verify the lowest rendered visible element.
+- Fixed the other failure from run 50080050611 (`desktop-profiles-and-collapse.spec.ts:107`):
+  observing the 160 ms `width` transition via `transitionrun` instead of racing
+  `getAnimations()` across Playwright IPC.
+- Fixed the flaky tests from runs 49709589768, 49873751498 and 50080050611:
+  - `network-fade.spec.ts`: observed the glider's `transform` transition via
+    `transitionrun`, measured click-to-fade latency from the in-page click
+    timestamp rather than pre-IPC `click()`, and tagged the two 4× CPU-throttled
+    frame-budget tests `@frame-timing`.
+  - `dashboard.spec.ts`: awaited `waitForNetworkTransition(page, "regional")`
+    before selecting the regional delay (`regional segment selections flash
+    quickly then breathe`), and in `regional corridor hover encloses the entire
+    referenced impact` targeted the topmost Lakeshore West corridor delay after
+    the focus-reveal pan settles.
+  - `map-chooser-keepouts.ts` (`useMapOverlapChooser.ts`, `GeographicNetworkMap.tsx`):
+    used `restingSidebarRight` for `.desktop-sidebar-container` so an expanding
+    overlay sidebar at 1024 px no longer places the alert chooser against a
+    mid-slide edge (`overlapping-count-badges.spec.ts:509`).
 
 ### H9: Release gate
 

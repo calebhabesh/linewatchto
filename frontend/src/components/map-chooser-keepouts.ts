@@ -1,3 +1,5 @@
+import { restingSidebarRight } from "../app/desktop-sidebar-state.ts";
+
 export const MAP_CHOOSER_KEEPOUT_SELECTOR = [
   ".desktop-sidebar-container:not(.desktop-sidebar-container--collapsed)",
   ".desktop-map-control-rail",
@@ -47,6 +49,35 @@ export function isVisibleMapChooserKeepout(element: HTMLElement): boolean {
 export function visibleMapChooserKeepouts(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(MAP_CHOOSER_KEEPOUT_SELECTOR))
     .filter(isVisibleMapChooserKeepout);
+}
+
+/**
+ * Client bounds for a keep-out element. An expanding or resizing desktop
+ * sidebar animates width/transform over 160-180ms; use its resting edge so the
+ * alert chooser clears the sidebar cleanly once the transition lands.
+ */
+export function mapChooserKeepoutRect(element: HTMLElement): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+} {
+  const rect = element.getBoundingClientRect();
+  if (!element.matches(".desktop-sidebar-container")) return rect;
+  const right = restingSidebarRight(element);
+  if (right === null) return rect;
+  const width = Number.parseFloat(element.style.getPropertyValue("--desktop-sidebar-width"));
+  const restingWidth = Number.isFinite(width) && width > 0 ? width : rect.width;
+  return {
+    left: right - restingWidth,
+    top: rect.top,
+    right,
+    bottom: rect.bottom,
+    width: restingWidth,
+    height: rect.height,
+  };
 }
 
 // Map content that changes on every camera frame and never holds a keep-out.

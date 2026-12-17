@@ -23,6 +23,53 @@ async function expectLastItemReachable(item: Locator) {
   }), { message: "The final list card must be reachable at the bottom of its scroll area" }).toEqual([]);
 }
 
+async function expectLastVisibleReachable(container: Locator) {
+  // Skip screen-reader-only elements (.sr-only and clip-hidden labels): they are
+  // positioned out of flow so Playwright counts them as visible even when they do
+  // not scroll with the list. Check the lowest rendered visible element so icons
+  // inside a trailing button do not hide clipping at the button's bottom edge.
+  await expect.poll(() => container.evaluate(async (root) => {
+    for (let node: Element | null = root; node; node = node.parentElement) {
+      if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) node.scrollTop = node.scrollHeight;
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const isScreenReaderOnly = (element: Element) => {
+      for (let current: Element | null = element; current && current !== root.parentElement; current = current.parentElement) {
+        if (current.classList.contains("sr-only")) return true;
+        const style = getComputedStyle(current);
+        if (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") return true;
+      }
+      return false;
+    };
+    let lastVisible: Element | null = null;
+    let lowestBottom = -Infinity;
+    for (const element of root.querySelectorAll("*")) {
+      if (isScreenReaderOnly(element)) continue;
+      if (typeof element.checkVisibility === "function"
+        && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      if (rect.bottom >= lowestBottom) {
+        lowestBottom = rect.bottom;
+        lastVisible = element;
+      }
+    }
+    if (!lastVisible) return ["no-visible-content"];
+    for (let parent = lastVisible.parentElement; parent; parent = parent.parentElement) {
+      if (/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) parent.scrollTop = parent.scrollHeight;
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const bottom = lastVisible.getBoundingClientRect().bottom;
+    const clippedBy: string[] = [];
+    if (bottom > innerHeight + 1) clippedBy.push("viewport");
+    for (let parent = lastVisible.parentElement; parent; parent = parent.parentElement) {
+      if (/^(auto|scroll|hidden|clip)$/.test(getComputedStyle(parent).overflowY)
+        && bottom > parent.getBoundingClientRect().bottom + 1) clippedBy.push(parent.className);
+    }
+    return clippedBy;
+  }), { message: "The final visible content must be reachable at the bottom of its scroll area" }).toEqual([]);
+}
+
 test("line submenu can scroll to the complete final impact card", async ({ page, request, isMobile }) => {
   await setStubMode(request, "seeded");
   await installDismissedTransientUi(page);
@@ -138,13 +185,12 @@ for (const network of ["ttc", "regional"] as const) {
       await overview.getByRole("button", { name: /Accessibility Outages/ }).click();
       const outages = page.locator(".accessibility-outages-scroll");
       await expect(outages).toBeVisible();
-      await expectLastItemReachable(outages.locator("*").filter({ visible: true }).last());
+      await expectLastVisibleReachable(outages);
       await outages.getByRole("button", { name: /Elevator Outages/ }).click();
       const finalStation = outages.getByRole("button", { name: /^Scroll station 7/ });
       await expectLastItemReachable(finalStation);
       await finalStation.click();
-      const finalDetails = outages.locator("*").filter({ visible: true }).last();
-      await expectLastItemReachable(finalDetails);
+      await expectLastVisibleReachable(outages);
     }
   });
 }
@@ -158,11 +204,11 @@ test("Status, More and secondary list menus reach their final content on short s
   await page.getByRole("button", { name: "Status", exact: true }).click();
   const status = page.locator(isMobile ? ".mobile-status-content-scroll" : ".desktop-status-overview");
   await expect(status).toBeVisible();
-  await expectLastItemReachable(status.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(status);
   await page.getByRole("button", { name: isMobile ? "More" : "Settings", exact: true }).click();
   const more = page.locator(isMobile ? ".mobile-more-content-scroll" : ".desktop-more-panel");
   await expect(more).toBeVisible();
-  await expectLastItemReachable(more.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(more);
   // On desktop, destinations with their own rail item open from the rail, not from Settings.
   for (const [name, selector, railDestination] of [
     ["Release Notes", ".release-notes-content", null],
@@ -179,7 +225,7 @@ test("Status, More and secondary list menus reach their final content on short s
       else await more.getByRole("button", { name: new RegExp(name) }).click();
       const content = page.locator(selector);
       await expect(content).toBeVisible();
-      await expectLastItemReachable(content.locator("*").filter({ visible: true }).last());
+      await expectLastVisibleReachable(content);
       if (fromRail) await page.locator('.desktop-nav-rail [data-dest="more"]').click();
       else await page.getByRole("button", { name: /^Back/ }).first().click();
       await expect(more).toBeVisible();
@@ -208,18 +254,18 @@ test("station browsing, detail and saved lists reach their final content", async
   await lineButtons.first().click();
   const stations = page.locator(".station-search-stations-list");
   await expect(stations).toBeVisible();
-  await expectLastItemReachable(stations.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(stations);
   await stations.getByRole("button", { name: /station search result/ }).first().click();
   const detail = page.locator(".station-detail-scroll");
   await expect(detail).toBeVisible();
-  await expectLastItemReachable(detail.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(detail);
   await page.getByRole("button", { name: /Close station detail/ }).click();
   await page.getByRole("button", { name: isMobile ? "More" : "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Demo Account", exact: true }).click();
   const commutes = page.locator(".saved-commute-list-scroll");
   await expect(commutes).toBeVisible();
   await expect(commutes.locator(".commute-card")).toHaveCount(8);
-  await expectLastItemReachable(commutes.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(commutes);
   if (isMobile) {
     await page.getByRole("button", { name: "Close", exact: true }).first().click();
     await expect(commutes).toBeHidden();
@@ -235,5 +281,5 @@ test("station browsing, detail and saved lists reach their final content", async
   await myStations.locator(".my-stations-controls").getByRole("button", { name: "Add Station", exact: true }).click();
   const picker = myStations.locator(".my-stations-picker-list");
   await expect(picker).toBeVisible();
-  await expectLastItemReachable(picker.locator("*").filter({ visible: true }).last());
+  await expectLastVisibleReachable(picker);
 });
