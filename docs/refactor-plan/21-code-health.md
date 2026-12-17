@@ -20,7 +20,7 @@ visible change. There is no line-count target.
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
-| H6 | Extract the shell's layout | H4 | H6a (network switching), H6b (desktop sidebar), H6c (mobile top bar) in progress |
+| H6 | Extract the shell's layout | H4 | H6a done 2026-12-17 (PR #66); H6b (desktop sidebar), H6c (mobile top bar) in progress |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
@@ -102,7 +102,7 @@ Extract the desktop sidebar (`renderDesktopSidebarContent`, 230 lines),
 (`handleNetworkChange`, 146 lines). Done earlier, this only moves the same 50
 props into more files.
 
-- **H6a, network switching (2026-12-17):** `useNetworkMapSwitch` owns the map
+- **H6a, network switching (done 2026-12-17, PR #66):** `useNetworkMapSwitch` owns the map
   surface, the switch's progress (target, preparing map, error, retry) and the
   idle warm-up of the other network's map, and cancels a switch when the map
   view, theme or motion changes. The shell passes each switch one request:
