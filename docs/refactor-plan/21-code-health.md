@@ -21,7 +21,7 @@ visible change. There is no line-count target.
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
-| H7 | Split `GeographicNetworkMap` | H6 | H7a listener wiring done 2026-12-17 |
+| H7 | Split `GeographicNetworkMap` | H6 | H7a listener wiring done 2026-12-17 (PR #69); H7b surface layers in review |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
 
@@ -334,9 +334,45 @@ before and after.
     stayed within run-to-run noise (TTC hover sweep 278–379 ms of script
     before, 384–388 after; GO/UP 511–536 and 506–564), with no tile-memory
     warnings.
-- **Next:** surface layers (catalog loads, `syncBusLayers`, `syncGoBusLayers`,
-  vehicle polling), then selection sync (`syncSurfaceSelection`, the
-  selection attention loops and framing).
+- **H7b, surface layers (2026-12-17):** `useGeographicSurfaceLayers`
+  ([useGeographicSurfaceLayers.ts](../../frontend/src/components/useGeographicSurfaceLayers.ts))
+  loads the streetcar, TTC bus, night and GO bus catalogs and stop files as
+  a switch, the zoom or a selection needs them, reinstalls their layers after
+  each style change (`styleRevision`) and loads the station floor plans. It
+  takes a host of map reads and two intents (redraw the selection, close the
+  streetcar routes' card), not setters. The layer syncs themselves are pure:
+  `syncTtcBusLayers` and `syncGoBusLayers` in
+  [geographic-surface-layer-sync.ts](../../frontend/src/components/geographic-surface-layer-sync.ts).
+  The three live vehicle feeds share one reader, `pollVehiclePositions`
+  ([geographic-vehicle-polling.ts](../../frontend/src/components/geographic-vehicle-polling.ts)):
+  it reads at the server's cadence while the page is visible, follows the
+  view for the bus feeds, and drops overtaken reads. `useVehiclePositions`
+  adds the 5 s age tick. `useStreetcarVehicles`, `useBusVehicles` and
+  `useGoBusVehicles`
+  ([useGeographicSurfaceVehicles.ts](../../frontend/src/components/useGeographicSurfaceVehicles.ts))
+  draw each feed and build its card. A card closes through
+  `vehicleCardOutlives`. Each hook is called where its effects used to sit,
+  so the map's effect order is unchanged. Unit tests run over the fake map,
+  which now keeps sources, style layers and the view's bounds.
+  `GeographicNetworkMap.tsx` went from 4,018 lines to 3,400, and from 72
+  effects to 51.
+  - Contract left for H7c: `syncSurfaceSelection` stays in the map. It reads
+    `busesShownRef`, `goBusesShownRef` and `streetcarRoutesShownRef`, the
+    cached catalogs and stop files (`cached*()`), and the hook's files
+    (`nightStops` and the rest) in its redraw deps. The layer syncs call it
+    through `syncSurfaceSelectionRef` when they take a layer off.
+  - Measured as for H7a, two runs before and two after, plus a pass with
+    Bus Routes, GO Buses and live vehicles on. It was zoomed in past the
+    vehicle and stop zooms (TTC 15.8, GO/UP 13.4), with each feed serving
+    120 to 240 moving vehicles every 5 s, over 16 s of polls, a drag, a
+    hover sweep and presses. Script time, frame p95 and long frames stayed
+    within run-to-run noise. TTC hover sweep: 358–376 ms of script before,
+    329–364 after. GO/UP: 509–514 and 469–475. Surface pass idle polls: TTC
+    192 and 107 ms before, 206 and 207 after; GO/UP 19 and 19 before, 18
+    and 13 after. There were no tile-memory warnings.
+- **Next (H7c):** selection sync: `syncSurfaceSelection`, the selection
+  attention loops (`startAttentionLoop`, the surface attention refs) and
+  framing (`frameSelection`, the `useSettledMapSelection` path).
 
 ## Checks and releases
 
