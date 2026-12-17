@@ -20,7 +20,7 @@ The staging database keeps its data between runs, so each release's migrations r
 
 ## Approval for risky releases
 
-A release that changes database migrations, sign-in, push notifications or the service worker waits for the owner before production. `scripts/prod-release-risks.sh` holds the paths, and compares the release with the one that is live, so a risky commit still counts when a later one ships it. Everything else deploys on its own.
+A release that changes database migrations, sign-in, push notifications (including saved-commute notification rules and the `alert`, `commute`, `ingestion` and `regional` code that decides what gets sent) or the service worker waits for the owner before production. `scripts/prod-release-risks.sh` holds the paths — watching those packages fail-closed while excluding self-contained non-notification areas such as arrivals, vehicle markers, accessibility outages, GO surface notices and alert-history presentation — and compares the release with the one that is live, so a risky commit still counts when a later one ships it. Everything else deploys on its own.
 
 1. The **Start on staging** job runs the release on staging and leaves it up. If it does not start or fails the smoke check, the run ends there.
 2. The run waits at **Approve after trying staging**. GitHub notifies the reviewer according to their notification settings, and the run's summary lists the files that caused it.
