@@ -31,9 +31,13 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 Order: build G0, G1, G3, G4, then G5's docs, one phase per session, each a
 commit on its own branch stacked on the last (owner, 2026-12-16: build the
 whole plan before anything goes live; the bugs meanwhile are acceptable).
-Then rehearse the whole stack on staging once and get the owner's approval
-there: G1, G3 and G4 each change what push sends. Merge them as stacked PRs
-(merging to `main` deploys), then run G2, which writes to production and
+Staging runs only images CI published from `main`, so the stack merges first, as
+one PR, and production waits. G1, G3 and G4 each change what push sends, but not
+under the paths `prod-release-risks.sh` watches, so a plain merge would deploy
+without asking: set `PRODUCTION_DEPLOY_PAUSED=true`, merge, run Deploy Production
+by hand with `require_approval`, get the owner's approval on staging, then delete
+the variable. Staging has model readings off, so it does not show G4's reading
+rule; the replay and graded cases cover that. Then run G2, which writes to production and
 needs the owner's approval first, then close with G5. Keep each phase's
 replay output: a staging problem is traced phase by phase from those diffs.
 If you stop partway, leave this table accurate.
