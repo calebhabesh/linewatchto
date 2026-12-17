@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62; H5a in progress). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62; H5a done; H5c started). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Open (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a in progress (decision confirmed 2026-12-17) |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c started (line advisory pill) |
 | H6 | Extract the shell's layout | H4 | – |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -212,7 +212,7 @@ This changes nothing on screen, and the rest is not worth doing without it.
 
 ### H5: Tokens, then components
 
-1. **Colour (H5a, zero visual change):** extended
+1. **Colour (H5a, zero visual change, done 2026-12-17, PR #64):** extended
    [tokens.css](../../frontend/src/styles/foundation/tokens.css) and
    [themes.css](../../frontend/src/styles/foundation/themes.css) across light,
    dark and high contrast with semantic status tones (`--status-closure*`,
