@@ -1217,9 +1217,11 @@ public class MetrolinxAlertNormalizer {
             cause,
             impact.start(), impact.endExclusive(), sourceUpdatedAt,
             "segment-span".equals(impact.scope()) ? List.copyOf(new LinkedHashSet<>(stationIds)) : stationIds,
-            "advisory".equals(impactKind) || "unknown".equals(impact.scope())
-                || stationOnly(classification, impact, stationIds)
-                ? List.of()
+            "advisory".equals(impactKind) || "unknown".equals(impact.scope()) ? List.of()
+                // No service at a line's end, whoever placed it, also closes the track to the first station still
+                // served. The alert keeps naming only the closed stations: that station has trains.
+                : stationOnly(classification, impact, stationIds) ? "no-service".equals(impact.serviceEffect())
+                    ? RegionalSpans.segmentIds(route.id(), RegionalSpans.endSections(route, stationIds)) : List.of()
                 : "segment-span".equals(impact.scope()) ? RegionalSpans.segmentIds(route.id(), stationIds)
                 : RegionalNetworkCatalog.segmentIds(route.id(), stationIds),
             impact.basis(),

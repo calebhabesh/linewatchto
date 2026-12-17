@@ -133,7 +133,14 @@ public class RegionalCommuteImpactService {
         if (alert.listsStationClosures()) return alert.stationListLabel();
         String sections = alert.sectionsLabel((from, to) -> from + " to " + to);
         if (sections != null) return sections;
-        List<String> names = alert.stationIds().stream()
+        // Closed stations up to a line's end read as their stretch, not a chain of every stop.
+        List<String> named = alert.stationIds().size() <= 2 ? alert.stationIds()
+            : RegionalNetworkCatalog.route(alert.lineId())
+                .map(route -> route.stationIds().stream().filter(alert.stationIds()::contains).toList())
+                .filter(ordered -> ordered.size() > 2)
+                .map(ordered -> List.of(ordered.getFirst(), ordered.getLast()))
+                .orElse(alert.stationIds());
+        List<String> names = named.stream()
             .map(id -> RegionalNetworkCatalog.station(id).map(station -> station.name()).orElse(id))
             .toList();
         return names.isEmpty() ? "Matched route segment" : String.join(" to ", names);

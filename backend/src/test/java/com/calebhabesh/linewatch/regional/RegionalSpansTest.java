@@ -22,6 +22,31 @@ class RegionalSpansTest {
         }
     }
 
+    /** Trains cannot pass their terminus: no service at a line's end closes the track to the first station still served. */
+    @Test
+    void closedStationsAtALinesEndAreItsEndSection() {
+        RegionalNetworkCatalog.Route up = RegionalNetworkCatalog.route("regional-up").orElseThrow();
+        assertThat(RegionalSpans.endSections(up, List.of("union"))).containsExactly("union", "bloor");
+        assertThat(RegionalSpans.endSections(up, List.of("weston", "pearson-airport")))
+            .containsExactly("pearson-airport", "mount-dennis");
+        assertThat(RegionalSpans.endSections(up, up.stationIds())).containsExactly("union", "pearson-airport");
+        // Sept. 26-27: the Stouffville stations from Unionville to the end of the line.
+        RegionalNetworkCatalog.Route stouffville = RegionalNetworkCatalog.route("regional-st").orElseThrow();
+        assertThat(RegionalSpans.endSections(stouffville,
+            List.of("unionville", "centennial", "markham", "mount-joy", "stouffville", "old-elm")))
+            .containsExactly("old-elm", "milliken");
+        // Hamilton GO Centre ends a spur off the line, and Niagara Falls the line.
+        RegionalNetworkCatalog.Route lakeshoreWest = RegionalNetworkCatalog.route("regional-lw").orElseThrow();
+        assertThat(RegionalSpans.endSections(lakeshoreWest, List.of("niagara-falls"))).containsExactly("niagara-falls", "st-catharines");
+        assertThat(RegionalSpans.stationsWithin(lakeshoreWest, RegionalSpans.endSections(lakeshoreWest, List.of("hamilton"))))
+            .containsExactlyInAnyOrder("hamilton", "aldershot");
+
+        // Stations elsewhere stay closures at those stations, alone or beside a closed end.
+        assertThat(RegionalSpans.endSections(up, List.of("bloor"))).isEmpty();
+        assertThat(RegionalSpans.endSections(up, List.of("union", "weston"))).isEmpty();
+        assertThat(RegionalSpans.endSections(lakeshoreWest, List.of("west-harbour"))).isEmpty();
+    }
+
     @Test
     void readsSpanPairsAndRejectsPartialOrDegeneratePairs() {
         assertThat(RegionalSpans.pairs(List.of("union", "bloor", "weston", "malton")))

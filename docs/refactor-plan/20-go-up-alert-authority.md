@@ -25,7 +25,7 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 | G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging with the stack |
 | G2 | Production repair: history rows, snapshots, reliability rebuild | After the stack is live (needs owner approval) |
 | G3 | Presence: an event lasts while any copy is listed, with a short hold | Built 2026-12-16 (branch `plan-20-g3-presence`, on G1, not pushed); staging with the stack |
-| G4 | Placement: a reading never narrows a place the words do not bound | Not started |
+| G4 | Placement: a reading never narrows a place the words do not bound | Built 2026-12-16 (branch `plan-20-g4-placement`, on G3, not pushed); staging with the stack |
 | G5 | Docs, health, close | Not started |
 
 Order: build G0, G1, G3, G4, then G5's docs, one phase per session, each a
@@ -335,6 +335,36 @@ Result (2026-12-16, built, not yet on staging):
 Acceptance: the replay diff widens only unbounded narrowings and terminal
 station rings. Review every changed event. Rehearse on staging, then get
 owner approval.
+
+Result (2026-12-16, built, not yet on staging):
+- `RegionalAlertExtractionPolicy.decide` keeps the classifier's place when a reading would leave out a
+  station or section of it, unless the words bound the smaller place: the reading's running sections, a
+  "between X and Y" whose own ends are the section's (`RegionalReadingEvidence.boundsSections`; stations
+  named elsewhere in the sentence do not count), or the stations trains pass. Health lists the reading
+  under `place-unbounded` in `overruledReadings`. Stored readings keep no quotes, so the notice's words are
+  checked, not the reading's quote.
+- Two limits the plan did not state. The rule applies only when the reading and classifier agree on the
+  effect: the classifier's place for a delay can be where trains still run (go-524996, Bloomington to
+  Langstaff), so a closure must not fall back to it. It does not apply to one late train: the first replay
+  spread go-532043, one train, over all of Lakeshore East.
+- Terminal rule: applied once, where the normalizer draws an impact, so it covers classifier and reading.
+  The closed stations up to a line's end also close the track to the first station still served
+  (`RegionalSpans.endSections`). The alert's stations stay the closed ones, so commutes and station
+  reliability do not count the station still served. Day-of copies that list such stations link by
+  stations, not by track. If other stations on the line are listed too, the notice keeps its station
+  rings; history has no such case.
+- Tests: `RegionalEffectAuthorityTest` checks that no reading with the classifier's effect moves an accepted
+  place to a smaller one the graders do not accept, and that up-536659 is an unplanned suspension of the
+  whole UP line under every filing and reading. `up-526015-2ab31ca6` is regraded to the whole line.
+- Graded readings: a new closure-only run (68 cases, `gemini-3.5-flash-lite`, prompt `2026-11-29.2`), replayed
+  under G3 and G4, gives the same grades. Wrong readings shown to riders fall from 2 (go-524717 and
+  go-524718, Union only) to 0.
+- Replay against G3 (outputs `g4.jsonl` and `g4.md`, kept beside G3's): the same 3 events change in each mode,
+  in place only. up-536659 goes from Union only to the whole UP line. The station lists go-526597
+  (Unionville to Old Elm, Sept. 26-27) and go-527182 (Rutherford to Allandale Waterfront, Oct. 3-4) keep
+  their stations and now also close the track, to Milliken and Downsview Park.
+- Not covered: the classifier still places up-526015 at Union to Weston, from the stations its text names.
+  That is wider than the reading's Union only, but short of the graded whole line.
 
 ## G5 — Docs and close
 

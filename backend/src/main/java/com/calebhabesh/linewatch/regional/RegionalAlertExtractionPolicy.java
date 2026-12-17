@@ -19,7 +19,8 @@ import java.util.Set;
  * <p>The classification stands when there is no high-confidence reading or Metrolinx's structure already
  * decides the event (structured trip cancellations, explicit resolution notices, timetable announcements,
  * station facility notices). It also keeps its place where the words state one: a running section read
- * cleanly, the stations trains pass, or a whole line only where a sentence closes it. Each high-confidence
+ * cleanly, the stations trains pass, or a whole line only where a sentence closes it. A reading narrows the
+ * classifier's place only where the words bound the smaller one. Each high-confidence
  * reading a rule overrules is reported ({@link Overruled}) so the disagreement can be reviewed. A reading
  * never changes which lines the event is on; {@link RegionalLineAttribution} decides that.
  */
@@ -100,6 +101,7 @@ final class RegionalAlertExtractionPolicy {
         static final String RUNNING_SECTION = "running-section";
         static final String EFFECT_UNSTATED = "effect-unstated";
         static final String WHOLE_LINE_UNSTATED = "whole-line-unstated";
+        static final String PLACE_UNBOUNDED = "place-unbounded";
     }
 
     /** The classification to use, and the rule that set the reading aside, if one did. */
@@ -195,6 +197,7 @@ final class RegionalAlertExtractionPolicy {
             overruled = new Overruled(Overruled.WHOLE_LINE_UNSTATED, classification.scope(), "corridor");
             scope = "unknown";
         }
+        boolean wholeLineUnstated = overruled != null;
         // Sections the classifier read cleanly from "trains will run between X and Y" are the notice's
         // own words carried to the line's ends, so a closure reading keeps them. Readings disagreed
         // with them where the notice was plain: Nov. 14-15 "between Mount Pleasant and Mount Dennis GO"
@@ -244,6 +247,21 @@ final class RegionalAlertExtractionPolicy {
                 span = "segment-span".equals(scope) ? classification.spanStationIds() : List.of();
                 scopeStations = "segment-span".equals(scope) ? span : classification.stationIds();
             }
+        }
+        // Nor may it narrow one, which lowers the effect for every rider outside the smaller place, unless the
+        // words bound it: where trains still run, a closure "between X and Y", or the stations trains pass. On
+        // Dec. 15 "UP Express service is not running to or from Union Station", with buses only between Malton
+        // and Pearson, was read as no service at Union alone, and Bloor, Weston and Pearson riders had no trains.
+        // Only where both agree on the effect: a delay's place says nothing of where a closure the reading found
+        // is. Nor for one late train, whose trip's ends are not where it is late.
+        boolean oneLateTrain = "delay".equals(effect) && MetrolinxAlertNormalizer.namesOneTrip(classification.title(),
+            classification.tripNumbers(), classification.lineIds());
+        if (!wholeLineUnstated && !oneLateTrain && effect.equals(classification.serviceEffect()) && narrows(classification, scope, span, scopeStations)
+            && !boundedByWords(classification, extraction, scope, span, scopeStations)) {
+            overruled = new Overruled(Overruled.PLACE_UNBOUNDED, place(classification), place(extraction));
+            scope = classification.scope();
+            span = classification.spanStationIds();
+            scopeStations = "segment-span".equals(scope) ? span : classification.stationIds();
         }
 
         // "MiWay #23 provides accessible service" is a bus riders may take, not one replacing trains.
@@ -348,6 +366,82 @@ final class RegionalAlertExtractionPolicy {
         all.add(new RegionalAlertClassification.Impact(UNCONFIRMED_EFFECT, effect, "unknown", List.of(), start, end,
             basis, evidence, "Effect on train service not confirmed"));
         return List.copyOf(all);
+    }
+
+    /** Whether {@code after} draws less of the line than {@code before}: a station or section left out. */
+    static boolean narrower(RegionalAlertClassification before, RegionalAlertClassification after) {
+        List<String> stations = "segment-span".equals(after.scope()) ? after.spanStationIds()
+            : after.impacts().stream().filter(impact -> after.scope().equals(impact.scope()))
+                .map(RegionalAlertClassification.Impact::stationIds).findFirst().orElse(after.stationIds());
+        return narrows(before, after.scope(), after.spanStationIds(), stations);
+    }
+
+    /**
+     * Whether the reading's place leaves out a station or section the classifier's place covers. A classifier that
+     * placed nothing leaves the reading free; rings at stations leave the track between them open, so they never
+     * cover a section.
+     */
+    private static boolean narrows(
+        RegionalAlertClassification classification, String scope, List<String> span, List<String> scopeStations
+    ) {
+        Coverage before = Coverage.of(classification.lineIds(), classification.scope(), classification.spanStationIds(),
+            "segment-span".equals(classification.scope()) ? classification.spanStationIds() : classification.stationIds());
+        if (before.stations().isEmpty()) return false;
+        Coverage after = Coverage.of(classification.lineIds(), scope, span, scopeStations);
+        return !after.stations().containsAll(before.stations()) || !after.segments().containsAll(before.segments());
+    }
+
+    /** The words that bound a smaller place: running sections, a "between" clause for each section, or passed stations. */
+    private static boolean boundedByWords(
+        RegionalAlertClassification classification, RegionalAlertExtraction extraction,
+        String scope, List<String> span, List<String> scopeStations
+    ) {
+        String title = classification.title();
+        String description = classification.description();
+        return switch (scope) {
+            case "segment-span" -> extraction.closedFromRunningSections()
+                || RegionalReadingEvidence.boundsSections(title, description, classification.lineIds(), extraction.effect(), span);
+            case "listed-stations" -> !scopeStations.isEmpty() && RegionalReadingEvidence.stationsNotServed(title, description,
+                classification.lineIds(), classification.stationIds()).containsAll(scopeStations);
+            default -> false;
+        };
+    }
+
+    /** The stations and line segments a place covers; empty for no place. */
+    private record Coverage(Set<String> stations, Set<String> segments) {
+        static Coverage of(List<String> lineIds, String scope, List<String> span, List<String> stationIds) {
+            Set<String> stations = new LinkedHashSet<>();
+            Set<String> segments = new LinkedHashSet<>();
+            for (String lineId : lineIds) {
+                RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
+                if (route == null) continue;
+                switch (scope) {
+                    case "corridor" -> {
+                        stations.addAll(route.stationIds());
+                        segments.addAll(RegionalNetworkCatalog.segmentIds(lineId, List.of()));
+                    }
+                    case "segment-span" -> {
+                        List<String> onLine = RegionalSpans.flatten(RegionalSpans.pairs(span).stream()
+                            .filter(route.stationIds()::containsAll).toList());
+                        stations.addAll(RegionalSpans.stationsWithin(route, onLine));
+                        segments.addAll(RegionalSpans.segmentIds(lineId, onLine));
+                    }
+                    case "listed-stations" -> stationIds.stream().filter(route.stationIds()::contains).forEach(stations::add);
+                    default -> { }
+                }
+            }
+            return new Coverage(stations, segments);
+        }
+    }
+
+    /** Where the classifier placed the event, as text for review. */
+    private static String place(RegionalAlertClassification classification) {
+        return switch (classification.scope()) {
+            case "segment-span" -> String.join("-", classification.spanStationIds());
+            case "listed-stations" -> "listed " + String.join(", ", classification.stationIds());
+            case "corridor" -> "whole line";
+            default -> classification.scope();
+        };
     }
 
     /** Where a reading places the event, as text for review, or null when it cannot say. */

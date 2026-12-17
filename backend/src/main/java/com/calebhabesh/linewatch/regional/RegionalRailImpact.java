@@ -222,7 +222,12 @@ final class RegionalRailImpact {
 
     /** The notice says riders wait or travel longer for trains. */
     static boolean statesDelay(String title, String description) {
-        return sentences(title, description).stream().anyMatch(sentence -> aboutTrains(sentence) && mentionsDelay(sentence));
+        return !delaySentences(title, description).isEmpty();
+    }
+
+    /** The sentences that say so, as lower-case words. */
+    static List<String> delaySentences(String title, String description) {
+        return sentences(title, description).stream().filter(sentence -> aboutTrains(sentence) && mentionsDelay(sentence)).toList();
     }
 
     private static boolean mentionsDelay(String sentence) {

@@ -1,8 +1,7 @@
 # GO/UP model readings
 
-Optional model readings of Metrolinx rail notices: when they are taken, how they
-are checked, what they never change. The rules they classify by:
-[GO/UP notices](go-up-notices.md).
+Optional model readings of Metrolinx rail notices: when taken, how checked, what
+they never change. Rules: [GO/UP notices](go-up-notices.md).
 
 Code: `RegionalAlertExtractionService`, `RegionalAlertExtractionPolicy`, `RegionalReadingEvidence`, `RegionalRailImpact`, `GeminiAlertExtractionClient`
 Tests: `RegionalEffectAuthorityTest`, `RegionalAlertExtractionServiceTest`, `RegionalAlertExtractionPolicyTest`, `RegionalReadingEvidenceTest`, `RegionalRailImpactTest`, `GeminiAlertExtractionClientTest`, `NoticeReadingReplayTest`
@@ -16,8 +15,8 @@ Inspect: `/api/health/regional-ingestion` (`modelReadings`, `overruledReadings`)
 ## Evidence
 
 - Each section and listed station a reading gives quotes the notice; a fresh reading is rejected unless each quote is in it and names its stations (a tagged station's may not), running words say trains run (no buses), and closed words say trains do not.
-- For a closure stating where trains run, the reading gives the running sections and the closed sections are computed as the rest of the line: readings closed the rest unreliably.
-- A reading may settle an effect only where the words leave it open, and close a whole line only where a sentence does; confidence and a station tag are no evidence. Otherwise the classifier's effect or place stands, plus an advisory if it draws nothing, and health lists the reading (`effect-unstated`, `whole-line-unstated`).
+- For a closure stating where trains run, the reading gives the running sections and the closed sections are computed as the rest of the line.
+- A reading may settle an effect only where the words leave it open, close a whole line only where a sentence does, and narrow a place only where the words bound it (running sections, "between X and Y", passed stations); confidence and a station tag are no evidence. Otherwise the classifier's effect or place stands, plus an advisory if it draws nothing, and health lists the reading (`effect-unstated`, `whole-line-unstated`, `place-unbounded`).
 
 ## Limits
 

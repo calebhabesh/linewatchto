@@ -62,6 +62,21 @@ class RegionalCommuteImpactServiceTest {
             .satisfies(match -> assertThat(match.location()).isEqualTo("Guelph Central & Kitchener"));
     }
 
+    /** The track runs to Acton, the first station served: riders to Acton keep their trains. */
+    @Test
+    void closedStationsUpToALinesEndAffectOnlyTripsIntoThatStretch() {
+        when(freshness.isFresh()).thenReturn(true);
+        List<String> closed = List.of("guelph-central", "kitchener", "stratford");
+        RegionalNetworkCatalog.Route kitchener = RegionalNetworkCatalog.route("regional-ki").orElseThrow();
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(alert("line-end", "suspension", closed,
+            RegionalSpans.segmentIds("regional-ki", RegionalSpans.endSections(kitchener, closed)))));
+
+        assertThat(service.impactFor(pathService.path("bloor", "acton")).matchedImpacts()).isEmpty();
+        assertThat(service.impactFor(pathService.path("bloor", "stratford")).matchedImpacts())
+            .singleElement()
+            .satisfies(match -> assertThat(match.location()).isEqualTo("Guelph Central to Stratford"));
+    }
+
     @Test
     void suppressesRegionalImpactsWhenLatestSuccessfulPollIsNotFresh() {
         when(freshness.isFresh()).thenReturn(false);

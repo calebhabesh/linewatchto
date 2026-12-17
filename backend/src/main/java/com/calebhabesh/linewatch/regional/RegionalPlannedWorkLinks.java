@@ -68,10 +68,22 @@ public final class RegionalPlannedWorkLinks {
             && (copy.activePeriodEnd() == null || copy.activePeriodEnd().isAfter(announced.activePeriodStart()));
     }
 
+    /**
+     * The copy lists closed stations at its line's end, and its track follows from them. It is compared by those
+     * stations: the track runs on to the first station served, past where "between Unionville and Old Elm" stops.
+     */
+    private static boolean closesStationsAtLineEnd(RegionalNormalizedAlert copy) {
+        if (copy.stationIds() == null) return false;
+        return RegionalNetworkCatalog.route(copy.lineId())
+            .map(route -> RegionalSpans.segmentIds(route.id(), RegionalSpans.endSections(route, copy.stationIds())))
+            .filter(segments -> !segments.isEmpty() && Set.copyOf(segments).equals(Set.copyOf(copy.affectedSegmentIds())))
+            .isPresent();
+    }
+
     private static boolean containsPlace(RegionalNormalizedAlert announced, RegionalNormalizedAlert copy) {
         List<String> copySegments = copy.affectedSegmentIds() == null ? List.of() : copy.affectedSegmentIds();
         List<String> announcedSegments = announced.affectedSegmentIds() == null ? List.of() : announced.affectedSegmentIds();
-        if (!copySegments.isEmpty()) {
+        if (!copySegments.isEmpty() && !closesStationsAtLineEnd(copy)) {
             return !announcedSegments.isEmpty() && announcedSegments.containsAll(copySegments);
         }
         if (copy.stationIds() == null || copy.stationIds().isEmpty()) return false;

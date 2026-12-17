@@ -84,6 +84,18 @@ class RegionalPlannedWorkLinksTest {
         });
     }
 
+    /** Its track runs to Mount Dennis, the first station served, past the end of the announced section. */
+    @Test
+    void aCopyListingTheClosedStationsAtALinesEndLinksByThoseStations() {
+        List<String> section = List.of("weston", "pearson-airport");
+        RegionalNormalizedAlert announced = announced("announced", RegionalSpans.segmentIds("regional-up", section), section);
+        List<String> track = RegionalSpans.segmentIds("regional-up", List.of("mount-dennis", "pearson-airport"));
+        assertThat(RegionalPlannedWorkLinks.dayOfCopies(List.of(announced, today("today", track, section))))
+            .containsEntry("today", "announced");
+        assertThat(RegionalPlannedWorkLinks.dayOfCopies(List.of(announced,
+            today("today", track, List.of("mount-dennis", "pearson-airport"))))).isEmpty();
+    }
+
     /** Planned work in effect, as the projection shows it: a suspension that is planned work. */
     private static RegionalNormalizedAlert announced(String id, List<String> segments, List<String> stations) {
         return new RegionalNormalizedAlert(id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, "regional-up", "suspension",

@@ -72,6 +72,75 @@ class RegionalEffectAuthorityTest {
         }
     }
 
+    /**
+     * The place is the words' too. Where the classifier draws a place the graders accept, no reading may draw one they
+     * do not: a reading that shrinks the place without words that bound it (Dec. 15, "not running to or from Union
+     * Station" read as Union only) leaves every rider outside the smaller place unwarned. A reading that finds a
+     * closure where the classifier saw a delay places it itself: the delay's place may be where trains still run.
+     */
+    @Test
+    void noReadingMovesAnAcceptedPlaceToOneTheWordsDoNotState() {
+        Map<String, TreeSet<String>> wrong = new TreeMap<>();
+        for (NoticeReadingCases.Case notice : NoticeReadingCases.load()) {
+            for (NoticeReadingCases.Filing filing : NoticeReadingCases.FILINGS) {
+                RegionalAlertClassification classified = NoticeReadingCases.classify(notice, filing);
+                if (!placeAccepted(notice, classified)) continue;
+                for (RegionalAlertExtraction reading : readings(notice)) {
+                    RegionalAlertClassification shown = RegionalAlertExtractionPolicy.refine(classified, reading, "m");
+                    if (!shown.serviceEffect().equals(classified.serviceEffect()) || placeAccepted(notice, shown)
+                        || !RegionalAlertExtractionPolicy.narrower(classified, shown)) continue;
+                    wrong.computeIfAbsent(notice.id() + " drawn at " + place(shown) + " instead of " + place(classified),
+                        key -> new TreeSet<>()).add(filing.subcategory() + " read as " + NoticeReadingCases.place(reading));
+                }
+            }
+        }
+        assertThat(wrong).isEmpty();
+    }
+
+    /** Dec. 15: buses only between Malton and Pearson and riders sent to Kitchener trains, read by Gemini as Union only. */
+    @Test
+    void theDecemberFifteenthUpOutageClosesTheWholeLineWhateverTheReading() {
+        NoticeReadingCases.Case notice = NoticeReadingCases.load().stream()
+            .filter(value -> value.id().startsWith("up-536659-")).findFirst().orElseThrow();
+        List<String> wholeLine = RegionalNetworkCatalog.segmentIds("regional-up", List.of());
+        MetrolinxAlertNormalizer normalizer = new MetrolinxAlertNormalizer(MAPPER, Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
+        RegionalAlertExtraction gemini = new RegionalAlertExtraction("no-service", "listed-stations", List.of(),
+            List.of("union"), "go-bus", List.of(), null, "high");
+        for (NoticeReadingCases.Filing filing : NoticeReadingCases.FILINGS) {
+            RegionalAlertClassification classified = NoticeReadingCases.classify(notice, filing);
+            for (RegionalAlertExtraction reading : java.util.stream.Stream.concat(java.util.stream.Stream.of(gemini),
+                readings(notice).stream()).toList()) {
+                RegionalAlertClassification shown = RegionalAlertExtractionPolicy.refine(classified, reading, "m");
+                assertThat(normalizer.normalize(new MetrolinxFeed(NOW, List.of(), Map.of()), List.of(shown)))
+                    .as("%s read as %s", filing.subcategory(), reading == null ? "nothing" : NoticeReadingCases.place(reading))
+                    .singleElement().satisfies(alert -> {
+                        assertThat(alert.impactKind()).isEqualTo("suspension");
+                        assertThat(alert.affectedSegmentIds()).containsExactlyInAnyOrderElementsOf(wholeLine);
+                    });
+            }
+        }
+    }
+
+    /** Whether the graders accept the classification's place for its effect. */
+    private static boolean placeAccepted(NoticeReadingCases.Case notice, RegionalAlertClassification classification) {
+        return RegionalRailImpact.severity(classification.serviceEffect()) > 0
+            && NoticeReadingCases.grade(notice, drawn(classification)).correct();
+    }
+
+    private static String place(RegionalAlertClassification classification) {
+        return NoticeReadingCases.place(drawn(classification));
+    }
+
+    /** The classification's effect and place, as a reading, to grade. */
+    private static RegionalAlertExtraction drawn(RegionalAlertClassification classification) {
+        List<String> listed = !"listed-stations".equals(classification.scope()) ? List.of()
+            : classification.impacts().stream().filter(impact -> "listed-stations".equals(impact.scope()))
+                .map(RegionalAlertClassification.Impact::stationIds).findFirst().orElse(classification.stationIds());
+        return new RegionalAlertExtraction(classification.serviceEffect(), classification.scope(),
+            "segment-span".equals(classification.scope()) ? classification.spanStationIds() : List.of(), listed,
+            "unknown", List.of(), null, "high");
+    }
+
     /** Caution is for words that leave the effect open, so it must stay rare among notices that plainly mean nothing. */
     @Test
     void fewNoticesWithNoImpactShowAPossibleOne() {
