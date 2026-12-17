@@ -1,6 +1,9 @@
 package com.calebhabesh.linewatch.regional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -8,8 +11,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** Which missing copies stand in ({@link RegionalSourcePresence}); poll sequences are in the integration test. */
+@ExtendWith(OutputCaptureExtension.class)
 class RegionalSourcePresenceTest {
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-12-15T19:00:00Z");
     private static final MetrolinxAlertNormalizer NORMALIZER = new MetrolinxAlertNormalizer(Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
@@ -59,6 +66,24 @@ class RegionalSourcePresenceTest {
             .extracting(RegionalSourcePresence.HeldRecord::reason).containsExactly(RegionalSourcePresence.HELD);
         assertThat(RegionalSourcePresence.assemble(feed(), known, NOW.plusMinutes(1), NORMALIZER::classify).feed().records())
             .isEmpty();
+    }
+
+    @Test
+    void aStandInIsLoggedOnceWhileItLasts(CapturedOutput output) {
+        RegionalAlertStore store = mock(RegionalAlertStore.class);
+        when(store.findCurrentCopies(any())).thenReturn(List.of(
+            new RegionalSourcePresence.StoredCopy(SIGNAL, "go-536700", NOW.minusMinutes(2)),
+            new RegionalSourcePresence.StoredCopy(SIGNAL_GTFS, "go-536700", NOW.minusHours(1))));
+        RegionalSourcePresence presence = new RegionalSourcePresence(store, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+        String started = "metrolinx-go-gtfs-alerts:536700 is unlisted and stands in for event go-536700 (copy-listed)";
+
+        presence.assemble(feed(SIGNAL), NORMALIZER::classify);
+        presence.assemble(feed(SIGNAL), NORMALIZER::classify);
+        assertThat(output.getOut()).containsOnlyOnce(started);
+
+        presence.assemble(feed(SIGNAL, SIGNAL_GTFS), NORMALIZER::classify);
+        presence.assemble(feed(SIGNAL), NORMALIZER::classify);
+        assertThat(output.getOut().split(java.util.regex.Pattern.quote(started), -1)).hasSize(3);
     }
 
     private static MetrolinxFeed feed(MetrolinxFetchedRecord... listed) {
