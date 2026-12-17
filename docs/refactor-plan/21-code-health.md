@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H4, H9 done; H5 and H6 in progress). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H9 done; H5 in progress). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -20,7 +20,7 @@ visible change. There is no line-count target.
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
-| H6 | Extract the shell's layout | H4 | H6a done 2026-12-17 (PR #66); H6b (desktop sidebar), H6c (mobile top bar) in progress |
+| H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
@@ -110,16 +110,26 @@ props into more files.
   crossfade and how to `revert`. Where the switch lands and the status check
   are pure functions in `app/network-switch.ts`, with unit tests replacing the
   rail-destination source match.
-- **H6b, desktop sidebar (2026-12-17):** one `openStatusCategory` in the shell
+- **H6b, desktop sidebar (done 2026-12-17, PR #67):** one `openStatusCategory` in the shell
   serves the desktop Status overview, the phone Status sheet and Current
   Service, which each had a copy of the routing. What an entry opens
   (`statusCategoryTarget`), which panel the sidebar shows
   (`desktopSidebarPanel`) and its key are pure functions in
   `app/status-categories.ts` with unit tests. `SourceStatusPanel` replaces the
   two identical source-status panels.
-- **H6c, mobile top bar (2026-12-17):** `MobileAppTopBar` renders the phone's
+- **H6c, mobile top bar (done 2026-12-17, PR #67):** `MobileAppTopBar` renders the phone's
   search field, Account or Close button and shortcut chips from fourteen
   props, with no shell state of its own.
+- **H6d, panel content (2026-12-17):** `renderPanelContent` stays in the shell
+  as the view switch: each case hands the shell's own state to one panel, so a
+  separate module would only carry the same props. What repeated is shared
+  instead: the Alerts, Delays, Reduced Speed Zones and Planned Advisories lists
+  and Line Impacts take one `impactPanelProps`, and the four lists come from
+  `IMPACT_LIST_PANELS` by view (same element types and keys, so nothing
+  remounts). The sign-in props stay written out:
+  `account-ui-source.test.mjs` counts the four surfaces that get Google.
+
+`LineWatchShell.tsx` went from 4,327 lines after H4 to about 4,010.
 
 ## CSS
 
