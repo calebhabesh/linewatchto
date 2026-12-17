@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 import { toTitleCase } from "../src/app/text-format.ts";
 import { readShellSource } from "./helpers/shell-source.mjs";
+import { readGeographicMapSource } from "./helpers/map-source.mjs";
 
 const devBootstrapUrl = new URL("../src/components/LineWatchDevBootstrap.tsx", import.meta.url);
 const devBootstrapSource = existsSync(devBootstrapUrl) ? readFileSync(devBootstrapUrl, "utf8") : "";
@@ -32,7 +33,7 @@ const accountDialogSource = readFileSync(new URL("../src/components/AccountDialo
 const accountDialogStateSource = readFileSync(new URL("../src/components/account-dialog-state.ts", import.meta.url), "utf8");
 const accountSessionSource = readFileSync(new URL("../src/hooks/useAccountSession.ts", import.meta.url), "utf8");
 const systemMapSource = readFileSync(new URL("../src/components/system-map/SystemMap.tsx", import.meta.url), "utf8");
-const geographicMapSource = readFileSync(new URL("../src/components/GeographicNetworkMap.tsx", import.meta.url), "utf8");
+const geographicMapSource = readGeographicMapSource();
 const networkMapSource = readFileSync(new URL("../src/components/NetworkMap.tsx", import.meta.url), "utf8");
 
 describe("account UI source", () => {

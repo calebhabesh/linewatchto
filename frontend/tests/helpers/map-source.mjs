@@ -45,3 +45,17 @@ export function readTtcMapSource() {
 export function readRegionalMapSource() {
   return read(REGIONAL_MAP_SOURCE_FILES);
 }
+
+// The Map View (GeographicNetworkMap) and the modules split out of it
+// (plan 21, H7). Source checks about what the Map View draws or wires up read
+// all of them, so moving code between these files does not hide it from a
+// check. Add new Map View modules here.
+export const GEOGRAPHIC_MAP_SOURCE_FILES = [
+  "../../src/components/GeographicNetworkMap.tsx",
+  "../../src/components/geographic-map-press.ts",
+  "../../src/components/geographic-map-listeners.ts",
+];
+
+export function readGeographicMapSource() {
+  return read(GEOGRAPHIC_MAP_SOURCE_FILES);
+}

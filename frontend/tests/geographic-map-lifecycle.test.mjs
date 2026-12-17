@@ -1,17 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   recordGeographicMapLifecycle,
   getGeographicMapLifecycle,
 } from "../src/app/geographic-lifecycle.ts";
 import { updateGeographicDynamicSources } from "../src/components/geographic-map-operations.ts";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { readGeographicMapSource } from "./helpers/map-source.mjs";
 
 test("Geographic map lifecycle seam: counters, events, and reset", async (t) => {
   // Polyfill window for node environment test
@@ -74,8 +69,7 @@ test("Geographic map lifecycle seam: counters, events, and reset", async (t) => 
 });
 
 test("Geographic map component invariants: lifecycle separation and stability", async (t) => {
-  const compPath = path.resolve(__dirname, "../src/components/GeographicNetworkMap.tsx");
-  const compSource = fs.readFileSync(compPath, "utf8");
+  const compSource = readGeographicMapSource();
 
   await t.test("initialization useEffect does not depend on dynamic data, selection, filters, or theme", () => {
     // Look for the main map lifecycle useEffect dependency array

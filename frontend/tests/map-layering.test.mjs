@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 import { getImpactPriority } from "../src/app/map-alert-selector.ts";
 import { readShellSource } from "./helpers/shell-source.mjs";
-import { readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mjs";
+import { readGeographicMapSource, readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mjs";
 
 const globalCss = readAppStylesheet();
 const lineAlertOverlaysSource = readFileSync(new URL("../src/components/map-overlays/LineAlertOverlays.tsx", import.meta.url), "utf8");
@@ -48,7 +48,7 @@ const regionalAssetSource = ["../src/app/regional-map-asset.ts", "../src/app/map
 const regionalOverlaysSource = readFileSync(new URL("../src/app/regional-map-overlays.ts", import.meta.url), "utf8");
 const ttcChooserPlacementSource = readFileSync(new URL("../src/components/map-chooser-placement.ts", import.meta.url), "utf8");
 const chooserHookSource = readFileSync(new URL("../src/components/map-overlays/useMapOverlapChooser.ts", import.meta.url), "utf8");
-const geographicMapSource = readFileSync(new URL("../src/components/GeographicNetworkMap.tsx", import.meta.url), "utf8");
+const geographicMapSource = readGeographicMapSource();
 const overlapChooserSource = readFileSync(new URL("../src/components/MapOverlapChooser.tsx", import.meta.url), "utf8");
 const overlapIndicatorSource = readFileSync(new URL("../src/components/MapOverlapIndicator.tsx", import.meta.url), "utf8");
 const overlapBadgesSource = readFileSync(new URL("../src/components/map-overlap-badges.ts", import.meta.url), "utf8");

@@ -7,6 +7,7 @@ import {
   stationImpactCardLines,
   withoutRedundantStationImpacts,
 } from "../src/components/map-overlays/redundant-station-impacts.ts";
+import { readGeographicMapSource } from "./helpers/map-source.mjs";
 
 const impact = (kind, cardId, travelDirection = "bidirectional") => ({
   kind, cardId, travelDirection, sourceAlertIds: [cardId],
@@ -118,8 +119,12 @@ describe("every map's station alerts", () => {
     assert.match(source("app/ttc-map-content.ts"), /const stationNodeImpacts = mapStationAlertImpacts\(input\);/);
     assert.match(source("app/regional-map-content.ts"), /return mapStationAlertImpacts\(input\);/);
     assert.match(source("components/GeographicNetworkMap.tsx"), /projectImpactedStations\(catalog, mapStationAlertImpacts\(\{/);
-    for (const path of ["app/ttc-map-content.ts", "app/regional-map-content.ts", "components/GeographicNetworkMap.tsx"]) {
-      assert.doesNotMatch(source(path), /plannedAdvisoryStationImpacts\(/, `${path} builds its station alerts only through mapStationAlertImpacts`);
+    for (const [name, text] of [
+      ["the TTC map content", source("app/ttc-map-content.ts")],
+      ["the GO/UP map content", source("app/regional-map-content.ts")],
+      ["the Map View", readGeographicMapSource()],
+    ]) {
+      assert.doesNotMatch(text, /plannedAdvisoryStationImpacts\(/, `${name} builds its station alerts only through mapStationAlertImpacts`);
     }
   });
 });
