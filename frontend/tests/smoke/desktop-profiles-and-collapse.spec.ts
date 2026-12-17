@@ -340,3 +340,67 @@ test("desktop rail exposes network-specific impact shortcuts above the data divi
   await expect(page.locator('[data-dest="trip-changes"]')).toHaveAttribute("data-active", "true");
   await expect(page.getByRole("heading", { name: "Trip Changes" })).toBeVisible();
 });
+
+test("keeps desktop map mounted and interactive beside open panels and renders station details in the sidebar", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "Desktop shell behavior applies only to desktop");
+  await installDismissedTransientUi(page);
+  await setStubMode(request, "seeded");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+
+  // Stamp the live map surface and TTC map node so any React remount clears the sentinel.
+  await page.evaluate(() => {
+    const surface = document.querySelector("main.network-map-transition-surface") as (HTMLElement & { __mapSentinel?: string }) | null;
+    const ttcMap = document.querySelector("[data-system-map=ttc]") as (HTMLElement & { __mapSentinel?: string }) | null;
+    if (surface) surface.__mapSentinel = "initial-surface";
+    if (ttcMap) ttcMap.__mapSentinel = "initial-ttc-map";
+  });
+
+  const sidebar = page.locator("#desktop-sidebar-container");
+  const search = page.getByRole("searchbox", { name: "Station Search" });
+  await search.click();
+  await expect(page.locator("#station-search-panel")).toBeVisible();
+  await search.fill("Stub");
+  await page.getByRole("button", { name: "Back to Status", exact: true }).click();
+  await expect(page.locator("#station-search-panel")).not.toBeVisible();
+
+  await page.locator('[data-dest="more"]').click();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(sidebar).toHaveClass(/desktop-sidebar-container--collapsed/);
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(sidebar).not.toHaveClass(/desktop-sidebar-container--collapsed/);
+
+  // Map stays interactive beside an open non-status panel and renders TTC station details inside the sidebar.
+  await page.locator('[data-dest="delays"]').click();
+  await expect(page.getByRole("heading", { name: "Delays" })).toBeVisible();
+  await page.getByRole("button", { name: "Stub Station station details" }).dispatchEvent("click");
+  await expect(sidebar.getByRole("complementary", { name: "Stub Station station details" })).toBeVisible();
+  await sidebar.getByRole("button", { name: "Close station details" }).click();
+  await expect(sidebar.getByRole("complementary", { name: "Stub Station station details" })).toHaveCount(0);
+
+  const sentinelsAfterTtcFlow = await page.evaluate(() => ({
+    surface: (document.querySelector("main.network-map-transition-surface") as (HTMLElement & { __mapSentinel?: string }) | null)?.__mapSentinel,
+    ttcMap: (document.querySelector("[data-system-map=ttc]") as (HTMLElement & { __mapSentinel?: string }) | null)?.__mapSentinel,
+  }));
+  expect(sentinelsAfterTtcFlow).toEqual({
+    surface: "initial-surface",
+    ttcMap: "initial-ttc-map",
+  });
+
+  // Desktop NetworkMap exposes its own network switcher; switching to GO/UP renders regional station details inside the sidebar.
+  const mapNetworkSwitcher = page.getByRole("group", { name: "Map network switcher" });
+  await expect(mapNetworkSwitcher).toBeVisible();
+  await mapNetworkSwitcher.getByRole("button", { name: "GO/UP", exact: true }).click();
+  await waitForNetworkTransition(page, "regional");
+  await expect(page.locator("[data-system-map=regional] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+
+  await page.locator('.station-hit-target[data-station-id="weston"]').dispatchEvent("click");
+  await expect(sidebar.getByRole("complementary", { name: "Weston regional station details" })).toBeVisible();
+
+  const surfaceAfterRegional = await page.evaluate(() =>
+    (document.querySelector("main.network-map-transition-surface") as (HTMLElement & { __mapSentinel?: string }) | null)?.__mapSentinel,
+  );
+  expect(surfaceAfterRegional).toBe("initial-surface");
+});

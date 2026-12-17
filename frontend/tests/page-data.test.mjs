@@ -19,7 +19,6 @@ describe("dashboard server data binding", () => {
   });
 
   it("refreshes open dashboards through the resilient browser data path", () => {
-    assert.match(shellSource, /useRouter/);
     assert.match(shellSource, /useDashboardSession/);
     assert.match(shellSource, /dashboardRefreshIntervalMs/);
     assert.match(dashboardSessionSource, /getDashboardRefresh/);

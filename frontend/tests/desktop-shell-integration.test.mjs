@@ -35,13 +35,6 @@ describe("desktop shell layout & geometry integration (Session 1)", () => {
     assert.match(shellSource, /activeView === "surface-notices"[\s\S]*?surfaceNoticeInitialContent === "trip-changes"[\s\S]*?\? "trip-changes"/);
   });
 
-  it("keeps map interactive on desktop beside open sidebar", () => {
-    assert.match(
-      shellSource,
-      /isMapActive=\{!showClosedScreen\}/,
-    );
-  });
-
   it("initializes activeView deterministically and syncs status on desktop mount", () => {
     assert.match(navSource, /const \[activeView, setActiveView\] = useState<ActiveView>\("map"\);/);
     assert.match(shellSource, /setActiveView\(\(curr\) => \(curr === "map" \? "status" : curr\)\);/);

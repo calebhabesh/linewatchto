@@ -76,10 +76,6 @@ describe("desktop content and navigation migration (Session 2)", () => {
       assert.match(shellSource, /<DesktopMorePanel/);
     });
 
-    it("renders station detail panels directly inside sidebar when a station is selected", () => {
-      assert.match(shellSource, /if \(selectedStationId\) \{[\s\S]*?<StationDetailPanel[\s\S]*?<RegionalStationDetailPanel/);
-    });
-
     it("renders My Stations and My Commutes as independent full-width sidebar destinations", () => {
       assert.match(shellSource, /case "my-stations":/);
       assert.match(shellSource, /<MyStationsPanel/);

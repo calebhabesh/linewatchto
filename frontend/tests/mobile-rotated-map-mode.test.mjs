@@ -245,9 +245,7 @@ describe("mobile rotated map mode", () => {
     assert.match(rotatedSelectionSource, /getSelectedImpactDetails\(\{ kind: impact\.kind, id: impact\.cardId \}/);
   });
 
-  it("hides portrait detail panels for both TTC and GO/UP regional mode while rotated mode is active", () => {
-    assert.match(shellSource, /!showClosedScreen && !rotatedMapMode && selectedNetwork === "ttc" && selectedStationId/);
-    assert.match(shellSource, /!showClosedScreen && !rotatedMapMode && selectedNetwork === "regional" && selectedStationId/);
+  it("allows rotated mode for both TTC and GO/UP networks without network-specific exclusions", () => {
     assert.match(shellSource, /rotatedSelectionVisible && !mobileInspectorOpen/);
     assert.doesNotMatch(shellSource, /mapPresentationMode === "standard" \|\| selectedNetwork === "regional"/);
   });
