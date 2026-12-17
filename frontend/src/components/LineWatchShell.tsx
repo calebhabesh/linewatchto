@@ -72,21 +72,15 @@ import { savedStationImpactIds, stationImpactSelectionsByStation } from "../app/
 import type { AccessibilityOutageTarget } from "./AccessibilityOutagesPanel";
 const AccessibilityOutagesPanel = preloadablePanel(() => import("./AccessibilityOutagesPanel").then((mod) => mod.AccessibilityOutagesPanel));
 import { getSurfaceNotices, readServiceNoticesList, REGIONAL_NOTICE_TITLES, regionalNoticeContent, type RegionalNoticeContent, type SurfaceNoticeDetail } from "../app/surface-notice-data";
-import type { SurfaceNoticeMapTarget } from "../app/surface-notice-target";
-import type { SurfaceNoticePlace } from "./SurfaceNoticesPanel";
 import { SurfaceNoticeMapStrip } from "./SurfaceNoticeMapStrip";
 import { cachedStreetcarCatalog, streetcarStopByCode } from "../app/geographic-surface-catalog";
 import { SurfaceStopPanel } from "./SurfaceStopPanel";
 import { GoBusStopPanel } from "./GoBusStopPanel";
-import { SurfaceRoutePanel, type SurfaceRoutePanelPlace } from "./SurfaceRoutePanel";
-import { recentStopsStore, useStopsNearMe } from "../hooks/useStopsNearMe";
+import { SurfaceRoutePanel } from "./SurfaceRoutePanel";
+import { useStopsNearMe } from "../hooks/useStopsNearMe";
 import { nearbyStopCodes } from "../app/stops-near-me";
-import type { SurfaceSearchRoute } from "../app/surface-search";
-import { searchPlaceStore, surfaceBackStep } from "../app/search-return";
-import { isWellFormedStopCode, searchWithStopLink, type SurfaceStopLink } from "../app/surface-stop-link";
-import { surfaceRouteLayer, surfaceRouteSelection, type SurfaceMapSelection, type SurfaceSelectionLayer, type SurfaceSelectionRoute } from "../app/surface-map-selection";
+import type { SurfaceStopLink } from "../app/surface-stop-link";
 import { loadSurfaceSearchIndex, prefetchSurfaceSearchIndexes } from "../app/surface-search-index";
-import { loadNoticeStretches } from "../app/surface-notice-stretch-loader";
 import { loadScheduleManifest } from "../app/schedule-assets";
 import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_COMPACT } from "../app/unified-search";
 const SurfaceNoticesPanel = preloadablePanel(() => import("./SurfaceNoticesPanel").then((mod) => mod.SurfaceNoticesPanel));
@@ -195,6 +189,8 @@ export type ActiveView = "map" | "search" | "status" | "line-impacts" | "alerts"
 import {
   useNavigationTransitions,
 } from "../hooks/useNavigationTransitions";
+import { useBrowserHistory, useNavigationBack } from "../hooks/useNavigationBack";
+import { useSurfaceNavigation } from "../hooks/useSurfaceNavigation";
 
 
 // Panels are code-split. Load them once the map is usable and the browser is idle, so a
@@ -593,22 +589,21 @@ export function LineWatchShell({
   }, [isMobile]);
 
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
+  const stationSearchInputRef = useRef<HTMLInputElement>(null);
+  const searchSessionActiveRef = useRef<boolean>(false);
+  const suppressSearchReopenRef = useRef<boolean>(false);
   const handleCloseSearchRef = useRef<() => void>(() => {});
+  const [stationSearchQuery, setStationSearchQuery] = useState("");
+  const browserHistory = useBrowserHistory();
 
   const nav = useNavigationTransitions({
     isMobile,
     reducedMotion,
     selectedNetwork,
-    accountDialogOpen: Boolean(accountDialogRequest),
-    onCloseAccountDialog: () => {
-      accountDialogOpenRef.current = false;
-      setAccountDialogRequest(null);
-    },
+    browserHistory,
     onNetworkChange: (networkId) => {
       handleNetworkChange(networkId);
     },
-    onBrowserBack: () => handleSurfaceBrowserBack(),
-    onDesktopEscape: () => handleSurfaceNoticeEscape(),
     onClearPersistedCommuteDraft: () => {
       setCommutesActiveTab("saved");
       setCommutesDraft(null);
@@ -632,10 +627,6 @@ export function LineWatchShell({
     onAnnounceDesktop: (msg) => {
       announceDesktop(msg);
     },
-    onDesktopEscapeSearch: () => {
-      handleCloseSearchRef.current();
-    },
-    isSearchFocused: () => Boolean(desktopSearchInputRef.current && document.activeElement === desktopSearchInputRef.current),
     viewForImpactSelection,
   });
 
@@ -800,167 +791,94 @@ export function LineWatchShell({
     layersSheetHistoryRef.current = true;
     setMapLayersSheetOpen(true);
   };
-  // A surface stop whose departures are open: a TTC stop (plan 13, S3) or a
-  // GO bus stop (S6). It takes the station panel's place; a station, an alert
-  // or the other network closes it. It belongs to the view and network it
-  // opened on, so navigating elsewhere closes it.
-  const [selectedSurfaceStop, setSelectedSurfaceStop] = useState<{ code: string; view: ActiveView; network: NetworkId } | null>(null);
-  const selectedSurfaceStopCode = selectedSurfaceStop?.view === activeView && selectedSurfaceStop.network === selectedNetwork
-    ? selectedSurfaceStop.code
-    : null;
-  const setSelectedSurfaceStopCode = useCallback((code: null) => setSelectedSurfaceStop(code), []);
-  useEffect(() => {
-    // Recent Stops (plan 14, U6): every stop opened, from the map, search, a route or a station bay.
-    if (selectedSurfaceStop && isWellFormedStopCode(selectedSurfaceStop.code)) {
-      recentStopsStore.record({ network: selectedSurfaceStop.network, code: selectedSurfaceStop.code });
+
+  const dismissSearchUi = useCallback(() => {
+    if (searchClosingTimeoutRef.current) {
+      window.clearTimeout(searchClosingTimeoutRef.current);
+      searchClosingTimeoutRef.current = null;
     }
-  }, [selectedSurfaceStop]);
-  useEffect(() => {
-    if (!selectedSurfaceStop) return;
-    if (selectedStationId || selection || selectedNetwork !== selectedSurfaceStop.network || selectedSurfaceStop.view !== activeView) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedSurfaceStop(null);
-    }
-  }, [activeView, selectedNetwork, selectedStationId, selectedSurfaceStop, selection]);
-  // A surface route opened from search (plan 14, U3): the stop panel's place
-  // and rules. A stop, a station, an alert or the other network closes it.
-  const [selectedSurfaceRoute, setSelectedSurfaceRoute] = useState<{ route: SurfaceSearchRoute; view: ActiveView } | null>(null);
-  const visibleSurfaceRoute = selectedSurfaceRoute?.view === activeView && selectedSurfaceRoute.route.network === selectedNetwork
-    ? selectedSurfaceRoute.route
-    : null;
-  useEffect(() => {
-    if (!selectedSurfaceRoute) return;
-    if (selectedStationId || selection || selectedSurfaceStop
-      || selectedNetwork !== selectedSurfaceRoute.route.network || selectedSurfaceRoute.view !== activeView) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedSurfaceRoute(null);
-    }
-  }, [activeView, selectedNetwork, selectedStationId, selectedSurfaceRoute, selectedSurfaceStop, selection]);
-  // A notice's View (plan 15, L4): its stops or route on the Map View, or its
-  // one stop's departures. It ends with its selection or stop; the list's place
-  // goes back with Back. `fromSearch` is the desktop search row, whose View opens
-  // the list at that notice, so Back steps on to search.
-  const [surfaceNoticeView, setSurfaceNoticeView] = useState<{
-    notice: SurfaceNoticeDetail;
-    badgeRoutes: string[];
-    place: SurfaceNoticePlace | null;
-    fromSearch: boolean;
-    /** The System Map View switched away from; Back returns to it. */
-    restoreMapView: MapViewPreference | null;
-    /** A past notice from Alert History (plan 18): its card's preview id; Back returns to the history. */
-    historyPreviewId: string | null;
-  } | null>(null);
-  const [surfaceNoticeRestore, setSurfaceNoticeRestore] = useState<SurfaceNoticePlace | null>(null);
-  // A Stop Impacts card's View Details: the notice list opens at its card, and any
-  // way back returns to the stop as it was. The stop's ways back are kept meanwhile.
-  // A rail alert copy opens its GO/UP alert instead (`alertId`, the alert's card):
-  // the alert's own Back returns to the stop.
-  const [surfaceStopNoticeReturn, setSurfaceStopNoticeReturn] = useState<{
-    stop: { code: string; view: ActiveView; network: NetworkId };
-    noticeId: string;
-    returning: boolean;
-    alertId?: string;
-  } | null>(null);
-  useEffect(() => {
-    if (!surfaceStopNoticeReturn || surfaceStopNoticeReturn.alertId) return;
-    if (surfaceStopNoticeReturn.returning && activeView === surfaceStopNoticeReturn.stop.view) {
-      /* eslint-disable react-hooks/set-state-in-effect */
-      setSelectedSurfaceStop(surfaceStopNoticeReturn.stop);
-      setSurfaceStopNoticeReturn(null);
-      /* eslint-enable react-hooks/set-state-in-effect */
-    } else if (activeView !== "surface-notices") {
-      // Left the list for somewhere else.
-      setSurfaceStopNoticeReturn(null);
-    }
-  }, [activeView, surfaceStopNoticeReturn]);
-  useEffect(() => {
-    const alertId = surfaceStopNoticeReturn?.alertId;
-    if (!alertId || selection?.id === alertId) return;
-    // The alert's Back clears it and restores the stop's view together; anything else ends the return.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!selection && activeView === surfaceStopNoticeReturn.stop.view) setSelectedSurfaceStop(surfaceStopNoticeReturn.stop);
-    setSurfaceStopNoticeReturn(null);
-  }, [activeView, selection, surfaceStopNoticeReturn]);
-  // Stops or routes an open panel shows on the Map View (plan 14, U4): a
-  // route panel's View on Map (U5) or a notice's View (plan 15). The
-  // selection lasts only while its panel is open: closing the route panel, a
-  // stop, a station, an alert, or another view or network clears it.
-  const [surfaceMapSelection, setSurfaceMapSelection] = useState<{
-    selection: SurfaceMapSelection;
-    owner: "route" | "notice";
-    view: ActiveView;
-    network: NetworkId;
-  } | null>(null);
-  const shownSurfaceSelection = surfaceMapSelection?.view === activeView && surfaceMapSelection.network === selectedNetwork
-    ? surfaceMapSelection.selection
-    : null;
-  useEffect(() => {
-    if (!surfaceMapSelection) return;
-    if (selectedStationId || selection || selectedSurfaceStop
-      || (surfaceMapSelection.owner === "route" && !selectedSurfaceRoute)
-      || (surfaceMapSelection.owner === "notice" && (!surfaceNoticeView || mapViewPreference !== "geographic"))
-      || selectedNetwork !== surfaceMapSelection.network || surfaceMapSelection.view !== activeView) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSurfaceMapSelection(null);
-    }
-  }, [activeView, mapViewPreference, selectedNetwork, selectedStationId, selectedSurfaceRoute, selectedSurfaceStop, selection, surfaceMapSelection, surfaceNoticeView]);
-  /** Shows stops or a route on the Map View for the panel that owns them; null clears. */
-  const showSurfaceSelectionOnMap = useCallback((next: SurfaceMapSelection | null, owner: "route" | "notice", view: ActiveView = activeView) => {
-    setSurfaceMapSelection(next ? { selection: next, owner, view, network: selectedNetwork } : null);
-  }, [activeView, selectedNetwork]);
-  // A stop opened from the route panel (plan 14, U5): its Back returns to the
-  // route panel where the rider left it, and redraws the route if View on Map
-  // was on. The route's selection is cleared while the stop is open, since
-  // the route panel is not.
-  const [surfaceRouteReturn, setSurfaceRouteReturn] = useState<{
-    route: SurfaceSearchRoute;
-    /** The page the route panel sits over: the map, or a desktop page beside it. */
-    view: ActiveView;
-    place: SurfaceRoutePanelPlace;
-    /** What View on Map was drawing, redrawn on Back; null when it was off. */
-    shown: SurfaceSelectionRoute | null;
-    stopCode: string;
-  } | null>(null);
-  const [surfaceRoutePlace, setSurfaceRoutePlace] = useState<SurfaceRoutePanelPlace | null>(null);
-  useEffect(() => {
-    // Another stop, or none: this way back no longer applies.
-    if (surfaceRouteReturn && !surfaceStopNoticeReturn && selectedSurfaceStop?.code !== surfaceRouteReturn.stopCode) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSurfaceRouteReturn(null);
-    }
-  }, [selectedSurfaceStop, surfaceRouteReturn, surfaceStopNoticeReturn]);
-  const surfaceRouteBackFor = surfaceRouteReturn
-    && surfaceRouteReturn.stopCode === selectedSurfaceStopCode
-    && surfaceRouteReturn.route.network === selectedNetwork
-    ? surfaceRouteReturn
-    : null;
-  // A stop or route found on the other network opens once that network is shown.
-  const pendingSurfaceOpenRef = useRef<{ network: NetworkId; stopCode?: string; route?: SurfaceSearchRoute } | null>(null);
-  // A stop or route opened from search (plan 14, U7): its Back row and the
-  // browser's Back return to search with the query, scroll and row kept
-  // (searchPlaceStore). Each step (search → route → stop) adds one history
-  // entry; this counts the ones still ours, so closing the panel takes them back.
-  const [surfaceSearchReturn, setSurfaceSearchReturn] = useState<{ query: string } | null>(null);
-  const surfaceHistoryDepthRef = useRef(0);
-  useEffect(() => {
-    if (selectedSurfaceStop || selectedSurfaceRoute || surfaceNoticeView || surfaceStopNoticeReturn || pendingSurfaceOpenRef.current) return;
-    // Nothing open any more, however it closed: this way back has ended.
-    surfaceHistoryDepthRef.current = 0;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (surfaceSearchReturn) setSurfaceSearchReturn(null);
-  }, [selectedSurfaceRoute, selectedSurfaceStop, surfaceNoticeView, surfaceSearchReturn, surfaceStopNoticeReturn]);
-  useEffect(() => {
-    // Its selection and stop are gone, however they cleared: the notice is no longer shown.
-    if (surfaceNoticeView && surfaceMapSelection?.owner !== "notice" && !selectedSurfaceStop && !surfaceStopNoticeReturn) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSurfaceNoticeView(null);
-    }
-  }, [selectedSurfaceStop, surfaceMapSelection, surfaceNoticeView, surfaceStopNoticeReturn]);
-  useEffect(() => {
-    // The list has mounted with the place Back gave it; it is used once.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (surfaceNoticeRestore && activeView === "surface-notices") setSurfaceNoticeRestore(null);
-  }, [activeView, surfaceNoticeRestore]);
+    setIsClosingSearch(false);
+    stationSearchInputRef.current?.blur();
+    desktopSearchInputRef.current?.blur();
+    suppressSearchReopenRef.current = true;
+    searchSessionActiveRef.current = false;
+  }, [searchClosingTimeoutRef, setIsClosingSearch]);
+
+  /** Service Notices, narrowed to the notice's route (or stop, or title) and opened at its card. */
+  const openSurfaceNoticeAt = useCallback((
+    notice: Pick<SurfaceNoticeDetail, "id" | "title" | "routeType" | "routeIds" | "stopIds" | "stops">,
+  ) => {
+    const targetQuery = notice.routeIds[0]
+      ?? notice.stops?.[0]?.stopName
+      ?? notice.stopIds[0]
+      ?? notice.title;
+    setSurfaceNoticeInitialQuery(targetQuery);
+    setSurfaceNoticeInitialId(notice.id);
+    setSurfaceNoticeInitialContent(regionalNoticeContent(notice));
+    navigateForward("surface-notices");
+  }, [navigateForward, setSurfaceNoticeInitialContent, setSurfaceNoticeInitialId, setSurfaceNoticeInitialQuery]);
+
+  const handleSearchOpenSurfaceNotice = useCallback((notice: SurfaceNoticeDetail) => {
+    dismissSearchUi();
+    openSurfaceNoticeAt(notice);
+  }, [dismissSearchUi, openSurfaceNoticeAt]);
+
+  const surfaceNav = useSurfaceNavigation({
+    isMobile,
+    selectedNetwork,
+    mapViewPreference,
+    nav,
+    browserHistory,
+    onSetMapViewPreference: setMapViewPreference,
+    getSearchQuery: () => stationSearchQuery,
+    onRestoreSearchQuery: setStationSearchQuery,
+    onCloseSearchUi: dismissSearchUi,
+    onOpenNoticeInList: handleSearchOpenSurfaceNotice,
+    onRequestNetworkSwitch: (network) => handleNetworkChange(network),
+    onPrepareStopSheet: () => {
+      setStationSheetRatio(readStoredSheetHeightRatio(typeof window !== "undefined" ? window.localStorage : null));
+    },
+    onEnsureDesktopSidebarOpen: () => {
+      if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
+    },
+    onRecordPwaEngagement: recordPwaInstallEngagement,
+    resolveRailAlertCopy: (notice) => (
+      notice.railAlertId ? liveImpactSelection(notice.railAlertId, regionalData) : null
+    ),
+  });
+
+  useNavigationBack({
+    isMobile,
+    browserHistory,
+    accountDialog: {
+      open: Boolean(accountDialogRequest),
+      onClose: () => {
+        accountDialogOpenRef.current = false;
+        setAccountDialogRequest(null);
+      },
+    },
+    mapLayersSheet: {
+      open: mapLayersSheetOpen,
+      onBrowserBack: () => {
+        // The sheet's own popstate listener closes it, with its exit.
+        layersSheetHistoryRef.current = false;
+      },
+    },
+    search: {
+      isActive: () => activeViewRef.current === "search"
+        || Boolean(desktopSearchInputRef.current && document.activeElement === desktopSearchInputRef.current),
+      onEscape: () => handleCloseSearchRef.current(),
+    },
+    surface: surfaceNav,
+    primary: nav,
+  });
+
+  const {
+    selectedStopCode: selectedSurfaceStopCode,
+    visibleRoute: visibleSurfaceRoute,
+    openStopDeepLink,
+    clearStop: clearSurfaceStop,
+  } = surfaceNav;
 
   const [desktopMapFocus, setDesktopMapFocus] = useState<{
     selection: NonNullable<ImpactSelection>;
@@ -999,19 +917,6 @@ export function LineWatchShell({
       setStationSheetRatio(readStoredSheetHeightRatio(typeof window !== "undefined" ? window.localStorage : null));
     }
   }, [navSelectStationId]);
-
-  const handleSelectSurfaceStop = useCallback((stopCode: string | null, view?: ActiveView) => {
-    if (!stopCode) {
-      setSelectedSurfaceStop(null);
-      return;
-    }
-    if (selectedStationId) navSelectStationId(null);
-    setSelection(null);
-    setSelectedSurfaceStop({ code: stopCode, view: view ?? activeView, network: selectedNetwork });
-    setStationSheetRatio(readStoredSheetHeightRatio(typeof window !== "undefined" ? window.localStorage : null));
-    if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
-    recordPwaInstallEngagement();
-  }, [activeView, desktopSidebarCollapsed, isMobile, navSelectStationId, recordPwaInstallEngagement, selectedNetwork, selectedStationId, setSelection]);
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -1336,208 +1241,21 @@ export function LineWatchShell({
 
   // A route panel marks the stop nearest the rider while a Near Me list is showing (plan 14, U6).
   const nearMe = useStopsNearMe();
-  const routeShownOnMap = Boolean(visibleSurfaceRoute && surfaceMapSelection?.owner === "route" && shownSurfaceSelection?.routes.length);
-  /** Takes back up to `count` of the surface panels' history entries (in-app Back or close). */
-  const consumeSurfaceHistory = (count: number) => {
-    const taken = Math.min(count, surfaceHistoryDepthRef.current);
-    if (taken <= 0) return;
-    surfaceHistoryDepthRef.current -= taken;
-    consumeBrowserNavigationEntries(taken);
-  };
-  /** Closing a stop or route panel closes the whole way back. */
-  const closeSurfacePanels = () => {
-    consumeSurfaceHistory(surfaceHistoryDepthRef.current);
-    setSelectedSurfaceStop(null);
-    setSelectedSurfaceRoute(null);
-    setSurfaceMapSelection(null);
-    setSurfaceRoutePlace(null);
-    setSurfaceRouteReturn(null);
-    setSurfaceSearchReturn(null);
-  };
-  const handleSurfaceRouteBack = (fromBrowser = false) => {
-    const back = surfaceRouteBackFor;
-    if (!back) return;
-    if (!fromBrowser) consumeSurfaceHistory(1);
-    setSurfaceRouteReturn(null);
-    setSelectedSurfaceStop(null);
-    setSurfaceRoutePlace(back.place);
-    setSelectedSurfaceRoute({ route: back.route, view: back.view });
-    setSurfaceMapSelection(back.shown ? { selection: { stopCodes: [], routes: [back.shown] }, owner: "route", view: back.view, network: back.route.network } : null);
-  };
-  const surfaceStopRouteBack = surfaceRouteBackFor
-    ? { route: surfaceRouteBackFor.route.route, name: surfaceRouteBackFor.route.name, onBack: () => handleSurfaceRouteBack() }
-    : null;
-  const handleSurfaceSearchBack = (fromBrowser = false) => {
-    const back = surfaceSearchReturn;
-    if (!back) return;
-    if (!fromBrowser) consumeSurfaceHistory(1);
-    const place = searchPlaceStore.requestRestore();
-    setSurfaceSearchReturn(null);
-    setSelectedSurfaceStop(null);
-    setSelectedSurfaceRoute(null);
-    setSurfaceMapSelection(null);
-    setSurfaceRoutePlace(null);
-    setSurfaceRouteReturn(null);
-    setStationSearchQuery(place?.query ?? back.query);
-    if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
-    // Search opened the result as a drill-down from itself; step back to it.
-    restoreMapDrilldownOrigin();
-  };
-  const surfaceSearchBack = surfaceSearchReturn
-    ? { query: surfaceSearchReturn.query, onBack: () => handleSurfaceSearchBack() }
-    : null;
-  /** Back from a notice's View (card, strip, stop panel, Escape or the browser): to the list, where it was. */
-  const handleSurfaceNoticeBack = (fromBrowser = false) => {
-    const shown = surfaceNoticeView;
-    if (!shown) return;
-    setSurfaceNoticeView(null);
-    if (shown.restoreMapView) setMapViewPreference(shown.restoreMapView);
-    if (shown.historyPreviewId) {
-      // Alert History kept its place (desktop) or saved it on leaving (phone).
-      if (!fromBrowser) consumeSurfaceHistory(surfaceHistoryDepthRef.current);
-      setSurfaceMapSelection(null);
-      setSelectedSurfaceStop(null);
-      restoreMapDrilldownOrigin({ back: true });
-      return;
-    }
-    if (surfaceSearchReturn) {
-      handleSurfaceSearchBack(fromBrowser);
-      return;
-    }
-    if (!fromBrowser) consumeSurfaceHistory(surfaceHistoryDepthRef.current);
-    setSurfaceMapSelection(null);
-    setSelectedSurfaceStop(null);
-    if (shown.fromSearch) {
-      handleSubmenuBack();
-      return;
-    }
-    setSurfaceNoticeRestore(shown.place);
-    // A card opened from the stop meanwhile must not narrow the list it left.
-    setSurfaceNoticeInitialQuery("");
-    setSurfaceNoticeInitialId(null);
-    restoreMapDrilldownOrigin();
-  };
-  const handleStopNoticeReturn = () => {
-    if (!surfaceStopNoticeReturn) return;
-    setSurfaceStopNoticeReturn({ ...surfaceStopNoticeReturn, returning: true });
-    // A stop over the list itself added no view to leave, only its history entry.
-    if (surfaceStopNoticeReturn.stop.view !== activeView) handleSubmenuBack();
-    else consumeBrowserNavigationEntries(1);
-  };
-  /**
-   * A GO bus panel's rail alert copy opens the GO/UP alert that tells it, as
-   * Alert History's View opens a live alert: Service Notices does not list it.
-   * Null once that alert has gone, and the notice opens as any other.
-   */
-  const railAlertCopySelection = (notice: SurfaceNoticeDetail) =>
-    notice.railAlertId ? liveImpactSelection(notice.railAlertId, regionalData) : null;
-  const handleRouteOpenNotice = (notice: SurfaceNoticeDetail) => {
-    const alert = railAlertCopySelection(notice);
-    if (alert) handleSelectImpactDetails(alert);
-    else handleSearchOpenSurfaceNotice(notice);
-  };
-  const handleStopOpenNotice = (notice: SurfaceNoticeDetail) => {
-    // The notice whose View opened this stop: back to its card, where it was.
-    if (surfaceNoticeView?.notice.id === notice.id) {
-      handleSurfaceNoticeBack();
-      return;
-    }
-    if (!selectedSurfaceStop) return;
-    const alert = railAlertCopySelection(notice);
-    if (alert) {
-      setSurfaceStopNoticeReturn({ stop: selectedSurfaceStop, noticeId: notice.id, returning: false, alertId: alert.id });
-      handleSelectImpactDetails(alert);
-      return;
-    }
-    setSurfaceStopNoticeReturn({ stop: selectedSurfaceStop, noticeId: notice.id, returning: false });
-    setSelectedSurfaceStop(null);
-    // Already on the list, opening the card changes no view, so Back needs its own entry.
-    if (selectedSurfaceStop.view === activeView) pushBrowserNavigationEntry();
-    handleSearchOpenSurfaceNotice(notice);
-  };
-  const handleSurfaceNoticeEscape = (): boolean => {
-    // An alert opened from the stop closes as alerts do; the stop follows.
-    if (surfaceStopNoticeReturn && !surfaceStopNoticeReturn.alertId) {
-      handleStopNoticeReturn();
-      return true;
-    }
-    if (!surfaceNoticeView) return false;
-    handleSurfaceNoticeBack();
-    return true;
-  };
-  /** Browser or phone Back: the Layers sheet first, then what a surface panel added. */
-  const handleSurfaceBrowserBack = (): boolean => {
-    if (mapLayersSheetOpen) {
-      // The sheet's own popstate listener closes it, with its exit.
-      layersSheetHistoryRef.current = false;
-      return true;
-    }
-    if (surfaceStopNoticeReturn && activeView === "surface-notices") {
-      // The ordinary Back leaves the list and the stop opens once it has; a stop
-      // over the list itself has nothing to leave, and this entry was its own.
-      setSurfaceStopNoticeReturn({ ...surfaceStopNoticeReturn, returning: true });
-      return surfaceStopNoticeReturn.stop.view === activeView;
-    }
-    if (surfaceHistoryDepthRef.current <= 0) return false;
-    if (surfaceNoticeView) {
-      surfaceHistoryDepthRef.current -= 1;
-      handleSurfaceNoticeBack(true);
-      return true;
-    }
-    const stopOpen = Boolean(selectedSurfaceStopCode);
-    const routeOpen = Boolean(visibleSurfaceRoute) && !stopOpen;
-    if (!stopOpen && !routeOpen) return false;
-    surfaceHistoryDepthRef.current -= 1;
-    const step = surfaceBackStep({
-      stopOpen,
-      routeOpen,
-      routeReturn: Boolean(surfaceRouteBackFor),
-      searchReturn: Boolean(surfaceSearchReturn),
-    });
-    if (step === "route") handleSurfaceRouteBack(true);
-    else if (step === "search") handleSurfaceSearchBack(true);
-    else closeSurfacePanels();
-    return true;
-  };
-
-  // A past notice from Alert History names itself over the map, as a cleared alert's route does.
-  const pastNoticeChip = surfaceNoticeView?.historyPreviewId && surfaceMapSelection?.owner === "notice"
-    ? { title: surfaceNoticeView.notice.title, onBack: () => handleSurfaceNoticeBack() }
-    : null;
-
-  const surfaceStopNoticeBack = surfaceNoticeView
-    ? { title: surfaceNoticeView.notice.title, onBack: () => handleSurfaceNoticeBack() }
-    : null;
 
   const renderSurfaceStopPanel = () => visibleSurfaceRoute && !selectedSurfaceStopCode ? (
     <SurfaceRoutePanel
       key={`route:${visibleSurfaceRoute.network}:${visibleSurfaceRoute.kind}:${visibleSurfaceRoute.route}`}
       route={visibleSurfaceRoute}
-      onClose={closeSurfacePanels}
+      onClose={surfaceNav.closePanels}
       reducedMotion={reducedMotion}
-      initialPlace={surfaceRoutePlace}
-      searchBack={surfaceSearchBack}
+      initialPlace={surfaceNav.routePlace}
+      searchBack={surfaceNav.searchBack}
       nearbyStopCodes={nearbyStopCodes(nearMe.state, visibleSurfaceRoute.network)}
-      shownOnMap={routeShownOnMap}
-      onToggleMap={(show, branch) => {
-        const shown = show ? surfaceRouteSelection(visibleSurfaceRoute) : null;
-        showSurfaceSelectionOnMap(shown ? { stopCodes: [], routes: [{ ...shown, ...(branch ? { branch } : {}) }] } : null, "route");
-      }}
-      onOpenRoute={(next) => {
-        setSurfaceMapSelection(null);
-        setSurfaceRoutePlace(null);
-        setSurfaceRouteReturn(null);
-        setSelectedSurfaceRoute({ route: next, view: activeView });
-      }}
-      onOpenStop={(stopCode, place) => {
-        pushBrowserNavigationEntry();
-        surfaceHistoryDepthRef.current += 1;
-        setSurfaceRouteReturn({ route: visibleSurfaceRoute, view: activeView, place, shown: routeShownOnMap ? shownSurfaceSelection?.routes[0] ?? null : null, stopCode });
-        setSurfaceRoutePlace(null);
-        setSelectedSurfaceRoute(null);
-        handleSelectSurfaceStop(stopCode, activeView);
-      }}
-      onOpenNotice={handleRouteOpenNotice}
+      shownOnMap={surfaceNav.routeShownOnMap}
+      onToggleMap={surfaceNav.toggleRouteOnMap}
+      onOpenRoute={surfaceNav.swapRoute}
+      onOpenStop={surfaceNav.openStopFromRoute}
+      onOpenNotice={surfaceNav.openNoticeFromRoute}
     />
   ) : selectedSurfaceStopCode && selectedNetwork === "regional" ? (
     <GoBusStopPanel
@@ -1551,12 +1269,12 @@ export function LineWatchShell({
         const summary = cachedGoBusCatalog()?.routes.find((candidate) => candidate.route === route);
         return summary ? { color: summary.color, textColor: summary.textColor } : null;
       }}
-      onClose={surfaceNoticeView ? () => handleSurfaceNoticeBack() : closeSurfacePanels}
+      onClose={surfaceNav.closeStopPanel}
       reducedMotion={reducedMotion}
-      routeBack={surfaceStopRouteBack}
-      searchBack={surfaceSearchBack}
-      noticeBack={surfaceStopNoticeBack}
-      onOpenNotice={handleStopOpenNotice}
+      routeBack={surfaceNav.stopRouteBack}
+      searchBack={surfaceNav.searchBack}
+      noticeBack={surfaceNav.stopNoticeBack}
+      onOpenNotice={surfaceNav.openNoticeFromStop}
     />
   ) : selectedSurfaceStopCode ? (
     <SurfaceStopPanel
@@ -1572,12 +1290,12 @@ export function LineWatchShell({
         setStationInitialSection({ stationId, section: "surface-connections" });
         handleSelectStationId(stationId);
       }}
-      onClose={surfaceNoticeView ? () => handleSurfaceNoticeBack() : closeSurfacePanels}
+      onClose={surfaceNav.closeStopPanel}
       reducedMotion={reducedMotion}
-      routeBack={surfaceStopRouteBack}
-      searchBack={surfaceSearchBack}
-      noticeBack={surfaceStopNoticeBack}
-      onOpenNotice={handleStopOpenNotice}
+      routeBack={surfaceNav.stopRouteBack}
+      searchBack={surfaceNav.searchBack}
+      noticeBack={surfaceNav.stopNoticeBack}
+      onOpenNotice={surfaceNav.openNoticeFromStop}
     />
   ) : null;
 
@@ -1858,29 +1576,9 @@ export function LineWatchShell({
     }
     /* eslint-disable react-hooks/set-state-in-effect */
     setPendingStopLink(null);
-    setMapViewPreference("geographic");
-    setSelectedSurfaceRoute(null);
-    setSelectedSurfaceStop({ code: pendingStopLink.code, view: "map", network: pendingStopLink.network });
-    setStationSheetRatio(readStoredSheetHeightRatio(window.localStorage));
-    if (!isMobile) setDesktopSidebarCollapsed(false);
-    setActiveView("map");
+    openStopDeepLink(pendingStopLink);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [isMobile, pendingStopLink, selectedNetwork, setActiveView, switchNetworkForDeepLink]);
-
-  // While a stop is open the address is its link, so Share and Add to Home
-  // Screen keep it; closing the stop takes the link off. The first run only
-  // records the starting state, so a launch link is not removed before it opens.
-  const linkedStopKey = selectedSurfaceStopCode ? `${selectedNetwork}:${selectedSurfaceStopCode}` : null;
-  const lastLinkedStopKeyRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    const previous = lastLinkedStopKeyRef.current;
-    lastLinkedStopKeyRef.current = linkedStopKey;
-    if (previous === undefined || previous === linkedStopKey) return;
-    const stop = selectedSurfaceStopCode ? { network: selectedNetwork, code: selectedSurfaceStopCode } : null;
-    const search = searchWithStopLink(window.location.search, stop);
-    if (search === window.location.search) return;
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
-  }, [linkedStopKey, selectedNetwork, selectedSurfaceStopCode]);
+  }, [openStopDeepLink, pendingStopLink, selectedNetwork, switchNetworkForDeepLink]);
 
   const launchDeepLinkHandledRef = useRef(false);
   useEffect(() => {
@@ -2139,14 +1837,6 @@ export function LineWatchShell({
     [regionalData, selectedNetwork, ttcData],
   );
 
-  /** Takes a past notice Alert History drew off the map, for another of its Views; its Back entry stays, as a path's does. */
-  const endAlertHistoryNoticeView = () => {
-    if (!surfaceNoticeView?.historyPreviewId) return;
-    setSurfaceNoticeView(null);
-    setSurfaceMapSelection(null);
-    if (surfaceNoticeView.restoreMapView) setMapViewPreference(surfaceNoticeView.restoreMapView);
-  };
-
   // A listed notice is checked against Service Notices first; a later press, or leaving, wins.
   const listedNoticeCheckRef = useRef(0);
   const handleViewListedNotice = async (target: Extract<AlertHistoryMapTarget, { type: "live-notice" }>) => {
@@ -2177,7 +1867,7 @@ export function LineWatchShell({
         commutePathPreviewRef.current = null;
         setCommutePathPreview(null);
       }
-      endAlertHistoryNoticeView();
+      surfaceNav.clearPastNoticeView();
       if (target.type === "live") handleSelectImpactDetails(target.selection);
       else openSurfaceNoticeAt(target.notice);
       return;
@@ -2187,14 +1877,10 @@ export function LineWatchShell({
         commutePathPreviewRef.current = null;
         setCommutePathPreview(null);
       }
-      pushBrowserNavigationEntry();
-      surfaceHistoryDepthRef.current = 1;
-      setSurfaceStopNoticeReturn(null);
-      if (isMobile) navigateToMapDrilldown();
-      showSurfaceNoticeOnMap(target.notice, target.target, null, isMobile ? "map" : activeView, false, target.previewId);
+      surfaceNav.viewPastNotice(target.notice, target.target, target.previewId);
       return;
     }
-    endAlertHistoryNoticeView();
+    surfaceNav.clearPastNoticeView();
     pushBrowserNavigationEntry();
     commutePathPreviewRef.current = target.preview;
     setCommutePathPreview(target.preview);
@@ -2258,11 +1944,8 @@ export function LineWatchShell({
     clearCommutePreview(commuteIdOrEvent);
   }, [clearCommutePreview]);
 
-  const stationSearchInputRef = useRef<HTMLInputElement>(null);
   const desktopRailToggleRef = useRef<HTMLButtonElement>(null);
   const searchOriginRef = useRef<ActiveView>("status");
-  const searchSessionActiveRef = useRef<boolean>(false);
-  const suppressSearchReopenRef = useRef<boolean>(false);
   const stationKeyDownHandlerRef = useRef<((event: KeyboardEvent<HTMLInputElement>) => void) | null>(null);
   useEffect(() => {
     if (reducedMotionOverride) return;
@@ -2273,8 +1956,6 @@ export function LineWatchShell({
     mediaQuery.addEventListener("change", handler);
     return () => mediaQuery.removeEventListener("change", handler);
   }, [reducedMotionOverride]);
-
-  const [stationSearchQuery, setStationSearchQuery] = useState("");
 
   // A cross-network commute's part pressed in the route banner. The System Map shows that part on
   // its network's map; Map View, which draws the whole route, also frames the part (a new
@@ -2304,8 +1985,7 @@ export function LineWatchShell({
         ? crossNetworkStationSelectionRef.current
         : null;
       crossNetworkStationSelectionRef.current = null;
-      const pendingSurfaceOpen = pendingSurfaceOpenRef.current?.network === network ? pendingSurfaceOpenRef.current : null;
-      pendingSurfaceOpenRef.current = null;
+      const openedPendingSurface = surfaceNav.applyNetworkChange(network);
       setClosedScreenAcknowledged(true);
       setClosedMapPeek(true);
       setIsClosedScreenExiting(false);
@@ -2317,8 +1997,6 @@ export function LineWatchShell({
       commutePathPreviewRef.current = carriedCommutePreview;
       setCommutePathPreview(carriedCommutePreview);
       setSelectedStationId(pendingStationSelection?.stationId ?? null);
-      setSelectedSurfaceStop(pendingSurfaceOpen?.stopCode ? { code: pendingSurfaceOpen.stopCode, view: "map", network } : null);
-      setSelectedSurfaceRoute(pendingSurfaceOpen?.route ? { route: pendingSurfaceOpen.route, view: "map" } : null);
       setVisibleStationResult(null);
       setStationSearchQuery("");
       if (!isMobile) {
@@ -2334,7 +2012,7 @@ export function LineWatchShell({
           activeView === "more"
         ) {
           // Keep active top-level rail section
-        } else if (pendingSurfaceOpen) {
+        } else if (openedPendingSurface) {
           // A stop or route from search opens over the Map View.
           setActiveView("map");
         } else {
@@ -2509,19 +2187,19 @@ export function LineWatchShell({
         setDesktopSidebarCollapsed(false);
       }
       setSelectedStationId(null);
-      setSelectedSurfaceStopCode(null);
+      clearSurfaceStop();
       setCommutePathPreview(null);
       setSelection(null);
       window.setTimeout(() => desktopSearchInputRef.current?.focus({ preventScroll: true }), 0);
     } else {
       setSelection(null);
       setSelectedStationId(null);
-      setSelectedSurfaceStopCode(null);
+      clearSurfaceStop();
       setCommutePathPreview(null);
       window.setTimeout(() => stationSearchInputRef.current?.focus({ preventScroll: true }), 0);
     }
     navigateRoot("search");
-  }, [captureSearchReturnContext, desktopSidebarCollapsed, isMobile, navigateRoot, setCommutePathPreview, setSelectedStationId, setSelectedSurfaceStopCode, setSelection]);
+  }, [captureSearchReturnContext, clearSurfaceStop, desktopSidebarCollapsed, isMobile, navigateRoot, setCommutePathPreview, setSelectedStationId, setSelection]);
 
   // Dismiss search when clicking outside the search panel and its entry points
   useEffect(() => {
@@ -2660,15 +2338,7 @@ export function LineWatchShell({
       : impactStepBackLabel(impactBackContext);
 
   const handleSearchSelectStation = (stationId: string, networkId: NetworkId) => {
-    if (searchClosingTimeoutRef.current) {
-      window.clearTimeout(searchClosingTimeoutRef.current);
-      searchClosingTimeoutRef.current = null;
-    }
-    setIsClosingSearch(false);
-    stationSearchInputRef.current?.blur();
-    desktopSearchInputRef.current?.blur();
-    suppressSearchReopenRef.current = true;
-    searchSessionActiveRef.current = false;
+    dismissSearchUi();
     if (networkId === selectedNetwork) {
       handleSelectStationId(stationId);
       // The search panel closes under the focused result; keep keyboard users
@@ -2684,217 +2354,13 @@ export function LineWatchShell({
     handleNetworkChange(networkId);
   };
 
-  // A bay sign's stop number in a station's Surface Connections (plan 13, S7
-  // review) opens that bay's departures over the map; the stop panel links
-  // back to the station.
-  const handleStationOpenSurfaceStop = useCallback((stopCode: string) => {
-    navigateToMapDrilldown();
-    handleSelectSurfaceStop(stopCode, "map");
-  }, [handleSelectSurfaceStop, navigateToMapDrilldown]);
-
-  // A stop or route from search opens over the Map View (plan 14, U3): a
-  // System Map switches to it, and the other network's stop or route
-  // switches network first, as a station does.
-  const closeSearchForSurfaceResult = () => {
-    if (searchClosingTimeoutRef.current) {
-      window.clearTimeout(searchClosingTimeoutRef.current);
-      searchClosingTimeoutRef.current = null;
-    }
-    setIsClosingSearch(false);
-    stationSearchInputRef.current?.blur();
-    desktopSearchInputRef.current?.blur();
-    suppressSearchReopenRef.current = true;
-    searchSessionActiveRef.current = false;
-    if (mapViewPreference !== "geographic") setMapViewPreference("geographic");
-  };
-
-  // One history entry per result opened, so Back returns to search (U7).
-  const beginSurfaceFromSearch = () => {
-    setSurfaceSearchReturn(activeView === "search" ? { query: stationSearchQuery } : null);
-    pushBrowserNavigationEntry();
-    surfaceHistoryDepthRef.current = 1;
-  };
-
-  const handleSearchOpenSurfaceStop = (stopCode: string, network: NetworkId = selectedNetwork) => {
-    beginSurfaceFromSearch();
-    closeSearchForSurfaceResult();
-    navigateToMapDrilldown();
-    if (network !== selectedNetwork) {
-      pendingSurfaceOpenRef.current = { network, stopCode };
-      recordPwaInstallEngagement();
-      handleNetworkChange(network);
-      return;
-    }
-    setSelectedSurfaceRoute(null);
-    setSurfaceRouteReturn(null);
-    handleSelectSurfaceStop(stopCode, "map");
-  };
-
-  const handleSearchOpenSurfaceRoute = (route: SurfaceSearchRoute) => {
-    beginSurfaceFromSearch();
-    closeSearchForSurfaceResult();
-    navigateToMapDrilldown();
-    if (route.network !== selectedNetwork) {
-      pendingSurfaceOpenRef.current = { network: route.network, route };
-      recordPwaInstallEngagement();
-      handleNetworkChange(route.network);
-      return;
-    }
-    if (selectedStationId) navSelectStationId(null);
-    setSelection(null);
-    setSelectedSurfaceStop(null);
-    setSurfaceMapSelection(null);
-    setSurfaceRouteReturn(null);
-    setSurfaceRoutePlace(null);
-    setSelectedSurfaceRoute({ route, view: "map" });
-    if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
-    recordPwaInstallEngagement();
-  };
-
-  // A route on a map card opens its panel over whatever is showing, as a stop on
-  // the map does; closing it returns there. The route comes from the search index,
-  // the panel's one source. One history entry, unless one is already held.
-  const showMapRoutePanel = (route: SurfaceSearchRoute) => {
-    if (route.network !== selectedNetwork) return false;
-    if (surfaceHistoryDepthRef.current === 0) {
-      pushBrowserNavigationEntry();
-      surfaceHistoryDepthRef.current = 1;
-    }
-    if (selectedStationId) navSelectStationId(null);
-    setSelection(null);
-    setSelectedSurfaceStop(null);
-    setSurfaceMapSelection(null);
-    setSurfaceNoticeView(null);
-    setSurfaceRouteReturn(null);
-    setSurfaceRoutePlace(null);
-    setSurfaceSearchReturn(null);
-    setSelectedSurfaceRoute({ route, view: activeView });
-    if (!isMobile && desktopSidebarCollapsed) setDesktopSidebarCollapsed(false);
-    recordPwaInstallEngagement();
-    return true;
-  };
-  const showMapRoutePanelRef = useRef(showMapRoutePanel);
-  useLayoutEffect(() => {
-    showMapRoutePanelRef.current = showMapRoutePanel;
-  });
-  const handleMapOpenSurfaceRoute = useCallback(async (routeNumber: string, layer: SurfaceSelectionLayer) => {
-    try {
-      const { routes } = await loadSurfaceSearchIndex(selectedNetwork);
-      const route = routes.find((candidate) => candidate.route === routeNumber && surfaceRouteLayer(candidate.kind) === layer)
-        // A replacement bus reports its streetcar route's number.
-        ?? routes.find((candidate) => candidate.route === routeNumber);
-      return route ? showMapRoutePanelRef.current(route) : false;
-    } catch {
-      return false; // The card stays, and a later press can try again.
-    }
-  }, [selectedNetwork]);
-
-  // A notice's View (plan 15, L4) selects and frames, nothing more. On a phone it
-  // closes the list to the map; on desktop the list stays beside it. One entry
-  // for Back, however many stops. A System Map switches to the Map View first, and back with Back.
-  const showSurfaceNoticeOnMap = (
-    notice: SurfaceNoticeDetail,
-    target: SurfaceNoticeMapTarget,
-    place: SurfaceNoticePlace | null,
-    view: ActiveView,
-    fromSearch = false,
-    historyPreviewId: string | null = null,
-  ) => {
-    if (target.kind === "none") return;
-    if (mapViewPreference !== "geographic") setMapViewPreference("geographic");
-    if (selectedStationId) navSelectStationId(null);
-    setSelection(null);
-    setSelectedSurfaceRoute(null);
-    setSurfaceRouteReturn(null);
-    setSurfaceNoticeView({
-      notice,
-      badgeRoutes: target.kind === "routes" ? target.routes.map((route) => route.route) : notice.routeIds,
-      place,
-      fromSearch,
-      // Another notice shown in its place keeps the System Map that View left.
-      restoreMapView: mapViewPreference !== "geographic" ? mapViewPreference : surfaceNoticeView?.restoreMapView ?? null,
-      historyPreviewId,
-    });
-    // A past notice's one stop is framed like several: its departures today say nothing about it.
-    if (target.kind === "stops" && target.stopCodes.length === 1 && !historyPreviewId) {
-      setSurfaceMapSelection(null);
-      handleSelectSurfaceStop(target.stopCodes[0], view);
-    } else {
-      setSelectedSurfaceStop(null);
-      const shown: SurfaceMapSelection = target.kind === "routes"
-        ? { stopCodes: [], routes: target.routes }
-        : { stopCodes: target.stopCodes, routes: [] };
-      showSurfaceSelectionOnMap(shown, "notice", view);
-      // The stretch the source names follows once its files load, onto this same View only.
-      if (target.kind === "stops") {
-        void loadNoticeStretches(notice, selectedNetwork).then((stretches) => {
-          if (stretches.length === 0) return;
-          setSurfaceMapSelection((current) => (current?.selection === shown
-            ? { ...current, selection: { ...shown, stretches } }
-            : current));
-        });
-      }
-    }
-    recordPwaInstallEngagement();
-  };
-
-  const handleViewSurfaceNotice = (notice: SurfaceNoticeDetail, target: SurfaceNoticeMapTarget, place: SurfaceNoticePlace) => {
-    pushBrowserNavigationEntry();
-    surfaceHistoryDepthRef.current = 1;
-    setSurfaceStopNoticeReturn(null);
-    if (isMobile) navigateToMapDrilldown();
-    showSurfaceNoticeOnMap(notice, target, place, isMobile ? "map" : activeView);
-  };
-
-  // A search row's View: one stop opens as a searched stop does, with Back to
-  // Search. Otherwise a phone goes to the map with the strip, and desktop to
-  // the list at that notice, whose card holds Back.
-  const handleSearchViewSurfaceNotice = (notice: SurfaceNoticeDetail, target: SurfaceNoticeMapTarget) => {
-    if (target.kind === "none") return;
-    if (target.kind === "stops" && target.stopCodes.length === 1) {
-      handleSearchOpenSurfaceStop(target.stopCodes[0], selectedNetwork);
-      return;
-    }
-    if (isMobile) {
-      beginSurfaceFromSearch();
-      closeSearchForSurfaceResult();
-      navigateToMapDrilldown();
-      showSurfaceNoticeOnMap(notice, target, null, "map");
-      return;
-    }
-    handleSearchOpenSurfaceNotice(notice);
-    showSurfaceNoticeOnMap(notice, target, null, "surface-notices", true);
-  };
-
   const handleSearchOpenImpactCategory = useCallback((kind: ImpactKind) => {
-    if (searchClosingTimeoutRef.current) {
-      window.clearTimeout(searchClosingTimeoutRef.current);
-      searchClosingTimeoutRef.current = null;
-    }
-    setIsClosingSearch(false);
-    stationSearchInputRef.current?.blur();
-    desktopSearchInputRef.current?.blur();
-    suppressSearchReopenRef.current = true;
-    searchSessionActiveRef.current = false;
+    dismissSearchUi();
     setSelectedStationId(null);
     setCommutePathPreview(null);
     setSelection(null);
     navigateForward(viewForImpactKind(kind));
-  }, [navigateForward, setCommutePathPreview, setSelectedStationId, setSelection, viewForImpactKind]);
-
-  /** Service Notices, narrowed to the notice's route (or stop, or title) and opened at its card. */
-  const openSurfaceNoticeAt = useCallback((
-    notice: Pick<SurfaceNoticeDetail, "id" | "title" | "routeType" | "routeIds" | "stopIds" | "stops">,
-  ) => {
-    const targetQuery = notice.routeIds[0]
-      ?? notice.stops?.[0]?.stopName
-      ?? notice.stopIds[0]
-      ?? notice.title;
-    setSurfaceNoticeInitialQuery(targetQuery);
-    setSurfaceNoticeInitialId(notice.id);
-    setSurfaceNoticeInitialContent(regionalNoticeContent(notice));
-    navigateForward("surface-notices");
-  }, [navigateForward, setSurfaceNoticeInitialContent, setSurfaceNoticeInitialId, setSurfaceNoticeInitialQuery]);
+  }, [dismissSearchUi, navigateForward, setCommutePathPreview, setSelectedStationId, setSelection, viewForImpactKind]);
 
   /** A notice on a saved card opens where GO/UP lists it, whichever network is on screen. */
   const handleViewRegionalNotice = (notice: Parameters<typeof openSurfaceNoticeAt>[0]) => {
@@ -2912,19 +2378,6 @@ export function LineWatchShell({
     const line = regionalData.lineStatuses.find((candidate) => candidate.id === lineId);
     handleViewRegionalNotice({ ...notice, routeType: "GO / UP", routeIds: [line?.number ?? lineId.replace("regional-", "").toUpperCase()], stopIds: [] });
   };
-
-  const handleSearchOpenSurfaceNotice = useCallback((notice: SurfaceNoticeDetail) => {
-    if (searchClosingTimeoutRef.current) {
-      window.clearTimeout(searchClosingTimeoutRef.current);
-      searchClosingTimeoutRef.current = null;
-    }
-    stationSearchInputRef.current?.blur();
-    desktopSearchInputRef.current?.blur();
-    suppressSearchReopenRef.current = true;
-    searchSessionActiveRef.current = false;
-    setIsClosingSearch(false);
-    openSurfaceNoticeAt(notice);
-  }, [openSurfaceNoticeAt]);
 
   const openRegionalTripChanges = useCallback(() => {
     setSurfaceNoticeInitialQuery("");
@@ -3439,25 +2892,13 @@ export function LineWatchShell({
             onRegionalContentChange={setSurfaceNoticeInitialContent}
             focusTripChangeId={focusTripChangeId}
             networkId={selectedNetwork}
-            onBack={() => {
-              if (surfaceStopNoticeReturn) {
-                handleStopNoticeReturn();
-                return;
-              }
-              consumeSurfaceHistory(surfaceHistoryDepthRef.current);
-              handleSubmenuBack();
-            }}
-            onClose={() => {
-              consumeSurfaceHistory(surfaceHistoryDepthRef.current);
-              handleClosePanel();
-            }}
-            onViewOnMap={handleViewSurfaceNotice}
-            mapNoticeId={surfaceStopNoticeReturn?.noticeId ?? surfaceNoticeView?.notice.id ?? null}
-            onReturnFromMap={surfaceStopNoticeReturn ? handleStopNoticeReturn : handleSurfaceNoticeBack}
-            mapBackLabel={surfaceStopNoticeReturn
-              ? `Back to Stop ${surfaceStopNoticeReturn.stop.code}`
-              : surfaceNoticeView?.fromSearch ? "Back to Search Results" : "Back to Notice List"}
-            initialPlace={surfaceNoticeRestore}
+            onBack={surfaceNav.handleNoticesPanelBack}
+            onClose={surfaceNav.handleNoticesPanelClose}
+            onViewOnMap={surfaceNav.viewNoticeFromList}
+            mapNoticeId={surfaceNav.noticeListMapState.mapNoticeId}
+            onReturnFromMap={surfaceNav.noticeListMapState.onReturnFromMap}
+            mapBackLabel={surfaceNav.noticeListMapState.mapBackLabel}
+            initialPlace={surfaceNav.noticeRestore}
           />
         );
       case "announcements":
@@ -3556,9 +2997,9 @@ export function LineWatchShell({
             restoreView={navDirection === "back"}
             resolveMapTarget={resolveAlertHistoryMapTarget}
             onViewMapTarget={handleViewAlertHistoryTarget}
-            viewedPreviewId={surfaceNoticeView?.historyPreviewId
+            viewedPreviewId={surfaceNav.pastNoticePreviewId
               ?? (commutePathPreview?.returnView === "alert-history" ? commutePathPreview.id : null)}
-            onClearMapTarget={surfaceNoticeView?.historyPreviewId ? () => handleSurfaceNoticeBack() : handleClearCommutePathPreview}
+            onClearMapTarget={surfaceNav.pastNoticePreviewId ? surfaceNav.returnFromNotice : handleClearCommutePathPreview}
           />
         );
       case "source-status":
@@ -3728,7 +3169,7 @@ export function LineWatchShell({
     selectedNetwork === "ttc" ? (
       <StationDetailPanel
         key={`${selectedStationId}:${stationPanelActivationKey}`}
-        onOpenSurfaceStop={handleStationOpenSurfaceStop}
+        onOpenSurfaceStop={surfaceNav.openStopFromStation}
         initialSection={stationInitialSection?.stationId === selectedStationId ? stationInitialSection.section : undefined}
         onInitialSectionShown={clearStationInitialSection}
         stationResult={visibleStationResult}
@@ -3829,9 +3270,9 @@ export function LineWatchShell({
         navigateForward("commutes");
       }}
       onOpenSurfaceNotice={handleSearchOpenSurfaceNotice}
-      onViewSurfaceNotice={handleSearchViewSurfaceNotice}
-      onOpenSurfaceStop={handleSearchOpenSurfaceStop}
-      onOpenSurfaceRoute={handleSearchOpenSurfaceRoute}
+      onViewSurfaceNotice={surfaceNav.viewNoticeFromSearch}
+      onOpenSurfaceStop={surfaceNav.openStopFromSearch}
+      onOpenSurfaceRoute={surfaceNav.openRouteFromSearch}
     />
   ) : null;
 
@@ -4086,7 +3527,7 @@ export function LineWatchShell({
     ariaLabel: `Toggle estimated train markers (${estimatedTrainStatusLabel})`,
     onToggle: handleToggleEstimatedTrains,
   }), [estimatedTrainDisplayPending, estimatedTrainStatusLabel, estimatedTrainsEnabled, handleToggleEstimatedTrains, trainNetworkOpen]);
-  const showMobileStatusPeek = !showClosedScreen && !rotatedMapMode && !showPwaInstallNudge && activeView === "map" && !selection && !selectedStationId && !selectedSurfaceStopCode && !commutePathPreview && !surfaceNoticeView;
+  const showMobileStatusPeek = !showClosedScreen && !rotatedMapMode && !showPwaInstallNudge && activeView === "map" && !selection && !selectedStationId && !selectedSurfaceStopCode && !commutePathPreview && !surfaceNav.hasNoticeView;
 
   const [hasLeftMap, setHasLeftMap] = useState(false);
   if (!showMobileStatusPeek && !hasLeftMap) {
@@ -4160,9 +3601,9 @@ export function LineWatchShell({
       onSelectImpact={handleMapSelectImpact}
       onSelectStationId={handleSelectStationId}
       selectedSurfaceStopCode={selectedSurfaceStopCode}
-      onSelectSurfaceStop={handleSelectSurfaceStop}
-      onOpenSurfaceRoute={handleMapOpenSurfaceRoute}
-      surfaceSelection={shownSurfaceSelection}
+      onSelectSurfaceStop={surfaceNav.selectStop}
+      onOpenSurfaceRoute={surfaceNav.openRouteFromMap}
+      surfaceSelection={surfaceNav.shownMapSelection}
       busesEnabled={busesEnabled}
       onToggleBuses={handleToggleBuses}
       goBusesEnabled={goBusesEnabled}
@@ -4182,7 +3623,7 @@ export function LineWatchShell({
       preserveCameraOnSelectionClear
       commutePathPreview={commutePathPreview}
       onClearCommutePathPreview={handleClearCommutePathPreview}
-      pastNotice={pastNoticeChip}
+      pastNotice={surfaceNav.pastNoticeChip}
       onShowCommutePart={handleShowCommutePart}
       viewportOrientation={rotatedMapMode ? "rotated-landscape" : "standard"}
       estimatedTrainsEnabled={estimatedTrainMarkersVisible}
@@ -4690,12 +4131,12 @@ export function LineWatchShell({
         && activeView === "map" && renderSurfaceStopPanel()}
 
       {isMobile && !showClosedScreen && !rotatedMapMode && activeView === "map"
-        && surfaceNoticeView && !surfaceNoticeView.historyPreviewId && surfaceMapSelection?.owner === "notice" ? (
+        && surfaceNav.mobileNoticeStrip ? (
           <SurfaceNoticeMapStrip
-            notice={surfaceNoticeView.notice}
-            routeIds={surfaceNoticeView.badgeRoutes}
+            notice={surfaceNav.mobileNoticeStrip.notice}
+            routeIds={surfaceNav.mobileNoticeStrip.routeIds}
             regional={selectedNetwork === "regional"}
-            onBack={() => handleSurfaceNoticeBack()}
+            onBack={surfaceNav.mobileNoticeStrip.onBack}
           />
         ) : null}
 

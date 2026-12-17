@@ -4,6 +4,11 @@ import { describe, it } from "node:test";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 import { readShellSource } from "./helpers/shell-source.mjs";
 import { readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mjs";
+import { resolveDesktopEscapeTarget } from "../src/app/back-navigation.ts";
+import {
+  INITIAL_NAVIGATION_STATE,
+  transitionDesktopEscape,
+} from "../src/app/navigation-transitions.ts";
 
 const shellSource = readShellSource();
 const navSource = readFileSync(new URL("../src/hooks/useNavigationTransitions.ts", import.meta.url), "utf8");
@@ -99,15 +104,45 @@ describe("desktop shell layout & geometry integration (Session 1)", () => {
   });
 
   describe("desktop keyboard shortcuts and accessibility announcements", () => {
-    it("registers global Escape listener to dismiss search, close stations, or clear selection", () => {
-      const combinedSource = shellSource + navSource;
-      assert.match(combinedSource, /handleDesktopKeyDown/);
-      assert.match(combinedSource, /if \(event\.key !== "Escape"\) return/);
-      assert.match(combinedSource, /window\.addEventListener\("keydown", handleDesktopKeyDown\)/);
-      assert.match(combinedSource, /activeView(?:Ref\.current)? === "search"[\s\S]*?handleCloseSearch\(\)/);
-      assert.match(combinedSource, /selectedStationId[\s\S]*?closeSelectedStation\(/);
-      assert.match(combinedSource, /selection[\s\S]*?setSelection\(null\)/);
-      assert.match(combinedSource, /handleSubmenuBack\(\)/);
+    it("dismisses search, surface notices, stations, selections, and subviews on Escape in priority order", () => {
+      const base = {
+        isMobile: false,
+        modalDialogOpen: false,
+        isSearchActive: false,
+        defaultPrevented: false,
+        surfaceEscapeActive: false,
+        stationOpen: false,
+        selectionOpen: false,
+        activeView: "status",
+      };
+
+      assert.equal(resolveDesktopEscapeTarget({ ...base, isSearchActive: true, stationOpen: true }), "search");
+      assert.equal(resolveDesktopEscapeTarget({ ...base, surfaceEscapeActive: true, stationOpen: true }), "surface");
+      assert.equal(resolveDesktopEscapeTarget({ ...base, stationOpen: true, selectionOpen: true }), "station");
+      assert.equal(resolveDesktopEscapeTarget({ ...base, selectionOpen: true, activeView: "delays" }), "selection");
+      assert.equal(resolveDesktopEscapeTarget({ ...base, activeView: "delays" }), "submenu-back");
+      assert.equal(resolveDesktopEscapeTarget(base), "none");
+
+      const closedStation = transitionDesktopEscape(
+        { ...INITIAL_NAVIGATION_STATE, selectedStationId: "union" },
+        { isSearchActive: false, isMobile: false },
+      );
+      assert.equal(closedStation.consumed, true);
+      assert.equal(closedStation.nextState.selectedStationId, null);
+
+      const clearedSelection = transitionDesktopEscape(
+        { ...INITIAL_NAVIGATION_STATE, selection: { kind: "delay", id: "d-1" } },
+        { isSearchActive: false, isMobile: false },
+      );
+      assert.equal(clearedSelection.consumed, true);
+      assert.equal(clearedSelection.nextState.selection, null);
+
+      const backedSubview = transitionDesktopEscape(
+        { ...INITIAL_NAVIGATION_STATE, activeView: "delays", viewHistory: ["status"] },
+        { isSearchActive: false, isMobile: false },
+      );
+      assert.equal(backedSubview.consumed, true);
+      assert.equal(backedSubview.nextState.activeView, "status");
     });
 
     it("mounts dedicated ARIA live region announcing sidebar state and navigation", () => {
