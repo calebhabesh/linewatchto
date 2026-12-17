@@ -1,6 +1,6 @@
 # Reliability
 
-What reliability analytics count, how ranges are read, and what the pages may claim.
+What reliability counts, how ranges are read, and what pages may claim.
 
 Code: `ReliabilityIntervalCalculator`, `ReliabilityEpisodeSource`, `ReliabilityService`, `ReliabilityRangeService`, `ReliabilityRepository`
 Tests: `ReliabilityIntervalCalculatorTest`, `ReliabilityEpisodeSourceTest`, `ReliabilityDerivationIntegrationTest`, `ReliabilityRangeIntegrationTest`, `ReliabilityObservationRollupTest`, `reliability-range.test.mjs`, `reliability-analytics.test.mjs`
@@ -8,7 +8,7 @@ Tests: `ReliabilityIntervalCalculatorTest`, `ReliabilityEpisodeSourceTest`, `Rel
 ## Counting
 
 - Count service-impact intervals only where verified polling (preserved daily observation windows), frozen GTFS-derived daily service spans, and applicable closure windows overlap. Days missing polling or schedule coverage are gaps, never zero disruption. Unique impact time stays distinct from additive incident-hours, and polling coverage from schedule-date coverage; confidence uses the weaker coverage.
-- Counted episodes fall into three classes labelled through `AlertCategoryLabels`: Service Stopped (`suspension`, `closure`, and `planned-closure` within its applicable window), Delays (`delay`, `limited-service`), and Slow Zones (`reduced-speed-zone`, never Service Stopped). Each is flagged planned (`planned-closure`) or unplanned. GO/UP advisories stay excluded and train cancellations separate.
+- Counted episodes fall into three classes labelled through `AlertCategoryLabels`: Service Stopped (`suspension`, `closure`, and `planned-closure` within its applicable window; GO/UP: stated dates, else while shown), Delays (`delay`, `limited-service`), and Slow Zones (`reduced-speed-zone`, never Service Stopped). Each is flagged planned (`planned-closure`) or unplanned. GO/UP advisories stay excluded and train cancellations separate.
 - Station-weighted class shares integrate the instantaneous union of affected stations over each line's stations with scheduled service that date; alerts without listed stations cover the whole line, and interchanges count on each of their lines. Unweighted Time With Any Alert stays as a secondary continuity figure beside Service-Stopped Hours.
 
 ## Ranges and history

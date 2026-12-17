@@ -118,14 +118,14 @@ class RegionalCommuteImpactServiceTest {
 
     @Test
     void workInEffectCarriesTheDaysItsNoticeOrTheOneThatAnnouncedItStatesAndIncidentsNone() {
-        // Tue Jul 28, 10:00 AM: planned closures in effect are stored as suspensions.
+        // Tue Jul 28, 10:00 AM: planned closures in effect are shown as suspensions that are planned work.
         when(freshness.isFresh()).thenReturn(true);
         String segment = "segment-ki-guelph-central-kitchener";
-        RegionalNormalizedAlert announced = inEffect("announced", "Jul. 27-28: Service adjustments", "construction",
+        RegionalNormalizedAlert announced = inEffect("announced", true, "Jul. 27-28: Service adjustments", "construction",
             "2026-07-27T00:00:00-04:00", "2026-07-29T00:00:00-04:00", "2026-07-20T12:00:00-04:00", "text-date-range", segment);
-        RegionalNormalizedAlert dayOfCopy = inEffect("copy", "Today, service is adjusted due to planned construction.", "construction",
+        RegionalNormalizedAlert dayOfCopy = inEffect("copy", true, "Today, service is adjusted due to planned construction.", "construction",
             "2026-07-28T06:00:00-04:00", "2026-07-29T02:00:00-04:00", "2026-07-28T06:00:00-04:00", "source-active-period", segment);
-        RegionalNormalizedAlert incident = inEffect("incident", "Kitchener - Person struck by a train", null,
+        RegionalNormalizedAlert incident = inEffect("incident", false, "Kitchener - Person struck by a train", null,
             "2026-07-28T09:00:00-04:00", "2026-07-29T05:00:00-04:00", "2026-07-28T09:00:00-04:00", "source-active-period", segment);
         when(alertStore.findActiveAlerts()).thenReturn(List.of(announced, dayOfCopy, incident));
 
@@ -169,12 +169,14 @@ class RegionalCommuteImpactServiceTest {
     }
 
     private static RegionalNormalizedAlert inEffect(
-        String id, String title, String cause, String start, String end, String publishedAt, String basis, String segment
+        String id, boolean plannedWork, String title, String cause, String start, String end, String publishedAt,
+        String basis, String segment
     ) {
         return new RegionalNormalizedAlert(
             id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, "regional-ki", "suspension", title, "No trains.", cause,
             OffsetDateTime.parse(start), OffsetDateTime.parse(end), OffsetDateTime.parse(publishedAt),
-            List.of("guelph-central", "kitchener"), List.of(segment), basis, "{}", null, null, OffsetDateTime.parse(publishedAt));
+            List.of("guelph-central", "kitchener"), List.of(segment), basis, "{}", null, null, OffsetDateTime.parse(publishedAt),
+            plannedWork);
     }
 
     private RegionalNormalizedAlert alert(String id, String kind, List<String> stationIds, List<String> segments) {

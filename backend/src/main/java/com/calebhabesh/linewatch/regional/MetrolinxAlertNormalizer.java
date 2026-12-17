@@ -1198,17 +1198,23 @@ public class MetrolinxAlertNormalizer {
         OffsetDateTime sourceUpdatedAt
     ) {
         RegionalAlertClassification.SourceReference primary = classification.sources().getFirst();
+        String title = EnglishClockTextFormatter.toTwelveHourClock(classification.title().trim());
+        String description = EnglishClockTextFormatter.toTwelveHourClock(classification.description().trim());
+        String cause = firstNonBlank(humanize(classification.cause()), "Metrolinx service update");
+        // Provenance is decided here, once, and stored as the kind: every other feature reads the kind.
+        String kind = "suspension".equals(impactKind) && RegionalPlannedWork.planned(
+            classification.publishedAt(), impact.start(), title, description, cause) ? "planned-closure" : impactKind;
         return new RegionalNormalizedAlert(
             "regional-" + safeId(classification.canonicalEventId()) + "-" + route.number().toLowerCase(Locale.CANADA)
                 + ("window-0".equals(impact.id()) ? "" : "-" + impact.id()),
-            primary.sourceSystem(), primary.sourceId(), route.id(), impactKind,
-            EnglishClockTextFormatter.toTwelveHourClock(classification.title().trim()),
+            primary.sourceSystem(), primary.sourceId(), route.id(), kind,
+            title,
             "advisory".equals(impactKind)
                 ? firstNonBlank(impact.uncertainty(), "service-recovering".equals(impact.serviceEffect())
                     ? "Residual delays possible" : "Service timing or scope unverified")
-                    + ". " + EnglishClockTextFormatter.toTwelveHourClock(classification.description().trim())
-                : EnglishClockTextFormatter.toTwelveHourClock(classification.description().trim()),
-            firstNonBlank(humanize(classification.cause()), "Metrolinx service update"),
+                    + ". " + description
+                : description,
+            cause,
             impact.start(), impact.endExclusive(), sourceUpdatedAt,
             "segment-span".equals(impact.scope()) ? List.copyOf(new LinkedHashSet<>(stationIds)) : stationIds,
             "advisory".equals(impactKind) || "unknown".equals(impact.scope())
@@ -1292,7 +1298,8 @@ public class MetrolinxAlertNormalizer {
         // Residual effects are possible but unverified: caution without an overlay, commute impact, or push.
         if ("service-recovering".equals(impact.serviceEffect())) return "advisory";
         if (impact.uncertainty() != null || "unknown".equals(impact.scope())) return "advisory";
-        if ("no-service".equals(impact.serviceEffect())) return "planned-closure";
+        // An incident until normalization finds it is planned work (RegionalPlannedWork).
+        if ("no-service".equals(impact.serviceEffect())) return "suspension";
         if ("delay".equals(impact.serviceEffect())) return "delay";
         return null;
     }

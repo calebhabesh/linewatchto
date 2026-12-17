@@ -52,7 +52,8 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p><b>What a row says.</b> {@code kind} is the stored impact kind (Alert History, reliability and
  * notice links read it), {@code shown} what the live projection makes of it at that tick ({@code hidden}
- * when it projects nothing), {@code plannedWork} what {@link RegionalPlannedWork} says, and {@code rules}
+ * when it projects nothing), {@code plannedWork} whether it is planned work ({@link RegionalPlannedWork}, which
+ * the stored kind follows since plan 20 G1), and {@code rules}
  * which rule decided: the stated effect class ({@link RegionalRailImpact#stated}), the classifier's rule
  * fields ({@code runningSection}, {@code stationsNotServed}, {@code tripSpan}, {@code modelReading} ...),
  * which feeds gave the window, and what became of the model reading ({@code applied}, {@code overruled:<rule>},

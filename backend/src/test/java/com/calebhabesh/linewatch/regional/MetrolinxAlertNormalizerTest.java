@@ -1100,9 +1100,12 @@ class MetrolinxAlertNormalizerTest {
             assertThat(alert.stationIds()).containsExactly("union", "downsview-park");
             assertThat(alert.affectedSegmentIds()).doesNotContain("segment-br-downsview-park-rutherford");
         });
+        // Nothing says this is planned work (no wording, no posting time), so it is an incident: the later
+        // period is an advisory until it starts, never an upcoming Planned Closure.
+        assertThat(alerts).extracting(RegionalNormalizedAlert::impactKind).containsOnly("suspension");
         assertThat(alerts.stream().map(alert -> RegionalAlertProjection.at(alert,
             Instant.parse("2026-10-03T15:00:00Z"))).filter(java.util.Objects::nonNull)
-            .map(RegionalNormalizedAlert::impactKind)).containsExactlyInAnyOrder("suspension", "planned-closure");
+            .map(RegionalNormalizedAlert::impactKind)).containsExactlyInAnyOrder("suspension", "advisory");
         assertThat(alerts.stream().map(alert -> RegionalAlertProjection.at(alert,
             Instant.parse("2026-10-03T23:00:00Z"))).filter(java.util.Objects::nonNull)
             .map(RegionalNormalizedAlert::impactKind)).doesNotContain("suspension");

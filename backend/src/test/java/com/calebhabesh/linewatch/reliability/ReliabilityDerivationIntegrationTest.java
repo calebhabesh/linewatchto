@@ -486,6 +486,60 @@ class ReliabilityDerivationIntegrationTest {
         assertThat(repository.aggregateServiceDates("regional", "union", d1, d2, until).rows()).isEmpty();
     }
 
+    /**
+     * Plan 20, G1: from methodology v3 a GO/UP planned closure counts over its window only when the notice
+     * states its dates; every other episode counts while it was listed and in effect. v2 is unchanged.
+     */
+    @Test
+    void v3CountsGoUpClosuresOverStatedDatesOnlyAndOtherwiseWhileShown() {
+        LocalDate d = YESTERDAY;
+        seedPolls("metrolinx-alerts", "2026-11-22 23:55:00-05", "2026-11-24 04:00:00-05");
+        rollup.rollUp("regional");
+        seedScheduleDay("regional", "go", d);
+        seedScheduleDay("regional", "up", d);
+        for (String line : List.of("regional-lw", "regional-le", "regional-ki", "regional-st")) {
+            seedSpan("regional", "go", line, "", d, d + " 06:00:00-05", d + " 22:00:00-05");
+        }
+        // Stated dates (Nov. 23), delisted at noon: the stated day counts, 06:00..22:00, under both.
+        seedRegionalAlert("a5-v3-stated", "regional-lw", "planned-closure",
+            "2026-11-23 00:00:00-05", "2026-11-24 00:00:00-05", false, "text-date-range");
+        seedRegionalSnapshot("a5-v3-stated", "regional-lw", "planned-closure", "[]", true, "2026-11-23 05:00:00-05");
+        seedRegionalSnapshot("a5-v3-stated", "regional-lw", "planned-closure", "[]", false, "2026-11-23 12:00:00-05");
+        // A posted period (10:00 to 02:00), listed 08:00..13:00: v2 counts the period, v3 only 10:00..13:00.
+        seedRegionalAlert("a5-v3-posted", "regional-le", "planned-closure",
+            "2026-11-23 10:00:00-05", "2026-11-24 02:00:00-05", false, "source-active-period");
+        seedRegionalSnapshot("a5-v3-posted", "regional-le", "planned-closure", "[]", true, "2026-11-23 08:00:00-05");
+        seedRegionalSnapshot("a5-v3-posted", "regional-le", "planned-closure", "[]", false, "2026-11-23 13:00:00-05");
+        // An incident listed at 14:00 that starts at 15:00 and clears at 16:00: v3 counts from its start.
+        seedRegionalAlert("a5-v3-incident", "regional-ki", "suspension",
+            "2026-11-23 15:00:00-05", null, false, "source-active-period");
+        seedRegionalSnapshot("a5-v3-incident", "regional-ki", "suspension", "[]", true, "2026-11-23 14:00:00-05");
+        seedRegionalSnapshot("a5-v3-incident", "regional-ki", "suspension", "[]", false, "2026-11-23 16:00:00-05");
+        // A closure with no start was only ever an advisory: it never counts.
+        seedRegionalAlert("a5-v3-untimed", "regional-st", "planned-closure", null, null, false, "unknown");
+        seedRegionalSnapshot("a5-v3-untimed", "regional-st", "planned-closure", "[]", true, "2026-11-23 09:00:00-05");
+        seedRegionalSnapshot("a5-v3-untimed", "regional-st", "planned-closure", "[]", false, "2026-11-23 10:00:00-05");
+
+        derivation.deriveRange(2, "regional", d, d, true);
+        derivation.deriveRange(3, "regional", d, d, true);
+
+        assertThat(countedMinutes(2)).containsExactlyInAnyOrderEntriesOf(Map.of(
+            "a5-v3-stated", 960L, "a5-v3-posted", 720L, "a5-v3-incident", 120L));
+        assertThat(countedMinutes(3)).containsExactlyInAnyOrderEntriesOf(Map.of(
+            "a5-v3-stated", 960L, "a5-v3-posted", 180L, "a5-v3-incident", 60L));
+    }
+
+    private Map<String, Long> countedMinutes(int version) {
+        Map<String, Long> minutes = new java.util.TreeMap<>();
+        jdbc.query("""
+            select alert_id, sum(counted_minutes) minutes from reliability_episodes
+            where methodology_version = :version and network_id = 'regional' and alert_id like 'a5-v3-%'
+            group by alert_id
+            """, new MapSqlParameterSource("version", version),
+            rs -> { minutes.put(rs.getString("alert_id"), rs.getLong("minutes")); });
+        return minutes;
+    }
+
     @Test
     void historicalRangeWithoutDerivationDoesNotRecomputeCompletedDaysOnRequest() {
         LocalDate d1 = LocalDate.parse("2026-11-18");
@@ -608,13 +662,19 @@ class ReliabilityDerivationIntegrationTest {
     }
 
     private void seedRegionalAlert(String id, String lineId, String impactKind, String periodStart, String periodEnd, boolean active) {
+        seedRegionalAlert(id, lineId, impactKind, periodStart, periodEnd, active, "source-active-period");
+    }
+
+    private void seedRegionalAlert(
+        String id, String lineId, String impactKind, String periodStart, String periodEnd, boolean active, String basis
+    ) {
         jdbc.update("""
             insert into regional_alerts (
                 id, source_system, source_id, line_id, impact_kind, title, description,
-                active, active_period_start, active_period_end, source_updated_at, created_at, updated_at
+                active, active_period_start, active_period_end, active_period_basis, source_updated_at, created_at, updated_at
             ) values (
                 :id, 'go', :id, :lineId, :impactKind, 'Test GO alert', 'Test body',
-                :active, cast(:periodStart as timestamptz), cast(:periodEnd as timestamptz), now(), now(), now()
+                :active, cast(:periodStart as timestamptz), cast(:periodEnd as timestamptz), :basis, now(), now(), now()
             )
             """, new MapSqlParameterSource()
                 .addValue("id", id)
@@ -622,7 +682,8 @@ class ReliabilityDerivationIntegrationTest {
                 .addValue("impactKind", impactKind)
                 .addValue("active", active)
                 .addValue("periodStart", periodStart)
-                .addValue("periodEnd", periodEnd));
+                .addValue("periodEnd", periodEnd)
+                .addValue("basis", basis));
     }
 
     private void seedRegionalSnapshot(String alertId, String lineId, String impactKind, String stationIdsJson, boolean active, String snapshotTs) {

@@ -86,9 +86,20 @@ public class ReliabilityEpisodeSource {
         OffsetDateTime windowStart,
         OffsetDateTime windowEnd
     ) {
+        return extract(ReliabilityDerivationService.LATEST_METHODOLOGY_VERSION, networkId, stationId, windowStart, windowEnd);
+    }
+
+    /** As {@link #extract(String, String, OffsetDateTime, OffsetDateTime)}, under methodology {@code version}'s rules. */
+    public List<ExtractedEpisode> extract(
+        int version,
+        String networkId,
+        String stationId,
+        OffsetDateTime windowStart,
+        OffsetDateTime windowEnd
+    ) {
         if (!windowStart.isBefore(windowEnd)) return List.of();
         return "regional".equals(networkId)
-            ? extractRegional(stationId, windowStart, windowEnd)
+            ? extractRegional(version, stationId, windowStart, windowEnd)
             : extractTtc(stationId, windowStart, windowEnd);
     }
 
@@ -310,7 +321,17 @@ public class ReliabilityEpisodeSource {
         return List.copyOf(episodes);
     }
 
-    private List<ExtractedEpisode> extractRegional(String stationId, OffsetDateTime windowStart, OffsetDateTime windowEnd) {
+    /**
+     * GO/UP episodes. From methodology v3 a planned closure counts over its window only when the notice
+     * states its dates ({@code text-date-range}): a posted period claims nothing. Every other episode
+     * counts for as long as it was listed, from its window's start, since riders saw nothing in effect
+     * before it. Before v3, a planned closure counted over any window and not at all without one. A
+     * closure without a start never counts: riders were shown an advisory.
+     */
+    private List<ExtractedEpisode> extractRegional(
+        int version, String stationId, OffsetDateTime windowStart, OffsetDateTime windowEnd
+    ) {
+        boolean statedWindowsOnly = version >= ReliabilityDerivationService.METHODOLOGY_V3;
         OffsetDateTime stitchStart = windowStart.minus(LIFECYCLE_STITCH_GAP);
         Set<String> candidateIds = new LinkedHashSet<>(fetchRegionalCandidateAlertIds(stationId, stitchStart, windowStart, windowEnd));
         if (candidateIds.isEmpty()) return List.of();
@@ -331,9 +352,13 @@ public class ReliabilityEpisodeSource {
             List<RawEpisode> alertEpisodes = entry.getValue();
             RawEpisode representative = alertEpisodes.getFirst();
             List<RegionalSnapshotStations> alertStations = stationsByAlert.getOrDefault(entry.getKey(), List.of());
-            if (isClosure(representative.impactKind())) {
-                ApplicablePeriod period = applicablePeriods.get(representative.alertId());
-                if (period == null) continue;
+            ApplicablePeriod period = applicablePeriods.get(representative.alertId());
+            boolean closure = isClosure(representative.impactKind());
+            // Without a start a closure is shown only as an advisory; before v3, also without a window.
+            if (closure && period == null) continue;
+            boolean countsWindow = closure && period.closureWindow() && (!statedWindowsOnly || period.stated());
+            if (closure && !countsWindow && !statedWindowsOnly) continue;
+            if (countsWindow) {
                 OffsetDateTime firstObserved = alertEpisodes.stream().map(RawEpisode::openedAt)
                     .min(OffsetDateTime::compareTo).orElse(windowStart);
                 TimeRange occurrence = new TimeRange(later(period.start(), firstObserved), period.end());
@@ -357,7 +382,12 @@ public class ReliabilityEpisodeSource {
                     ));
                 }
             } else {
-                for (ExtractedEpisode ep : stitchRegionalLifecycleEpisodes(alertEpisodes, alertStations, windowStart, windowEnd)) {
+                OffsetDateTime shownFrom = statedWindowsOnly && period != null ? period.start() : null;
+                List<RawEpisode> shown = shownFrom == null ? alertEpisodes : alertEpisodes.stream()
+                    .filter(episode -> episode.clearedAt() == null || episode.clearedAt().isAfter(shownFrom))
+                    .map(episode -> episode.openedAt().isBefore(shownFrom) ? episode.openedFrom(shownFrom) : episode)
+                    .toList();
+                for (ExtractedEpisode ep : stitchRegionalLifecycleEpisodes(shown, alertStations, windowStart, windowEnd)) {
                     if (stationId == null || ep.stationIds().contains(stationId)) {
                         episodes.add(ep);
                     }
@@ -722,19 +752,19 @@ public class ReliabilityEpisodeSource {
         return byAlert;
     }
 
+    /** Each alert's stored window, wherever it has a start. */
     private Map<String, ApplicablePeriod> fetchRegionalApplicablePeriods(Set<String> alertIds) {
         return jdbc.query("""
-            select id, active_period_start, active_period_end
+            select id, impact_kind, active_period_start, active_period_end, active_period_basis
             from regional_alerts
             where id in (:alertIds)
-              and impact_kind = 'planned-closure'
               and active_period_start is not null
-              and active_period_end is not null
-              and active_period_end > active_period_start
             """, new MapSqlParameterSource("alertIds", alertIds), (rs, row) -> new ApplicablePeriod(
                 rs.getString("id"),
+                rs.getString("impact_kind"),
                 rs.getObject("active_period_start", OffsetDateTime.class),
-                rs.getObject("active_period_end", OffsetDateTime.class)
+                rs.getObject("active_period_end", OffsetDateTime.class),
+                rs.getString("active_period_basis")
             )).stream().collect(Collectors.toMap(ApplicablePeriod::alertId, Function.identity()));
     }
 
@@ -776,7 +806,11 @@ public class ReliabilityEpisodeSource {
         OffsetDateTime openedAt,
         OffsetDateTime clearedAt,
         boolean sourceActive
-    ) {}
+    ) {
+        RawEpisode openedFrom(OffsetDateTime start) {
+            return new RawEpisode(alertId, sourceId, lineId, cause, impactKind, start, clearedAt, sourceActive);
+        }
+    }
 
     private record ClosurePeriodRecord(
         String alertId,
@@ -785,7 +819,17 @@ public class ReliabilityEpisodeSource {
         OffsetDateTime endsAt
     ) {}
 
-    private record ApplicablePeriod(String alertId, OffsetDateTime start, OffsetDateTime end) {}
+    private record ApplicablePeriod(String alertId, String impactKind, OffsetDateTime start, OffsetDateTime end, String basis) {
+        /** A planned closure's window, which it counts over rather than its listing. */
+        boolean closureWindow() {
+            return "planned-closure".equals(impactKind) && end != null && end.isAfter(start);
+        }
+
+        /** Dates the notice states, as opposed to a posted period. */
+        boolean stated() {
+            return "text-date-range".equals(basis);
+        }
+    }
 
     private record RegionalSnapshotStations(OffsetDateTime snapshotTime, List<String> stationIds) {}
 }

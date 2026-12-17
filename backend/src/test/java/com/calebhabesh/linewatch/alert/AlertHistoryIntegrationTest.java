@@ -364,20 +364,34 @@ class AlertHistoryIntegrationTest {
         inRolledBackTransaction(database -> {
             OffsetDateTime start = OffsetDateTime.parse("2031-06-20T00:00:00-04:00");
             OffsetDateTime end = OffsetDateTime.parse("2031-06-22T00:00:00-04:00");
-            database.regionalPlannedAlert("regional-go-900-lw", "M0000000900", "suspension",
+            database.regionalPlannedAlert("regional-go-900-lw", "M0000000900", "planned-closure",
                 "June 20-21: Lakeshore West weekend track work", "text-date-range", start, end, true);
-            database.regionalSnapshot(970_901, "regional-go-900-lw", "suspension",
+            database.regionalSnapshot(970_901, "regional-go-900-lw", "planned-closure",
                 "June 20-21: Lakeshore West weekend track work", true, "2031-06-20T12:00:00Z");
 
             // A day-of copy with only a posted source-active-period must not expose a service-day schedule.
-            database.regionalPlannedAlert("regional-go-901-le", "M0000000901", "suspension",
+            database.regionalPlannedAlert("regional-go-901-le", "M0000000901", "planned-closure",
                 "Today, planned construction adjusts service", "source-active-period",
                 OffsetDateTime.parse("2031-06-20T08:00:00-04:00"), OffsetDateTime.parse("2031-06-20T23:59:00-04:00"), true);
-            database.regionalSnapshot(970_902, "regional-go-901-le", "suspension",
+            database.regionalSnapshot(970_902, "regional-go-901-le", "planned-closure",
                 "Today, planned construction adjusts service", true, "2031-06-20T11:00:00Z");
 
+            // An incident is stored as a suspension: never a planned card, whatever its row says ("Construction").
+            database.regionalPlannedAlert("regional-go-902-ki", "M0000000902", "suspension",
+                "Kitchener - Unplanned track repairs", "source-active-period",
+                OffsetDateTime.parse("2031-06-20T06:00:00-04:00"), OffsetDateTime.parse("2031-06-20T23:59:00-04:00"), true);
+            database.regionalSnapshot(970_903, "regional-go-902-ki", "suspension",
+                "Kitchener - Unplanned track repairs", true, "2031-06-20T10:00:00Z");
+
             var incidents = service.history("regional", "today", "rail", 5_000).incidents();
-            assertThat(incidents).hasSize(2);
+            assertThat(incidents).hasSize(3);
+            assertThat(incidents).filteredOn(incident -> "regional-go-902-ki".equals(incident.alertId())).singleElement()
+                .satisfies(incident -> {
+                    assertThat(incident.eventType()).isEqualTo("suspension");
+                    assertThat(incident.plannedAdvisory()).isNull();
+                    assertThat(incident.plannedSchedule()).isNull();
+                });
+            incidents = incidents.stream().filter(incident -> !"regional-go-902-ki".equals(incident.alertId())).toList();
             assertThat(incidents.get(0)).satisfies(dated -> {
                 assertThat(dated.alertId()).isEqualTo("regional-go-900-lw");
                 assertThat(dated.plannedAdvisory()).isTrue();

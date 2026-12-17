@@ -3,6 +3,14 @@ package com.calebhabesh.linewatch.regional;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/**
+ * A GO/UP alert on one line.
+ *
+ * @param impactKind {@code planned-closure} (planned work), {@code suspension} (an incident that stops
+ *     service), {@code delay} or {@code advisory}; the projection shows planned work in effect as a suspension
+ * @param plannedWork planned work rather than an incident: the stored kind is {@code planned-closure}, or
+ *     this is the suspension that planned work in effect is shown as. It stays a planned advisory there.
+ */
 public record RegionalNormalizedAlert(
     String id,
     String sourceSystem,
@@ -21,8 +29,28 @@ public record RegionalNormalizedAlert(
     String rawPayload,
     String replacementService,
     Integer maximumDelayMinutes,
-    OffsetDateTime publishedAt
+    OffsetDateTime publishedAt,
+    boolean plannedWork
 ) {
+    /**
+     * A stored alert, as normalization or the store gives it: planned work is {@code planned-closure},
+     * which {@link MetrolinxAlertNormalizer} decides once from what the notice states
+     * ({@link RegionalPlannedWork}). Only {@link RegionalAlertProjection} sets {@code plannedWork} apart
+     * from the kind, when planned work in effect shows as a suspension.
+     */
+    public RegionalNormalizedAlert(
+        String id, String sourceSystem, String sourceId, String lineId, String impactKind,
+        String title, String description, String cause, OffsetDateTime activePeriodStart,
+        OffsetDateTime activePeriodEnd, OffsetDateTime sourceUpdatedAt, List<String> stationIds,
+        List<String> affectedSegmentIds, String activePeriodBasis, String rawPayload,
+        String replacementService, Integer maximumDelayMinutes, OffsetDateTime publishedAt
+    ) {
+        this(id, sourceSystem, sourceId, lineId, impactKind, title, description, cause,
+            activePeriodStart, activePeriodEnd, sourceUpdatedAt, stationIds, affectedSegmentIds,
+            activePeriodBasis, rawPayload, replacementService, maximumDelayMinutes, publishedAt,
+            "planned-closure".equals(impactKind));
+    }
+
     public RegionalNormalizedAlert(
         String id, String sourceSystem, String sourceId, String lineId, String impactKind,
         String title, String description, String cause, OffsetDateTime activePeriodStart,
@@ -69,12 +97,11 @@ public record RegionalNormalizedAlert(
         );
     }
 
-    /**
-     * Planned work rather than an incident (see {@link RegionalPlannedWork}). Once its window starts, a
-     * planned closure stays a planned advisory in effect, linked to the suspension it shows as.
-     */
-    public boolean plannedWork() {
-        return RegionalPlannedWork.planned(this);
+    /** The same alert drawn as {@code kind}, keeping whether it is planned work. */
+    RegionalNormalizedAlert shownAs(String kind, OffsetDateTime start, List<String> segmentIds) {
+        return new RegionalNormalizedAlert(id, sourceSystem, sourceId, lineId, kind, title, description, cause,
+            start, activePeriodEnd, sourceUpdatedAt, stationIds, segmentIds, activePeriodBasis, rawPayload,
+            replacementService, maximumDelayMinutes, publishedAt, plannedWork);
     }
 
     public boolean hasDateOnlyServiceWindow() {

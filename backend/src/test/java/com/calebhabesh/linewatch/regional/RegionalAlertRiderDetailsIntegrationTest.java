@@ -57,6 +57,7 @@ class RegionalAlertRiderDetailsIntegrationTest {
             assertThat(store.findActiveAlerts()).filteredOn(alert -> alert.id().equals("rider-details-integration"))
                 .singleElement().satisfies(alert -> {
                     assertThat(alert.impactKind()).isEqualTo("suspension");
+                    assertThat(alert.plannedWork()).isTrue();
                     assertThat(alert.replacementService()).isEqualTo("go-bus");
                     assertThat(alert.maximumDelayMinutes()).isEqualTo(20);
                     assertThat(alert.rawPayload()).isEmpty();

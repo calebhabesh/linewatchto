@@ -174,7 +174,8 @@ class RegionalDashboardServiceTest {
     @Test
     void plannedWorkInEffectStaysAPlannedAdvisoryLinkedToTheSuspensionItShowsAs() {
         when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
-        // Stored from "Jul. 28-29: Service adjustments" (dates in its title), posted two weeks ahead.
+        // Stored from "Jul. 28-29: Service adjustments" (dates in its title), posted two weeks ahead, and
+        // shown in effect: a suspension that is planned work.
         OffsetDateTime start = OffsetDateTime.parse("2026-07-28T00:00:00-04:00");
         OffsetDateTime end = OffsetDateTime.parse("2026-07-30T00:00:00-04:00");
         when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
@@ -182,7 +183,7 @@ class RegionalDashboardServiceTest {
             "Jul. 28-29: Service adjustments", "There will be no GO train service on the Stouffville line.",
             "Construction", start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
             RegionalNetworkCatalog.segmentIds("regional-st", List.of()), "text-date-range", "", "go-bus", null,
-            OffsetDateTime.parse("2026-07-14T13:00:00-04:00")
+            OffsetDateTime.parse("2026-07-14T13:00:00-04:00"), true
         )));
 
         var dashboard = service.dashboard();
@@ -254,7 +255,7 @@ class RegionalDashboardServiceTest {
                 "suspension", "Jul. 28-29: Service adjustments", "No GO train service on the Stouffville line.",
                 "Construction", weekend, following, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
                 RegionalNetworkCatalog.segmentIds("regional-st", List.of()), "text-date-range", "", "go-bus", null,
-                published),
+                published, true),
             new RegionalNormalizedAlert("following", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "W2", "regional-st",
                 "planned-closure", "Jul. 30-31: Service adjustments", "No GO train service on the Stouffville line.",
                 "Construction", following, following.plusDays(2), OffsetDateTime.parse("2026-07-28T18:12:00Z"),
@@ -308,7 +309,7 @@ class RegionalDashboardServiceTest {
             "There is no UP Express train service.GO buses run direct between Union and Pearson.", "Construction",
             start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(),
             RegionalNetworkCatalog.segmentIds("regional-up", List.of()), "source-active-period", "", "go-bus", null,
-            start.plusMinutes(3)
+            start.plusMinutes(3), true
         )));
 
         var dashboard = service.dashboard();
@@ -339,13 +340,13 @@ class RegionalDashboardServiceTest {
             new RegionalNormalizedAlert("announced", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "A1", "regional-up",
                 "suspension", "Jul. 28-29: UP Express service adjustments", "GO buses replace UP Express trains.",
                 "Construction", start, end, OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(), upLine,
-                "text-date-range", "", "go-bus", null, OffsetDateTime.parse("2026-07-14T13:00:00-04:00")),
+                "text-date-range", "", "go-bus", null, OffsetDateTime.parse("2026-07-14T13:00:00-04:00"), true),
             // Its posted period runs past the stated dates; that is not service, so service still resumes Thu.
             new RegionalNormalizedAlert("today", MetrolinxSourceSystem.UP_GTFS_ALERTS, "U1", "regional-up",
                 "suspension", "Today, service is adjusted due to planned construction.",
                 "There is no UP Express train service.", "Construction", posted, end.plusHours(20),
                 OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(), upLine, "source-active-period", "", "go-bus",
-                null, posted.plusMinutes(3))));
+                null, posted.plusMinutes(3), true)));
 
         var dashboard = service.dashboard();
 
