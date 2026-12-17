@@ -57,6 +57,7 @@ import { usePwaInstallPrompt } from "../hooks/usePwaInstallPrompt";
 import { LogsDropdown } from "./LogsDropdown";
 import { SourceStatusPanel } from "./SourceStatusPanel";
 import { SiteGuideDropdown } from "./SiteGuideDropdown";
+import { MobileAppTopBar } from "./MobileAppTopBar";
 import { ScrollOverflowAffordances } from "./ScrollOverflowAffordances";
 import { DataProvider, DashboardData } from "../app/DataContext";
 import { AffectedCommutesContext, type AffectedCommutesValue } from "./AffectedCommutes";
@@ -83,7 +84,7 @@ import { nearbyStopCodes } from "../app/stops-near-me";
 import type { SurfaceStopLink } from "../app/surface-stop-link";
 import { loadSurfaceSearchIndex, prefetchSurfaceSearchIndexes } from "../app/surface-search-index";
 import { loadScheduleManifest } from "../app/schedule-assets";
-import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_COMPACT } from "../app/unified-search";
+import { SEARCH_PLACEHOLDER } from "../app/unified-search";
 const SurfaceNoticesPanel = preloadablePanel(() => import("./SurfaceNoticesPanel").then((mod) => mod.SurfaceNoticesPanel));
 const TtcAnnouncementsPanel = preloadablePanel(() => import("./TtcAnnouncementsPanel").then((mod) => mod.TtcAnnouncementsPanel));
 const StationDetailPanel = preloadablePanel(() => import("./StationDetailPanel").then((mod) => mod.StationDetailPanel));
@@ -97,7 +98,7 @@ import { useNetworkServiceFeeds } from "../hooks/useNetworkServiceFeeds";
 import { useTorontoClock } from "../hooks/useTorontoClock";
 import { MOBILE_VIEWPORT_QUERY, useMobilePerformanceMode } from "../hooks/useMobilePerformanceMode";
 import { usePushNotificationSettings } from "../hooks/usePushNotificationSettings";
-import { Accessibility, X, Train, Layers, AlertTriangle, Bookmark, MapPin, Navigation, BarChart3, Search, UserRound, Sun, Moon, History, FileText, Megaphone, Loader2 } from "lucide-react";
+import { X, Train, Layers, AlertTriangle, Bookmark, MapPin, Navigation, Search, Sun, Moon, History, Loader2 } from "lucide-react";
 import { readBusLayerPreference, writeBusLayerPreference } from "../app/geographic-bus-catalog";
 import {
   cachedGoBusCatalog,
@@ -3436,49 +3437,24 @@ export function LineWatchShell({
         <DynamicBackground isDark={isDark || highContrast} disabled={!dotBackgroundEnabled} />
 
       {isMobile && !showClosedScreen && !rotatedMapMode && (
-        <div className="mobile-app-topbar" data-map-chooser-keepout data-searching={activeView === "search" || isClosingSearch} data-closing-search={isClosingSearch ? "true" : undefined}>
-          <div className="mobile-app-search" role="search" aria-label="Search LineWatchTO">
-            <Image src="/assets/linewatch/logo.svg" width={30} height={30} alt="" className="mobile-app-logo" />
-            <input
-              ref={stationSearchInputRef}
-              type="search"
-              aria-label="Station Search"
-              aria-controls="station-search-panel"
-              placeholder={SEARCH_PLACEHOLDER_COMPACT}
-              value={stationSearchQuery}
-              onFocus={handleOpenSearch}
-              onChange={(event) => setStationSearchQuery(event.target.value)}
-              onKeyDown={(event) => stationKeyDownHandlerRef.current?.(event)}
-            />
-            {activeView === "search" || isClosingSearch ? (
-              <button
-                type="button"
-                aria-label="Close search"
-                onClick={handleCloseSearch}
-                disabled={isClosingSearch}
-                className={isClosingSearch ? "opacity-50 transition-opacity" : undefined}
-              >
-                <X size={21} />
-              </button>
-            ) : (
-              <button type="button" className="mobile-app-account" data-authenticated={accountState.authenticated} aria-label="Account" onClick={() => { if (accountState.authenticated) navigateRoot("more"); else openAccountDialog("auth-choice"); }}><UserRound size={22} /></button>
-            )}
-          </div>
-          {activeView !== "search" && !isClosingSearch && (
-            <div className="mobile-app-shortcuts">
-              <nav className="mobile-app-chip-scroll" aria-label="Dashboard shortcuts">
-                <button type="button" aria-current={activeView === "alert-history" ? "page" : undefined} onClick={() => openMobileShortcut("alert-history")}><History className="text-emerald-500" size={16} aria-hidden="true" />Alert History</button>
-                <button type="button" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} title={isDark ? "Light theme" : "Dark theme"} onClick={handleToggleTheme}>{isDark ? <Sun className="text-yellow-400" size={19} aria-hidden="true" /> : <Moon className="text-purple-500" size={19} aria-hidden="true" />}</button>
-                <SiteGuideDropdown onOpenChange={setGuideOpen} variant="chip" />
-                <button type="button" onClick={handleOpenRotatedMap}><PhoneRotateLandscapeIcon size={18} />Rotate Map</button>
-                <button type="button" aria-current={activeView === "analytics" ? "page" : undefined} onClick={() => openMobileShortcut("analytics")}><BarChart3 className="text-purple-500 dark:text-purple-400" size={16} aria-hidden="true" />Reliability Analytics</button>
-                {selectedNetwork === "ttc" && <button type="button" aria-current={activeView === "announcements" ? "page" : undefined} onClick={() => openMobileShortcut("announcements")}><Megaphone className="text-sky-600 dark:text-sky-400" size={16} aria-hidden="true" />TTC Announcements</button>}
-                <button type="button" aria-current={activeView === "accessibility-outages" ? "page" : undefined} onClick={() => openMobileShortcut("accessibility-outages")}><Accessibility className="text-sky-600 dark:text-sky-400" size={16} aria-hidden="true" />Accessibility</button>
-                <button type="button" onClick={() => openMobileShortcut("surface-notices", selectedNetwork === "regional" ? readServiceNoticesList() : "bus")}><FileText className="text-emerald-600 dark:text-emerald-400" size={16} aria-hidden="true" />Service Notices</button>
-              </nav>
-            </div>
-          )}
-        </div>
+        <MobileAppTopBar
+          activeView={activeView}
+          network={selectedNetwork}
+          searchInputRef={stationSearchInputRef}
+          query={stationSearchQuery}
+          onQueryChange={setStationSearchQuery}
+          onSearchFocus={handleOpenSearch}
+          onSearchKeyDown={(event) => stationKeyDownHandlerRef.current?.(event)}
+          closingSearch={isClosingSearch}
+          onCloseSearch={handleCloseSearch}
+          authenticated={accountState.authenticated}
+          onAccount={() => { if (accountState.authenticated) navigateRoot("more"); else openAccountDialog("auth-choice"); }}
+          isDark={isDark}
+          onToggleTheme={handleToggleTheme}
+          onGuideOpenChange={setGuideOpen}
+          onRotateMap={handleOpenRotatedMap}
+          onShortcut={openMobileShortcut}
+        />
       )}
 
       {!showClosedScreen && (

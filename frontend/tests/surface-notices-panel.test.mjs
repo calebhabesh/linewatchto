@@ -103,7 +103,7 @@ describe("surface notices panel and routing source verification", () => {
       assert.doesNotMatch(source, /goBusNoticeCount/);
     }
     assert.doesNotMatch(statusSheetSource, /go-bus-notices/);
-    assert.match(shellSource, /openMobileShortcut\("surface-notices", selectedNetwork === "regional" \? readServiceNoticesList\(\) : "bus"\)\}>.*Service Notices<\/button>/);
+    assert.match(shellSource, /onShortcut\("surface-notices", network === "regional" \? readServiceNoticesList\(\) : "bus"\)\}>.*Service Notices<\/button>/);
     // A side the rider picks is remembered for the next plain entry.
     assert.match(panelSource, /showRegionalContent\(value\);\s*saveServiceNoticesList\(value\);/);
     // The GO Bus preview's links still open the GO Bus side.

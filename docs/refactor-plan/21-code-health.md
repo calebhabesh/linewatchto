@@ -20,7 +20,7 @@ visible change. There is no line-count target.
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
-| H6 | Extract the shell's layout | H4 | H6a (network switching), H6b (desktop sidebar) in progress |
+| H6 | Extract the shell's layout | H4 | H6a (network switching), H6b (desktop sidebar), H6c (mobile top bar) in progress |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
@@ -117,6 +117,9 @@ props into more files.
   (`desktopSidebarPanel`) and its key are pure functions in
   `app/status-categories.ts` with unit tests. `SourceStatusPanel` replaces the
   two identical source-status panels.
+- **H6c, mobile top bar (2026-12-17):** `MobileAppTopBar` renders the phone's
+  search field, Account or Close button and shortcut chips from fourteen
+  props, with no shell state of its own.
 
 ## CSS
 
