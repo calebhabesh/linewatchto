@@ -131,7 +131,8 @@ class MetrolinxStationFacilityNoticeTest {
             reading("no-service", "listed-stations", List.of(), List.of("west-harbour")), "m");
 
         assertThat(normalizer.normalize(feed, List.of(read))).singleElement().satisfies(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("planned-closure");
+            // An incident ("fire safety investigation"), never planned work.
+            assertThat(alert.impactKind()).isEqualTo("suspension");
             assertThat(alert.stationIds()).containsExactly("west-harbour");
         });
         // An elevator notice whose words stop trains is one as well, even in the elevator category.

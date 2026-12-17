@@ -29,7 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
  * (also a section covering the whole line), {@code "none"} (the reading cannot say where),
  * {@code "not-corridor"} (a notice about named trains, which never covers the whole line), or
  * {@code "any"}. A replacement of {@code "unknown"} is never wrong, because the classifier's value
- * stands then; {@code skipped} stations are graded separately.
+ * stands then; {@code skipped} stations are graded separately. A notice that may close service also says
+ * whether it is planned work or an incident ({@code "work": "planned"} or {@code "incident"}), which
+ * decides the kind it is stored as ({@code RegionalStoredKindTest}).
  */
 final class NoticeReadingCases {
     static final String RESOURCE = "/regional/notice-reading-cases.json";
@@ -54,7 +56,7 @@ final class NoticeReadingCases {
 
     record Case(
         String id, List<String> lines, String title, String description, List<String> tagged,
-        List<Accept> accept, List<String> skipped, String note
+        List<Accept> accept, List<String> skipped, String note, String work
     ) {
         RegionalAlertExtractionInput input() {
             return new RegionalAlertExtractionInput(id, lines, title, description, tagged);
@@ -101,7 +103,8 @@ final class NoticeReadingCases {
         return new Case(node.path("id").asText(), strings(node.path("lines")), node.path("title").asText(),
             node.path("description").asText(), strings(node.path("tagged")), List.copyOf(accept),
             node.has("skipped") ? strings(node.path("skipped")) : null,
-            node.has("note") ? node.path("note").asText() : null);
+            node.has("note") ? node.path("note").asText() : null,
+            node.has("work") ? node.path("work").asText() : null);
     }
 
     private static Place place(JsonNode node) {
@@ -146,6 +149,15 @@ final class NoticeReadingCases {
 
     /** The notice as Metrolinx would publish it under one category: the REST record, then its GTFS-RT alert. */
     static RegionalAlertClassification classify(Case notice, Filing filing) {
+        MetrolinxFeed feed = feed(notice, filing);
+        List<RegionalAlertClassification> events = new MetrolinxAlertNormalizer(MAPPER,
+            Clock.fixed(Instant.from(NOW), ZoneOffset.UTC)).classify(feed);
+        if (events.size() != 1) throw new IllegalStateException(notice.id() + " is " + events.size() + " events");
+        return events.getFirst();
+    }
+
+    /** The notice's two records, posted at noon on {@link #NOW}'s day and in effect from an hour before {@link #NOW}. */
+    static MetrolinxFeed feed(Case notice, Filing filing) {
         boolean up = notice.lines().contains("regional-up");
         List<String> codes = notice.lines().stream().map(line -> line.substring("regional-".length()).toUpperCase())
             .map(code -> "KI".equals(code) ? "GT" : code).toList();
@@ -164,14 +176,10 @@ final class NoticeReadingCases {
             "active_period", List.of(Map.of("start", NOW.minusHours(1).toEpochSecond(), "end", NOW.plusHours(8).toEpochSecond())),
             "informed_entity", codes.stream().map(code -> Map.of("route_id", code, "stop_id", "")).toList(),
             "header_text", translation(notice.title()), "description_text", translation(notice.description())));
-        MetrolinxFeed feed = new MetrolinxFeed(NOW, List.of(
+        return new MetrolinxFeed(NOW, List.of(
             new MetrolinxFetchedRecord(MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000900001", MAPPER.writeValueAsString(rest)),
             new MetrolinxFetchedRecord(up ? MetrolinxSourceSystem.UP_GTFS_ALERTS : MetrolinxSourceSystem.GO_GTFS_ALERTS,
                 "900001", MAPPER.writeValueAsString(gtfs))), Map.of());
-        List<RegionalAlertClassification> events = new MetrolinxAlertNormalizer(MAPPER,
-            Clock.fixed(Instant.from(NOW), ZoneOffset.UTC)).classify(feed);
-        if (events.size() != 1) throw new IllegalStateException(notice.id() + " is " + events.size() + " events");
-        return events.getFirst();
     }
 
     private static Map<String, Object> translation(String text) {

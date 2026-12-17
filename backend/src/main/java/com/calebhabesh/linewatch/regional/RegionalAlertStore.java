@@ -143,11 +143,18 @@ public class RegionalAlertStore {
         snapshotDeactivations(sourceSystem, now);
     }
 
+    /**
+     * Records the alert when what riders are shown changes ({@link RegionalAlertProjection}): history and
+     * reliability read these rows. Planned work is listed from its announcement; an incident's closure or
+     * delay only once its window has started.
+     */
     private void snapshotIfChanged(String alertId, OffsetDateTime now) {
         jdbc.update("""
             with projected as (
                 select a.id, a.line_id, a.impact_kind, a.title, a.station_ids,
                        (a.active and a.impact_kind <> 'advisory'
+                        and a.active_period_start is not null
+                        and (a.impact_kind = 'planned-closure' or a.active_period_start <= :now)
                         and (a.active_period_end is null or a.active_period_end > :now)) as active
                 from regional_alerts a where a.id = :alertId
             )

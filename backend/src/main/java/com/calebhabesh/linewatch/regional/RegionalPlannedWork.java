@@ -8,9 +8,13 @@ import java.util.regex.Pattern;
 /**
  * Whether a GO/UP closure is planned work, the counterpart of a TTC scheduled advisory.
  *
+ * <p>Normalization ({@link MetrolinxAlertNormalizer}) asks this once per closure and stores the answer
+ * as the kind: {@code planned-closure} for planned work, {@code suspension} for an incident. Alert
+ * History, reliability, notice links, commutes and push read the kind and never ask again
+ * ({@code RegionalPlannedWorkGuardTest}).</p>
+ *
  * <p>Metrolinx publishes no parent/child link between a planned notice and the closure it
- * becomes, and every no-service notice is stored as {@code planned-closure} until its window
- * starts, planned or not. Its category does not say either: weekend construction arrives as
+ * becomes. Its category does not say either: weekend construction arrives as
  * "Service Disruption / Information", "E-Ticket", "Train Delay", "Top Red Banner" and "Broadcast
  * Message". So provenance is read from what the notice states:</p>
  *
@@ -42,10 +46,6 @@ public final class RegionalPlannedWork {
     );
 
     private RegionalPlannedWork() {}
-
-    public static boolean planned(RegionalNormalizedAlert alert) {
-        return planned(alert.publishedAt(), alert.activePeriodStart(), alert.title(), alert.description(), alert.cause());
-    }
 
     public static boolean planned(
         OffsetDateTime publishedAt,

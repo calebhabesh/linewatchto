@@ -47,7 +47,12 @@ public class ReliabilityDerivationService {
     private static final Logger log = LoggerFactory.getLogger(ReliabilityDerivationService.class);
     static final int METHODOLOGY_V1 = 1;
     static final int METHODOLOGY_V2 = 2;
-    static final int LATEST_METHODOLOGY_VERSION = METHODOLOGY_V2;
+    /**
+     * GO/UP closures: a planned closure counts over its window only when the notice states its dates, and
+     * otherwise, like any GO/UP episode, for as long as it was shown, from its window's start (plan 20, G1).
+     */
+    static final int METHODOLOGY_V3 = 3;
+    static final int LATEST_METHODOLOGY_VERSION = METHODOLOGY_V3;
     static final int DEFAULT_REDERIVE_DAYS = 14;
     static final int REBUILD_CHUNK_DAYS = 31;
     private static final int BATCH_SIZE = 1000;
@@ -553,7 +558,7 @@ public class ReliabilityDerivationService {
         List<TimeRange> observationWindows = observationRollup.observationWindows(networkId, windowStart, windowEnd);
         List<ExtractedEpisode> extracted = observationWindows.isEmpty() || lineSpans.isEmpty()
             ? List.of()
-            : episodeSource.extract(networkId, null, windowStart, windowEnd);
+            : episodeSource.extract(version, networkId, null, windowStart, windowEnd);
 
         // Compute each line's strip window [stripStart, stripEnd) for episode merges/cleanup.
         Set<String> allLineIds = new LinkedHashSet<>(knownLineIds(networkId));

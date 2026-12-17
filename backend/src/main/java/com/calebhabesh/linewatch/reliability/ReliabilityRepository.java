@@ -124,7 +124,7 @@ public class ReliabilityRepository {
 
         if (hasLive) {
             accumulateLiveTail(
-                v2, networkId, stationId, liveStart, liveEnd, until,
+                version, networkId, stationId, liveStart, liveEnd, until,
                 observationWindows, lineTotals, classTotalsByLine, breakdownMinutes, mergedEpisodes
             );
         }
@@ -335,7 +335,7 @@ public class ReliabilityRepository {
     }
 
     private void accumulateLiveTail(
-        boolean v2,
+        int version,
         String networkId,
         String stationId,
         LocalDate liveStart,
@@ -347,6 +347,7 @@ public class ReliabilityRepository {
         Map<String, Long> breakdownMinutes,
         Map<String, MergedEpisode> mergedEpisodes
     ) {
+        boolean v2 = version >= ReliabilityDerivationService.METHODOLOGY_V2;
         List<ServiceSpan> rawSpans = (stationId == null && v2)
             ? scheduleCapture.capturedAllSpans(networkId, liveStart.minusDays(1), toDate)
             : scheduleCapture.serviceSpans(networkId, stationId, liveStart.minusDays(1), toDate);
@@ -383,7 +384,7 @@ public class ReliabilityRepository {
             liveSpansByLine.put(entry.getKey(), List.copyOf(entry.getValue().values()));
         }
 
-        List<ExtractedEpisode> liveExtracted = episodeSource.extract(networkId, stationId, minLiveStart, until);
+        List<ExtractedEpisode> liveExtracted = episodeSource.extract(version, networkId, stationId, minLiveStart, until);
         List<EvaluatedEpisode> liveEvaluated = evaluate(liveExtracted, observationWindows, liveSpansByLine, until);
         Map<String, List<EvaluatedEpisode>> liveByLine = liveEvaluated.stream()
             .collect(Collectors.groupingBy(EvaluatedEpisode::lineId));

@@ -38,7 +38,7 @@ class RegionalPlannedWorkLinksTest {
         RegionalNormalizedAlert tonight = new RegionalNormalizedAlert("tonight", MetrolinxSourceSystem.UP_GTFS_ALERTS,
             "T1", "regional-up", "suspension", "Starting tonight, service will be adjusted due to planned construction.",
             "There is no UP Express train service.", "Construction", friday, SATURDAY.plusHours(22), friday, List.of(),
-            UP_LINE, "source-active-period", "", "go-bus", null, friday.plusMinutes(3));
+            UP_LINE, "source-active-period", "", "go-bus", null, friday.plusMinutes(3), true);
 
         assertThat(RegionalPlannedWorkLinks.dayOfCopies(List.of(announced, tonight)))
             .isEqualTo(Map.of("tonight", "announced"));
@@ -84,11 +84,12 @@ class RegionalPlannedWorkLinksTest {
         });
     }
 
+    /** Planned work in effect, as the projection shows it: a suspension that is planned work. */
     private static RegionalNormalizedAlert announced(String id, List<String> segments, List<String> stations) {
         return new RegionalNormalizedAlert(id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, "regional-up", "suspension",
             "Oct. 31-Nov. 1: UP Express service adjustments", "GO buses replace UP Express trains.", "Construction",
             SATURDAY, MONDAY, SATURDAY, stations, segments, "text-date-range", "", "go-bus", null,
-            OffsetDateTime.parse("2026-10-20T13:00:00-04:00"));
+            OffsetDateTime.parse("2026-10-20T13:00:00-04:00"), true);
     }
 
     private static RegionalNormalizedAlert today(String id, List<String> segments, List<String> stations) {
@@ -97,6 +98,6 @@ class RegionalPlannedWorkLinksTest {
             "Today, service is adjusted due to planned construction.",
             "There is no UP Express train service.GO buses run direct between Union and Pearson.", "Construction",
             posted, MONDAY.plusHours(20), posted, stations, segments, "source-active-period", "", "go-bus", null,
-            posted.plusMinutes(3));
+            posted.plusMinutes(3), true);
     }
 }

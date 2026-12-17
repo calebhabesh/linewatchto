@@ -27,7 +27,7 @@ public class ReliabilityRebuildRunner implements ApplicationRunner {
 
     public ReliabilityRebuildRunner(
         @Value("${linewatch.reliability.rebuild.enabled:false}") boolean enabled,
-        @Value("${linewatch.reliability.rebuild.target-version:2}") int targetVersion,
+        @Value("${linewatch.reliability.rebuild.target-version:3}") int targetVersion,
         ReliabilityScheduleCapture scheduleCapture,
         ReliabilityObservationRollup observationRollup,
         ReliabilityDerivationService derivationService

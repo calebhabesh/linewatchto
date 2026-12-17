@@ -252,11 +252,12 @@ public class AlertHistoryService {
     /**
      * Enriches GO/UP planned closures in Alert History with their service-day schedule so cards can
      * show honest day-level progress without inventing clock precision or trusting posted periods.
+     * The stored kind says what is planned work; an incident ({@code suspension}) is never a planned card.
      */
     private List<Listed> withRegionalPlannedSchedules(List<Listed> alerts) {
         List<String> candidateIds = alerts.stream()
             .map(Listed::incident)
-            .filter(incident -> "planned-closure".equals(incident.eventType()) || "suspension".equals(incident.eventType()))
+            .filter(incident -> "planned-closure".equals(incident.eventType()))
             .map(AlertHistoryIncidentDto::alertId)
             .filter(Objects::nonNull)
             .distinct()
@@ -280,23 +281,13 @@ public class AlertHistoryService {
 
         return alerts.stream().map(listed -> {
             AlertHistoryIncidentDto incident = listed.incident();
-            if (!"planned-closure".equals(incident.eventType()) && !"suspension".equals(incident.eventType())) {
+            if (!"planned-closure".equals(incident.eventType())) {
                 return listed;
             }
             RegionalPlannedAlertMeta meta = metaById.get(incident.alertId());
-            boolean isPlanned = "planned-closure".equals(incident.eventType())
-                || (meta != null && RegionalPlannedWork.planned(
-                    meta.publishedAt(), meta.activePeriodStart(), meta.title(), meta.description(), meta.cause()));
-            if (!isPlanned) {
-                return listed;
-            }
             AlertHistoryPlannedScheduleDto schedule = meta != null && hasDatedRegionalWindow(meta)
                 ? regionalServiceDaySchedule(meta, activeLineDisruptions)
                 : null;
-            // A day-of copy with only a posted period keeps no schedule and stays a regular suspension card.
-            if (schedule == null && !"planned-closure".equals(incident.eventType())) {
-                return listed;
-            }
             return new Listed(
                 incident.withPlannedSchedule(Boolean.TRUE, schedule),
                 listed.start(),
@@ -358,9 +349,7 @@ public class AlertHistoryService {
 
     private static boolean isLikelyDayOfCopyOf(RegionalPlannedAlertMeta other, RegionalPlannedAlertMeta announced) {
         return !TEXT_DATE_RANGE.equals(other.activePeriodBasis())
-            && "suspension".equals(other.impactKind())
-            && RegionalPlannedWork.planned(
-                other.publishedAt(), other.activePeriodStart(), other.title(), other.description(), other.cause())
+            && "planned-closure".equals(other.impactKind())
             && !RegionalPlannedWork.announcedAhead(other.publishedAt(), other.activePeriodStart())
             && other.activePeriodStart() != null
             && other.activePeriodStart().isBefore(announced.activePeriodEnd())

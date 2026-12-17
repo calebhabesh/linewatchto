@@ -75,8 +75,8 @@ class RegionalAlertScenarioCatalogTest {
             "regional-mi", "regional-rh", "regional-st", "regional-up"
         );
         assertThat(alerts).extracting(RegionalNormalizedAlert::impactKind)
-            .contains("advisory", "delay", "planned-closure")
-            .doesNotContain("suspension");
+            // Weekend construction is planned work; "UP Express service suspended" is an incident.
+            .contains("advisory", "delay", "planned-closure", "suspension");
         assertThat(alerts).filteredOn(alert -> "advisory".equals(alert.impactKind()))
             .allSatisfy(alert -> assertThat(alert.affectedSegmentIds()).isEmpty());
         assertThat(alerts).anySatisfy(alert -> {

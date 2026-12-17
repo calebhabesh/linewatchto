@@ -21,8 +21,8 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 
 | Phase | Owns | State |
 | --- | --- | --- |
-| G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 |
-| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Not started |
+| G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 (branch `plan-20-g0-history-replay`, not pushed) |
+| G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging and owner approval next |
 | G2 | Production repair: history rows, snapshots, reliability rebuild | Not started (needs owner approval) |
 | G3 | Presence: an event lasts while any copy is listed, with a short hold | Not started |
 | G4 | Placement: a reading never narrows a place the words do not bound | Not started |
@@ -193,6 +193,36 @@ events, and the advisory before start where one applies. Unit tests and
 `RegionalEffectAuthorityTest` pass. Rehearse on staging, then get owner
 approval.
 
+Result (2026-12-16, built, not yet on staging):
+- `MetrolinxAlertNormalizer` stores no-service as `suspension`, or as `planned-closure`
+  when `RegionalPlannedWork` says the work is planned. `RegionalNormalizedAlert.plannedWork`
+  is now a record field: it follows the stored kind, and the projection carries it onto the
+  suspension that planned work in effect is shown as. `RegionalStoredKindTest` checks that
+  only the normalizer calls `RegionalPlannedWork.planned(`. It also checks each of the 68
+  graded closure notices, now graded `"work": "planned"` (46) or `"incident"` (22), under
+  every filing.
+- Projection: an unplanned closure that has not started yet is shown as an advisory.
+  Regional history snapshots now follow the projection, so they record an incident's closure
+  or delay only once it is in effect (`RegionalAlertSnapshotIntegrationTest`).
+- Alert History trusts the stored kind. The day-of-copy check that decides "service
+  resumes" never matched before, because it looked for a stored `suspension`; it now
+  matches `planned-closure`.
+- Reliability methodology v3 (`METHODOLOGY_V3`, the latest version). A planned closure
+  counts over its window only with `text-date-range`. Any other GO/UP episode counts while
+  listed, from its window's start. A closure with no start never counts. v2 counts as
+  before, so production keeps serving v2 until G2 step 4. The rebuild runner now defaults
+  to target 3.
+- Replay against G0 (`both` mode): 17 events change, all incidents, and only their kind
+  changes, from `planned-closure` to `suspension`. They are the 12 listed under G0 plus
+  Sept 25 Lakeshore West ×2, Sept 29 Langstaff ×2 and Oct 5 Guildwood. What riders were
+  shown is unchanged everywhere. No unplanned closure was announced before it started, so
+  the new advisory rule never applies in the history.
+- With only the GTFS-RT copy (`service-missing` mode), the Stouffville day-of copies
+  go-534032 and go-534033 store `suspension`. That copy has no posting time and no planned
+  wording; the service-alerts copy is planned because it was posted ahead. Riders see the
+  same, but Alert History would show them as incidents. G3 fixes this: a missing copy's
+  last payload stands in.
+
 ## G2 — Production repair (owner approval)
 
 Run after G1 is live, the way the Dec 14 false-closure cleanup ran: back up,
@@ -206,9 +236,12 @@ review the list with the owner, change in one transaction, rebuild, verify.
    regex missed) with the owner.
 3. Set `impact_kind = 'suspension'` on those rows and their snapshots, in one
    transaction.
-4. Rebuild reliability from the earliest affected day: set the regional
-   `reliability_derivations.derived_through` before 2026-10-16 so the startup
-   catch-up rebuilds it, as done on Dec 14.
+4. Rebuild reliability as methodology v3 (G1), which also applies the
+   stated-windows rule to all history: run `ReliabilityRebuildRunner` once
+   with `LINEWATCH_RELIABILITY_REBUILD_ENABLED=true` and target version 3
+   ([production VPS](../production-vps.md)), check `/api/health/reliability`
+   reports `methodologyVersion: 3`, then unset the flag. Until then production
+   keeps serving and deriving v2.
 5. Verify: Alert History shows the Dec 15 UP outages as red suspensions.
    Reliability shows them unplanned, at about 63 and 357 minutes, and the Dec
    1, Dec 4 and Nov 19 incidents likewise.
