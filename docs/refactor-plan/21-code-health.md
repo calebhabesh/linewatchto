@@ -1,0 +1,298 @@
+# Code health: shell, CSS and the checks around them
+
+Status: proposed 2026-12-16, not started. The owner asked for it to be recorded
+and will return to it later. Measured at `f7194a3c`. Line numbers are from that
+commit; find the named symbol again before editing.
+
+Two files' worth of work keep growing back after each cleanup: the dashboard
+shell and the stylesheets. Both grow for the same reason. New features have no
+shared place to put navigation state, colours or controls, so each adds its own.
+This plan builds those shared places first and moves code second.
+
+Preserve appearance and behaviour unless a step says the owner must approve a
+visible change. There is no line-count target.
+
+## Order
+
+| Step | Change | Depends on |
+| --- | --- | --- |
+| H1 | Fix the nightly browser sweep | – |
+| H2 | Remove the shell's duplicated panels and map | – |
+| H3 | Stop the CSS growing: metrics and ceilings | – |
+| H4 | One owner for Back navigation | H2 |
+| H5 | Design tokens, then shared components | H3 |
+| H6 | Extract the shell's layout | H4 |
+| H7 | Split `GeographicNetworkMap` | H6 |
+| H8 | Load panel CSS with its panel | H5 |
+| H9 | Decide what the release gate watches | owner decision |
+
+Plan 20 reached production on 2026-12-16 (`abb930ac`), so nothing blocks H1–H3.
+Each step is its own reviewable change; H4 and H5 are several.
+
+### Picking this up later
+
+1. Check whether the nightly sweep still fails (H1).
+2. Measure again ([how](#how-this-was-measured)). If the shell or the CSS has
+   grown much since, do H3 first.
+3. Get the owner's answers on the two open decisions: building our own design
+   system (H5) and what the release gate watches (H9).
+4. H1, H2 and H3 need neither answer and change nothing on screen.
+
+Source-text tests come along with each step. Replace the assertions covering a
+piece with behaviour checks before moving it (see [Tests](#source-text-tests)).
+
+## Shell
+
+[LineWatchShell](../../frontend/src/components/LineWatchShell.tsx) is 5,039
+lines, with 74 `useState`, 50 `useEffect` and 63 `useCallback`.
+
+| Date | Lines |
+| --- | ---: |
+| 2026-09-19 | 7,109 |
+| 2026-11-04 | 4,455 |
+| 2026-12-15 | 5,039 |
+
+It is also the most-changed file: 91 of the 407 commits since 2026-09-16.
+
+### H2: Duplicated rendering
+
+Desktop and mobile each render their own copy of these, ignoring indentation:
+
+| Component | Desktop line | Mobile line | Difference |
+| --- | ---: | ---: | --- |
+| `StationDetailPanel` | 3745 | 4810 | None |
+| `RegionalStationDetailPanel` | 3768 | 4833 | None |
+| `NetworkMap` | 4572 | 4646 | `isMapActive`; desktop also passes `onNetworkChange` |
+| `StationSearchPanel` | 3795 | 4210 | Close, return label, expanded line and input ref |
+
+Build each element or its props once and place it twice. Keep the two
+`NetworkMap` differences explicit. Do not remount the map: its position in the
+tree must not change when the layout does not.
+
+Also remove the unused `useRouter()` call (line 286) and the empty `if` in
+`handleStationSelectImpact`.
+
+### H4: One owner for Back
+
+[useNavigationTransitions](../../frontend/src/hooks/useNavigationTransitions.ts)
+owns Back for alerts, stations, search and commutes. The shell has a second
+system for stops, routes and notices: `selectedSurfaceStop`,
+`selectedSurfaceRoute`, `surfaceNoticeView`, `surfaceNoticeRestore`,
+`surfaceStopNoticeReturn`, `surfaceRouteReturn`, `surfaceRoutePlace`,
+`surfaceSearchReturn` and `surfaceHistoryDepthRef`. They are joined by
+`onBrowserBack` and `onDesktopEscape` callbacks.
+
+This is the riskiest code in the file and the most useful to move.
+
+1. Write the transition table: every way into a stop, route or notice, and what
+   in-app Back, browser Back, Escape and Close each do. `surfaceBackStep` is a
+   start.
+2. Move the state and its handlers into one hook with a small interface. Do not
+   pass it a bag of setters.
+3. Then decide whether the two owners should become one history stack.
+
+Check with `surface-notice-view`, `stops-near-me`, `surface-buses` and the shell
+suites, on desktop and phone.
+
+### H6: Layout
+
+Extract the desktop sidebar (`renderDesktopSidebarContent`, 230 lines),
+`renderPanelContent` (378 lines), the mobile top bar, and network switching
+(`handleNetworkChange`, 146 lines). Done earlier, this only moves the same 50
+props into more files.
+
+## CSS
+
+### What is there
+
+45,540 authored lines, against 56,037 lines of TSX. About 18% of the global
+stylesheets is blank lines and comments.
+
+| Date | CSS lines |
+| --- | ---: |
+| 2026-08-01 | 20,711 |
+| 2026-09-24 | 41,363 |
+| 2026-11-01 | 38,099 |
+| 2026-12-16 | 45,540 |
+
+The September refactor ([plan 05](05-css.md)) split the stylesheet into owned
+files and set ceilings on `!important` and substring selectors. Shrinking it was
+explicitly not a goal, and nothing limited growth.
+
+It is not mostly dead or copied code:
+
+- At most 62 of 2,054 classes have no visible user in `src`. Some of those style
+  SVG or MapLibre markup, so the real number is lower.
+- 159 of 6,176 rules repeat another rule's declarations exactly (3% of
+  declarations).
+
+It is the same decision made again each time, slightly differently:
+
+| Value | Distinct in use |
+| --- | ---: |
+| Raw colours | 947 |
+| Paddings | 278 |
+| Shadows | 251 |
+| Transitions | 176 |
+| Font sizes | 101 |
+| Gaps | 98 |
+| Corner radii | 35 |
+| Font weights | 12 |
+
+- **Colour tokens exist but are rarely used.**
+  [themes.css](../../frontend/src/styles/foundation/themes.css) defines `--panel`,
+  `--border`, `--text` and more for light, dark and high contrast. 682 colour
+  declarations use a variable; 3,835 contain a raw colour.
+- **Themes are written by hand.** 1,333 rules (6,045 lines) only repaint
+  something for dark or high contrast. A rule that uses tokens needs none.
+- **There are no shared controls.** 97 files hold 398 plain `<button>` elements,
+  and there is no shared Button, Chip or Card. `.current-service-rsz-pill` and
+  `.desktop-status-rsz-pill` are the same pill: 17 identical declarations.
+- **Screens are styled from several files.** 94 classes are styled in four or
+  more.
+- **Two styling systems are mixed.** Components also use 781 Tailwind `dark:`
+  utilities and 509 arbitrary values, which do not draw on the same tokens.
+
+The largest built stylesheet is 961 KB, 147 KB gzipped (build `ab83a3e0`). Every
+visitor downloads it before first paint, including styles for panels they never
+open.
+
+### Is it too much?
+
+Yes, but less than the line count suggests, and it is not urgent.
+
+- **Much of it is justified.** The app has two networks, two kinds of map,
+  separate phone and desktop layouts, three themes, and custom badges, sheets and
+  map controls.
+- **It is still more than the app needs.** A rough guess, not a target: the same
+  app, looking the same, would fit in 25,000 to 30,000 lines. The clearest excess
+  is theme-only rules, then pills, buttons and cards styled again per screen.
+- **Riders pay little.** The download is heavy for CSS but cached afterwards. Its
+  effect on first load has not been measured.
+- **Development pays more.** A small visual change can mean finding rules in
+  several files and checking three themes, and similar controls drift apart.
+- **Growth matters more than size:** about 7,400 lines between 2026-11-01 and
+  2026-12-16.
+
+So add the limits first (H3), then shrink it as screens are worked on. Do not
+pause features for one large CSS cleanup: it risks a carefully tuned design for
+little that riders would notice.
+
+### Decision: our own small design system, not a styled library
+
+Recommended, pending the owner's agreement:
+
+- **No styled library** (MUI, Mantine, Chakra, shadcn). Most of this CSS is the
+  app's own layouts, badges and map chrome, which a library does not supply. Its
+  controls would need restyling to match, adding a third system.
+- **Keep Tailwind,** pointed at the same tokens through `@theme`.
+- **Use a headless library** (Base UI, Radix, React Aria) only to fix a specific
+  focus or keyboard problem in a dialog, menu or picker. It would save
+  TypeScript, not CSS.
+
+### H3: Stop the growth
+
+1. Add these counts to `npm --prefix frontend run metrics:css`: raw colours,
+   distinct font sizes, paddings and radii, and theme-only rules.
+2. Add ceilings for them to
+   [css-architecture-guardrails](../../frontend/tests/css-architecture-guardrails.test.mjs),
+   beside the `!important` one. They only go down.
+3. Add one line to `frontend/AGENTS.md`: use a token or shared component before
+   adding a colour, size or control.
+
+This changes nothing on screen, and the rest is not worth doing without it.
+
+### H5: Tokens, then components
+
+1. **Colour:** extend the existing theme tokens with status tones (closure,
+   delay, planned, speed zone), each with ink, soft fill and border. Route
+   colours stay as they are.
+2. **Scales:** choose a short list of font sizes, weights, spacing, radii,
+   shadows and durations. Merging near-identical values moves some things by a
+   pixel, so show the owner before and after.
+3. **Components,** one at a time, replacing every use before starting the next:
+   status pill and count chip, button and icon button, card, panel header, list
+   row.
+4. **Themes:** as each screen moves to tokens, delete the dark and high-contrast
+   rules it no longer needs.
+
+Convert a screen when it is being worked on anyway; do not rewrite all of them
+at once. Compare TTC and GO/UP in light, dark and high contrast, at 360px and
+1440px. The visual suite is not in CI, so compare the branch with `main`.
+
+Keep settled owner decisions: red count bubbles, route badge colours, the
+section divider spacing and My Commutes' alert boxes.
+
+### H8: Load less
+
+Panels already load on demand, but all their CSS is in the global file. Moving a
+panel's CSS beside its component would shrink the first download. It also makes
+cascade order depend on load order, which the import manifest test prevents
+today, so use cascade layers and do this last. Measure first paint before and
+after on a production build.
+
+## Source-text tests
+
+Many fast tests read source files and match them with regular expressions:
+
+| Matched text | Assertions | Files |
+| --- | ---: | ---: |
+| The shell and its modules | 500 | 48 |
+| Stylesheets | 1,959 | 60 |
+
+They fail on harmless refactors and can pass while behaviour is broken. Keep the
+ones that guard architecture: import order, ceilings, nothing animating at rest,
+asset IDs and security. Replace the rest with behaviour or computed-style checks
+as H2–H8 reach them, not in a separate pass.
+
+## Geographic map
+
+### H7
+
+[GeographicNetworkMap](../../frontend/src/components/GeographicNetworkMap.tsx) is
+4,522 lines with 52 effects and 67 refs. `attachMapListeners` alone is about 450.
+Separate listener wiring, surface layers and selection sync. Read
+[map renderer parity](../map-renderer-parity.md) first, and measure frame cost
+before and after.
+
+## Checks and releases
+
+### H1: Nightly browser sweep
+
+The last two runs failed (49709589768 and 49873751498), both on
+`sidebar-list-scroll.spec.ts:152`, phone, Notifications step. The screenshot
+shows both sign-in buttons fully in view. The likely cause is the test: it checks
+the last visible element, which since #52 is probably the screen-reader-only
+"Google or email" label. Confirm by running it, then make the test skip
+screen-reader-only elements.
+
+The same run had four flaky tests, two of them in `network-fade.spec.ts`.
+
+### H9: Release gate
+
+[prod-release-risks.sh](../../scripts/prod-release-risks.sh) holds a release for
+approval when it touches the backend `push` package. What gets sent is also
+decided in `regional`, `alert`, `commute` and `ingestion`, so plan 20 changed
+notifications without triggering it and production was paused by hand.
+
+Owner decision: watch the specific files that decide what is sent, or all four
+packages. Watching the packages is simpler and safer but asks for approval far
+more often.
+
+## Not proposed
+
+Eleven backend files are over 800 lines, led by `ReliabilityRangeService`
+(1,808), `AlertDashboardService` (1,577) and `MetrolinxAlertNormalizer` (1,501).
+Only their size was checked. Do not split them without evidence of duplicated
+rules or mixed responsibilities.
+
+## How this was measured
+
+- CSS rules, values and theme rules: PostCSS over `frontend/src/styles`,
+  excluding keyframes. "Theme-only" means a `.dark` or `.high-contrast` selector
+  whose declarations are all paint properties or variables.
+- Unused classes: names with no literal match in `src`, less those whose prefix
+  is built dynamically. A candidate list, not proof.
+- Test assertions: `assert.match` and `doesNotMatch` whose first argument is a
+  variable holding source text. Approximate.
+- CSS and TSX totals by date: files on `main` at the end of that day.
