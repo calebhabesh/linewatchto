@@ -230,6 +230,18 @@ This changes nothing on screen, and the rest is not worth doing without it.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.
+   - **Line advisory pill (H5c, 2026-12-17, zero visual change):** the Reduced
+     Speed Zones, Possible Impacts and Service Notices pills under a line's Other
+     Advisories are one `LineServicePill` in
+     [LineServiceStatus](../../frontend/src/components/LineServiceStatus.tsx):
+     `LineSpeedZonePill` and `LineNoticePills` in Current Service and the desktop
+     sidebar. One `.line-service-pill` rule set in `current-service.css` with a
+     `data-tone` per colour replaces the `current-service-` and
+     `desktop-status-` copies (`*-rsz-pill`, `*-badge-incident-button`) and
+     `.line-service-notice-pill`. Computed styles (rest and hover) and
+     screenshots matched exactly across TTC and GO/UP, light, dark and high
+     contrast, desktop and phone. Ceilings: `3,832 → 3,792` / `1,308 → 1,303`
+     graph; `3,884 → 3,844` / `1,332 → 1,327` authored.
 4. **Themes:** as each screen moves to tokens, delete the dark and high-contrast
    rules it no longer needs.
 

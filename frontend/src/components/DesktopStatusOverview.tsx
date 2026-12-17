@@ -25,7 +25,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
-import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -314,26 +314,16 @@ export function DesktopStatusOverview({
                     <div className="desktop-status-sub-badges">
                       <LineAdvisorySummary count={item.otherAdvisories} />
                       {item.rszCount > 0 && (
-                        <button
-                          type="button"
-                          className="desktop-status-badge-incident-button"
-                          onClick={() => onOpenCategory("reduced-speed-zones", item.line.id)}
-                          title={`View ${item.line.name} Reduced Speed Zones`}
-                          aria-label={`${item.line.name}: ${item.rszCount} Reduced Speed ${item.rszCount === 1 ? "Zone" : "Zones"}`}
-                        >
-                          <span className="desktop-status-rsz-pill">
-                            <ImpactTypeIcon kind="reduced-speed-zone" size={11} />
-                            <span>
-                              {`${item.rszCount} Reduced Speed ${item.rszCount === 1 ? "Zone" : "Zones"}`}
-                            </span>
-                          </span>
-                        </button>
+                        <LineSpeedZonePill
+                          lineName={item.line.name}
+                          count={item.rszCount}
+                          onOpen={() => onOpenCategory("reduced-speed-zones", item.line.id)}
+                        />
                       )}
                       <LineNoticePills
                         lineName={item.line.name}
                         possibleImpacts={item.noticeCount}
                         serviceNotices={item.serviceNoticeCount}
-                        className="desktop-status-badge-incident-button"
                         onOpen={(view) => onOpenCategory(view, item.line.id)}
                       />
                     </div>
@@ -412,26 +402,16 @@ export function DesktopStatusOverview({
                   <div className="desktop-status-sub-badges desktop-status-remaining-sub-badges">
                     <LineAdvisorySummary count={otherAdvisories} />
                     {presentation.hasRsz && (
-                      <button
-                        type="button"
-                        className="desktop-status-badge-incident-button"
-                        onClick={() => onOpenCategory("reduced-speed-zones", line.id)}
-                        title={`View ${line.name} Reduced Speed Zones`}
-                        aria-label={`${line.name}: ${presentation.rszCount} Reduced Speed ${presentation.rszCount === 1 ? "Zone" : "Zones"}`}
-                      >
-                        <span className="desktop-status-rsz-pill">
-                          <ImpactTypeIcon kind="reduced-speed-zone" size={11} />
-                          <span>
-                            {`${presentation.rszCount} Reduced Speed ${presentation.rszCount === 1 ? "Zone" : "Zones"}`}
-                          </span>
-                        </span>
-                      </button>
+                      <LineSpeedZonePill
+                        lineName={line.name}
+                        count={presentation.rszCount ?? 0}
+                        onOpen={() => onOpenCategory("reduced-speed-zones", line.id)}
+                      />
                     )}
                     <LineNoticePills
                       lineName={line.name}
                       possibleImpacts={presentation.noticeCount}
                       serviceNotices={presentation.serviceNoticeCount}
-                      className="desktop-status-badge-incident-button"
                       onOpen={(view) => onOpenCategory(view, line.id)}
                     />
                   </div>

@@ -139,7 +139,7 @@ test("desktop Current Service badges open their matching impact panels", async (
   await expect(page.getByRole("heading", { name: "Planned Advisories", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  const reducedSpeedZoneBadge = sidebar.locator(".desktop-status-badge-incident-button").filter({ hasText: "Reduced Speed Zone" }).first();
+  const reducedSpeedZoneBadge = sidebar.getByRole("button", { name: /: \d+ Reduced Speed Zones?$/ }).first();
   await expect(reducedSpeedZoneBadge).toBeVisible();
   await reducedSpeedZoneBadge.click();
   await expect(page.getByRole("heading", { name: "Reduced Speed Zones", exact: true })).toBeVisible();
