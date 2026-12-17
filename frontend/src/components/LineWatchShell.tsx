@@ -6,6 +6,7 @@ import { preloadablePanel } from "./preloadable-panel";
 import Image from "next/image";
 import { DynamicBackground } from "./DynamicBackground";
 import { networkSwitchAnnouncement, verifyNetworkStatus, viewAfterNetworkSwitch } from "../app/network-switch";
+import { desktopSidebarKey, desktopSidebarPanel, statusCategoryTarget, type StatusCategoryView } from "../app/status-categories";
 import { shellViewportOffsetTop } from "../app/visual-viewport-offset";
 import { NetworkMap } from "./NetworkMap";
 import { useNetworkMapSwitch } from "../hooks/useNetworkMapSwitch";
@@ -53,8 +54,8 @@ import {
 } from "../app/desktop-sidebar-state";
 import { PwaInstallNudge } from "./PwaInstallNudge";
 import { usePwaInstallPrompt } from "../hooks/usePwaInstallPrompt";
-import { PanelHeader } from "./PanelHeader";
-import { LogsDropdown, SourceDiagnosticsBody, SourceStatusRefreshButton } from "./LogsDropdown";
+import { LogsDropdown } from "./LogsDropdown";
+import { SourceStatusPanel } from "./SourceStatusPanel";
 import { SiteGuideDropdown } from "./SiteGuideDropdown";
 import { ScrollOverflowAffordances } from "./ScrollOverflowAffordances";
 import { DataProvider, DashboardData } from "../app/DataContext";
@@ -96,7 +97,7 @@ import { useNetworkServiceFeeds } from "../hooks/useNetworkServiceFeeds";
 import { useTorontoClock } from "../hooks/useTorontoClock";
 import { MOBILE_VIEWPORT_QUERY, useMobilePerformanceMode } from "../hooks/useMobilePerformanceMode";
 import { usePushNotificationSettings } from "../hooks/usePushNotificationSettings";
-import { Accessibility, Activity, X, Train, Layers, AlertTriangle, Bookmark, MapPin, Navigation, BarChart3, Search, UserRound, Sun, Moon, History, FileText, Megaphone, Loader2 } from "lucide-react";
+import { Accessibility, X, Train, Layers, AlertTriangle, Bookmark, MapPin, Navigation, BarChart3, Search, UserRound, Sun, Moon, History, FileText, Megaphone, Loader2 } from "lucide-react";
 import { readBusLayerPreference, writeBusLayerPreference } from "../app/geographic-bus-catalog";
 import {
   cachedGoBusCatalog,
@@ -2493,6 +2494,32 @@ export function LineWatchShell({
     setMapLayoutSignal((prev) => prev + 1);
   }, [isMobile, desktopMetrics.mode, desktopSidebarCollapsed]);
 
+  /** Opens what a Status or Current Service entry counts (statusCategoryTarget). */
+  const openStatusCategory = (view: StatusCategoryView, lineId?: string) => {
+    const target = statusCategoryTarget(view, lineId);
+    switch (target.kind) {
+      case "line":
+        openLineImpacts(target.lineId, target.section);
+        return;
+      case "impact-category":
+        openImpactCategory(target.view, target.lineId);
+        return;
+      case "trip-changes":
+        openRegionalTripChanges();
+        return;
+      case "service-notices":
+        setSelection(null);
+        openServiceNotices(target.view);
+        return;
+      case "view":
+        setSelection(null);
+        navigateForward(target.view);
+        return;
+      case "none":
+        return;
+    }
+  };
+
   const renderPanelContent = () => {
     switch (activeView) {
       case "status":
@@ -2501,31 +2528,7 @@ export function LineWatchShell({
             pollText={pollText}
             dataSource={displayData.dataSource}
             networkId={selectedNetwork}
-            onOpenCategory={(view, lineId) => {
-              if (view === "line-impacts" && lineId) {
-                openLineImpacts(lineId);
-                return;
-              }
-              if (
-                view === "alerts"
-                || view === "delays"
-                || view === "reduced-speed-zones"
-                || view === "closures"
-              ) {
-                openImpactCategory(view, lineId);
-                return;
-              }
-              if (view === "trip-changes") {
-                openRegionalTripChanges();
-                return;
-              }
-              setSelection(null);
-              if (view === "surface-notices") {
-                openServiceNotices(view);
-                return;
-              }
-              navigateForward(view);
-            }}
+            onOpenCategory={openStatusCategory}
             onClose={handleClosePanel}
             accessibilityOutageCount={
               accessibilityOutageResult?.assetTypes.reduce((acc, curr) => acc + curr.count, 0) ?? 0
@@ -2839,21 +2842,7 @@ export function LineWatchShell({
           />
         );
       case "source-status":
-        return (
-          <div className="panel desktop-source-status-panel" aria-label={selectedNetwork === "regional" ? "GO / UP Source Status" : "TTC Source Status"}>
-            <PanelHeader
-              title={selectedNetwork === "regional" ? "GO / UP Source Status" : "TTC Source Status"}
-              titleCompact
-              icon={<Activity className={`w-5 h-5 shrink-0 ${selectedNetwork === "regional" ? "text-emerald-500" : "text-red-500 dark:text-red-400"}`} aria-hidden="true" />}
-              onBack={handleSubmenuBack}
-              onClose={handleClosePanel}
-              actions={<SourceStatusRefreshButton network={selectedNetwork} />}
-            />
-            <div className="desktop-source-status-content">
-              <SourceDiagnosticsBody network={selectedNetwork} />
-            </div>
-          </div>
-        );
+        return <SourceStatusPanel network={selectedNetwork} onBack={handleSubmenuBack} onClose={handleClosePanel} />;
       default:
         return null;
     }
@@ -3114,127 +3103,79 @@ export function LineWatchShell({
 
   const renderDesktopSidebarContent = () => {
     const renderDesktopActivePanel = () => {
-      if ((selectedSurfaceStopCode || visibleSurfaceRoute) && !selectedStationId) {
-        return renderSurfaceStopPanel();
-      }
-      if (selectedStationId) {
-        return stationDetailPanel;
-      }
-
-      if (activeView === "search") {
-        return stationSearchPanel;
-      }
-
-      if (activeView === "status" || activeView === "map") {
-        return (
-          <DesktopStatusOverview
-            dataSource={displayData.dataSource}
-            networkId={selectedNetwork}
-            snapshot={displayData.snapshot}
-            syncing={syncing}
-            accessibilityOutageCount={
-              accessibilityOutageResult?.assetTypes.reduce((acc, curr) => acc + curr.count, 0) ?? 0
-            }
-            surfaceNoticeCount={surfaceNoticeCount ?? 0}
-            tripChangeCount={regionalTripChangeCount ?? 0}
-            surfaceNotices={!displayData.snapshot && currentServiceNotices?.networkId === selectedNetwork ? currentServiceNotices.data : null}
-            operatingState={selectedNetwork === "ttc" ? subwayOperatingState : regionalRailOperatingState}
-            notice={!desktopSidebarCollapsed && desktopNotice ? <DesktopNoticeBanner notice={desktopNotice} /> : null}
-            onOpenCategory={(view, lineId) => {
-              if (view === "line-impacts" && lineId) {
-                openLineImpacts(lineId);
-                return;
+      switch (desktopSidebarPanel({
+        surfaceOpen: Boolean(selectedSurfaceStopCode || visibleSurfaceRoute),
+        stationOpen: Boolean(selectedStationId),
+        activeView,
+      })) {
+        case "surface":
+          return renderSurfaceStopPanel();
+        case "station":
+          return stationDetailPanel;
+        case "search":
+          return stationSearchPanel;
+        case "status":
+          return (
+            <DesktopStatusOverview
+              dataSource={displayData.dataSource}
+              networkId={selectedNetwork}
+              snapshot={displayData.snapshot}
+              syncing={syncing}
+              accessibilityOutageCount={
+                accessibilityOutageResult?.assetTypes.reduce((acc, curr) => acc + curr.count, 0) ?? 0
               }
-              if (view === "line-advisories" || view === "line-service-notices") {
-                if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
-                return;
-              }
-              if (
-                view === "alerts"
-                || view === "delays"
-                || view === "reduced-speed-zones"
-                || view === "closures"
-              ) {
-                openImpactCategory(view, lineId);
-                return;
-              }
-              if (view === "trip-changes") {
-                openRegionalTripChanges();
-                return;
-              }
-              setSelection(null);
-              if (view === "go-bus-notices" || view === "surface-notices") {
-                openServiceNotices(view);
-                return;
-              }
-              navigateForward(view);
-            }}
-            onSelectImpact={(impactSelection) => {
-              handleMapSelectImpact(impactSelection, { focusOnMap: false });
-            }}
-            onSelectSurfaceNotice={handleSearchOpenSurfaceNotice}
-            onNetworkChange={handleNetworkChange}
-            commutesByImpact={commutesByImpact}
-            savedStationImpactIds={currentSavedStationImpactIds}
-          />
-        );
-      }
-
-      if (activeView === "source-status") {
-        return (
-          <div className="panel desktop-source-status-panel" aria-label={selectedNetwork === "regional" ? "GO / UP Source Status" : "TTC Source Status"}>
-            <PanelHeader
-              title={selectedNetwork === "regional" ? "GO / UP Source Status" : "TTC Source Status"}
-              titleCompact
-              icon={<Activity className={`w-5 h-5 shrink-0 ${selectedNetwork === "regional" ? "text-emerald-500" : "text-red-500 dark:text-red-400"}`} aria-hidden="true" />}
-              onBack={handleSubmenuBack}
-              onClose={handleClosePanel}
-              actions={<SourceStatusRefreshButton network={selectedNetwork} />}
+              surfaceNoticeCount={surfaceNoticeCount ?? 0}
+              tripChangeCount={regionalTripChangeCount ?? 0}
+              surfaceNotices={!displayData.snapshot && currentServiceNotices?.networkId === selectedNetwork ? currentServiceNotices.data : null}
+              operatingState={selectedNetwork === "ttc" ? subwayOperatingState : regionalRailOperatingState}
+              notice={!desktopSidebarCollapsed && desktopNotice ? <DesktopNoticeBanner notice={desktopNotice} /> : null}
+              onOpenCategory={openStatusCategory}
+              onSelectImpact={(impactSelection) => {
+                handleMapSelectImpact(impactSelection, { focusOnMap: false });
+              }}
+              onSelectSurfaceNotice={handleSearchOpenSurfaceNotice}
+              onNetworkChange={handleNetworkChange}
+              commutesByImpact={commutesByImpact}
+              savedStationImpactIds={currentSavedStationImpactIds}
             />
-            <div className="desktop-source-status-content">
-              <SourceDiagnosticsBody network={selectedNetwork} />
-            </div>
-          </div>
-        );
+          );
+        case "source-status":
+          return <SourceStatusPanel network={selectedNetwork} onBack={handleSubmenuBack} onClose={handleClosePanel} />;
+        case "more":
+          return (
+            <DesktopMorePanel
+              accountState={accountState}
+              accountBusy={accountBusy}
+              highContrast={highContrast}
+              reducedMotion={reducedMotion}
+              dotBackgroundEnabled={dotBackgroundEnabled}
+              isDark={isDark}
+              defaultNetwork={defaultNetworkPreference}
+              shareStatusLabel={shareStatusLabel}
+              onToggleTheme={handleToggleTheme}
+              onRequestSignIn={() => openAuthChoice("login")}
+              onRequestCreateAccount={() => openAuthChoice("register")}
+              onDemoAccount={handleDemoAccount}
+              onSignOut={handleSignOut}
+              accountActionError={accountActionError}
+              onToggleHighContrast={handleToggleHighContrast}
+              onToggleReducedMotion={handleToggleReducedMotion}
+              onToggleDotBackground={handleToggleDotBackground}
+              onDefaultNetworkChange={handleDefaultNetworkChange}
+              onOpenNotifications={() => navigateForward("notifications")}
+              onOpenPrivacyAcknowledgements={() => navigateForward("privacy-acknowledgements")}
+              onOpenReleaseNotes={() => navigateForward("release-notes")}
+              onOpenGuide={() => setGuideOpen(true)}
+              onShareApp={handleShareLineWatchApp}
+              supportUrl={supportUrl}
+            />
+          );
+        case "view":
+          return renderPanelContent();
       }
-
-      if (activeView === "more") {
-        return (
-          <DesktopMorePanel
-            accountState={accountState}
-            accountBusy={accountBusy}
-            highContrast={highContrast}
-            reducedMotion={reducedMotion}
-            dotBackgroundEnabled={dotBackgroundEnabled}
-            isDark={isDark}
-            defaultNetwork={defaultNetworkPreference}
-            shareStatusLabel={shareStatusLabel}
-            onToggleTheme={handleToggleTheme}
-            onRequestSignIn={() => openAuthChoice("login")}
-            onRequestCreateAccount={() => openAuthChoice("register")}
-            onDemoAccount={handleDemoAccount}
-            onSignOut={handleSignOut}
-            accountActionError={accountActionError}
-            onToggleHighContrast={handleToggleHighContrast}
-            onToggleReducedMotion={handleToggleReducedMotion}
-            onToggleDotBackground={handleToggleDotBackground}
-            onDefaultNetworkChange={handleDefaultNetworkChange}
-            onOpenNotifications={() => navigateForward("notifications")}
-            onOpenPrivacyAcknowledgements={() => navigateForward("privacy-acknowledgements")}
-            onOpenReleaseNotes={() => navigateForward("release-notes")}
-            onOpenGuide={() => setGuideOpen(true)}
-            onShareApp={handleShareLineWatchApp}
-            supportUrl={supportUrl}
-          />
-        );
-      }
-
-      return renderPanelContent();
     };
 
-    const desktopKey = selectedStationId
-      ? `station-${selectedStationId}`
-      : selectedSurfaceStopCode ? `surface-stop-${selectedSurfaceStopCode}` : (activeView === "map" ? "status" : activeView);
+    const desktopKey = desktopSidebarKey({ selectedStationId, selectedSurfaceStopCode, activeView });
 
     return (
       <div key={desktopKey} className="desktop-view-content-wrapper" data-active-view={activeView} data-nav-direction={navDirection}>
@@ -4075,13 +4016,7 @@ export function LineWatchShell({
               onNotice={handleSearchOpenSurfaceNotice}
               onImpact={handleMapSelectImpact}
               onStatus={() => navigateForward("status")}
-              onCategory={(view, lineId) => {
-                if (view === "line-advisories" || view === "line-service-notices") {
-                  if (lineId) openLineImpacts(lineId, view === "line-advisories" ? "possible-impacts" : "notices");
-                  return;
-                }
-                openImpactCategory(view, lineId);
-              }}
+              onCategory={openStatusCategory}
               onNotices={() => openServiceNotices("go-bus-notices")}
               commutesByImpact={commutesByImpact}
               savedStationImpactIds={currentSavedStationImpactIds}

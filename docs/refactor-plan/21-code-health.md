@@ -20,7 +20,7 @@ visible change. There is no line-count target.
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
-| H6 | Extract the shell's layout | H4 | H6a (network switching) in progress |
+| H6 | Extract the shell's layout | H4 | H6a (network switching), H6b (desktop sidebar) in progress |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
@@ -110,6 +110,13 @@ props into more files.
   crossfade and how to `revert`. Where the switch lands and the status check
   are pure functions in `app/network-switch.ts`, with unit tests replacing the
   rail-destination source match.
+- **H6b, desktop sidebar (2026-12-17):** one `openStatusCategory` in the shell
+  serves the desktop Status overview, the phone Status sheet and Current
+  Service, which each had a copy of the routing. What an entry opens
+  (`statusCategoryTarget`), which panel the sidebar shows
+  (`desktopSidebarPanel`) and its key are pure functions in
+  `app/status-categories.ts` with unit tests. `SourceStatusPanel` replaces the
+  two identical source-status panels.
 
 ## CSS
 

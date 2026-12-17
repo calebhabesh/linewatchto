@@ -25,7 +25,8 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
-import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
+import type { StatusCategoryView } from "../app/status-categories";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -51,18 +52,6 @@ import {
 } from "../app/current-service";
 import { lineServiceNoticeCounts } from "../app/line-advisories";
 
-type StatusCategory =
-  | "line-impacts"
-  | LineNoticeView
-  | "alerts"
-  | "delays"
-  | "reduced-speed-zones"
-  | "closures"
-  | "accessibility-outages"
-  | "surface-notices"
-  | "go-bus-notices"
-  | "announcements"
-  | "trip-changes";
 
 type Props = {
   dataSource?: "backend" | "fallback";
@@ -82,7 +71,7 @@ type Props = {
     nextResumeLabel: string | null;
   };
   notice?: React.ReactNode;
-  onOpenCategory: (view: StatusCategory, lineId?: string) => void;
+  onOpenCategory: (view: StatusCategoryView, lineId?: string) => void;
   onSelectImpact?: (selection: ImpactSelection) => void;
   onSelectSurfaceNotice?: (notice: SurfaceNoticeDetail) => void;
   onNetworkChange?: (network: NetworkId) => void;

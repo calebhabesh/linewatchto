@@ -3,11 +3,11 @@ import { Info, Megaphone, Plus } from "lucide-react";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
 import { possibleImpactLabel, serviceNoticeLabel } from "../app/line-advisories";
+import type { LineNoticeView } from "../app/status-categories";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { transitLineBadgeColors } from "./TransitLineBadge";
 
-/** What a line's notice pill opens: its panel on Possible Impacts, or on Service Notices. */
-export type LineNoticeView = "line-advisories" | "line-service-notices";
+export type { LineNoticeView };
 
 function LineAdvisoryCount({ count }: { count: number }) {
   return (
