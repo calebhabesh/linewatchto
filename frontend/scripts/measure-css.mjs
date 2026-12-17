@@ -318,17 +318,27 @@ export function runMetrics(options = {}) {
       classSubstrings: 0,
       totalSelectors: 0,
       classTokensCount: 0,
+      rawColorDecls: 0,
+      distinctFontSizes: 0,
+      distinctPaddings: 0,
+      distinctBorderRadii: 0,
+      themeOnlyRules: 0,
       duplicateKeyframes: [],
       vendorAtRules: [],
     }),
   };
 
   // 4. Combined authored styles summary (graph + other component styles)
+  const authoredAst = otherAuthoredFilePaths.length > 0
+    ? analyzeCssAst(`${graphDetails.content}\n${combinedOtherCss}`)
+    : graphAst;
+
   const authored = {
     totalFiles: graphDetails.files.length + otherAuthoredFilePaths.length,
     totalLines: graphTotalLines + otherTotalLines,
     totalBytes: graphTotalBytes + otherTotalBytes,
     files: [...graphFilesBreakdown, ...otherFilesBreakdown],
+    ...authoredAst,
   };
 
   const testCount = countTestReferences(testsDir);
@@ -387,6 +397,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   console.log(`  Class substring selectors:    ${metrics.graph.classSubstrings.toLocaleString()}`);
   console.log(`  Distinct class tokens:        ~${metrics.graph.classTokensCount.toLocaleString()}`);
   console.log(`  Total selectors:              ${metrics.graph.totalSelectors.toLocaleString()}`);
+  console.log(`  Raw colour declarations:      ${metrics.graph.rawColorDecls.toLocaleString()}`);
+  console.log(`  Distinct font sizes:          ${metrics.graph.distinctFontSizes.toLocaleString()}`);
+  console.log(`  Distinct paddings:            ${metrics.graph.distinctPaddings.toLocaleString()}`);
+  console.log(`  Distinct corner radii:        ${metrics.graph.distinctBorderRadii.toLocaleString()}`);
+  console.log(`  Theme-only rules:             ${metrics.graph.themeOnlyRules.toLocaleString()}`);
 
   if (metrics.graph.duplicateKeyframes.length > 0) {
     console.log("  Duplicate keyframe names:");
@@ -404,11 +419,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   console.log(`  Component styles bytes:       ${metrics.otherAuthored.totalBytes.toLocaleString()} bytes (${(metrics.otherAuthored.totalBytes / 1024).toFixed(1)} KB)`);
   console.log(`  Component styles rules:       ${metrics.otherAuthored.rules.toLocaleString()}`);
   console.log(`  Component styles decls:       ${metrics.otherAuthored.decls.toLocaleString()}`);
+  console.log(`  Component raw colours:        ${metrics.otherAuthored.rawColorDecls.toLocaleString()}`);
+  console.log(`  Component font sizes:         ${metrics.otherAuthored.distinctFontSizes.toLocaleString()}`);
+  console.log(`  Component paddings:           ${metrics.otherAuthored.distinctPaddings.toLocaleString()}`);
+  console.log(`  Component corner radii:       ${metrics.otherAuthored.distinctBorderRadii.toLocaleString()}`);
+  console.log(`  Component theme-only rules:   ${metrics.otherAuthored.themeOnlyRules.toLocaleString()}`);
 
   console.log("\n4. All Authored CSS Summary (No Double Counting):");
   console.log(`  Total authored files:         ${metrics.authored.totalFiles.toLocaleString()}`);
   console.log(`  Total authored lines:         ${metrics.authored.totalLines.toLocaleString()}`);
   console.log(`  Total authored bytes:         ${metrics.authored.totalBytes.toLocaleString()} bytes (${(metrics.authored.totalBytes / 1024).toFixed(1)} KB)`);
+  console.log(`  Total raw colours:            ${metrics.authored.rawColorDecls.toLocaleString()}`);
+  console.log(`  Total distinct font sizes:    ${metrics.authored.distinctFontSizes.toLocaleString()}`);
+  console.log(`  Total distinct paddings:      ${metrics.authored.distinctPaddings.toLocaleString()}`);
+  console.log(`  Total distinct corner radii:  ${metrics.authored.distinctBorderRadii.toLocaleString()}`);
+  console.log(`  Total theme-only rules:       ${metrics.authored.themeOnlyRules.toLocaleString()}`);
 
   console.log("\n5. Test References:");
   console.log(`  Tests referencing globals.css: ${metrics.testsReferencingGlobals}`);
@@ -448,12 +473,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   console.log(`| Keyframe blocks | Resolved graph | ${metrics.graph.keyframes.toLocaleString()} |`);
   console.log(`| Class-substring selectors | Resolved graph | ${metrics.graph.classSubstrings.toLocaleString()} |`);
   console.log(`| Distinct class tokens | Resolved graph | ~${metrics.graph.classTokensCount.toLocaleString()} |`);
+  console.log(`| Raw colour declarations | Resolved graph | ${metrics.graph.rawColorDecls.toLocaleString()} |`);
+  console.log(`| Distinct font sizes | Resolved graph | ${metrics.graph.distinctFontSizes.toLocaleString()} |`);
+  console.log(`| Distinct paddings | Resolved graph | ${metrics.graph.distinctPaddings.toLocaleString()} |`);
+  console.log(`| Distinct corner radii | Resolved graph | ${metrics.graph.distinctBorderRadii.toLocaleString()} |`);
+  console.log(`| Theme-only rules | Resolved graph | ${metrics.graph.themeOnlyRules.toLocaleString()} |`);
   console.log(`| Other component styles files | Component styles | ${metrics.otherAuthored.fileCount.toLocaleString()} |`);
   console.log(`| Other component styles lines | Component styles | ${metrics.otherAuthored.totalLines.toLocaleString()} |`);
   console.log(`| Other component styles bytes | Component styles | ${metrics.otherAuthored.totalBytes.toLocaleString()} |`);
   console.log(`| Total authored app CSS files | All authored | ${metrics.authored.totalFiles.toLocaleString()} |`);
   console.log(`| Total authored app CSS lines | All authored | ${metrics.authored.totalLines.toLocaleString()} |`);
   console.log(`| Total authored app CSS bytes | All authored | ${metrics.authored.totalBytes.toLocaleString()} |`);
+  console.log(`| Total raw colour declarations | All authored | ${metrics.authored.rawColorDecls.toLocaleString()} |`);
+  console.log(`| Total distinct font sizes | All authored | ${metrics.authored.distinctFontSizes.toLocaleString()} |`);
+  console.log(`| Total distinct paddings | All authored | ${metrics.authored.distinctPaddings.toLocaleString()} |`);
+  console.log(`| Total distinct corner radii | All authored | ${metrics.authored.distinctBorderRadii.toLocaleString()} |`);
+  console.log(`| Total theme-only rules | All authored | ${metrics.authored.themeOnlyRules.toLocaleString()} |`);
 
   if (metrics.builtCss.status === "verified" && metrics.builtCss.largest) {
     console.log(`| Production CSS bytes | Built CSS (${metrics.builtCss.label}) | ${metrics.builtCss.largest.rawBytes.toLocaleString()} |`);

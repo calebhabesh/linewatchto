@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  analyzeCssAst,
   clearStylesheetCache,
   countClassSubstringSelectors,
   countImportantDeclarations,
@@ -30,6 +31,25 @@ const BASELINE_CEILINGS = {
   GRAPH_CLASS_SUBSTRING_SELECTORS: 15,
   GLOBALS_IMPORTANT_DECLARATIONS: 0,
   GLOBALS_CLASS_SUBSTRING_SELECTORS: 0,
+};
+
+/**
+ * CSS growth ceilings added in Plan 21 (H3), sharing AST logic with
+ * `npm --prefix frontend run metrics:css`.
+ * Counts exclude `@keyframes` and pure CSS-variable (`var(...)`) values so adopting
+ * design tokens reduces these numbers without tripping ceilings; they may only go down.
+ */
+const CSS_GROWTH_CEILINGS = {
+  GRAPH_RAW_COLOR_DECLARATIONS: 3893,
+  GRAPH_DISTINCT_FONT_SIZES: 98,
+  GRAPH_DISTINCT_PADDINGS: 275,
+  GRAPH_DISTINCT_BORDER_RADII: 35,
+  GRAPH_THEME_ONLY_RULES: 1337,
+  AUTHORED_RAW_COLOR_DECLARATIONS: 3945,
+  AUTHORED_DISTINCT_FONT_SIZES: 107,
+  AUTHORED_DISTINCT_PADDINGS: 293,
+  AUTHORED_DISTINCT_BORDER_RADII: 39,
+  AUTHORED_THEME_ONLY_RULES: 1361,
 };
 
 /**
@@ -439,6 +459,45 @@ describe("CSS architecture guardrails", () => {
         totalClassSubstrings <= BASELINE_CEILINGS.GRAPH_CLASS_SUBSTRING_SELECTORS,
         `Total authored CSS class-substring selector count (${totalClassSubstrings}) exceeded ceiling (${BASELINE_CEILINGS.GRAPH_CLASS_SUBSTRING_SELECTORS})`,
       );
+    });
+
+    it("enforces that resolved-graph raw colours, distinct sizes, and theme-only rules do not exceed H3 ceilings", () => {
+      clearStylesheetCache();
+      const ast = analyzeCssAst(readAppStylesheetGraph());
+      const checks = [
+        ["rawColorDecls", "raw colour declarations", CSS_GROWTH_CEILINGS.GRAPH_RAW_COLOR_DECLARATIONS],
+        ["distinctFontSizes", "distinct font sizes", CSS_GROWTH_CEILINGS.GRAPH_DISTINCT_FONT_SIZES],
+        ["distinctPaddings", "distinct paddings", CSS_GROWTH_CEILINGS.GRAPH_DISTINCT_PADDINGS],
+        ["distinctBorderRadii", "distinct corner radii", CSS_GROWTH_CEILINGS.GRAPH_DISTINCT_BORDER_RADII],
+        ["themeOnlyRules", "theme-only rules", CSS_GROWTH_CEILINGS.GRAPH_THEME_ONLY_RULES],
+      ];
+
+      for (const [metric, label, ceiling] of checks) {
+        assert.ok(
+          ast[metric] <= ceiling,
+          `Graph ${label} (${ast[metric]}) exceeded H3 ceiling (${ceiling}); use a token or shared component instead, or inspect with \`npm --prefix frontend run metrics:css\``,
+        );
+      }
+    });
+
+    it("enforces that total authored CSS raw colours, distinct sizes, and theme-only rules across all src/ files do not exceed H3 ceilings", () => {
+      const allCssFiles = findCssFilesInDirectory(SRC_DIR).sort();
+      const combinedCss = allCssFiles.map(file => readStylesheet(file)).join("\n");
+      const ast = analyzeCssAst(combinedCss);
+      const checks = [
+        ["rawColorDecls", "raw colour declarations", CSS_GROWTH_CEILINGS.AUTHORED_RAW_COLOR_DECLARATIONS],
+        ["distinctFontSizes", "distinct font sizes", CSS_GROWTH_CEILINGS.AUTHORED_DISTINCT_FONT_SIZES],
+        ["distinctPaddings", "distinct paddings", CSS_GROWTH_CEILINGS.AUTHORED_DISTINCT_PADDINGS],
+        ["distinctBorderRadii", "distinct corner radii", CSS_GROWTH_CEILINGS.AUTHORED_DISTINCT_BORDER_RADII],
+        ["themeOnlyRules", "theme-only rules", CSS_GROWTH_CEILINGS.AUTHORED_THEME_ONLY_RULES],
+      ];
+
+      for (const [metric, label, ceiling] of checks) {
+        assert.ok(
+          ast[metric] <= ceiling,
+          `Total authored ${label} (${ast[metric]}) exceeded H3 ceiling (${ceiling}); use a token or shared component instead, or inspect with \`npm --prefix frontend run metrics:css\``,
+        );
+      }
     });
   });
 });

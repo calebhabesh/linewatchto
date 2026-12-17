@@ -5,6 +5,287 @@ import postcss from "postcss";
 
 const DEFAULT_ENTRY_URL = new URL("../src/app/globals.css", import.meta.url);
 
+const COLOR_BEARING_PROPERTIES = new Set([
+  "color",
+  "background",
+  "background-color",
+  "background-image",
+  "border",
+  "border-color",
+  "border-top",
+  "border-right",
+  "border-bottom",
+  "border-left",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-block",
+  "border-block-start",
+  "border-block-end",
+  "border-block-color",
+  "border-block-start-color",
+  "border-block-end-color",
+  "border-inline",
+  "border-inline-start",
+  "border-inline-end",
+  "border-inline-color",
+  "border-inline-start-color",
+  "border-inline-end-color",
+  "border-image",
+  "outline",
+  "outline-color",
+  "box-shadow",
+  "text-shadow",
+  "filter",
+  "fill",
+  "stroke",
+  "text-decoration",
+  "text-decoration-color",
+  "text-emphasis",
+  "text-emphasis-color",
+  "caret-color",
+  "accent-color",
+  "scrollbar-color",
+  "column-rule",
+  "column-rule-color",
+  "stop-color",
+  "flood-color",
+  "lighting-color",
+  "mask",
+  "mask-image",
+  "-webkit-mask",
+  "-webkit-mask-image",
+  "-webkit-text-fill-color",
+  "-webkit-text-stroke",
+  "-webkit-text-stroke-color",
+]);
+
+const THEME_PAINT_PROPERTIES = new Set([
+  "color",
+  "background",
+  "background-color",
+  "background-image",
+  "border",
+  "border-color",
+  "border-top",
+  "border-right",
+  "border-bottom",
+  "border-left",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-block",
+  "border-block-start",
+  "border-block-end",
+  "border-block-color",
+  "border-block-start-color",
+  "border-block-end-color",
+  "border-inline",
+  "border-inline-start",
+  "border-inline-end",
+  "border-inline-color",
+  "border-inline-start-color",
+  "border-inline-end-color",
+  "border-image",
+  "outline",
+  "outline-color",
+  "box-shadow",
+  "text-shadow",
+  "filter",
+  "backdrop-filter",
+  "-webkit-backdrop-filter",
+  "fill",
+  "stroke",
+  "opacity",
+  "mix-blend-mode",
+  "color-scheme",
+  "caret-color",
+  "accent-color",
+  "text-decoration-color",
+  "text-emphasis-color",
+  "column-rule-color",
+  "scrollbar-color",
+  "-webkit-text-fill-color",
+  "-webkit-text-stroke-color",
+]);
+
+// Standard CSS Color 4 named colours (excluding transparent and currentColor).
+const CSS_NAMED_COLORS = new Set([
+  "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+  "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
+  "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue",
+  "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki",
+  "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon",
+  "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise",
+  "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick",
+  "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod",
+  "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo",
+  "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue",
+  "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey",
+  "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray",
+  "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta",
+  "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple",
+  "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise",
+  "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite",
+  "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod",
+  "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink",
+  "plum", "powderblue", "purple", "rebeccapurple", "red", "rosybrown", "royalblue",
+  "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver",
+  "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue",
+  "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white",
+  "whitesmoke", "yellow", "yellowgreen",
+]);
+
+const HEX_COLOR_PATTERN = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-fA-F_-])/;
+const COLOR_FUNCTION_START_PATTERN = /(?<![a-z0-9_-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/gi;
+const THEME_SELECTOR_PATTERN = /\.(?:dark|high-contrast)(?![a-zA-Z0-9_-])/;
+
+function isInsideKeyframes(node) {
+  let parent = node.parent;
+  while (parent) {
+    if (parent.type === "atrule" && /^-?(?:webkit-|moz-|o-)?keyframes$/i.test(parent.name)) {
+      return true;
+    }
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function stripCssFunctionsAndStrings(value) {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    const ch = value[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i++;
+      while (i < value.length && value[i] !== quote) {
+        if (value[i] === "\\") i++;
+        i++;
+      }
+      if (i < value.length) i++;
+      out += " ";
+      continue;
+    }
+    const prev = i > 0 ? value[i - 1] : "";
+    const isWordBoundary = !/[a-zA-Z0-9_-]/.test(prev);
+    const lower4 = value.slice(i, i + 4).toLowerCase();
+    if (isWordBoundary && (lower4 === "var(" || lower4 === "url(")) {
+      const placeholder = lower4 === "var(" ? "VAR" : "URL";
+      let depth = 1;
+      i += 4;
+      while (i < value.length && depth > 0) {
+        if (value[i] === '"' || value[i] === "'") {
+          const quote = value[i++];
+          while (i < value.length && value[i] !== quote) {
+            if (value[i] === "\\") i++;
+            i++;
+          }
+          if (i < value.length) i++;
+          continue;
+        }
+        if (value[i] === "(") depth++;
+        else if (value[i] === ")") depth--;
+        i++;
+      }
+      out += placeholder;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function extractColorFunctionArgs(value) {
+  const argsList = [];
+  COLOR_FUNCTION_START_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = COLOR_FUNCTION_START_PATTERN.exec(value)) !== null) {
+    const openIndex = match.index + match[0].length - 1;
+    let depth = 1;
+    let cursor = openIndex + 1;
+    while (cursor < value.length && depth > 0) {
+      if (value[cursor] === "(") depth++;
+      else if (value[cursor] === ")") depth--;
+      cursor++;
+    }
+    argsList.push(value.slice(openIndex + 1, depth === 0 ? cursor - 1 : cursor).trim());
+  }
+  return argsList;
+}
+
+function isTokenBackedColorArgs(args) {
+  return (
+    /^VAR(?:\s+VAR){0,2}(?:\s*[,/]\s*[^,]+)?$/i.test(args) ||
+    /^VAR\s*,\s*VAR\s*,\s*VAR(?:\s*,\s*[^,]+)?$/i.test(args) ||
+    /^from\s+VAR\b/i.test(args)
+  );
+}
+
+/**
+ * Returns true when a CSS declaration uses a raw colour value (hex, functional colour,
+ * or named colour) rather than CSS custom properties/tokens. Custom property definitions
+ * (`--*`), `var(...)` fallbacks, and token-backed channel expressions like
+ * `rgb(var(--accent-rgb) / 30%)` are excluded.
+ */
+export function declarationHasRawColor(prop, value) {
+  const normalizedProp = prop.toLowerCase();
+  if (normalizedProp.startsWith("--")) return false;
+  const cleaned = stripCssFunctionsAndStrings(value);
+  if (HEX_COLOR_PATTERN.test(cleaned)) return true;
+
+  for (const args of extractColorFunctionArgs(cleaned)) {
+    if (!isTokenBackedColorArgs(args)) return true;
+  }
+
+  if (COLOR_BEARING_PROPERTIES.has(normalizedProp)) {
+    const words = cleaned.toLowerCase().match(/(?<![a-z0-9_-])[a-z]+(?![a-z0-9_(-])/g);
+    if (words && words.some(word => CSS_NAMED_COLORS.has(word))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function isPureTokenValue(value) {
+  if (!/(?<![a-z0-9_-])var\s*\(/i.test(value)) return false;
+  const stripped = stripCssFunctionsAndStrings(value);
+  const numbers = stripped.match(/(?:\d*\.\d+|\d+)(?:[a-z%]+)?/gi);
+  if (!numbers) return true;
+  return numbers.every(token => /^0+(?:\.0+)?(?:[a-z%]+)?$/i.test(token));
+}
+
+/**
+ * Returns true when a PostCSS Rule targets `.dark` or `.high-contrast` and every
+ * direct declaration is a paint property or custom property (excluding @keyframes).
+ */
+export function isThemeOnlyRule(rule) {
+  if (isInsideKeyframes(rule)) return false;
+  if (!THEME_SELECTOR_PATTERN.test(rule.selector)) return false;
+
+  let declCount = 0;
+  let hasNestedChild = false;
+  let allPaintOrVar = true;
+
+  rule.each(child => {
+    if (child.type === "decl") {
+      declCount++;
+      const prop = child.prop.toLowerCase();
+      if (!prop.startsWith("--") && !THEME_PAINT_PROPERTIES.has(prop)) {
+        allPaintOrVar = false;
+      }
+    } else if (child.type === "rule" || child.type === "atrule") {
+      hasNestedChild = true;
+    }
+  });
+
+  return declCount > 0 && !hasNestedChild && allPaintOrVar;
+}
+
 /**
  * Normalizes a path or file:// URL to an absolute filesystem path.
  */
@@ -218,7 +499,12 @@ export function analyzeCssAst(cssContent) {
   let keyframes = 0;
   let classSubstrings = 0;
   let totalSelectors = 0;
+  let rawColorDecls = 0;
+  let themeOnlyRules = 0;
   const classTokens = new Set();
+  const distinctFontSizes = new Set();
+  const distinctPaddings = new Set();
+  const distinctBorderRadii = new Set();
   const keyframeNames = {};
   const vendorAtRules = [];
 
@@ -238,10 +524,31 @@ export function analyzeCssAst(cssContent) {
           classTokens.add(m.slice(1).replace(/\\/g, ""));
         }
       }
+      if (isThemeOnlyRule(node)) {
+        themeOnlyRules++;
+      }
     } else if (node.type === "decl") {
       decls++;
       if (node.important) {
         importants++;
+      }
+      if (!isInsideKeyframes(node)) {
+        const prop = node.prop.toLowerCase();
+        if (declarationHasRawColor(prop, node.value)) {
+          rawColorDecls++;
+        }
+        if (prop === "font-size" || prop === "padding" || prop === "border-radius") {
+          const normalizedValue = node.value.trim().replace(/\s+/g, " ");
+          if (normalizedValue && !isPureTokenValue(normalizedValue)) {
+            if (prop === "font-size") {
+              distinctFontSizes.add(normalizedValue);
+            } else if (prop === "padding") {
+              distinctPaddings.add(normalizedValue);
+            } else {
+              distinctBorderRadii.add(normalizedValue);
+            }
+          }
+        }
       }
     } else if (node.type === "atrule") {
       if (node.name === "media") {
@@ -270,6 +577,11 @@ export function analyzeCssAst(cssContent) {
     classSubstrings,
     totalSelectors,
     classTokensCount: classTokens.size,
+    rawColorDecls,
+    distinctFontSizes: distinctFontSizes.size,
+    distinctPaddings: distinctPaddings.size,
+    distinctBorderRadii: distinctBorderRadii.size,
+    themeOnlyRules,
     duplicateKeyframes,
     vendorAtRules,
   };

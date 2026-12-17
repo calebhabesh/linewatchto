@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1 done). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H3 done). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -17,7 +17,7 @@ visible change. There is no line-count target.
 | --- | --- | --- | --- |
 | H1 | Fix the nightly browser sweep | – | Done 2026-12-17 |
 | H2 | Remove the shell's duplicated panels and map | – | – |
-| H3 | Stop the CSS growing: metrics and ceilings | – | – |
+| H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 |
 | H4 | One owner for Back navigation | H2 | – |
 | H5 | Design tokens, then shared components | H3 | – |
 | H6 | Extract the shell's layout | H4 | – |
@@ -191,13 +191,22 @@ Recommended, pending the owner's agreement:
 
 ### H3: Stop the growth
 
-1. Add these counts to `npm --prefix frontend run metrics:css`: raw colours,
-   distinct font sizes, paddings and radii, and theme-only rules.
-2. Add ceilings for them to
-   [css-architecture-guardrails](../../frontend/tests/css-architecture-guardrails.test.mjs),
-   beside the `!important` one. They only go down.
-3. Add one line to `frontend/AGENTS.md`: use a token or shared component before
-   adding a colour, size or control.
+Done 2026-12-17.
+
+1. Extended [stylesheet-graph.mjs](../../frontend/scripts/stylesheet-graph.mjs)
+   and `npm --prefix frontend run metrics:css`
+   ([measure-css.mjs](../../frontend/scripts/measure-css.mjs)) to report raw
+   colour declarations, distinct non-token font sizes, paddings and corner
+   radii, and theme-only rules across both the resolved graph and all authored
+   CSS (excluding `@keyframes` and pure `var(...)` token values so H5 token
+   adoption never trips ceilings).
+2. Added `<=` ceilings (`CSS_GROWTH_CEILINGS`) to
+   [css-architecture-guardrails](../../frontend/tests/css-architecture-guardrails.test.mjs)
+   reusing `analyzeCssAst()`: resolved graph `3,893` / `98` / `275` / `35` /
+   `1,337`; all authored `3,945` / `107` / `293` / `39` / `1,361`. They only go
+   down.
+3. Added the token/shared-component rule to
+   [frontend/AGENTS.md](../../frontend/AGENTS.md).
 
 This changes nothing on screen, and the rest is not worth doing without it.
 
