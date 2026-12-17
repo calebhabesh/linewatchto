@@ -23,8 +23,9 @@ class MetrolinxIngestionServiceTest {
     private final RegionalTripChangeService tripChangeService = mock(RegionalTripChangeService.class);
     private final DashboardCacheService cache = mock(DashboardCacheService.class);
     private final RegionalAlertExtractionService extractionService = mock(RegionalAlertExtractionService.class);
+    private final RegionalSourcePresence presence = mock(RegionalSourcePresence.class);
     private final MetrolinxIngestionService service = new MetrolinxIngestionService(
-        client, normalizer, applicationService, runService, tripChangeService, cache, extractionService
+        client, normalizer, applicationService, runService, tripChangeService, cache, extractionService, presence
     );
 
     @Test
@@ -34,19 +35,23 @@ class MetrolinxIngestionServiceTest {
         List<RegionalAlertClassification> refined = List.of(mock(RegionalAlertClassification.class));
         when(runService.start()).thenReturn(7L);
         when(client.fetchAlerts()).thenReturn(feed);
-        when(normalizer.classify(feed)).thenReturn(deterministic);
+        // Stand-ins for missing copies join the polled records before anything is classified; only the polled
+        // feed's records are stored as seen.
+        MetrolinxFeed present = new MetrolinxFeed(feed.sourceUpdatedAt(), List.of(new MetrolinxFetchedRecord(
+            MetrolinxSourceSystem.GO_GTFS_ALERTS, "536649", "{}")), Map.of());
+        when(presence.assemble(any(), any())).thenReturn(new RegionalSourcePresence.Assembled(present, deterministic, List.of()));
         // Events that the readings made alike are folded again before anything is stored.
         List<RegionalAlertClassification> settled = List.of(mock(RegionalAlertClassification.class));
         when(extractionService.refine(deterministic)).thenReturn(refined);
-        when(normalizer.settle(feed, refined)).thenReturn(settled);
-        when(normalizer.normalize(feed, settled)).thenReturn(List.of());
+        when(normalizer.settle(present, refined)).thenReturn(settled);
+        when(normalizer.normalize(present, settled)).thenReturn(List.of());
         when(applicationService.apply(feed, List.of(), settled)).thenReturn(new FeedApplicationCounts(0, 0, 0, 0));
 
         service.ingestNow();
 
         verify(extractionService).observe(deterministic);
         verify(extractionService).readNew(deterministic);
-        verify(normalizer).normalize(feed, settled);
+        verify(normalizer).normalize(present, settled);
         verify(applicationService).apply(feed, List.of(), settled);
         verify(runService).succeed(7L, new FeedApplicationCounts(0, 0, 0, 0), feed);
     }
@@ -64,7 +69,7 @@ class MetrolinxIngestionServiceTest {
         IllegalStateException failure = new IllegalStateException("database unavailable");
         when(runService.start()).thenReturn(42L);
         when(client.fetchAlerts()).thenReturn(feed);
-        when(normalizer.classify(feed)).thenThrow(failure);
+        when(presence.assemble(any(), any())).thenThrow(failure);
 
         assertThatThrownBy(service::ingestNow).isSameAs(failure);
 

@@ -24,7 +24,7 @@ Read first: [backend/AGENTS.md](../../backend/AGENTS.md), the
 | G0 | History replay harness and Dec 15 graded cases | Done 2026-12-16 (branch `plan-20-g0-history-replay`, not pushed) |
 | G1 | Stored kind tells planned from unplanned; reliability counts what was shown | Built 2026-12-16 (branch `plan-20-g1-stored-kind`, on G0, not pushed); staging with the stack |
 | G2 | Production repair: history rows, snapshots, reliability rebuild | After the stack is live (needs owner approval) |
-| G3 | Presence: an event lasts while any copy is listed, with a short hold | Not started |
+| G3 | Presence: an event lasts while any copy is listed, with a short hold | Built 2026-12-16 (branch `plan-20-g3-presence`, on G1, not pushed); staging with the stack |
 | G4 | Placement: a reading never narrows a place the words do not bound | Not started |
 | G5 | Docs, health, close | Not started |
 
@@ -277,6 +277,39 @@ review the list with the owner, change in one transaction, rebuild, verify.
 
 Acceptance: the replay diff shows only fewer flaps and endings at most 5
 minutes later. Rehearse on staging, then get owner approval.
+
+Result (2026-12-16, built, not yet on staging):
+- `RegionalSourcePresence` runs before classification (`MetrolinxIngestionService`). A record one feed
+  drops stands in with its last payload while another feed lists the same notice number (`copy-listed`).
+  An event with none of its records listed is held until its newest record was seen 5 minutes ago
+  (`hold`), unless it or a listed notice on its lines classifies as a resolution. A stand-in that
+  classification puts outside an event with a listed record is dropped and the feed is classified again.
+  Health lists each stand-in in `heldRecords`.
+- Copies are narrower than decision 4's "records sharing `canonical_event_id`". The stored column holds
+  the consolidated event, so it also joins republications and folded notices. The first replay used it
+  and kept withdrawn notices standing in for weeks beside the later notice folded with them. On Sept. 26
+  that drew a withdrawn Stouffville line notice's 5 sections for two days beside the station list that
+  Metrolinx still listed. So only the same notice in another feed stands in; the hold still covers the
+  whole event.
+- No migration. `active` still means listed in the last complete poll. When the poll is applied,
+  unlisted records that are not standing in lose their `canonical_event_id`
+  (`RegionalAlertStore.releaseAbsentCopies`), and readers count a record present when it is active or
+  its event has a record active or seen within the hold (`RegionalAlertStore.PRESENT`: trip-cancellation
+  notices and replacement-skipped stations). `findActiveAlerts` no longer drops a stand-in's
+  classification fields.
+- Tests: `RegionalSourcePresenceIntegrationTest` covers the four poll sequences against the test
+  database, and `RegionalSourcePresenceTest` checks that a withdrawn republication never stands in.
+- Replay against G1 (outputs `g3.jsonl` and `g3.md`, kept beside G1's for G4):
+  - In `both` mode, 50 alerts end one 30-minute tick later (the hold). 17 single-tick flaps are gone,
+    such as a GTFS-RT copy's posted period drawing a suspension after the stated window ended (Dec. 14
+    Kitchener) and `-timing-unknown` advisories on an incident's last tick. 2 ID switches between
+    republications come one tick later. No kind, place or window changes.
+  - Tick states that differ from `both` fall from 19,344 to 17 in `gtfs-missing` and from 28,537 to 27
+    in `service-missing`. The rest are ticks where only the dropped feed had the notice yet.
+  - The Dec. 15 Kitchener `-timing-unknown` flaps are gone. The Stouffville day-of copies go-534032 and
+    go-534033 now fold into the announced closure go-533127 in `service-missing`, as with both feeds.
+- Not covered: Service Notices, Accessibility Outages and Alert History's notice records still read
+  `active`, so a notice whose every copy drops for one poll leaves those lists for that poll.
 
 ## G4 — Placement the words bound
 

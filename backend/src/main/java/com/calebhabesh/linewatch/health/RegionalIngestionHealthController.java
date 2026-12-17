@@ -12,6 +12,7 @@ import com.calebhabesh.linewatch.regional.RegionalAlertStore;
 import com.calebhabesh.linewatch.regional.RegionalIngestionFreshness;
 import com.calebhabesh.linewatch.regional.RegionalIngestionRunStore;
 import com.calebhabesh.linewatch.regional.RegionalPlannedWorkLinks;
+import com.calebhabesh.linewatch.regional.RegionalSourcePresence;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -39,6 +40,7 @@ public class RegionalIngestionHealthController {
     private final RegionalAlertStore alertStore;
     private final RegionalAlertExtractionService extractionService;
     private final NoticeHistoryRecorder noticeHistory;
+    private final RegionalSourcePresence presence;
 
     public RegionalIngestionHealthController(
         MetrolinxProperties properties,
@@ -58,7 +60,7 @@ public class RegionalIngestionHealthController {
         MetrolinxAlertNormalizer normalizer,
         RegionalAlertStore alertStore
     ) {
-        this(properties, runStore, freshness, availabilityService, normalizer, alertStore, null, null);
+        this(properties, runStore, freshness, availabilityService, normalizer, alertStore, null, null, null);
     }
 
     @Autowired
@@ -70,8 +72,10 @@ public class RegionalIngestionHealthController {
         MetrolinxAlertNormalizer normalizer,
         RegionalAlertStore alertStore,
         RegionalAlertExtractionService extractionService,
-        NoticeHistoryRecorder noticeHistory
+        NoticeHistoryRecorder noticeHistory,
+        RegionalSourcePresence presence
     ) {
+        this.presence = presence;
         this.extractionService = extractionService;
         this.noticeHistory = noticeHistory;
         this.properties = properties;
@@ -118,7 +122,8 @@ public class RegionalIngestionHealthController {
                 : RegionalPlannedWorkLinks.review(alertStore.findActiveAlerts()),
             extractionService == null ? List.of() : extractionService.overruledReadings(),
             extractionService == null ? null : extractionService.readingSummary(),
-            noticeHistory == null ? List.of() : noticeHistory.repeatedNotices(RegionalNoticeHistory.NETWORK)
+            noticeHistory == null ? List.of() : noticeHistory.repeatedNotices(RegionalNoticeHistory.NETWORK),
+            presence == null ? List.of() : presence.heldRecords()
         );
     }
 
@@ -187,7 +192,9 @@ public class RegionalIngestionHealthController {
         /** How the latest poll used model readings, and every reading-vs-classifier disagreement; for review. */
         RegionalAlertExtractionService.ReadingSummary modelReadings,
         /** Notices the GO/UP panel listed more than once in the latest poll; for review. */
-        List<RepeatedNotice> repeatedNotices
+        List<RepeatedNotice> repeatedNotices,
+        /** Unlisted records the latest poll kept: another feed lists their notice, or nothing of their event was listed for under 5 minutes. */
+        List<RegionalSourcePresence.HeldRecord> heldRecords
     ) {}
 
     public record CollectionHealth(

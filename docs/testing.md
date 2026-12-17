@@ -186,7 +186,8 @@ since stored readings are keyed by model and prompt version.
 A change to how GO/UP notices are classified, read, placed or projected is judged
 against production's notice history, not one good example. `RegionalHistoryReplayTest`
 (opt-in, never in CI) replays exported `metrolinx_alert_source_records` and stored
-readings every 30 minutes, with both feeds and with each feed missing, and writes
+readings every 30 minutes through presence (missing copies standing in, as in
+production), with both feeds and with each feed missing, and writes
 `backend/target/regional-replay/<label>.jsonl` and `.md`: each alert's stored kind,
 what riders were shown, its place and window, and the rule that decided each. Run
 it at `main` and with the change (`-Dregional.replay.baseline=<main run>.jsonl`), in a

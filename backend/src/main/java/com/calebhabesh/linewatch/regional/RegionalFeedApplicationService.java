@@ -40,6 +40,11 @@ public class RegionalFeedApplicationService {
         return apply(feed, alerts, List.of());
     }
 
+    /**
+     * Stores one poll. {@code feed} is what the poll listed: only its records are marked seen and active.
+     * {@code alerts} and {@code classifications} come from that feed with its stand-ins
+     * ({@link RegionalSourcePresence}), so an event a missing copy keeps stays active.
+     */
     @Transactional
     public FeedApplicationCounts apply(
         MetrolinxFeed feed,
@@ -97,12 +102,20 @@ public class RegionalFeedApplicationService {
                 store.deactivateMissingAlerts(sourceSystem, activeAlertIds, now);
             }
         }
+        // Copies standing in for an unlisted record (RegionalSourcePresence) stay in their event; any other
+        // unlisted record leaves it, so readers no longer count it present.
+        store.releaseAbsentCopies(classifications.stream()
+            .flatMap(classification -> classification.sources().stream())
+            .map(RegionalAlertClassification.SourceReference::key)
+            .collect(Collectors.toSet()));
 
         // Alert History records the Service Notices the panel now lists; its failures never fail the run.
         noticeHistory.record(feed.completeSources(), now);
 
+        Set<String> listed = feed.records().stream().map(RegionalSourcePresence::key).collect(Collectors.toSet());
         long normalizedSourceCount = alerts.stream()
             .map(alert -> alert.sourceSystem() + ":" + alert.sourceId())
+            .filter(listed::contains)
             .distinct()
             .count();
         return new FeedApplicationCounts(
