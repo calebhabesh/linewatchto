@@ -1,14 +1,14 @@
 "use client";
 
-import { startTransition, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import type { ComponentProps, CSSProperties, Dispatch, KeyboardEvent, SetStateAction } from "react";
-import { flushSync } from "react-dom";
 import { preloadablePanel } from "./preloadable-panel";
 import Image from "next/image";
 import { DynamicBackground } from "./DynamicBackground";
-import { startMapSurfaceTransition, type MapFadeController } from "../app/map-surface-transition";
+import { networkSwitchAnnouncement, verifyNetworkStatus, viewAfterNetworkSwitch } from "../app/network-switch";
 import { shellViewportOffsetTop } from "../app/visual-viewport-offset";
-import { NetworkMap, prepareNetworkMap } from "./NetworkMap";
+import { NetworkMap } from "./NetworkMap";
+import { useNetworkMapSwitch } from "../hooks/useNetworkMapSwitch";
 import { resolveSelectionAttentionAnchor, type SelectionAttentionAnchor } from "../app/selection-attention-key";
 import { NetworkSelector, NetworkSwitchContext } from "./NetworkSelector";
 import SquishSwitch from "./SquishSwitch";
@@ -94,7 +94,7 @@ import { useSavedStations } from "../hooks/useSavedStations";
 import { useTtcStationDetail } from "../hooks/useTtcStationDetail";
 import { useNetworkServiceFeeds } from "../hooks/useNetworkServiceFeeds";
 import { useTorontoClock } from "../hooks/useTorontoClock";
-import { MOBILE_PERFORMANCE_QUERY, MOBILE_VIEWPORT_QUERY, useMobilePerformanceMode } from "../hooks/useMobilePerformanceMode";
+import { MOBILE_VIEWPORT_QUERY, useMobilePerformanceMode } from "../hooks/useMobilePerformanceMode";
 import { usePushNotificationSettings } from "../hooks/usePushNotificationSettings";
 import { Accessibility, Activity, X, Train, Layers, AlertTriangle, Bookmark, MapPin, Navigation, BarChart3, Search, UserRound, Sun, Moon, History, FileText, Megaphone, Loader2 } from "lucide-react";
 import { readBusLayerPreference, writeBusLayerPreference } from "../app/geographic-bus-catalog";
@@ -302,29 +302,6 @@ export function LineWatchShell({
     offlineShell,
   });
 
-  const networkTransitionTargetRef = useRef<NetworkId | null>(null);
-  const networkMapTransitionRef = useRef<ReturnType<typeof startMapSurfaceTransition> | null>(null);
-  const networkMapSurfaceRef = useRef<HTMLElement | null>(null);
-  const geographicFadeRef = useRef<MapFadeController | null>(null);
-  const preparedMapReadyRef = useRef<{ network: NetworkId; resolve: () => void } | null>(null);
-  const [warmingNetwork, setWarmingNetwork] = useState<NetworkId | null>(null);
-  const [preparingNetwork, setPreparingNetwork] = useState<NetworkId | null>(null);
-  const [networkSwitchTarget, setNetworkSwitchTarget] = useState<NetworkId | null>(null);
-  const [networkSwitchError, setNetworkSwitchError] = useState<NetworkId | null>(null);
-
-  const cancelNetworkTransition = useCallback(() => {
-    networkMapTransitionRef.current?.cancel();
-    networkMapTransitionRef.current = null;
-    networkTransitionTargetRef.current = null;
-    preparedMapReadyRef.current = null;
-    setPreparingNetwork(null);
-    setNetworkSwitchTarget(null);
-  }, []);
-
-  useEffect(() => () => {
-    networkMapTransitionRef.current?.cancel();
-  }, []);
-
   const {
     generatedAt,
     activeAlerts,
@@ -381,18 +358,31 @@ export function LineWatchShell({
   const [mapViewPreference, setMapViewPreference] = useState<MapViewPreference>(initialVisualPreferences.mapView ?? "diagram");
   const [visualPreferencesReady, setVisualPreferencesReady] = useState(false);
   const mobilePerformanceMode = useMobilePerformanceMode();
-  const isFirstMountRef = useRef(true);
-  useEffect(() => {
-    if (isFirstMountRef.current) {
-      isFirstMountRef.current = false;
-      return;
-    }
-    cancelNetworkTransition();
-  }, [mapViewPreference, isDark, highContrast, reducedMotion, cancelNetworkTransition]);
   // Saved opens the section used last; My Commutes, the primary one, until there is one.
   const lastSavedViewRef = useRef<"my-stations" | "commutes">("commutes");
 
   const [initialMapReady, setInitialMapReady] = useState(false);
+  const {
+    surfaceRef: networkMapSurfaceRef,
+    geographicFadeRef,
+    warmingNetwork,
+    preparingNetwork,
+    target: networkSwitchTarget,
+    error: networkSwitchError,
+    switchNetwork,
+    cancel: cancelNetworkTransition,
+    isSwitching: isNetworkSwitching,
+    mapReady: networkMapReady,
+    preparedMapReady,
+  } = useNetworkMapSwitch({
+    selectedNetwork,
+    mapView: mapViewPreference,
+    isDark,
+    highContrast,
+    reducedMotion,
+    mobilePerformanceMode,
+    initialMapReady,
+  });
   // The schedule manifest names the Map View's route and search files (plan 16); read it at once,
   // so the first layer does not wait an extra round trip for it.
   useEffect(() => {
@@ -403,60 +393,6 @@ export function LineWatchShell({
     if (!initialMapReady) return;
     return prefetchSurfaceSearchIndexes(selectedNetwork);
   }, [initialMapReady, selectedNetwork]);
-  useEffect(() => {
-    if (!initialMapReady) return;
-    // Cache resources first. On phones, prepare only the static diagram and
-    // wait for a gap in gestures before mounting it; live overlays stay deferred.
-    const mobile = window.matchMedia(MOBILE_PERFORMANCE_QUERY).matches;
-    let cancelled = false;
-    let resourcesReady = false;
-    let mounted = false;
-    let mountCallback: number | null = null;
-    const network = selectedNetwork === "ttc" ? "regional" : "ttc";
-    const surface = networkMapSurfaceRef.current;
-    const mountOtherNetwork = () => {
-      mountCallback = null;
-      if (cancelled || mounted || surface?.querySelector('[data-map-gesture-active="true"]')) return;
-      mounted = true;
-      startTransition(() => setWarmingNetwork(network));
-    };
-    const scheduleMount = () => {
-      if (cancelled || mounted || !resourcesReady || mountCallback !== null
-        || surface?.querySelector('[data-map-gesture-active="true"]')) return;
-      mountCallback = typeof window.requestIdleCallback === "function"
-        ? window.requestIdleCallback(mountOtherNetwork)
-        : window.setTimeout(mountOtherNetwork, 100);
-    };
-    const gestureObserver = mobile ? new MutationObserver(scheduleMount) : null;
-    if (gestureObserver && surface) gestureObserver.observe(surface, {
-      subtree: true, attributes: true, attributeFilter: ["data-map-gesture-active"],
-    });
-    // Prepare the other network once the current map is usable and the browser is idle.
-    const warmOtherNetwork = () => {
-      const theme = highContrast ? "high-contrast" : isDark ? "dark" : "light";
-      const density = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches ? "mobile" : "balanced";
-      void prepareNetworkMap(network, mapViewPreference, theme, density).then(() => {
-        if (cancelled || mapViewPreference !== "diagram") return;
-        resourcesReady = true;
-        if (mobile) scheduleMount();
-        else mountOtherNetwork();
-      }, () => undefined);
-    };
-    const idleCallback = typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(warmOtherNetwork, { timeout: 300 }) : null;
-    const timer = idleCallback === null ? window.setTimeout(warmOtherNetwork, 100) : null;
-    return () => {
-      cancelled = true;
-      gestureObserver?.disconnect();
-      if (mountCallback !== null) {
-        if (typeof window.requestIdleCallback === "function") window.cancelIdleCallback(mountCallback);
-        else window.clearTimeout(mountCallback);
-      }
-      if (idleCallback !== null) window.cancelIdleCallback(idleCallback);
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }, [initialMapReady, selectedNetwork, highContrast, isDark, mapViewPreference, mobilePerformanceMode]);
-
   useEffect(() => {
     if (!initialMapReady) return;
     const idleCallback = typeof window.requestIdleCallback === "function"
@@ -1164,9 +1100,9 @@ export function LineWatchShell({
   // While a network switch runs, the outgoing map is still the active one, so
   // a Center or zoom press would move the map the rider is leaving.
   const sendMapCameraCommand = useCallback((send: Dispatch<SetStateAction<number>>) => {
-    if (networkTransitionTargetRef.current) return;
+    if (isNetworkSwitching()) return;
     send((prev) => prev + 1);
-  }, []);
+  }, [isNetworkSwitching]);
 
   // Start with the map available overnight; the closed notice opens details on demand.
   const [closedMapPeek, setClosedMapPeek] = useState(true);
@@ -1971,147 +1907,47 @@ export function LineWatchShell({
     handleNetworkChange(network);
   };
 
-  const handleNetworkChange = (network: NetworkId) => {
-    if (network === networkTransitionTargetRef.current) return;
-    cancelNetworkTransition();
-    setNetworkSwitchError(null);
-    if (network === selectedNetwork) return;
-    const previousNetwork = selectedNetwork;
-    networkTransitionTargetRef.current = network;
-    setNetworkSwitchTarget(network);
+  const applyNetworkChange = (network: NetworkId) => {
+    const pendingStationSelection = crossNetworkStationSelectionRef.current?.networkId === network
+      ? crossNetworkStationSelectionRef.current
+      : null;
+    crossNetworkStationSelectionRef.current = null;
+    const openedPendingSurface = surfaceNav.applyNetworkChange(network);
+    setClosedScreenAcknowledged(true);
+    setClosedMapPeek(true);
+    setIsClosedScreenExiting(false);
+    setSelectedNetwork(network);
+    setSelection(null);
+    // A cross-network commute stays on view: this network's map shows its own part.
+    const carriedCommutePreview = commutePreviewOnNetwork(commutePathPreviewRef.current, network);
+    commutePathPreviewRef.current = carriedCommutePreview;
+    setCommutePathPreview(carriedCommutePreview);
+    setSelectedStationId(pendingStationSelection?.stationId ?? null);
+    setVisibleStationResult(null);
+    setStationSearchQuery("");
+    if (!isMobile) announceDesktop(networkSwitchAnnouncement(network));
+    const nextView = viewAfterNetworkSwitch({ isMobile, activeView, openedPendingSurface });
+    if (nextView !== "keep") setActiveView(nextView);
+    setMapPresentationMode("standard");
+    setMobileInspectorDetent(pendingStationSelection ? "details-focus" : "map-focus");
+  };
 
-    const applyNetworkChange = () => {
-      const pendingStationSelection = crossNetworkStationSelectionRef.current?.networkId === network
-        ? crossNetworkStationSelectionRef.current
-        : null;
-      crossNetworkStationSelectionRef.current = null;
-      const openedPendingSurface = surfaceNav.applyNetworkChange(network);
-      setClosedScreenAcknowledged(true);
-      setClosedMapPeek(true);
-      setIsClosedScreenExiting(false);
-      setSelectedNetwork(network);
-      setPreparingNetwork(null);
-      setSelection(null);
-      // A cross-network commute stays on view: this network's map shows its own part.
-      const carriedCommutePreview = commutePreviewOnNetwork(commutePathPreviewRef.current, network);
-      commutePathPreviewRef.current = carriedCommutePreview;
-      setCommutePathPreview(carriedCommutePreview);
-      setSelectedStationId(pendingStationSelection?.stationId ?? null);
-      setVisibleStationResult(null);
-      setStationSearchQuery("");
-      if (!isMobile) {
-        announceDesktop(
-          network === "regional"
-            ? "Switched to GO Transit and UP Express network"
-            : "Switched to TTC Subway and LRT network",
-        );
-        if (
-          activeView === "search" ||
-          activeView === "my-stations" ||
-          activeView === "commutes" ||
-          activeView === "more"
-        ) {
-          // Keep active top-level rail section
-        } else if (openedPendingSurface) {
-          // A stop or route from search opens over the Map View.
-          setActiveView("map");
-        } else {
-          setActiveView("status");
-        }
-      } else {
-        setActiveView("map");
-      }
-      setMapPresentationMode("standard");
-      setMobileInspectorDetent(pendingStationSelection ? "details-focus" : "map-focus");
-    };
-    const surface = networkMapSurfaceRef.current;
-    if (!surface) {
-      applyNetworkChange();
-      networkTransitionTargetRef.current = null;
-      setNetworkSwitchTarget(null);
-      return;
-    }
-    let applied = false;
-    const geographic = mapViewPreference === "geographic";
-    const transition = startMapSurfaceTransition(surface, {
-      reducedMotion,
-      waitForReady: geographic,
-      fade: geographic ? {
-        fade: (...args) => geographicFadeRef.current?.fade(...args) ?? Promise.resolve(),
-        reset: () => geographicFadeRef.current?.reset(),
-      } : undefined,
-      prepare: async signal => {
-        // Verify the destination while its map is being prepared. A slow or
-        // unavailable source still switches with honest unknown-status ribs.
-        const statusReady = new Promise<void>(resolve => {
-          // A known unavailable source remains explicitly unknown while its
-          // retry runs; it should not hold up every return to a prepared map.
-          if (isRetryingDashboard(dashboardRequestStates[network])) {
-            void fetchDashboard(network);
-            resolve();
-            return;
-          }
-          const checkedAt = verifiedAt[network];
-          if (sessionVerified[network] && checkedAt !== null
-            && Date.now() - checkedAt < dashboardRefreshIntervalMs()) {
-            resolve();
-            return;
-          }
-          const timer = window.setTimeout(resolve, 400);
-          void fetchDashboard(network).finally(() => {
-            window.clearTimeout(timer);
-            resolve();
-          });
+  const handleNetworkChange = (network: NetworkId) => {
+    const previousNetwork = selectedNetwork;
+    switchNetwork(network, {
+      density: mobileMapPerformanceMode ? "mobile" : "balanced",
+      verifyStatus: () => {
+        const checkedAt = verifiedAt[network];
+        return verifyNetworkStatus({
+          retrying: isRetryingDashboard(dashboardRequestStates[network]),
+          fresh: sessionVerified[network] && checkedAt !== null
+            && Date.now() - checkedAt < dashboardRefreshIntervalMs(),
+          fetch: () => fetchDashboard(network),
         });
-        const theme = highContrast ? "high-contrast" : isDark ? "dark" : "light";
-        const density = mobileMapPerformanceMode ? "mobile" : "balanced";
-        if (!geographic && surface.querySelector(
-          `.network-diagram-layer[data-network-map-layer="${network}"][data-map-ready="true"][data-map-variant="${theme}:${density}"] .map-stage[data-raster-map-ready="true"]`,
-        )) {
-          await statusReady;
-          return;
-        }
-        await prepareNetworkMap(network, mapViewPreference, theme, density);
-        if (signal.aborted) throw signal.reason;
-        if (!geographic) {
-          await new Promise<void>((resolve, reject) => {
-            const fallbackTimer = window.setTimeout(() => {
-              signal.removeEventListener("abort", abort);
-              resolve();
-            }, 400);
-            const abort = () => {
-              window.clearTimeout(fallbackTimer);
-              signal.removeEventListener("abort", abort);
-              reject(signal.reason);
-            };
-            signal.addEventListener("abort", abort, { once: true });
-            preparedMapReadyRef.current = { network, resolve: () => {
-              window.clearTimeout(fallbackTimer);
-              signal.removeEventListener("abort", abort);
-              resolve();
-            } };
-            setPreparingNetwork(network);
-          });
-        }
-        await statusReady;
       },
-      update: () => {
-        applied = true;
-        flushSync(applyNetworkChange);
-      },
+      apply: () => applyNetworkChange(network),
+      revert: () => setSelectedNetwork(previousNetwork),
     });
-    networkMapTransitionRef.current = transition;
-    const finish = (failed: boolean) => {
-      if (networkMapTransitionRef.current !== transition) return;
-      if (failed && applied) setSelectedNetwork(previousNetwork);
-      networkMapTransitionRef.current = null;
-      networkTransitionTargetRef.current = null;
-      preparedMapReadyRef.current = null;
-      setPreparingNetwork(null);
-      setNetworkSwitchTarget(null);
-      if (failed) setNetworkSwitchError(network);
-    };
-    void transition.finished.then(() => finish(false), () => finish(true));
   };
 
   const handleDefaultNetworkChange = (network: NetworkId) => {
@@ -3553,10 +3389,8 @@ export function LineWatchShell({
 
   const handleMapReady = useCallback(() => {
     setInitialMapReady(true);
-    if (networkTransitionTargetRef.current === selectedNetwork) {
-      networkMapTransitionRef.current?.mapReady();
-    }
-  }, [selectedNetwork]);
+    networkMapReady();
+  }, [networkMapReady]);
   const shellViewportStyle = {
     height: rotatedMapMode && rotatedMapViewportFrame
       ? `${rotatedMapViewportFrame.height}px`
@@ -3580,7 +3414,7 @@ export function LineWatchShell({
       diagramData={{ ttc: ttcData, regional: regionalData }}
       diagramStations={stationCatalogs}
       warmingNetwork={warmingNetwork}
-      onPreparedMapReady={() => preparedMapReadyRef.current?.resolve()}
+      onPreparedMapReady={preparedMapReady}
       geographicFadeRef={geographicFadeRef}
       isMapActive={!isMobile ? !showClosedScreen : activeView === "map" && !isClosingSearch}
       animateInitialEntrance={false}

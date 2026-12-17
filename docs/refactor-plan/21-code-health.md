@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H4, H9 done; H5a done; H5c started). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H9 done; H5 and H6 in progress). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -19,8 +19,8 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c started (line advisory pill) |
-| H6 | Extract the shell's layout | H4 | – |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
+| H6 | Extract the shell's layout | H4 | H6a (network switching) in progress |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
@@ -101,6 +101,15 @@ Extract the desktop sidebar (`renderDesktopSidebarContent`, 230 lines),
 `renderPanelContent` (378 lines), the mobile top bar, and network switching
 (`handleNetworkChange`, 146 lines). Done earlier, this only moves the same 50
 props into more files.
+
+- **H6a, network switching (2026-12-17):** `useNetworkMapSwitch` owns the map
+  surface, the switch's progress (target, preparing map, error, retry) and the
+  idle warm-up of the other network's map, and cancels a switch when the map
+  view, theme or motion changes. The shell passes each switch one request:
+  the destination's density, how to check its status, what to `apply` at the
+  crossfade and how to `revert`. Where the switch lands and the status check
+  are pure functions in `app/network-switch.ts`, with unit tests replacing the
+  rail-destination source match.
 
 ## CSS
 

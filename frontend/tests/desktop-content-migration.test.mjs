@@ -94,9 +94,6 @@ describe("desktop content and navigation migration (Session 2)", () => {
       assert.match(shellSource, /searchOriginRef\.current/);
     });
 
-    it("preserves top-level rail destination on network switch", () => {
-      assert.match(shellSource, /if \(!isMobile\) \{[\s\S]*?activeView === "search" \|\|[\s\S]*?activeView === "my-stations" \|\|[\s\S]*?activeView === "commutes" \|\|[\s\S]*?activeView === "more"[\s\S]*?setActiveView\("status"\)/);
-    });
   });
 
   describe("stylesheet retirement of legacy desktop floating chrome", () => {
