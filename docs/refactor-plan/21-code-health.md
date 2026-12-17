@@ -129,7 +129,7 @@ props into more files.
   remounts). The sign-in props stay written out:
   `account-ui-source.test.mjs` counts the four surfaces that get Google.
 
-`LineWatchShell.tsx` went from 4,327 lines after H4 to about 4,010.
+`LineWatchShell.tsx` went from 4,327 lines after H4 to 4,037.
 
 ## CSS
 
