@@ -19,6 +19,13 @@ import { readShellSource } from "./helpers/shell-source.mjs";
 import { readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mjs";
 
 const shellSource = readShellSource();
+/** What a network switch runs: the shell's switch handlers and the switch hook (useNetworkMapSwitch). */
+function networkSwitchSource() {
+  const handlers = [/const applyNetworkChange = \(network: NetworkId\) => \{([\s\S]*?)\n  \};/, /const handleNetworkChange = \(network: NetworkId\) => \{([\s\S]*?)\n  \};/]
+    .map((pattern) => shellSource.match(pattern)?.[1] ?? "");
+  for (const body of handlers) assert.ok(body.length > 0, "the shell's network switch handlers are where these checks expect them");
+  return [...handlers, readFileSync(new URL("../src/hooks/useNetworkMapSwitch.ts", import.meta.url), "utf8")].join("\n");
+}
 const networkSelectorSource = readFileSync(new URL("../src/components/NetworkSelector.tsx", import.meta.url), "utf8");
 const defaultMapModeSource = readFileSync(new URL("../src/components/DefaultMapModeControl.tsx", import.meta.url), "utf8");
 const mobileMoreSource = readFileSync(new URL("../src/components/MobileMoreSheet.tsx", import.meta.url), "utf8");
@@ -182,9 +189,7 @@ describe("network-scoped regional dashboard", () => {
   });
 
   it("switches map implementations without replaying a map camera entrance", () => {
-    const networkChangeBody = shellSource.match(
-      /const handleNetworkChange = \(network: NetworkId\) => \{([\s\S]*?)\n  \};/,
-    )?.[1] ?? "";
+    const networkChangeBody = networkSwitchSource();
 
     assert.doesNotMatch(networkChangeBody, /setMapLayoutSignal/);
     assert.doesNotMatch(networkChangeBody, /setMapEntranceSignal/);
@@ -235,9 +240,7 @@ describe("network-scoped regional dashboard", () => {
   });
 
   it("keeps an acknowledged overnight screen dismissed across network swaps", () => {
-    const networkChangeBody = shellSource.match(
-      /const handleNetworkChange = \(network: NetworkId\) => \{([\s\S]*?)\n  \};/,
-    )?.[1] ?? "";
+    const networkChangeBody = networkSwitchSource();
 
     assert.doesNotMatch(networkChangeBody, /setClosedMapPeek\(false\)/);
     assert.match(shellSource, /closedScreenAcknowledged/);
