@@ -115,12 +115,12 @@ describe("alert history timeline UI", () => {
   });
 
   it("uses the site-wide alert palette for history type badges", () => {
-    assert.match(cssSource, /\.alert-history-type-delay\s*\{[^}]*rgba\(254, 236, 65,[^}]*#a16207;/s);
+    assert.match(cssSource, /\.alert-history-type-delay\s*\{[^}]*var\(--status-delay-soft\)[^}]*#a16207;/s);
     assert.match(cssSource, /\.dark \.alert-history-type-delay\s*\{[^}]*#FEEC41;/s);
     assert.match(cssSource, /\.high-contrast \.alert-history-type-delay\s*\{[^}]*background:\s*#FEEC41;[^}]*color:\s*#000000;/s);
     assert.match(cssSource, /\.alert-history-type-suspension[\s\S]*?color:\s*var\(--danger\);/s);
-    assert.match(cssSource, /\.alert-history-type-reduced-speed-zone\s*\{[^}]*var\(--impact-rsz-soft\);[^}]*var\(--impact-rsz-border\);/s);
-    assert.match(cssSource, /\.alert-history-type-planned-closure\s*\{[^}]*var\(--planned\);/s);
+    assert.match(cssSource, /\.alert-history-type-reduced-speed-zone\s*\{[^}]*var\(--status-speed-zone-soft\);[^}]*var\(--status-speed-zone-border\);[^}]*var\(--status-speed-zone-ink\);/s);
+    assert.match(cssSource, /\.alert-history-type-planned-closure\s*\{[^}]*var\(--status-planned-soft\);[^}]*var\(--planned\);/s);
   });
 
   it("uses a stable latest-state badge instead of changing the card for a filter", () => {

@@ -228,11 +228,10 @@ test("surface notices button text uses 'streetcar and bus notices' and CSS style
   assert.match(panelSource, /data\.networkId === "ttc" \? "streetcar and bus notices" : "GO Bus notices"/);
   assert.doesNotMatch(panelSource, /surface alerts/);
 
-  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*#2563eb;\s*\}/);
-  assert.match(stylesSource, /\.dark\s+\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*#60a5fa;\s*\}/);
+  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*var\(--status-planned-ink\);\s*\}/);
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="bypass"\]\s+svg\s*\{\s*color:\s*#d97706;\s*\}/);
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="detour"\]\s+svg\s*\{\s*color:\s*#9333ea;\s*\}/);
-  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="no-service"\]\s+svg[^{}]*\{\s*color:\s*#dc2626;\s*\}/);
+  assert.match(stylesSource, /\.current-service-notice\s+\[data-category="no-service"\]\s+svg[^{}]*\{\s*color:\s*var\(--status-closure-ink\);\s*\}/);
 });
 
 test("service notices route badges use GO colours in GO/UP mode and TTC route-family colours on TTC", () => {
@@ -581,9 +580,9 @@ test("sub-badges and surface routes use flex alignment with safe wrapping", () =
   assert.match(desktopChromeStyles, /\.dark \.desktop-status-remaining-status--normal strong\s*\{[^}]*color:\s*#ffffff;/s);
   assert.match(currentServiceStyles, /\.dark \.current-service-normal-label strong\s*\{[^}]*color:\s*#ffffff;/s);
 
-  // Planned closure incident title is blue
-  assert.match(desktopChromeStyles, /\.desktop-status-incident-title\[data-kind="planned-closure"\]\s*\{[^}]*color:\s*#2563eb;/s);
-  assert.match(desktopChromeStyles, /\.dark \.desktop-status-incident-title\[data-kind="planned-closure"\]\s*\{[^}]*color:\s*#60a5fa;/s);
+  // Planned closure incident title uses the planned status ink token
+  assert.match(desktopChromeStyles, /\.desktop-status-incident-title\[data-kind="planned-closure"\]\s*\{[^}]*color:\s*var\(--status-planned-ink\);/s);
+  assert.doesNotMatch(desktopChromeStyles, /\.dark \.desktop-status-incident-title\[data-kind="planned-closure"\]/);
 
   // Text ladder: Current Service 22px > section 20px > incident type 18px > stations 17px
   assert.match(desktopChromeStyles, /\.desktop-status-title\s*\{[^}]*font-size:\s*22px;/s);

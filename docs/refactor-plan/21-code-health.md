@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62; H5a in progress). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -19,11 +19,11 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Open (PR #62) |
-| H5 | Design tokens, then shared components | H3 | Decision confirmed 2026-12-17 |
+| H5 | Design tokens, then shared components | H3 | H5a in progress (decision confirmed 2026-12-17) |
 | H6 | Extract the shell's layout | H4 | – |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
-| H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 |
+| H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
 
 Plan 20 reached production on 2026-12-16 (`abb930ac`), so nothing blocks H1–H3.
 Each step is its own reviewable change; H4 and H5 are several.
@@ -212,9 +212,18 @@ This changes nothing on screen, and the rest is not worth doing without it.
 
 ### H5: Tokens, then components
 
-1. **Colour:** extend the existing theme tokens with status tones (closure,
-   delay, planned, speed zone), each with ink, soft fill and border. Route
-   colours stay as they are.
+1. **Colour (H5a, zero visual change):** extended
+   [tokens.css](../../frontend/src/styles/foundation/tokens.css) and
+   [themes.css](../../frontend/src/styles/foundation/themes.css) across light,
+   dark and high contrast with semantic status tones (`--status-closure*`,
+   `--status-delay*`, `--status-planned*`, `--status-speed-zone*` — base, ink,
+   soft fill and border) and wired shared theme and status tokens into Tailwind
+   v4 via `@theme inline`. Migrated an initial status-colour slice across
+   Current Service, Desktop Chrome, Alerts, Alert History, Station Search, Card
+   Elevation, Overlap Chooser, Surface Notices and Reliability, tightening H3
+   ceilings (`3,893 → 3,832` graph raw colours, `1,337 → 1,308` graph
+   theme-only rules; `3,945 → 3,884` / `1,361 → 1,332` authored). Route colours
+   stay as they are.
 2. **Scales:** choose a short list of font sizes, weights, spacing, radii,
    shadows and durations. Merging near-identical values moves some things by a
    pixel, so show the owner before and after.
@@ -267,7 +276,7 @@ before and after.
 
 ### H1: Nightly browser sweep
 
-Done 2026-12-17 (pending next scheduled/manual sweep run after merge).
+Done 2026-12-17 (verified green on `main` in sweep run `50124412251`).
 
 - Confirmed `sidebar-list-scroll.spec.ts:152` (phone Notifications step, failing
   on runs 49709589768, 49873751498 and 50080050611) was matching the

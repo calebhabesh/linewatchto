@@ -90,28 +90,20 @@
 .current-service-impact strong svg { flex-shrink: 0; color: inherit; }
 .current-service-notice strong svg { flex-shrink: 0; }
 .current-service-impact [data-kind="suspension"],
-.current-service-impact [data-kind="closure"] { color: #dc2626; }
-.current-service-impact [data-kind="delay"] { color: #b45309; }
-.current-service-impact [data-kind="planned-closure"] { color: #2563eb; }
-.dark .current-service-impact [data-kind="suspension"],
-.dark .current-service-impact [data-kind="closure"] { color: #f87171; }
-.dark .current-service-impact [data-kind="delay"] { color: #fbbf24; }
-.dark .current-service-impact [data-kind="planned-closure"] { color: #60a5fa; }
+.current-service-impact [data-kind="closure"] { color: var(--status-closure-ink); }
+.current-service-impact [data-kind="delay"] { color: var(--status-delay-ink); }
+.current-service-impact [data-kind="planned-closure"] { color: var(--status-planned-ink); }
 
 .current-service-notice [data-category="no-service"] svg,
-.current-service-notice [data-category="trip-cancelled"] svg { color: #dc2626; }
-.current-service-notice [data-category="delay"] svg { color: #b45309; }
+.current-service-notice [data-category="trip-cancelled"] svg { color: var(--status-closure-ink); }
+.current-service-notice [data-category="delay"] svg { color: var(--status-delay-ink); }
 .current-service-notice [data-category="detour"] svg { color: #9333ea; }
 .current-service-notice [data-category="bypass"] svg { color: #d97706; }
-.current-service-notice [data-category="service-change"] svg { color: #2563eb; }
+.current-service-notice [data-category="service-change"] svg { color: var(--status-planned-ink); }
 .current-service-notice [data-category="notice"] svg { color: #0284c7; }
 
-.dark .current-service-notice [data-category="no-service"] svg,
-.dark .current-service-notice [data-category="trip-cancelled"] svg { color: #f87171; }
-.dark .current-service-notice [data-category="delay"] svg { color: #fbbf24; }
 .dark .current-service-notice [data-category="detour"] svg { color: #c084fc; }
 .dark .current-service-notice [data-category="bypass"] svg { color: #fbbf24; }
-.dark .current-service-notice [data-category="service-change"] svg { color: #60a5fa; }
 .dark .current-service-notice [data-category="notice"] svg { color: #38bdf8; }
 
 .high-contrast .current-service-notice strong svg { color: inherit; }
@@ -572,27 +564,20 @@
   pointer-events: none;
 }
 .current-service-impact--compact[data-impact-kind="suspension"]::before,
-.current-service-impact--compact[data-impact-kind="closure"]::before { background: #dc2626; }
+.current-service-impact--compact[data-impact-kind="closure"]::before { background: var(--status-closure-ink); }
 .current-service-impact--compact[data-impact-kind="delay"]::before { background: #d97706; }
-.current-service-impact--compact[data-impact-kind="planned-closure"]::before { background: #2563eb; }
-.dark .current-service-impact--compact[data-impact-kind="suspension"]::before,
-.dark .current-service-impact--compact[data-impact-kind="closure"]::before { background: #f87171; }
+.current-service-impact--compact[data-impact-kind="planned-closure"]::before { background: var(--status-planned-ink); }
 .dark .current-service-impact--compact[data-impact-kind="delay"]::before { background: #fbbf24; }
-.dark .current-service-impact--compact[data-impact-kind="planned-closure"]::before { background: #60a5fa; }
 
 .current-service-notice-copy[data-category="no-service"]::before,
-.current-service-notice-copy[data-category="trip-cancelled"]::before { background: #dc2626; }
-.current-service-notice-copy[data-category="delay"]::before { background: #b45309; }
+.current-service-notice-copy[data-category="trip-cancelled"]::before { background: var(--status-closure-ink); }
+.current-service-notice-copy[data-category="delay"]::before { background: var(--status-delay-ink); }
 .current-service-notice-copy[data-category="detour"]::before { background: #9333ea; }
 .current-service-notice-copy[data-category="bypass"]::before { background: #d97706; }
-.current-service-notice-copy[data-category="service-change"]::before { background: #2563eb; }
+.current-service-notice-copy[data-category="service-change"]::before { background: var(--status-planned-ink); }
 .current-service-notice-copy[data-category="notice"]::before { background: #0284c7; }
-.dark .current-service-notice-copy[data-category="no-service"]::before,
-.dark .current-service-notice-copy[data-category="trip-cancelled"]::before { background: #f87171; }
-.dark .current-service-notice-copy[data-category="delay"]::before { background: #fbbf24; }
 .dark .current-service-notice-copy[data-category="detour"]::before { background: #c084fc; }
 .dark .current-service-notice-copy[data-category="bypass"]::before { background: #fbbf24; }
-.dark .current-service-notice-copy[data-category="service-change"]::before { background: #60a5fa; }
 .dark .current-service-notice-copy[data-category="notice"]::before { background: #38bdf8; }
 .high-contrast .current-service-impact--compact[data-impact-kind]::before,
 .high-contrast .current-service-notice-copy[data-category]::before,
@@ -2254,7 +2239,7 @@ button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
 
 /* The alert menus' rim light (card-elevation.css), in planned blue. */
 .upcoming-advisory {
-  --edge: #3b82f6;
+  --edge: var(--status-planned);
   --upcoming-accent: var(--planned);
   border-radius: 8px;
   color: var(--text);
@@ -2393,7 +2378,7 @@ button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
    stand apart from the Upcoming cards below them. Hover deepens the fill and
    glow; nothing animates at rest. */
 :is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind] {
-  --incident-color: #ef4444;
+  --incident-color: var(--status-closure);
   --incident-fill: 20%;
   --incident-glow: 35%;
   border: 2px solid var(--incident-color);
@@ -2411,8 +2396,8 @@ button:hover > .line-service-notice-pill[data-view="line-service-notices"] {
   transition-property: transform, background-color, color, box-shadow, border-color, opacity;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1), cubic-bezier(0.33, 1, 0.68, 1);
 }
-:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="delay"] { --incident-color: #f59e0b; }
-:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="planned-closure"] { --incident-color: #3b82f6; }
+:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="delay"] { --incident-color: var(--status-delay); }
+:is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind="planned-closure"] { --incident-color: var(--status-planned); }
 /* Hover, keyboard focus, or the card's alert hovered on the map (data-map-hovered,
    usePanelImpactHover): a deeper fill and glow and, on dark, a brighter outline. */
 :is(.desktop-status-incident-row, .current-service-impact--compact)[data-impact-kind]:is(:hover, :focus-visible, [data-map-hovered]) { --incident-fill: 32%; --incident-glow: 70%; }

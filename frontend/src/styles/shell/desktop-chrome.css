@@ -880,7 +880,7 @@
 }
 
 .desktop-rail-alert-shortcut[data-alert-kind="alerts"]:not([data-count="0"]) .desktop-rail-icon-slot {
-  color: #dc2626;
+  color: var(--status-closure-ink);
 }
 
 .desktop-rail-alert-shortcut[data-alert-kind="delays"]:not([data-count="0"]) .desktop-rail-icon-slot {
@@ -893,7 +893,7 @@
 }
 
 .desktop-rail-alert-shortcut[data-alert-kind="closures"]:not([data-count="0"]) .desktop-rail-icon-slot {
-  color: #2563eb;
+  color: var(--status-planned-ink);
 }
 
 .desktop-rail-alert-shortcut[data-alert-kind="alerts"] .desktop-rail-alert-badge {
@@ -917,10 +917,6 @@
   --rail-badge-ink: #1d4ed8;
 }
 
-.dark .desktop-rail-alert-shortcut[data-alert-kind="alerts"]:not([data-count="0"]) .desktop-rail-icon-slot {
-  color: #f87171;
-}
-
 .dark .desktop-rail-alert-shortcut[data-alert-kind="delays"]:not([data-count="0"]) .desktop-rail-icon-slot {
   color: #facc15;
 }
@@ -928,10 +924,6 @@
 .dark .desktop-rail-alert-shortcut[data-alert-kind="reduced-speed-zones"]:not([data-count="0"]) .desktop-rail-icon-slot,
 .dark .desktop-rail-alert-shortcut[data-alert-kind="trip-changes"]:not([data-count="0"]) .desktop-rail-icon-slot {
   color: #fb923c;
-}
-
-.dark .desktop-rail-alert-shortcut[data-alert-kind="closures"]:not([data-count="0"]) .desktop-rail-icon-slot {
-  color: #60a5fa;
 }
 
 .high-contrast .desktop-rail-alert-shortcut .desktop-rail-icon-slot,
@@ -1896,28 +1888,15 @@
 
 .desktop-status-incident-title[data-kind="suspension"],
 .desktop-status-incident-title[data-kind="closure"] {
-  color: #dc2626;
-}
-
-.dark .desktop-status-incident-title[data-kind="suspension"],
-.dark .desktop-status-incident-title[data-kind="closure"] {
-  color: #f87171;
+  color: var(--status-closure-ink);
 }
 
 .desktop-status-incident-title[data-kind="delay"] {
-  color: #b45309;
-}
-
-.dark .desktop-status-incident-title[data-kind="delay"] {
-  color: #fbbf24;
+  color: var(--status-delay-ink);
 }
 
 .desktop-status-incident-title[data-kind="planned-closure"] {
-  color: #2563eb;
-}
-
-.dark .desktop-status-incident-title[data-kind="planned-closure"] {
-  color: #60a5fa;
+  color: var(--status-planned-ink);
 }
 
 .desktop-status-incident-location {
