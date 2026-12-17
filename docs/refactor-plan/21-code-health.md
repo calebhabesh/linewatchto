@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H3 done). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H9 done; H4 open in PR #62). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -15,15 +15,15 @@ visible change. There is no line-count target.
 
 | Step | Change | Depends on | State |
 | --- | --- | --- | --- |
-| H1 | Fix the nightly browser sweep | – | Done 2026-12-17 |
-| H2 | Remove the shell's duplicated panels and map | – | – |
-| H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 |
-| H4 | One owner for Back navigation | H2 | – |
-| H5 | Design tokens, then shared components | H3 | – |
+| H1 | Fix the nightly browser sweep | – | Done 2026-12-17 (PR #59) |
+| H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
+| H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
+| H4 | One owner for Back navigation | H2 | Open (PR #62) |
+| H5 | Design tokens, then shared components | H3 | Decision confirmed 2026-12-17 |
 | H6 | Extract the shell's layout | H4 | – |
 | H7 | Split `GeographicNetworkMap` | H6 | – |
 | H8 | Load panel CSS with its panel | H5 | – |
-| H9 | Decide what the release gate watches | owner decision | – |
+| H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 |
 
 Plan 20 reached production on 2026-12-16 (`abb930ac`), so nothing blocks H1–H3.
 Each step is its own reviewable change; H4 and H5 are several.
@@ -55,7 +55,7 @@ It is also the most-changed file: 91 of the 407 commits since 2026-09-16.
 
 ### H2: Duplicated rendering
 
-Desktop and mobile each render their own copy of these, ignoring indentation:
+Done 2026-12-17 (PR #60). Desktop and mobile each render their own copy of these, ignoring indentation:
 
 | Component | Desktop line | Mobile line | Difference |
 | --- | ---: | ---: | --- |
@@ -179,7 +179,7 @@ little that riders would notice.
 
 ### Decision: our own small design system, not a styled library
 
-Recommended, pending the owner's agreement:
+Decided 2026-12-17 (confirmed recommended path):
 
 - **No styled library** (MUI, Mantine, Chakra, shadcn). Most of this CSS is the
   app's own layouts, badges and map chrome, which a library does not supply. Its
@@ -294,14 +294,45 @@ Done 2026-12-17 (pending next scheduled/manual sweep run after merge).
 
 ### H9: Release gate
 
-[prod-release-risks.sh](../../scripts/prod-release-risks.sh) holds a release for
-approval when it touches the backend `push` package. What gets sent is also
-decided in `regional`, `alert`, `commute` and `ingestion`, so plan 20 changed
-notifications without triggering it and production was paused by hand.
+Done 2026-12-17.
 
-Owner decision: watch the specific files that decide what is sent, or all four
-packages. Watching the packages is simpler and safer but asks for approval far
-more often.
+[prod-release-risks.sh](../../scripts/prod-release-risks.sh) previously held a
+release for approval only when it touched the backend `push` package, so plan 20
+changed what push sends (in `regional`, `alert`, `commute` and `ingestion`)
+without triggering it and production had to be paused by hand.
+
+Decision: watch all four packages (`regional`, `alert`, `commute`, `ingestion`)
+fail-closed, plus the saved-commute notification-rule helpers in `account`
+(`SavedCommuteAlertRules`, `SavedCommuteNotificationSchedule`,
+`SavedCommuteRoutes`, `SavedCommuteTripTimes`), and exclude only self-contained
+non-notification sub-areas using the same package-plus-exclude pattern already
+used for `account`:
+
+- `alert`: exclude Alert History UI/API presentation (`AlertHistoryController`,
+  `AlertHistoryResponses`, `AlertHistoryService`, `RawAlertPage`,
+  `RegionalAlertHistoryCopies`, `TtcPlannedAdvisoryHistory`) while keeping
+  `AlertHistoryRepository` (called by `PushNotificationDispatchService`) and
+  `AlertCategoryLabels` (called by `PushNotificationFormatter`) watched.
+- `regional`: exclude station arrivals (`RegionalArrivalController/Feed/Record/Responses/Service`,
+  `RegionalScheduledArrivalProvider`), live train/bus markers
+  (`RegionalTrainMarker*`, `MetrolinxVehiclePositionClient`,
+  `MetrolinxGoVehiclePositionSnapshots`, `GoTrainCoachCountFeed`), accessibility
+  outages (`RegionalAccessibilityOutage*`), GO surface notices
+  (`RegionalSurfaceServiceNotice*`, `RegionalCommuteLineNotices`), and read-only
+  HTTP/dashboard facades (`RegionalDashboardService`,
+  `RegionalTripChangeController`). Keep `RegionalArrivalProperties` (used by
+  `RegionalGtfsScheduleRefreshJob`) and `MetrolinxArrivalClient` (used by
+  `MetrolinxTripUpdateSnapshots`) watched.
+- `commute` and `ingestion`: watch in full (all files feed commute matching or
+  TTC alert ingestion).
+
+Watching the packages with narrow exclusions avoids silent bypasses when new
+alert or presence files are added (as happened in plan 20 with
+`RegionalSourcePresence`, `RegionalReadingEvidence` and `RegionalSpans`) without
+gating unrelated arrival, vehicle-marker, accessibility, surface-notice or
+history-UI edits. [prod-release-risks.test.sh](../../scripts/tests/prod-release-risks.test.sh)
+verifies fail-closed behavior on new files, exclusion coverage, real-path
+existence, and that `push/` never imports an excluded class.
 
 ## Not proposed
 

@@ -42,7 +42,40 @@ check 'sign-in' "$JAVA/account" \
   ":(exclude,glob)$JAVA/account/Saved*" ":(exclude,glob)$JAVA/account/CrossNetwork*" \
   ':(glob)frontend/src/app/auth-*' ':(glob)frontend/src/app/account-*' \
   frontend/src/hooks/useAccountSession.ts
-check 'push notifications' "$JAVA/push" ':(glob)frontend/src/app/push-*' \
+# What push sends is decided in push, saved-commute rule helpers, and the alert, commute,
+# ingestion and regional packages. Watch the packages so new alert or matching files cannot slip
+# past; exclude only self-contained non-notification areas (alert history UI, arrivals, vehicle
+# markers, accessibility outages, GO surface notices, and read-only HTTP facades).
+check 'push notifications' "$JAVA/push" \
+  "$JAVA/account/SavedCommuteAlertRules.java" \
+  "$JAVA/account/SavedCommuteNotificationSchedule.java" \
+  "$JAVA/account/SavedCommuteRoutes.java" \
+  "$JAVA/account/SavedCommuteTripTimes.java" \
+  "$JAVA/ingestion" "$JAVA/commute" \
+  "$JAVA/alert" \
+  ":(exclude,glob)$JAVA/alert/AlertHistoryController.java" \
+  ":(exclude,glob)$JAVA/alert/AlertHistoryResponses.java" \
+  ":(exclude,glob)$JAVA/alert/AlertHistoryService.java" \
+  ":(exclude,glob)$JAVA/alert/RawAlertPage.java" \
+  ":(exclude,glob)$JAVA/alert/RegionalAlertHistoryCopies.java" \
+  ":(exclude,glob)$JAVA/alert/TtcPlannedAdvisoryHistory.java" \
+  "$JAVA/regional" \
+  ":(exclude,glob)$JAVA/regional/RegionalArrivalController.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalArrivalFeed.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalArrivalRecord.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalArrivalResponses.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalArrivalService.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalScheduledArrivalProvider.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalTrainMarker*" \
+  ":(exclude,glob)$JAVA/regional/MetrolinxVehiclePositionClient.java" \
+  ":(exclude,glob)$JAVA/regional/MetrolinxGoVehiclePositionSnapshots.java" \
+  ":(exclude,glob)$JAVA/regional/GoTrainCoachCountFeed.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalAccessibilityOutage*" \
+  ":(exclude,glob)$JAVA/regional/RegionalSurfaceServiceNotice*" \
+  ":(exclude,glob)$JAVA/regional/RegionalCommuteLineNotices.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalDashboardService.java" \
+  ":(exclude,glob)$JAVA/regional/RegionalTripChangeController.java" \
+  ':(glob)frontend/src/app/push-*' \
   frontend/public/push-subscription-check.js frontend/src/hooks/usePushNotificationSettings.ts
 check 'service worker' frontend/public/sw.js frontend/src/components/PwaServiceWorkerRegistration.tsx
 
