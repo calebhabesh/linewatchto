@@ -48,7 +48,11 @@ import tools.jackson.databind.node.ObjectNode;
  * <p><b>Modes.</b> Each tick runs three times: {@code both} (every listed record), {@code gtfs-missing}
  * (no GO or UP GTFS-RT alerts) and {@code service-missing} (no GO service alerts). Metrolinx drops one
  * feed's copy of a notice for minutes at a time (Dec. 15: the GO GTFS-RT feed alternated 61 and 64
- * records), so an event must look the same from either copy.
+ * records), so an event must look the same from either copy. Each tick passes through
+ * {@link RegionalSourcePresence} with the copies production would have stored from the tick before: a
+ * withdrawn record stands in while another copy of its event is listed, or for 5 minutes after its last
+ * sighting. In the missing modes the dropped feed's copies count as missing for longer than that hold, so
+ * they stand in only beside a listed copy, under the event the {@code both} run gave them at that tick.
  *
  * <p><b>What a row says.</b> {@code kind} is the stored impact kind (Alert History, reliability and
  * notice links read it), {@code shown} what the live projection makes of it at that tick ({@code hidden}
@@ -130,18 +134,58 @@ class RegionalHistoryReplayTest {
 
         List<ObjectNode> rows = new ArrayList<>();
         Map<String, Set<String>> unread = new TreeMap<>();
+        Map<String, SourceRecord> byKey = new LinkedHashMap<>();
+        records.forEach(record -> byKey.put(RegionalSourcePresence.key(record.record()), record));
+        // Each record's event in the both-feeds run, by tick: a dropped feed's copy had been classified with
+        // its siblings before it went missing.
+        Map<Instant, Map<String, String>> bothEvents = new LinkedHashMap<>();
+        Map<String, Map<String, Integer>> standIns = new TreeMap<>();
         for (Mode mode : MODES) {
             MutableClock clock = new MutableClock(from);
             MetrolinxAlertNormalizer normalizer = new MetrolinxAlertNormalizer(MAPPER, clock);
             Map<String, Run> open = new LinkedHashMap<>();
+            // The stored copies production would keep between polls (RegionalSourcePresence).
+            Map<String, RegionalSourcePresence.StoredCopy> stored = new LinkedHashMap<>();
             for (Instant at = from; !at.isAfter(to); at = at.plus(step)) {
                 clock.set(at);
                 Instant tick = at;
-                List<MetrolinxFetchedRecord> listed = records.stream()
-                    .filter(record -> record.listedAt(tick) && mode.keeps().test(record.record().sourceSystem()))
+                OffsetDateTime now = tick.atOffset(ZoneOffset.UTC);
+                List<SourceRecord> current = records.stream().filter(record -> record.listedAt(tick)).toList();
+                List<MetrolinxFetchedRecord> listed = current.stream()
+                    .filter(record -> mode.keeps().test(record.record().sourceSystem()))
                     .map(SourceRecord::record).toList();
-                Map<String, ObjectNode> drawn = listed.isEmpty() ? Map.of()
-                    : draw(normalizer, readings, listed, tick, unread, mode.name());
+                // A dropped feed's copy has been missing longer than the hold: it stands in only beside a listed copy.
+                Map<String, RegionalSourcePresence.StoredCopy> known = new LinkedHashMap<>(stored);
+                Map<String, String> before = bothEvents.getOrDefault(tick, Map.of());
+                for (SourceRecord record : current) {
+                    if (mode.keeps().test(record.record().sourceSystem())) continue;
+                    String key = RegionalSourcePresence.key(record.record());
+                    if (before.containsKey(key)) known.put(key, new RegionalSourcePresence.StoredCopy(record.record(),
+                        before.get(key), now.minus(RegionalSourcePresence.HOLD).minusMinutes(2)));
+                }
+                RegionalSourcePresence.Assembled assembled = RegionalSourcePresence.assemble(
+                    feed(now, listed), List.copyOf(known.values()), now, normalizer::classify);
+                assembled.held().forEach(held -> standIns.computeIfAbsent(mode.name(), key -> new TreeMap<>())
+                    .merge(held.reason(), 1, Integer::sum));
+                Map<String, RegionalSourcePresence.StoredCopy> next = new LinkedHashMap<>();
+                Map<String, String> events = new LinkedHashMap<>();
+                for (RegionalAlertClassification event : assembled.classifications()) {
+                    for (RegionalAlertClassification.SourceReference source : event.sources()) {
+                        SourceRecord record = byKey.get(source.key());
+                        if (record == null) continue;
+                        events.put(source.key(), event.canonicalEventId());
+                        RegionalSourcePresence.StoredCopy was = known.get(source.key());
+                        boolean listedNow = listed.contains(record.record());
+                        OffsetDateTime lastSeen = listedNow || was == null ? record.lastSeen().atOffset(ZoneOffset.UTC)
+                            : was.lastSeenAt();
+                        next.put(source.key(), new RegionalSourcePresence.StoredCopy(record.record(),
+                            event.canonicalEventId(), lastSeen));
+                    }
+                }
+                stored = next;
+                if ("both".equals(mode.name())) bothEvents.put(tick, events);
+                Map<String, ObjectNode> drawn = assembled.feed().records().isEmpty() ? Map.of()
+                    : draw(normalizer, readings, assembled, tick, unread, mode.name());
                 for (var iterator = open.entrySet().iterator(); iterator.hasNext(); ) {
                     var entry = iterator.next();
                     if (!drawn.containsKey(entry.getKey())) {
@@ -175,6 +219,7 @@ class RegionalHistoryReplayTest {
                 .append(own.stream().map(row -> row.path("id").asText()).distinct().count()).append(" alerts; ")
                 .append(unread.getOrDefault(mode.name(), Set.of()).size()).append(" events unread since readings began")
                 .append(unread.getOrDefault(mode.name(), Set.of()).isEmpty() ? "" : " (" + String.join(", ", unread.get(mode.name())) + ")")
+                .append("; stand-ins by reason (record ticks) ").append(standIns.getOrDefault(mode.name(), Map.of()))
                 .append("\n");
         }
         String baseline = System.getProperty("regional.replay.baseline", "");
@@ -184,17 +229,20 @@ class RegionalHistoryReplayTest {
     }
 
     /** What one tick draws: the stored alert and its projection, by alert ID. */
-    private static Map<String, ObjectNode> draw(
-        MetrolinxAlertNormalizer normalizer, Readings readings, List<MetrolinxFetchedRecord> listed,
-        Instant at, Map<String, Set<String>> unread, String mode
-    ) {
-        OffsetDateTime now = at.atOffset(ZoneOffset.UTC);
-        MetrolinxFeed feed = new MetrolinxFeed(now, listed, MetrolinxSourceSystem.descriptors().stream()
+    private static MetrolinxFeed feed(OffsetDateTime now, List<MetrolinxFetchedRecord> listed) {
+        return new MetrolinxFeed(now, listed, MetrolinxSourceSystem.descriptors().stream()
             .filter(descriptor -> !descriptor.operational())
             .collect(Collectors.toMap(MetrolinxSourceSystem.Descriptor::sourceSystem, descriptor -> true)));
+    }
+
+    private static Map<String, ObjectNode> draw(
+        MetrolinxAlertNormalizer normalizer, Readings readings, RegionalSourcePresence.Assembled assembled,
+        Instant at, Map<String, Set<String>> unread, String mode
+    ) {
+        MetrolinxFeed feed = assembled.feed();
         Map<String, String> readingOutcome = new LinkedHashMap<>();
         List<RegionalAlertClassification> refined = new ArrayList<>();
-        for (RegionalAlertClassification classification : normalizer.classify(feed)) {
+        for (RegionalAlertClassification classification : assembled.classifications()) {
             if (!RegionalAlertExtractionService.eligible(classification)) {
                 refined.add(classification);
                 continue;

@@ -176,6 +176,25 @@ class RegionalIngestionHealthControllerTest {
         assertThat(response.unconfirmedEffects()).containsExactly(effect);
     }
 
+    @Test
+    void reportsTheLatestPollsHeldRecords() {
+        RegionalIngestionRunStore runStore = mock(RegionalIngestionRunStore.class);
+        RegionalFeedAvailabilityService availabilityService = mock(RegionalFeedAvailabilityService.class);
+        when(runStore.findLatest()).thenReturn(Optional.empty());
+        when(availabilityService.summarize()).thenReturn(availability());
+        var presence = mock(com.calebhabesh.linewatch.regional.RegionalSourcePresence.class);
+        var held = new com.calebhabesh.linewatch.regional.RegionalSourcePresence.HeldRecord("go-536649",
+            MetrolinxSourceSystem.GO_GTFS_ALERTS, "536649", com.calebhabesh.linewatch.regional.RegionalSourcePresence.COPY_LISTED,
+            OffsetDateTime.parse("2026-12-15T14:12:00-05:00"));
+        when(presence.heldRecords()).thenReturn(List.of(held));
+
+        var response = new RegionalIngestionHealthController(new MetrolinxProperties(), runStore,
+            mock(RegionalIngestionFreshness.class), availabilityService, normalizer(), null, null, null, presence
+        ).health();
+
+        assertThat(response.heldRecords()).containsExactly(held);
+    }
+
     private static MetrolinxAlertNormalizer normalizer() {
         return new MetrolinxAlertNormalizer(java.time.Clock.systemUTC());
     }

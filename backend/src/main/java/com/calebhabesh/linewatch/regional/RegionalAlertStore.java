@@ -18,6 +18,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RegionalAlertStore {
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
+    /**
+     * Whether source record {@code s} is present ({@link RegionalSourcePresence}): listed in the last complete
+     * poll, or a copy of an event that one of its copies keeps, listed or seen since {@code :heldAfter}.
+     */
+    static final String PRESENT = """
+        (s.active or (s.canonical_event_id is not null and exists (
+            select 1 from metrolinx_alert_source_records sibling
+            where sibling.canonical_event_id = s.canonical_event_id
+              and (sibling.active or sibling.last_seen_at >= :heldAfter))))""";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -131,6 +140,41 @@ public class RegionalAlertStore {
         );
     }
 
+    /**
+     * Every stored record of an event that is still current: one of its copies was listed in the last complete
+     * poll or seen since {@code heldAfter}. These are the candidates {@link RegionalSourcePresence} lets stand in.
+     */
+    public List<RegionalSourcePresence.StoredCopy> findCurrentCopies(OffsetDateTime heldAfter) {
+        return jdbc.query("""
+            select source_system, source_id, payload::text as payload, canonical_event_id, last_seen_at
+            from metrolinx_alert_source_records
+            where canonical_event_id in (
+                select canonical_event_id from metrolinx_alert_source_records
+                where canonical_event_id is not null and (active or last_seen_at >= :heldAfter)
+            )
+            order by source_system, source_id
+            """, new MapSqlParameterSource("heldAfter", heldAfter), (resultSet, rowNumber) ->
+            new RegionalSourcePresence.StoredCopy(
+                new MetrolinxFetchedRecord(resultSet.getString("source_system"), resultSet.getString("source_id"),
+                    resultSet.getString("payload")),
+                resultSet.getString("canonical_event_id"),
+                resultSet.getObject("last_seen_at", OffsetDateTime.class)));
+    }
+
+    /**
+     * Unlisted records that do not stand in this poll leave their event, so no reader counts them present.
+     * {@code presentKeys} are the {@code sourceSystem:sourceId} of every record in this poll's events.
+     */
+    public void releaseAbsentCopies(Set<String> presentKeys) {
+        jdbc.update(presentKeys.isEmpty()
+            ? "update metrolinx_alert_source_records set canonical_event_id = null where active = false and canonical_event_id is not null"
+            : """
+                update metrolinx_alert_source_records set canonical_event_id = null
+                where active = false and canonical_event_id is not null
+                  and source_system || ':' || source_id not in (:presentKeys)
+                """, new MapSqlParameterSource("presentKeys", presentKeys));
+    }
+
     public void deactivateMissingAlerts(String sourceSystem, Set<String> alertIds, OffsetDateTime now) {
         jdbc.update(
             alertIds.isEmpty()
@@ -213,7 +257,7 @@ public class RegionalAlertStore {
                    (s.deterministic_classification ->> 'publishedAt')::timestamptz as published_at
             from regional_alerts a
             left join metrolinx_alert_source_records s
-              on s.source_system = a.source_system and s.source_id = a.source_id and s.active = true
+              on s.source_system = a.source_system and s.source_id = a.source_id
             where a.active = true and a.source_updated_at >= :seenAfter
             order by a.source_updated_at desc nulls last, a.id
             """, new MapSqlParameterSource("seenAfter", OffsetDateTime.now(clock)
@@ -249,8 +293,9 @@ public class RegionalAlertStore {
             select s.source_system, s.source_id, role.key as station_id
             from metrolinx_alert_source_records s
             cross join lateral jsonb_each_text(coalesce(s.deterministic_classification -> 'stationRoles', '{}'::jsonb)) role
-            where s.active = true and role.value = 'replacement-excluded'
-            """, new MapSqlParameterSource(), resultSet -> {
+            where role.value = 'replacement-excluded' and """ + PRESENT + """
+            """, new MapSqlParameterSource("heldAfter", OffsetDateTime.now(clock).minus(RegionalSourcePresence.HOLD)),
+            resultSet -> {
                 skipped.computeIfAbsent(resultSet.getString("source_system") + ":" + resultSet.getString("source_id"),
                     ignored -> new java.util.ArrayList<>()).add(resultSet.getString("station_id"));
             });
@@ -282,16 +327,16 @@ public class RegionalAlertStore {
             select distinct on (canonical_event_id)
                    deterministic_classification::text as classification,
                    last_seen_at
-            from metrolinx_alert_source_records
-            where active = true
-              and canonical_event_id is not null
+            from metrolinx_alert_source_records s
+            where canonical_event_id is not null and """ + PRESENT + """
               and deterministic_classification is not null
               and deterministic_classification ->> 'serviceEffect' = :serviceEffect
               and last_seen_at >= :seenAfter
             order by canonical_event_id, last_seen_at desc, source_system, source_id
             """, new MapSqlParameterSource()
                 .addValue("serviceEffect", serviceEffect)
-                .addValue("seenAfter", seenAfter),
+                .addValue("seenAfter", seenAfter)
+                .addValue("heldAfter", OffsetDateTime.now(clock).minus(RegionalSourcePresence.HOLD)),
             (resultSet, rowNumber) -> new StoredClassification(
                 classification(resultSet.getString("classification")),
                 resultSet.getObject("last_seen_at", OffsetDateTime.class)

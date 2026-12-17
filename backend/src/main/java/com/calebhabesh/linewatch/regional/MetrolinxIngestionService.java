@@ -14,6 +14,7 @@ public class MetrolinxIngestionService {
     private final RegionalTripChangeService tripChangeService;
     private final DashboardCacheService cache;
     private final RegionalAlertExtractionService extractionService;
+    private final RegionalSourcePresence presence;
 
     public MetrolinxIngestionService(
         MetrolinxApiClient client,
@@ -22,7 +23,8 @@ public class MetrolinxIngestionService {
         RegionalIngestionRunService runService,
         RegionalTripChangeService tripChangeService,
         DashboardCacheService cache,
-        RegionalAlertExtractionService extractionService
+        RegionalAlertExtractionService extractionService,
+        RegionalSourcePresence presence
     ) {
         this.client = client;
         this.normalizer = normalizer;
@@ -31,6 +33,7 @@ public class MetrolinxIngestionService {
         this.tripChangeService = tripChangeService;
         this.cache = cache;
         this.extractionService = extractionService;
+        this.presence = presence;
     }
 
     public FeedApplicationCounts ingestNow() {
@@ -44,13 +47,17 @@ public class MetrolinxIngestionService {
                 runService.recordSourceOutcomes(runId, exception.sourceOutcomes());
                 throw exception;
             }
-            List<RegionalAlertClassification> classifications = normalizer.classify(feed);
+            // A missing copy of a listed event stands in for itself, and an event whose every copy is
+            // missing is held briefly: one feed dropping a copy is not the event ending.
+            RegionalSourcePresence.Assembled assembled = presence.assemble(feed, normalizer::classify);
+            MetrolinxFeed present = assembled.feed();
+            List<RegionalAlertClassification> classifications = assembled.classifications();
             // Optional model readings: new notice text is read now (within a short budget) so the
             // first stored version and any push use it; otherwise the deterministic result stands.
             extractionService.observe(classifications);
             extractionService.readNew(classifications);
-            classifications = normalizer.settle(feed, extractionService.refine(classifications));
-            List<RegionalNormalizedAlert> alerts = normalizer.normalize(feed, classifications);
+            classifications = normalizer.settle(present, extractionService.refine(classifications));
+            List<RegionalNormalizedAlert> alerts = normalizer.normalize(present, classifications);
             FeedApplicationCounts counts = applicationService.apply(feed, alerts, classifications);
             tripChangeService.recordCurrentCancellations();
             runService.succeed(runId, counts, feed);
