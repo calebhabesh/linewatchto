@@ -9,6 +9,7 @@ import {
   clearStylesheetCache,
   countClassSubstringSelectors,
   countImportantDeclarations,
+  declarationHasRawColor,
   getAppStylesheetGraphFiles,
   getImportDirectives,
   readAppStylesheet,
@@ -1263,5 +1264,100 @@ describe("stylesheet-graph helper", () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+
+  it("distinguishes raw colour declarations from token-backed declarations", () => {
+    assert.equal(declarationHasRawColor("color", "#0f172a"), true);
+    assert.equal(declarationHasRawColor("color", "#fff"), true);
+    assert.equal(declarationHasRawColor("color", "#0f172a80"), true);
+    assert.equal(declarationHasRawColor("background", "rgba(15, 23, 42, 0.12)"), true);
+    assert.equal(declarationHasRawColor("color", "hsl(210 40% 98%)"), true);
+    assert.equal(declarationHasRawColor("color", "oklch(0.7 0.15 200)"), true);
+    assert.equal(declarationHasRawColor("color", "white"), true);
+    assert.equal(declarationHasRawColor("border", "1px solid black"), true);
+    assert.equal(declarationHasRawColor("stroke", "color-mix(in srgb, var(--accent) 72%, white)"), true);
+    assert.equal(declarationHasRawColor("background", "linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.2)), var(--panel)"), true);
+
+    assert.equal(declarationHasRawColor("--panel", "#ffffff"), false);
+    assert.equal(declarationHasRawColor("color", "var(--text)"), false);
+    assert.equal(declarationHasRawColor("background-color", "var(--map-canvas-bg, #0e1622)"), false);
+    assert.equal(declarationHasRawColor("fill", "rgb(var(--accent-rgb) / 30%)"), false);
+    assert.equal(declarationHasRawColor("border", "1px solid rgba(var(--badge-rgb), 0.55)"), false);
+    assert.equal(declarationHasRawColor("background", "color-mix(in srgb, var(--part-color) 14%, transparent)"), false);
+    assert.equal(declarationHasRawColor("color", "currentColor"), false);
+    assert.equal(declarationHasRawColor("background", "transparent"), false);
+    assert.equal(declarationHasRawColor("filter", 'url("#delay-static-filter")'), false);
+    assert.equal(declarationHasRawColor("content", '"#fff red"'), false);
+    assert.equal(declarationHasRawColor("width", "calc(10px * tan(45deg))"), false);
+  });
+
+  it("computes H3 CSS growth metrics via analyzeCssAst() while excluding keyframes and pure token values", () => {
+    const css = `
+      :root {
+        --panel: #ffffff;
+        --text: #0f172a;
+        --space-md: 12px;
+        --radius-md: 8px;
+        --text-sm: 0.875rem;
+      }
+      @keyframes pulse {
+        0% { color: #ff0000; font-size: 99px; padding: 99px; border-radius: 99px; }
+        100% { color: #00ff00; }
+      }
+      .card {
+        color: var(--text);
+        background: #f8fafc;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        font-size: 14px;
+        padding: 8px  12px;
+        border-radius: 8px;
+      }
+      .card-repeat {
+        color: var(--text, #0f172a);
+        fill: rgb(var(--accent-rgb) / 30%);
+        font-size: 14px;
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
+      }
+      .card-tokenized {
+        font-size: var(--text-sm);
+        padding: 0 var(--space-md);
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+      }
+      .card-mixed {
+        padding: 10px var(--space-md);
+        font-size: 16px;
+        border-radius: 12px;
+      }
+      .dark .card {
+        background: #0a0c10;
+        border-color: rgba(255, 255, 255, 0.16);
+        --edge: #ff4545;
+      }
+      .high-contrast .card {
+        color: white;
+        box-shadow: none;
+      }
+      .dark .card-with-layout {
+        color: #fff;
+        padding: 16px;
+      }
+      .linewatch-backdrop--dark {
+        background: var(--panel);
+      }
+      .dark .empty-rule {}
+    `;
+
+    const ast = analyzeCssAst(css);
+    // Raw colours: #f8fafc, rgba(15,23,42,0.12), #0a0c10, rgba(255,255,255,0.16), white, #fff => 6
+    assert.equal(ast.rawColorDecls, 6);
+    // Distinct non-token font sizes: 14px, 16px (var(--text-sm) and @keyframes 99px excluded) => 2
+    assert.equal(ast.distinctFontSizes, 2);
+    // Distinct non-token paddings: "8px 12px", "10px var(--space-md)", "16px" (pure token "0 var(--space-md)" excluded) => 3
+    assert.equal(ast.distinctPaddings, 3);
+    // Distinct non-token border-radii: "8px", "12px" (pure token values excluded) => 2
+    assert.equal(ast.distinctBorderRadii, 2);
+    // Theme-only rules: .dark .card and .high-contrast .card (layout, --dark modifier, and empty excluded) => 2
+    assert.equal(ast.themeOnlyRules, 2);
   });
 });

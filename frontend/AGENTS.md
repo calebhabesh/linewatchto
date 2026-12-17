@@ -10,6 +10,7 @@
 
 ## UI requirements
 
+- Use a token or shared component before adding a colour, size, or control; `tests/css-architecture-guardrails.test.mjs` enforces ceilings on raw colours, distinct sizes, and theme-only rules (inspect with `npm --prefix frontend run metrics:css`).
 - Reuse existing tokens, authored line badges, icons, and component patterns in both networks. Preserve route identity colors; service overlays use red for suspension/closure, orange for delay, chevrons for explicit Reduced Speed Zones, and blue for planned previews.
 - Keep map/current status in the first viewport, cards at 8px radius or less, and avoid nested decorative cards or ornamental hero art.
 - Use **My Commutes** in user-facing copy. Preserve network-specific capabilities and source/freshness labels.
