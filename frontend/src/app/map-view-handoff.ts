@@ -15,7 +15,7 @@
 
 /** The maps' crossfade; the toolbar's move during a switch uses the same timing. */
 export const MAP_VIEW_CROSSFADE: KeyframeAnimationOptions = {
-  duration: 140,
+  duration: 190,
   easing: "cubic-bezier(0.4, 0, 0.2, 1)",
 };
 
