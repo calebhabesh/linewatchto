@@ -1,54 +1,40 @@
 /**
  * A System Map ⇄ Map View switch (NetworkMap) holds the old view on screen
- * until the new one has drawn, then crossfades them. Chrome that changes with
- * the view (the right-hand Train Markers panel, and the toolbar placed beside
- * it) waits for that crossfade and moves with it, in one beat, instead of
- * moving ahead of the maps while the new view is still loading.
+ * until the new one has drawn, then sweeps the new one in over it
+ * (components/map-view-sweep.ts). Chrome that changes with the view (the
+ * right-hand Train Markers panel, and the toolbar placed beside it) waits for
+ * that sweep and moves with it, in one beat, instead of moving ahead of the
+ * maps while the new view is still loading.
  *
  * The view toggles answer the press before any of that work starts: a press
  * marks the switch (`markMapViewSwitchPressed`), every toggle shows it as
  * switching from the next frame (`subscribeMapViewSwitch`, `mapViewSwitchState`), and the view
- * changes a frame later. A switch still waiting for its new view
- * `MAP_VIEW_SWITCH_WAIT_INDICATOR_MS` after the press shows a spinner on the
- * toggle; a switch to a parked view never does.
+ * changes a frame later. While the new view still has to be built, the old map
+ * stays as it was and the toggle is what shows the wait: a spinner in place of
+ * its icon, from the start of the switch until the maps change. A switch to a
+ * view that has already drawn (parked) shows within a few frames, without one.
  */
 
-/** The maps' crossfade; the toolbar's move during a switch uses the same timing. */
+/**
+ * The fade of what changes with the maps: the Map View's layer deck, the
+ * toolbar's move, and the maps themselves where the sweep
+ * (components/map-view-sweep.ts) is not available.
+ */
 export const MAP_VIEW_CROSSFADE: KeyframeAnimationOptions = {
   duration: 190,
   easing: "cubic-bezier(0.4, 0, 0.2, 1)",
 };
 
-/**
- * From the start of a switch to a view that is not parked, a veil in the new
- * view's ground colour fades in over the old view, part of the way, so the map
- * still reads; the new view then crossfades in over it (or, leaving the Map
- * View, the veil fades out with it). Only the veil's opacity animates.
- */
-export const MAP_VIEW_SWITCH_VEIL = {
-  opacity: 0.45,
-  timing: { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" } satisfies KeyframeAnimationOptions,
-};
-
-/**
- * A switch still waiting for its new view this long after the press shows the
- * toggle's spinner. A first Map View open on a fast desktop crossfades at
- * about 330-345 ms (December 2026), so at 300 the spinner flicked on for a
- * frame just before the maps changed.
- */
-export const MAP_VIEW_SWITCH_WAIT_INDICATOR_MS = 400;
 /** A press that starts no switch within this long (nothing to switch to) stops showing as switching. */
 const MAP_VIEW_SWITCH_PRESS_TIMEOUT_MS = 600;
 
-/** What the view toggles show: a switch under way, and whether it has waited long enough for the spinner. */
+/** What the view toggles show: a switch under way, and whether it waits for a view still being built (the spinner). */
 export type MapViewSwitchState = { switching: boolean; waiting: boolean };
 
 const IDLE: MapViewSwitchState = { switching: false, waiting: false };
 let switchState = IDLE;
 const switchListeners = new Set<() => void>();
-let pressedAt: number | null = null;
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
-let waitTimer: ReturnType<typeof setTimeout> | null = null;
 
 function publish(next: MapViewSwitchState) {
   if (next.switching === switchState.switching && next.waiting === switchState.waiting) return;
@@ -56,16 +42,13 @@ function publish(next: MapViewSwitchState) {
   switchListeners.forEach((listener) => listener());
 }
 
-function clearTimers() {
+function clearPressTimer() {
   if (pressTimer !== null) clearTimeout(pressTimer);
-  if (waitTimer !== null) clearTimeout(waitTimer);
   pressTimer = null;
-  waitTimer = null;
 }
 
 function endSwitch() {
-  clearTimers();
-  pressedAt = null;
+  clearPressTimer();
   publish(IDLE);
 }
 
@@ -84,9 +67,8 @@ export function idleMapViewSwitchState(): MapViewSwitchState {
 }
 
 /** A view toggle was pressed: the toggles show the switch at once, ahead of the view change. */
-export function markMapViewSwitchPressed(now: number = performance.now()): void {
-  pressedAt = now;
-  if (pressTimer !== null) clearTimeout(pressTimer);
+export function markMapViewSwitchPressed(): void {
+  clearPressTimer();
   pressTimer = setTimeout(() => {
     pressTimer = null;
     if (holds.size === 0) endSwitch();
@@ -99,24 +81,14 @@ let waiters: Array<() => void> = [];
 
 /**
  * NetworkMap: a switch is waiting for its new view. `parked` says that view
- * was kept from an earlier visit and shows within a few frames, so it gets no
- * spinner. Returns the release, called once it shows (or is dropped).
+ * has already drawn and shows within a few frames, so it gets no spinner.
+ * Returns the release, called once it shows (or is dropped).
  */
-export function holdMapViewSwitch({ parked = false }: { parked?: boolean } = {}, now: number = performance.now()): () => void {
+export function holdMapViewSwitch({ parked = false }: { parked?: boolean } = {}): () => void {
   const hold = {};
   holds.add(hold);
-  if (pressTimer !== null) clearTimeout(pressTimer);
-  pressTimer = null;
-  if (waitTimer !== null) clearTimeout(waitTimer);
-  waitTimer = null;
-  if (!parked) {
-    const delay = Math.max(0, (pressedAt ?? now) + MAP_VIEW_SWITCH_WAIT_INDICATOR_MS - now);
-    waitTimer = setTimeout(() => {
-      waitTimer = null;
-      if (holds.has(hold)) publish({ switching: true, waiting: true });
-    }, delay);
-  }
-  publish({ switching: true, waiting: false });
+  clearPressTimer();
+  publish({ switching: true, waiting: !parked });
   return () => {
     if (!holds.delete(hold) || holds.size > 0) return;
     endSwitch();
@@ -126,7 +98,7 @@ export function holdMapViewSwitch({ parked = false }: { parked?: boolean } = {},
   };
 }
 
-/** Resolves when no switch is waiting: at once, or as the maps start to crossfade. */
+/** Resolves when no switch is waiting: at once, or as the new view starts to show. */
 export function mapViewSwitchShown(): Promise<void> {
   if (holds.size === 0) return Promise.resolve();
   return new Promise((resolve) => waiters.push(resolve));

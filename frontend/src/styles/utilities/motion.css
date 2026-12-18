@@ -21,8 +21,8 @@
 }
 
 /* A System Map ⇄ Map View switch (NetworkMap): the new view is prepared out of
-   sight while the old one stays, then they crossfade. The Map View does the
-   fading, above the System Map, whose own chrome is kept below it meanwhile. */
+   sight while the old one stays, then a soft edge sweeps over the two. The Map
+   View is the one masked, above the System Map, whose own chrome is kept below it meanwhile. */
 .map-view-layer {
   position: absolute;
   inset: 0;
@@ -47,33 +47,6 @@
   isolation: isolate;
 }
 
-/* The veil a switch lays over the view it leaves (NetworkMap), in the new
-   view's ground colour; only its opacity animates (Web Animations). The
-   leaving view is its own stacking context, so the veil goes over all of it
-   (a System Map) or, inside a Map View's layer, over its map and under its
-   toolbar (z-30), and never over the chrome outside the maps. */
-.map-view-layer[data-map-view-handoff="leaving"] {
-  isolation: isolate;
-}
-
-.map-view-switch-veil {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.map-view-switch-veil[data-map-view-veil="diagram"] {
-  background-color: var(--map-canvas-bg);
-  z-index: 5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .map-view-switch-veil {
-    display: none;
-  }
-}
-
 .map-view-layer[data-map-view-fading] .geographic-network-map {
   background-color: transparent;
 }
@@ -82,8 +55,8 @@
   visibility: hidden;
 }
 
-/* Its layer deck stays as the toolbars swap, and fades out with the maps
-   (NetworkMap's crossfade) under the System Map's toolbar. */
+/* Its layer deck stays as the toolbars swap, and fades out as they change
+   (NetworkMap), under the System Map's toolbar. */
 @media (prefers-reduced-motion: no-preference) {
   .linewatch-shell:not(.motion-paused) .map-view-layer[data-map-view-fading][data-map-view-handoff="leaving"] .geographic-network-map > .map-control-rail > .map-view-layers-row {
     visibility: visible;

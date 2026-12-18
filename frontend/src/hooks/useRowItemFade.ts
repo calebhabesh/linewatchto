@@ -18,7 +18,7 @@ const FADED: Keyframe = { opacity: 0, transform: "scale(0.96)", transformOrigin:
  * dropped most of its frames while a Map View was loading. Out, the item is
  * `hidden` and inert. Web Animations only: no stylesheet keyframes.
  *
- * `when` resolves once the change may show (a map view switch's crossfade):
+ * `when` resolves once the change may show (a map view switch's sweep):
  * until then the item stays as it is. The first render and reduced motion
  * change at once.
  */

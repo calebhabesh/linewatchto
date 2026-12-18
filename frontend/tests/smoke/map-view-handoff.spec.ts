@@ -10,7 +10,7 @@ type SwitchFrame = {
   animations: string[];
   switching: boolean;
 };
-declare global { interface Window { __mapViewFrames?: Frame[]; __mapSwitchFrames?: SwitchFrame[] } }
+declare global { interface Window { __mapViewFrames?: Frame[]; __mapSwitchFrames?: SwitchFrame[]; __mapViewShare: (canvas: Element | null) => number } }
 
 const previewUrl = "/?previewTime=2026-08-14T16:00:00.000Z";
 const toggle = (page: Page) => page.locator(".map-view-toggle-btn:visible").first();
@@ -20,11 +20,30 @@ const layer = (page: Page, view: "diagram" | "geographic") => page.locator(`[dat
 
 /** A switch has finished: the one active layer left is this view's (the other may remain parked out of sight). */
 async function settled(page: Page, view: "diagram" | "geographic") {
-  // One check, not three in turn: those passed before a switch began, or mid-crossfade.
+  // One check, not three in turn: those passed before a switch began, or mid-sweep.
   await expect.poll(() => page.evaluate(() => {
     const active = [...document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])")];
     return active.length === 1 && !active[0].hasAttribute("data-map-view-handoff") ? active[0].getAttribute("data-map-view-layer") : null;
   })).toBe(view);
+}
+
+/**
+ * In the page: how much of the Map View shows, from its visibility, its opacity
+ * and how far the switch's edge has passed over it (map-view-sweep.ts).
+ */
+function installMapViewShare() {
+  window.__mapViewShare = (canvas) => {
+    let share = canvas ? 1 : 0;
+    for (let node = canvas; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") return 0;
+      share *= Number(style.opacity);
+      if ((node as HTMLElement).style.maskImage) {
+        share *= Math.min(1, parseFloat(style.getPropertyValue("--map-view-sweep-edge")) / (node.getBoundingClientRect().width * 1.7));
+      }
+    }
+    return share;
+  };
 }
 
 /** Records, per frame, how visible each map's drawn artwork is (0 when absent, parked, held out of sight or not yet drawn). */
@@ -45,7 +64,7 @@ async function recordFrames(page: Page) {
       const geographic = document.querySelector("[data-map-view-layer=geographic]");
       window.__mapViewFrames!.push({
         diagram: opacityOf(diagram?.querySelector("[data-map-ready=true]:not([data-preparing]) .map-stage[data-raster-map-ready=true]")),
-        geographic: opacityOf(geographic?.querySelector(".geographic-network-map[data-status=ready] canvas")),
+        geographic: window.__mapViewShare(geographic?.querySelector(".geographic-network-map[data-status=ready] canvas") ?? null),
         layers: document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])").length,
       });
       requestAnimationFrame(sample);
@@ -63,6 +82,7 @@ test.describe("System Map and Map View switch", () => {
     await page.setViewportSize(isMobile ? { width: 360, height: 780 } : { width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.addInitScript(() => localStorage.setItem("linewatch-map-view-v1", "diagram"));
+    await page.addInitScript(installMapViewShare);
     // A fixture basemap, served late enough that the Map View takes a while to draw.
     await page.route("https://tiles.openfreemap.org/styles/*", async route => {
       await new Promise(resolve => setTimeout(resolve, 400));
@@ -84,7 +104,7 @@ test.describe("System Map and Map View switch", () => {
       await expect(layers(page)).toHaveCount(2);
       await settled(page, view);
       const frames = await page.evaluate(() => window.__mapViewFrames!.slice());
-      // Either one map is fully drawn, or the Map View is part-faded over a fully drawn System Map.
+      // Either one map is fully drawn, or the Map View shows in part over a fully drawn System Map.
       expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
       expect(frames.some(frame => frame.diagram > 0.99 && frame.geographic > 0.05 && frame.geographic < 0.95)).toBe(true);
     }
@@ -149,51 +169,89 @@ test.describe("System Map and Map View switch", () => {
     await expect(page.locator("[data-network-map-layer=ttc] .map-stage")).toHaveCount(1);
   });
 
-  test("a switch shows on the toggle at once, under a veil and a late spinner; a parked one shows neither", async ({ page }) => {
-    type ToggleFrame = { t: number; switching: boolean; spinner: boolean; veil: number | null };
+  test("a first open spins on the toggle until one edge sweeps over the maps; a parked view sweeps without the spinner", { tag: "@frame-timing" }, async ({ page }) => {
+    type SweepFrame = { switching: boolean; spinner: boolean; share: number | null; masks: number; oldMapMoved: boolean };
     const record = () => page.evaluate(() => {
-      const frames: ToggleFrame[] = [];
-      (window as unknown as { __toggleFrames: ToggleFrame[] }).__toggleFrames = frames;
-      const started = performance.now();
+      const frames: SweepFrame[] = [];
+      (window as unknown as { __sweepFrames: SweepFrame[] }).__sweepFrames = frames;
+      const stage = document.querySelector<HTMLElement>("[data-system-map=ttc] .map-stage")!;
+      const still = getComputedStyle(stage).transform;
       const sample = () => {
-        const veil = document.querySelector(".map-view-switch-veil");
+        const masked = [...document.querySelectorAll<HTMLElement>("[data-map-view-layer=geographic] *")].filter(element => element.style.maskImage);
         frames.push({
-          t: performance.now() - started,
           switching: document.querySelector('.map-view-toggle-btn[data-switching="true"]') !== null,
           spinner: document.querySelector(".map-view-toggle-icon--waiting") !== null,
-          veil: veil ? Number(getComputedStyle(veil).opacity) : null,
+          share: masked.length > 0 ? window.__mapViewShare(document.querySelector(".geographic-network-map canvas")) : null,
+          masks: masked.length,
+          oldMapMoved: getComputedStyle(stage).transform !== still,
         });
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
     });
-    const frames = () => page.evaluate(() => (window as unknown as { __toggleFrames: ToggleFrame[] }).__toggleFrames.slice());
+    const frames = () => page.evaluate(() => (window as unknown as { __sweepFrames: SweepFrame[] }).__sweepFrames.slice());
+    /** The edge passes once, one way, through the middle of the map. */
+    const expectOneSweep = (recorded: SweepFrame[], to: "geographic" | "diagram") => {
+      const shares = recorded.flatMap(frame => frame.share ?? []);
+      const ordered = to === "geographic" ? shares : shares.toReversed();
+      expect(ordered.every((share, index) => index === 0 || share >= ordered[index - 1] - 0.001)).toBe(true);
+      expect(ordered[0]).toBeLessThan(0.1);
+      expect(ordered.at(-1)).toBeGreaterThan(0.9);
+      expect(shares.some(share => share > 0.2 && share < 0.8)).toBe(true);
+    };
 
-    // A first open waits for the late style (beforeEach): switching from the press, a veil part of the way, then the spinner.
+    // A first open waits for the late style (beforeEach): the toggle spins, and the System Map stays as it was.
     await record();
     await toggle(page).click();
     await settled(page, "geographic");
     let recorded = await frames();
     expect(recorded.slice(0, 8).some(frame => frame.switching)).toBe(true);
-    const veils = recorded.flatMap(frame => frame.veil ?? []);
-    expect(Math.max(...veils)).toBeGreaterThan(0.3);
-    expect(Math.max(...veils)).toBeLessThan(0.6);
-    expect(recorded.some(frame => frame.spinner)).toBe(true);
+    const waiting = recorded.filter(frame => frame.spinner);
+    expect(waiting.length).toBeGreaterThan(3);
+    expect(waiting.filter(frame => frame.masks > 0 || frame.oldMapMoved)).toEqual([]);
+    expectOneSweep(recorded, "geographic");
     await expect(page.locator(".map-view-toggle-btn[data-switching]")).toHaveCount(0);
-    await expect(page.locator(".map-view-switch-veil")).toHaveCount(0);
 
-    // Both views are parked now: each switch shows on the toggle, without a veil or a spinner.
+    // Both views are parked now: the edge passes back, then in again, without a spinner.
     for (const view of ["diagram", "geographic"] as const) {
       await record();
       await toggle(page).click();
       await settled(page, view);
       recorded = await frames();
       expect(recorded.some(frame => frame.switching)).toBe(true);
-      expect(recorded.filter(frame => frame.veil !== null || frame.spinner)).toEqual([]);
+      expect(recorded.filter(frame => frame.spinner)).toEqual([]);
+      expectOneSweep(recorded, view);
+      expect(recorded.at(-1)!.masks).toBe(0);
     }
   });
 
-  test("a switch from the keyboard keeps focus on the view toggle, even turned back mid-crossfade", async ({ page, isMobile }) => {
+  test("a map kept out of sight ignores the other's zoom and centre commands", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's zoom buttons serve both views; on desktop each map has its own");
+    const systemCamera = () => page.locator("[data-system-map=ttc] .map-stage").evaluate(stage => (stage as HTMLElement).style.transform || getComputedStyle(stage).transform);
+    const mapViewZoom = () => page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom);
+    const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+    const start = await systemCamera();
+    await toggle(page).click();
+    await settled(page, "geographic");
+    const opened = await mapViewZoom();
+    await zoomIn.click();
+    await expect.poll(mapViewZoom).toBeGreaterThan(opened + 0.5);
+    await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle!.isMoving())).toBe(false);
+    const zoomed = await mapViewZoom();
+    await toggle(page).click();
+    await settled(page, "diagram");
+    await page.waitForTimeout(600); // a replayed command would be under way
+    expect(await systemCamera()).toBe(start);
+
+    await zoomIn.click();
+    await expect.poll(systemCamera).not.toBe(start);
+    await toggle(page).click();
+    await settled(page, "geographic");
+    await page.waitForTimeout(600);
+    expect(Math.abs(await mapViewZoom() - zoomed)).toBeLessThan(0.01);
+  });
+
+  test("a switch from the keyboard keeps focus on the view toggle, even turned back mid-sweep", async ({ page, isMobile }) => {
     test.skip(isMobile, "the desktop toolbar");
     const focusedToggle = page.locator(".map-view-toggle-btn:visible:focus-visible");
     await toggle(page).focus();
@@ -206,7 +264,7 @@ test.describe("System Map and Map View switch", () => {
     await settled(page, "diagram");
     await expect(focusedToggle).toHaveCount(1);
 
-    // Turned back while the maps crossfade, the switch ends at once on the view it left.
+    // Turned back while the maps change, the switch ends at once on the view it left.
     await page.evaluate(() => {
       const original = Element.prototype.animate;
       Element.prototype.animate = function (keyframes, options) {
@@ -233,7 +291,7 @@ test.describe("System Map and Map View switch", () => {
     }
   });
 
-  test("the toolbar and the Train Markers panel change with the crossfade, not ahead of it", async ({ page, isMobile }) => {
+  test("the toolbar and the Train Markers panel change with the maps, not ahead of them", async ({ page, isMobile }) => {
     test.skip(isMobile, "the desktop toolbar and right-hand panel");
     type ChromeFrame = { holding: boolean; railLeft: string; panelShown: boolean; panelOpacity: number; panelWidth: number };
     const record = () => page.evaluate(() => {
@@ -315,7 +373,7 @@ test.describe("System Map and Map View switch", () => {
     await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready");
   });
 
-  test("with reduced motion the maps swap without a fade", async ({ page }) => {
+  test("with reduced motion the maps swap without a sweep", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await recordFrames(page);
     await toggle(page).click();
@@ -323,6 +381,7 @@ test.describe("System Map and Map View switch", () => {
     const frames = await page.evaluate(() => window.__mapViewFrames!.slice());
     expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
     expect(frames.some(frame => frame.geographic > 0.05 && frame.geographic < 0.95)).toBe(false);
+    await expect(page.locator("[style*=mask-image]")).toHaveCount(0);
   });
 
   test("a Map View that never draws is shown after the wait, not held back for good", async ({ page }) => {
@@ -372,15 +431,7 @@ test.describe("System Map and Map View switch", () => {
           const stage = system?.querySelector(".map-stage");
           const canvas = document.querySelector(".geographic-network-map[data-status=ready] canvas");
           const activeLayers = [...document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])")];
-          let geographic = canvas ? 1 : 0;
-          for (let node: Element | null = canvas; node && node !== document.body; node = node.parentElement) {
-            const style = getComputedStyle(node);
-            if (style.display === "none" || style.visibility === "hidden") {
-              geographic = 0;
-              break;
-            }
-            geographic *= Number(style.opacity);
-          }
+          const geographic = window.__mapViewShare(canvas);
           const camera = canvas ? window.__linewatchGeographicMapLifecycle?.getCamera() ?? null : null;
           window.__mapSwitchFrames!.push({
             geographic,
@@ -424,7 +475,7 @@ test.describe("System Map and Map View switch", () => {
 
     /** The System Map came up already framed on the selection, and stayed there. */
     function expectSystemMapInPlace(frames: SwitchFrame[]) {
-      // The Map View is opaque until it starts to fade, and gone at once with
+      // The Map View covers it until the edge starts to pass, and is gone at once with
       // reduced motion, so earlier frames are out of sight.
       const revealed = frames.findIndex((frame) => frame.geographic < 0.98 && frame.systemMap);
       expect(revealed).toBeGreaterThan(0);

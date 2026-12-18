@@ -49,7 +49,7 @@ function SystemMapViewIcon() {
   );
 }
 
-/** In the view icon's place, at its size, while a switch waits for its new view (spins only then: rule 6). */
+/** In the view icon's place, at its size, while a switch waits for a view still being built (spins only then: rule 6). */
 function SwitchWaitIcon() {
   return <LoaderCircle size={20} className="map-view-toggle-icon map-view-toggle-icon--waiting" aria-hidden="true" />;
 }
@@ -108,7 +108,7 @@ export function MapViewSelector({
   };
 
   // The switch starts at the press: nothing waits for the toggle or the layer
-  // deck (which fades with the maps' crossfade, NetworkMap).
+  // deck (which fades as the maps change, NetworkMap).
   const requestToggle = () => {
     if (disabled) return;
     markMapViewSwitchPressed();

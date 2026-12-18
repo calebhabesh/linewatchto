@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import {
   holdMapViewSwitch,
-  MAP_VIEW_CROSSFADE,
-  MAP_VIEW_SWITCH_WAIT_INDICATOR_MS,
   mapViewSwitchShown,
   mapViewSwitchState,
   markMapViewSwitchPressed,
   subscribeMapViewSwitch,
 } from "../src/app/map-view-handoff.ts";
+import { canSweepMapView, mapViewSweepMask } from "../src/components/map-view-sweep.ts";
 
 const settledWithin = async (promise) => {
   let settled = false;
@@ -56,53 +55,56 @@ describe("map view toggle switch state", () => {
   it("shows a press at once, before the switch holds", () => withTimers(() => {
     let notified = 0;
     const stop = subscribeMapViewSwitch(() => { notified += 1; });
-    markMapViewSwitchPressed(1000);
+    markMapViewSwitchPressed();
     assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: false });
     assert.equal(notified, 1);
-    const release = holdMapViewSwitch({}, 1016);
+    const release = holdMapViewSwitch();
     release();
     assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
     stop();
   }));
 
-  it("shows the spinner once a switch has waited the threshold since the press", () => withTimers(() => {
-    markMapViewSwitchPressed(1000);
-    const release = holdMapViewSwitch({}, 1020);
-    mock.timers.tick(MAP_VIEW_SWITCH_WAIT_INDICATOR_MS - 21);
-    assert.equal(mapViewSwitchState().waiting, false);
-    mock.timers.tick(1);
+  it("shows the spinner for as long as a switch waits for a view still being built", () => withTimers(() => {
+    markMapViewSwitchPressed();
+    const release = holdMapViewSwitch();
+    assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: true });
+    mock.timers.tick(5000);
     assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: true });
     release();
     assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
   }));
 
   it("never shows the spinner for a parked view, however long it takes", () => withTimers(() => {
-    markMapViewSwitchPressed(1000);
-    const release = holdMapViewSwitch({ parked: true }, 1016);
+    markMapViewSwitchPressed();
+    const release = holdMapViewSwitch({ parked: true });
     mock.timers.tick(5000);
     assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: false });
     release();
   }));
 
-  it("times a switch with no press (a notice's View) from its hold", () => withTimers(() => {
-    const release = holdMapViewSwitch({}, 5000);
-    mock.timers.tick(MAP_VIEW_SWITCH_WAIT_INDICATOR_MS - 1);
-    assert.equal(mapViewSwitchState().waiting, false);
-    mock.timers.tick(1);
-    assert.equal(mapViewSwitchState().waiting, true);
-    release();
-  }));
-
   it("lets go of a press that started no switch", () => withTimers(() => {
-    markMapViewSwitchPressed(1000);
+    markMapViewSwitchPressed();
     mock.timers.tick(1000);
     assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
   }));
 });
 
-describe("map view crossfade timing", () => {
-  it("uses a tight crossfade duration", () => {
-    assert.ok(typeof MAP_VIEW_CROSSFADE.duration === "number");
-    assert.ok(MAP_VIEW_CROSSFADE.duration >= 180 && MAP_VIEW_CROSSFADE.duration <= 200);
+describe("map view sweep", () => {
+  it("is one soft edge shared by every part of the map, wherever the part starts", () => {
+    const at = (left) => [...mapViewSweepMask(left, 700).matchAll(/rgb\(0 0 0 \/ ([\d.]+)\) calc\(var\(--map-view-sweep-edge\) - (-?\d+)px\)/g)]
+      .map(([, alpha, offset]) => ({ alpha: Number(alpha), offset: Number(offset) }));
+    const stops = at(0);
+    assert.equal(stops.length, 9);
+    assert.deepEqual(stops[0], { alpha: 1, offset: 700 });
+    assert.deepEqual(stops.at(-1), { alpha: 0, offset: 0 });
+    for (let index = 1; index < stops.length; index += 1) {
+      assert.ok(stops[index].alpha < stops[index - 1].alpha, "eases one way");
+      assert.ok(stops[index].offset < stops[index - 1].offset, "stops stay in order");
+    }
+    assert.deepEqual(at(250).map(stop => stop.offset), stops.map(stop => stop.offset + 250));
+  });
+
+  it("is not offered where a registered property cannot be", () => {
+    assert.equal(canSweepMapView(), false);
   });
 });

@@ -2594,7 +2594,7 @@ export function GeographicNetworkMap({
   // The inverse, as the rider switches network: the switches fade out right
   // to left, then the deck rolls back up into the toolbar. Resolves when it
   // has finished (at once without motion). Leaving for the System Map plays
-  // none of it: the deck fades with the maps' crossfade instead (NetworkMap),
+  // none of it: the deck fades out as the maps change instead (NetworkMap),
   // since a roll-up's clip under the toolbar's drop shadow is drawn on the
   // main thread, and stalled part-way while the System Map was rebuilt.
   const playLayerDeckExit = useCallback((): Promise<void> => {
