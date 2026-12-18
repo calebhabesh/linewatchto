@@ -103,6 +103,6 @@ describe("map view toggle switch state", () => {
 describe("map view crossfade timing", () => {
   it("uses a tight crossfade duration", () => {
     assert.ok(typeof MAP_VIEW_CROSSFADE.duration === "number");
-    assert.ok(MAP_VIEW_CROSSFADE.duration >= 120 && MAP_VIEW_CROSSFADE.duration <= 160);
+    assert.ok(MAP_VIEW_CROSSFADE.duration >= 180 && MAP_VIEW_CROSSFADE.duration <= 200);
   });
 });
