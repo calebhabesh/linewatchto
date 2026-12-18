@@ -41,15 +41,15 @@ const BASELINE_CEILINGS = {
  * design tokens reduces these numbers without tripping ceilings; they may only go down.
  */
 const CSS_GROWTH_CEILINGS = {
-  GRAPH_RAW_COLOR_DECLARATIONS: 3763,
+  GRAPH_RAW_COLOR_DECLARATIONS: 3567,
   GRAPH_DISTINCT_FONT_SIZES: 56,
   GRAPH_DISTINCT_PADDINGS: 218,
-  GRAPH_DISTINCT_BORDER_RADII: 34,
+  GRAPH_DISTINCT_BORDER_RADII: 29,
   GRAPH_THEME_ONLY_RULES: 1290,
-  AUTHORED_RAW_COLOR_DECLARATIONS: 3815,
+  AUTHORED_RAW_COLOR_DECLARATIONS: 3618,
   AUTHORED_DISTINCT_FONT_SIZES: 75,
   AUTHORED_DISTINCT_PADDINGS: 235,
-  AUTHORED_DISTINCT_BORDER_RADII: 38,
+  AUTHORED_DISTINCT_BORDER_RADII: 32,
   AUTHORED_THEME_ONLY_RULES: 1314,
 };
 
@@ -66,6 +66,16 @@ const SCALES = {
     prop: /^(padding|margin|gap|row-gap|column-gap)(-|$)/,
     allows: ({ value, parent }) => /\(/.test(value) || /\.commute-alert|\.mobile-status-peek-count-badge/.test(parent.selector) ||
       value.split(/\s+/).every(part => /^(0|auto|inherit|-?[0-4]\.\d+px|-?([1-8]|10|12|14|16|18|20|2[1-9](\.\d+)?|[3-9]\d(\.\d+)?)px|-?[\d.]+em|[\d.]+%)$/.test(part)),
+  },
+  // Corners: 4, 6, 8, 12 and 16, or fully round. Bars and markers use 1 to 2.5, sheets 22 and up.
+  corner: {
+    prop: /^border(-\w+)*-radius$/,
+    allows: ({ value }) => /\(/.test(value) || value.split(/\s+/).every(part => /^(0|inherit|50%|100%|(1(\.\d+)?|2(\.5)?|4|6|8|12|16|22|24|28|999)px)$/.test(part)),
+  },
+  // A neutral rim, resting, raised or floating shadow comes from tokens.css.
+  shadow: {
+    prop: /^box-shadow$/,
+    allows: ({ value }) => !postcss.list.comma(value).some(layer => /^(inset 0 1px (0|0?\.5px|1px)( 0)? rgba\(255, 255, 255|(0 1px [234]px|0 2px [4568]px|0 3px (8|10)px|0 4px (12|14|16|18|20)px) rgba\((0, 0, 0|15, 23, 42)),/.test(layer)),
   },
   // Switzer has no weight above 700. "Live" is set in Inter, which does.
   weight: { maps: true, prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },

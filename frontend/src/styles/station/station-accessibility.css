@@ -87,7 +87,7 @@
 }
 
 .station-access-outage-badge img {
-  border-radius: 5px;
+  border-radius: 6px;
   filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.28));
   border: 1.5px solid rgba(0, 0, 0, 0.08);
   transition: transform 200ms ease, border-color 200ms ease;
@@ -111,15 +111,15 @@
 [data-station-access-outage-summary] {
   border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 8px rgba(15, 23, 42, 0.08);
+    var(--rim-bright),
+    var(--shadow-raised-light);
   background: #fef2f2;
 }
 
 .dark [data-station-access-outage-summary] {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 3px 10px rgba(0, 0, 0, 0.38);
+    var(--rim-soft),
+    var(--shadow-raised-deep);
   background: linear-gradient(180deg, #301c20 0%, #211316 100%);
 }
 
@@ -205,13 +205,13 @@
   border: none;
   border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(0, 0, 0, 0.05);
+    var(--rim-bright),
+    var(--shadow-resting-light);
 }
 
 .dark .station-detail-panel .station-notices-details .station-notice-card,
 .dark .station-detail-panel .station-accessibility-details .station-accessibility-card {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
 }

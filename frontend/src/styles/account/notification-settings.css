@@ -320,8 +320,8 @@
   background: rgba(18, 21, 28, 0.94);
   border: none;
   box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.25),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.06);
+    var(--shadow-floating-deep),
+    var(--rim-faint);
 }
 
 .notification-follow-up-option[data-selected="true"] {
@@ -331,7 +331,7 @@
 .dark .notification-follow-up-option[data-selected="true"] {
   box-shadow:
     0 0 0 1.5px rgba(16, 185, 129, 0.5),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
+    var(--rim-faint);
 }
 
 .high-contrast .notification-settings-card,
@@ -506,7 +506,7 @@
 
 .dark .push-diagnostics-panel {
   background: #151821;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), inset 0 1px 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-floating-deep), var(--rim-faint);
 }
 
 .high-contrast .push-diagnostics-panel,

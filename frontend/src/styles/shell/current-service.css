@@ -84,7 +84,7 @@
 .high-contrast .current-service-clear .lucide-circle-check { color: #4ade80; }
 .current-service button { cursor: pointer; text-align: left; }
 .current-service button:not(.current-service-handle):hover { background: var(--surface-hover, rgba(128, 128, 128, .1)); }
-.current-service button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 3px; }
+.current-service button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 4px; }
 .current-service-impact { display: grid; width: 100%; padding: 2px 0 5px; gap: 2px; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
 .current-service-impact strong, .current-service-notice strong { display: flex; gap: 4px; align-items: center; font-weight: 700; }
 .current-service-impact strong svg { flex-shrink: 0; color: inherit; }
@@ -202,7 +202,7 @@
 .current-service-list { scrollbar-color: color-mix(in srgb, var(--muted) 28%, transparent) transparent; }
 .current-service-list::-webkit-scrollbar { width: 5px; }
 .current-service-list::-webkit-scrollbar-track { background: transparent; }
-.current-service-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 28%, transparent); border-radius: 5px; }
+.current-service-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 28%, transparent); border-radius: 6px; }
 .current-service-list::-webkit-scrollbar-button { background: transparent; height: 0; }
 
 /* Solid behind the readout, fading only at the badge junction. */
@@ -403,7 +403,7 @@
   background: linear-gradient(180deg, #ea3838 0%, #dc2626 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(220, 38, 38, 0.25);
+  box-shadow: var(--rim-soft), 0 1px 2px rgba(220, 38, 38, 0.25);
   font-size: 11px;
   line-height: 1;
   font-weight: 700;
@@ -426,7 +426,7 @@
   background: rgba(100, 116, 139, 0.14);
   border-color: transparent;
   color: #334155;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   text-shadow: none;
 }
 
@@ -434,7 +434,7 @@
   background: linear-gradient(180deg, #ea3838 0%, #dc2626 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--rim-soft), var(--shadow-resting-deep);
   text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.4);
 }
 
@@ -442,7 +442,7 @@
   background: rgba(148, 163, 184, 0.2);
   border-color: transparent;
   color: #cbd5e1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   text-shadow: none;
 }
 
@@ -2057,7 +2057,7 @@
     background-image: linear-gradient(180deg, #ea3838 0%, #dc2626 100%);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(220, 38, 38, 0.25);
+    box-shadow: var(--rim-soft), 0 1px 2px rgba(220, 38, 38, 0.25);
     color: #ffffff;
     display: inline-flex;
     font-size: 11px;
@@ -2082,7 +2082,7 @@
     background: #ef4444;
     background-image: linear-gradient(180deg, #ea3838 0%, #dc2626 100%);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--rim-soft), var(--shadow-resting-deep);
     color: #ffffff;
     text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.4);
   }
@@ -2235,7 +2235,7 @@
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--edge) var(--hover-wash), transparent) 0%, color-mix(in srgb, var(--edge) var(--hover-wash-soft), transparent) 16px, transparent 36px),
     var(--hover-surface);
-  border-radius: 7px;
+  border-radius: 8px;
   content: "";
   inset: 0;
   opacity: 0;

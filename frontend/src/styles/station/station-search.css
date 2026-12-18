@@ -72,8 +72,8 @@
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.96);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   padding: 0 12px;
   color: rgb(15, 23, 42);
   font-size: 14px;
@@ -85,14 +85,14 @@
   border: none !important;
   background: #161a23;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   color: white;
 }
 
 .station-search-input:focus {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--rim-faint),
     0 0 0 3px rgba(37, 99, 235, 0.35);
 }
 
@@ -188,8 +188,8 @@
   border-radius: 6px;
   border: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(0, 0, 0, 0.06);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   background: rgba(255, 255, 255, 0.95);
   color: rgb(71, 85, 105);
   font-size: 11px;
@@ -211,8 +211,8 @@
 .dark .station-search-amenity-chip {
   border: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   background: #161a23;
   color: rgb(203, 213, 225);
 }
@@ -252,7 +252,7 @@
   padding: 1px 4.5px;
   border-radius: 999px;
   background: rgba(100, 116, 139, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   color: #334155;
   flex-shrink: 0;
   line-height: 1;
@@ -263,20 +263,20 @@
 
 .dark .station-search-amenity-chip-count {
   background: rgba(148, 163, 184, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   color: #cbd5e1;
 }
 
 .station-search-amenity-chip.active .station-search-amenity-chip-count {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: var(--rim-strong);
 }
 
 .dark .station-search-amenity-chip.active .station-search-amenity-chip-count {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: var(--rim-soft);
 }
 
 .station-search-amenity-clear {
@@ -465,8 +465,8 @@
   border: none;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   background: rgba(255, 255, 255, 0.95);
   padding: 8px;
   color: rgb(15, 23, 42);
@@ -513,7 +513,7 @@
   width: 30px;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(37, 99, 235, 0.1);
   color: rgb(37, 99, 235);
 }
@@ -534,8 +534,8 @@
 .dark .global-search-resource-result {
   border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   background: #161a23;
   color: white;
 }
@@ -606,7 +606,7 @@
   width: 28px;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(100, 116, 139, 0.1);
 }
 
@@ -718,10 +718,10 @@
   align-items: center;
   gap: 5px;
   border: none !important;
-  border-radius: 7px;
+  border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(0, 0, 0, 0.06);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   background: rgba(255, 255, 255, 0.95);
   padding: 5px 7px;
   color: rgb(51, 65, 85);
@@ -743,8 +743,8 @@
 .dark .global-search-browse-alerts button {
   border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   background: #161a23;
   color: rgb(226, 232, 240);
 }
@@ -899,7 +899,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: var(--rim-faint);
   text-transform: uppercase;
 }
 
@@ -963,8 +963,8 @@
   border: none !important;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(0, 0, 0, 0.05);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   background: rgba(255, 255, 255, 0.95);
   padding: 10px;
   text-align: left;
@@ -983,8 +983,8 @@
 .dark .station-search-line-trigger {
   border: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   background: #161a23;
   color: rgb(226, 232, 240);
 }
@@ -1057,8 +1057,8 @@
   border: none !important;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   background: rgba(255, 255, 255, 0.95);
   padding: 10px;
   color: rgb(15, 23, 42);
@@ -1085,8 +1085,8 @@
   background: rgba(255, 255, 255, 0.95);
   border: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   border-radius: 8px;
   color: rgb(100, 116, 139);
   display: inline-flex;
@@ -1100,8 +1100,8 @@
 .dark .station-search-bookmark {
   background: #161a23;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   border: none !important;
   color: rgb(148, 163, 184);
 }
@@ -1150,8 +1150,8 @@
 .dark .station-search-station {
   border: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   background: #161a23 !important;
   color: white;
 }
@@ -1199,8 +1199,8 @@
   background: #fef2f2;
   opacity: 1 !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 1px 2px rgba(0, 0, 0, 0.05);
+    var(--rim-bright),
+    var(--shadow-resting-light);
 }
 
 .dark .global-search-network-heading:not(.regional),
@@ -1208,8 +1208,8 @@
   background: #26171a !important;
   opacity: 1 !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
 }
 
 .global-search-network-heading {
@@ -1238,8 +1238,8 @@
   background: #132620;
   opacity: 1;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
 }
 
 .global-search-network-heading.regional {
@@ -1405,8 +1405,8 @@
   background: rgba(255, 255, 255, 0.95);
   border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px rgba(0, 0, 0, 0.08);
+    var(--rim-bright),
+    var(--shadow-resting-light);
   border-radius: 8px;
   color: var(--text);
   cursor: pointer;
@@ -1426,8 +1426,8 @@
 .dark .station-search-mobile-back {
   background: #161a23;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    var(--rim-faint),
+    var(--shadow-resting-deep);
   border: none;
 }
 
@@ -1744,8 +1744,8 @@
     background: rgba(255, 255, 255, 0.95);
     border: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.85),
-      0 1px 3px rgba(0, 0, 0, 0.08);
+      var(--rim-bright),
+      var(--shadow-resting-light);
     border-radius: 8px;
     color: var(--text);
     display: flex;
@@ -1762,8 +1762,8 @@
   .dark .station-search-mobile-back {
     background: #161a23;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 1px 3px rgba(0, 0, 0, 0.3);
+      var(--rim-faint),
+      var(--shadow-resting-deep);
     border: none;
   }
 
@@ -1784,7 +1784,7 @@
   justify-content: center;
   gap: 2px;
   border: 1.5px solid #da291c;
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 0 4px;
   color: rgb(15, 23, 42);
   font-size: 11px;
@@ -1834,7 +1834,7 @@
 .surface-search-route-badge.is-large {
   min-width: 30px;
   height: 24px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
 }
 

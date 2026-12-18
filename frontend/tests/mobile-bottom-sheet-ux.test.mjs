@@ -426,7 +426,7 @@ describe("mobile bottom sheet UX", () => {
     assert.match(globalCss, /\.high-contrast \.mobile-more-row[\s\S]*?\{[\s\S]*?border:\s*1px solid #ffffff/);
     assert.match(globalCss, /\.mobile-status-section-heading::before\s*\{[\s\S]*?height:\s*28px;/);
     assert.match(globalCss, /\.dark \.mobile-status-actions button\.mobile-status-btn-alerts \.mobile-status-btn-circle\[data-count="positive"\]/);
-    assert.match(globalCss, /\.dark \.mobile-line-status-row[\s\S]*?inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/);
+    assert.match(globalCss, /\.dark \.mobile-line-status-row[\s\S]*?var\(--rim-faint\)/);
 
     // Increased text size in alert containers and line status names
     assert.match(globalCss, /\.mobile-status-btn-text\s*\{[\s\S]*?font-size:\s*13px;/);
@@ -434,7 +434,7 @@ describe("mobile bottom sheet UX", () => {
   });
 
   it("extends contemporary tactile container styling to count badges and floating panels", () => {
-    assert.match(globalCss, /\.count-pill\s*\{[^}]*box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.15\);/);
-    assert.match(globalCss, /@media \(min-width:\s*768px\)\s*\{[\s\S]*?\.dark \.floating-panel-scroll\s*\{[\s\S]*?inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/);
+    assert.match(globalCss, /\.count-pill\s*\{[^}]*box-shadow:\s*var\(--rim-soft\);/);
+    assert.match(globalCss, /@media \(min-width:\s*768px\)\s*\{[\s\S]*?\.dark \.floating-panel-scroll\s*\{[\s\S]*?var\(--rim-faint\)/);
   });
 });

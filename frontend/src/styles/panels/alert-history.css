@@ -237,7 +237,7 @@
 .alert-history-line-filter {
   align-items: center;
   border: 1px solid transparent;
-  border-radius: 0.5rem;
+  border-radius: 8px;
   background: #ffffff;
   box-shadow: var(--mobile-card-shadow);
   color: rgb(51, 65, 85);
@@ -310,7 +310,7 @@
   max-width: 250px;
   background: #ffffff;
   border: 1px solid transparent;
-  border-radius: 0.5rem;
+  border-radius: 8px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
@@ -574,7 +574,7 @@
 /* Rim light in amber (card-elevation.css); a cleared event turns it green. */
 .alert-history-item {
   --edge: #f59e0b;
-  border-radius: 0.5rem;
+  border-radius: 8px;
   display: block;
   padding: 12px;
   content-visibility: auto;
@@ -585,7 +585,7 @@
 .alert-history-load-more {
   background: rgba(255, 255, 255, 0.85);
   border: 1px solid transparent;
-  border-radius: 0.5rem;
+  border-radius: 8px;
   box-shadow: var(--mobile-card-shadow);
   color: inherit;
   display: block;

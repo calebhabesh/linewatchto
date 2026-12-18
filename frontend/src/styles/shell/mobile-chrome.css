@@ -173,7 +173,7 @@
     border-radius: 999px;
     box-shadow:
       inset 0 0 8px rgba(56, 189, 248, 0.25),
-      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      var(--rim-bright);
     content: "";
     height: calc(100% - 8px);
     left: 6px;
@@ -210,7 +210,7 @@
     border-color: rgba(56, 189, 248, 0.7);
     box-shadow:
       inset 0 0 10px rgba(56, 189, 248, 0.36),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      var(--rim-bright);
   }
 
   .dark .mobile-bottom-nav {
@@ -222,7 +222,7 @@
     border: 1px solid rgba(129, 201, 255, 0.5);
     box-shadow:
       inset 0 0 8px rgba(56, 189, 248, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      var(--rim-soft);
   }
 
   .dark .mobile-bottom-nav:hover::before,
@@ -232,7 +232,7 @@
     border-color: rgba(129, 201, 255, 0.78);
     box-shadow:
       inset 0 0 10px rgba(56, 189, 248, 0.4),
-      inset 0 1px 0 rgba(255, 255, 255, 0.26);
+      var(--rim-soft);
   }
 
   .high-contrast .mobile-bottom-nav {
@@ -584,7 +584,7 @@
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     outline: none;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--shadow-floating-deep);
     padding: 5px 14px 5px 12px;
     margin: 0 auto;
     color: inherit;
@@ -610,7 +610,7 @@
   .linewatch-shell:not(.dark) .mobile-status-peek-info-btn {
     background: rgba(255, 255, 255, 0.55);
     border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    box-shadow: var(--shadow-floating-light);
     backdrop-filter: blur(10px) saturate(130%);
     -webkit-backdrop-filter: blur(10px) saturate(130%);
     text-shadow: none;
@@ -716,13 +716,13 @@
     cursor: pointer;
     border: none;
     min-width: 0;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--rim-bright), var(--shadow-raised-light), var(--shadow-resting-light);
     pointer-events: auto;
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.2) 50%, rgba(15, 23, 42, 0.04) 100%);
   }
 
   .linewatch-shell:not(.dark) .mobile-status-peek-count-badge {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--rim-bright), var(--shadow-raised-light), var(--shadow-resting-light);
   }
 
   .mobile-status-peek-count-badge:active {
@@ -891,8 +891,8 @@
   .dark .mobile-status-peek-count-badge {
     border: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.25),
-      0 3px 10px rgba(0, 0, 0, 0.38);
+      var(--rim-soft),
+      var(--shadow-raised-deep);
   }
 
   .dark .mobile-status-peek-count-badge .mobile-status-peek-badge-label {
@@ -989,7 +989,7 @@
     opacity: 1;
     background-color: #f1f3f5;
     background-image: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
+    box-shadow: var(--rim-bright), var(--shadow-resting-light);
   }
   .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-label {
     color: #475569;
@@ -1036,8 +1036,8 @@
   .dark .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty {
     border: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 2px 5px rgba(0, 0, 0, 0.25);
+      var(--rim-faint),
+      var(--shadow-raised-deep);
   }
   .dark .mobile-status-peek-count-badge.active-alerts.mobile-status-peek-count-badge--empty {
     background: linear-gradient(180deg, #2b1517 0%, #1e0e10 100%);
@@ -1128,7 +1128,7 @@
     width: var(--mobile-top-action-button-size);
     height: var(--mobile-top-action-button-size);
     min-width: var(--mobile-top-action-button-size);
-    border-radius: 10px;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1175,7 +1175,7 @@
 
   .mobile-map-zoom-capsule {
     width: var(--mobile-top-action-button-size);
-    border-radius: 10px;
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1380,7 +1380,7 @@
   .network-selector--compact-vertical .network-accent-ridges > span {
     width: 16px;
     height: 2px;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12), 0 1px 1px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--rim-soft), 0 1px 1px rgba(0, 0, 0, 0.28);
   }
 
   .logs-trigger-btn,
@@ -1461,7 +1461,7 @@
   align-items: center;
   background: var(--mobile-chrome-background);
   border: none !important;
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--mobile-chrome-text-muted);
   cursor: pointer;
   display: flex;
