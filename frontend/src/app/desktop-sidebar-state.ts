@@ -262,7 +262,7 @@ const activeRailPlacements = new Set<(glide?: KeyframeAnimationOptions) => void>
  * Runs every control rail's placement now (not on the next frame). The
  * right-hand Train Markers panel calls it as it comes or goes with a map view
  * switch, so the toolbar beside it is placed once, against where the panel
- * ends up, and moves there on `glide` (the maps' crossfade) rather than
+ * ends up, and moves there on `glide` (a map view switch's timing) rather than
  * following the panel frame by frame.
  */
 export function settleDesktopControlRails(glide?: KeyframeAnimationOptions): void {

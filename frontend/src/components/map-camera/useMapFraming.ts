@@ -398,7 +398,7 @@ export function useMapFraming({
       lastFocusLayoutKeyRef.current = layoutKey;
       // A selection closed on the other view while this one was parked
       // (NetworkMap) wakes it where it was: each view keeps its own camera,
-      // and a flight would show through the crossfade.
+      // and a flight would show through the sweep.
       if (preserveCameraOnSelectionClear || viewSwitching) {
         // The selection's framing was programmatic, so the camera still reads
         // as untouched; without this the next toolbar, legend or window

@@ -411,10 +411,10 @@
   transform: scale(1.08);
 }
 
-/* The view icon's stand-in while a switch waits for its new view, from
-   400 ms after the press (MAP_VIEW_SWITCH_WAIT_INDICATOR_MS); it exists only while waiting, so it never turns at
-   rest (rule 6). Reduced motion leaves it still. The shell's spinner turn
-   (status-notices.css), at a loading pace. */
+/* The view icon's stand-in while a switch waits for a view still being built;
+   it exists only while waiting, so it never turns at rest (rule 6). Reduced
+   motion leaves it still. The shell's spinner turn (status-notices.css), at a
+   loading pace. */
 .map-view-toggle-icon--waiting {
   animation: notice-spinner-rotate 900ms linear infinite;
 }
