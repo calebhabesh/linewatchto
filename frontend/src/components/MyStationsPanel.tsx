@@ -1,4 +1,5 @@
 "use client";
+import { CountPill } from "./CountPill";
 import { IncidentStationSpan } from "./IncidentStationSpan";
 
 import { FilterSearchRow } from "./FilterSearchRow";
@@ -502,7 +503,7 @@ function SavedStationRow({
             <span className="saved-commute-impact-summary-heading">
               <AlertCircle className={`saved-commute-impact-summary-icon tone-${disruptionTone}`} size={18} aria-hidden="true" />
               <strong>Station Alerts</strong>
-              <span className={`desktop-menu-count-badge saved-commute-impact-total is-affected tone-${disruptionTone}`} aria-hidden="true">{disruptionCount}</span>
+              <span className={`saved-commute-impact-total is-affected tone-${disruptionTone}`} aria-hidden="true">{disruptionCount}</span>
             </span>
             <span className="saved-commute-impact-summary-chips-row" aria-hidden="true">
               <span className="saved-commute-impact-summary-chips">
@@ -938,24 +939,8 @@ export function MyStationsPanel({
         actions={
           authenticated && savedStations.length > 0 ? (
             <div className="flex items-center gap-1.5 shrink-0" data-testid="header-station-status-badges">
-              <span
-                className={`desktop-menu-count-badge desktop-menu-count-stations-clear my-stations-count flex h-7 ${
-                  allSavedStationsClearCount < 10 ? "w-7" : "min-w-[28px] px-1.5"
-                } items-center justify-center rounded-full text-sm font-bold`}
-                data-single-digit={allSavedStationsClearCount < 10 ? "true" : undefined}
-                aria-label={`${allSavedStationsClearCount} clear stations`}
-              >
-                {allSavedStationsClearCount}
-              </span>
-              <span
-                className={`desktop-menu-count-badge desktop-menu-count-stations-affected my-stations-count flex h-7 ${
-                  allSavedStationsAffectedCount < 10 ? "w-7" : "min-w-[28px] px-1.5"
-                } items-center justify-center rounded-full text-sm font-bold`}
-                data-single-digit={allSavedStationsAffectedCount < 10 ? "true" : undefined}
-                aria-label={`${allSavedStationsAffectedCount} affected stations`}
-              >
-                {allSavedStationsAffectedCount}
-              </span>
+              <CountPill tone="clear" count={allSavedStationsClearCount} label={`${allSavedStationsClearCount} clear stations`} />
+              <CountPill tone="affected" count={allSavedStationsAffectedCount} label={`${allSavedStationsAffectedCount} affected stations`} />
             </div>
           ) : null
         }

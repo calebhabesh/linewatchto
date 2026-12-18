@@ -216,7 +216,7 @@ describe("My Stations UI", () => {
     assert.match(mobileMore, /<MapPin size=\{18\} className="text-slate-500 dark:text-slate-400" \/>/);
     assert.match(panel, /<MapPin[^>]+my-stations-title-icon/);
     assert.match(panel, /<PanelHeader/);
-    assert.match(panel, /my-stations-count/);
+    assert.match(panel, /<CountPill tone="clear"/);
   });
 
   it("fills the submenu shell and uses compact history-sized controls", () => {

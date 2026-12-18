@@ -40,8 +40,8 @@ describe("My Commutes Control Console UI", () => {
 
     // Header green/amber jewel badges preserved
     assert.match(panel, /data-testid="header-commute-status-badges"/);
-    assert.match(panel, /desktop-menu-count-commutes-clear/);
-    assert.match(panel, /desktop-menu-count-commutes-affected/);
+    assert.match(panel, /<CountPill tone="clear" count=\{allCommuteClearCount\}/);
+    assert.match(panel, /<CountPill tone="affected" count=\{allCommuteAffectedCount\}/);
   });
 
   it("renders slate/visionos toolbar status badges for Total, Affected, and Clear", () => {

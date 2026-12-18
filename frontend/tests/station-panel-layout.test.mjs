@@ -471,16 +471,16 @@ describe("station detail panel layout", () => {
   it("renders colored icons and header count badges for station impacts, notices, and trip changes", () => {
     // TTC StationDetailPanel
     assert.match(panelSource, /<AlertCircle size=\{20\} className="shrink-0 text-orange-500 dark:text-orange-400"/);
-    assert.match(panelSource, /\{distinctImpacts\.length\}\s*<\/span>/);
+    assert.match(panelSource, /<CountPill tone=\{distinctImpacts\.length > 0 \? "impact" : "neutral"\} count=\{distinctImpacts\.length\} \/>/);
     assert.match(panelSource, /icon: <AlertCircle size=\{13\} className="text-orange-500 dark:text-orange-400" aria-hidden="true" \/>/);
     assert.match(panelSource, /data-station-section="station-impacts"/);
     assert.match(panelSource, /data-station-section="accessibility"[\s\S]*justify-between/);
 
     // RegionalStationDetailPanel
     assert.match(regionalPanelSource, /<AlertCircle size=\{20\} className="shrink-0 text-orange-500 dark:text-orange-400"/);
-    assert.match(regionalPanelSource, /\{impacts\.length\}\s*<\/span>/);
+    assert.match(regionalPanelSource, /<CountPill tone=\{impacts\.length > 0 \? "impact" : "neutral"\} count=\{impacts\.length\} \/>/);
     assert.match(regionalPanelSource, /icon: <AlertCircle size=\{13\} className="text-orange-500 dark:text-orange-400" aria-hidden="true" \/>/);
-    assert.match(regionalPanelSource, /\{tripChanges\.changes\.length\}\s*<\/span>/);
+    assert.match(regionalPanelSource, /<CountPill tone=\{tripChanges\.changes\.length > 0 \? "affected" : "neutral"\} count=\{tripChanges\.changes\.length\} \/>/);
     assert.match(regionalPanelSource, /data-station-section="station-impacts"/);
     assert.match(regionalPanelSource, /data-station-section="trip-changes"/);
     assert.match(regionalPanelSource, /data-station-section="notices"[\s\S]*justify-between/);
