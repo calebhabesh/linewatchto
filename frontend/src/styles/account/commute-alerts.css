@@ -213,12 +213,6 @@
   top: -9px;
 }
 
-@keyframes commute-alert-target-in {
-  from {
-    opacity: 0;
-  }
-}
-
 .motion-paused .commute-alert-row.is-target::before {
   animation: none;
 }
@@ -246,12 +240,6 @@
 /* A line's notice, no alert (LineNoticeRow). */
 .commute-alert-icon .is-notice {
   color: var(--muted);
-}
-
-
-/* The delay yellow is too pale on a light fill. */
-.commute-alert-icon .delay-tone {
-  color: #b45309;
 }
 
 .dark .commute-alert-icon .delay-tone,

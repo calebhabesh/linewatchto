@@ -1,0 +1,94 @@
+/**
+ * The global part of station-picker-popover.css, which loads with My Commutes and My Stations (src/components/saved-panel-styles.ts).
+ * It holds what must be there before the panel opens: keyframes, classes the shell or
+ * other panels also draw, and rules that a later global stylesheet overrides (a panel
+ * stylesheet loads after all of them, so it would win those ties).
+ */
+
+/* ============================================================
+   Section 2: Popover Base Shell & Desktop Defaults
+   ============================================================ */
+
+@keyframes commute-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The station list shows a 4px scrollbar flush at the popover edge; it takes 4px of the
+   8px content inset so station cards still end 8px from the edge, matching the line list. */
+
+/* Expanding widens the popover by 340px (commute-station-popover.ts); the station
+   column takes exactly that, so the line list keeps the trigger's width. */
+
+/* ============================================================
+   Section 5: Mobile Column Browsing, Animations & Mobile Parity
+   ============================================================ */
+
+@media (max-width: 767px) {
+  @keyframes commute-popover-enter-mobile {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 20px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes mobile-mini-search-lines-slide-back {
+    from {
+      opacity: 0;
+      transform: translate3d(-10px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes mobile-mini-search-expansion-slide-in {
+    from {
+      opacity: 0;
+      transform: translate3d(12px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .mobile-view-content-wrapper[data-active-view="commutes"],
+  .mobile-view-content-wrapper[data-active-view="commutes"] .commute-panel,
+  .mobile-view-content-wrapper[data-active-view="status"],
+  .mobile-view-content-wrapper[data-active-view="status"] .panel {
+    height: auto !important;
+  }
+
+  .floating-panel-shell[data-floating-panel="mobile-panel"]:has([data-active-view="commutes"]) .floating-panel-scroll {
+    height: auto !important;
+  }
+
+  .floating-panel-shell[data-floating-panel="mobile-panel"]:has([data-active-view="status"]) .floating-panel-scroll {
+    height: auto !important;
+    padding-bottom: 12px !important;
+  }
+
+  .mobile-view-content-wrapper[data-active-view="status"] .mobile-status-content-scroll {
+    padding-bottom: 0 !important;
+  }
+
+  .mobile-view-content-wrapper[data-active-view="status"] .mobile-status-sheet {
+    padding-bottom: 0 !important;
+  }
+}
+
+/* ============================================================
+   Section 6: Mobile Viewport & Virtual Keyboard Promotion
+   ============================================================ */

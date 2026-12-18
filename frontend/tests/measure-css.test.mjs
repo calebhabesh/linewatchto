@@ -299,7 +299,7 @@ describe("CSS measurement tool (Chunk C1)", () => {
     assert.equal(metrics.manifest.importsCount, 53, "globals.css must contain 53 import directives");
 
     // Population 2: Resolved Application Import Graph
-    assert.equal(metrics.graph.fileCount, 56, "resolved graph must contain 56 files, panel stylesheets included");
+    assert.equal(metrics.graph.fileCount, 61, "resolved graph must contain 61 files, panel stylesheets included");
     assert.ok(metrics.graph.rules > 5000, "resolved graph must report over 5000 parsed rules");
     assert.ok(metrics.graph.decls > 15000, "resolved graph must report over 15000 declarations");
     assert.equal(metrics.graph.importants, 412, "resolved graph !important must match baseline ceiling (412)");
@@ -320,7 +320,7 @@ describe("CSS measurement tool (Chunk C1)", () => {
     assert.ok(metrics.otherAuthored.files.some(f => f.path.includes("Stepper.css")));
 
     // Population 4: Combined Authored CSS Summary
-    assert.equal(metrics.authored.totalFiles, 60, "total authored files must be exactly 56 + 4 = 60");
+    assert.equal(metrics.authored.totalFiles, 65, "total authored files must be exactly 61 + 4 = 65");
     assert.equal(
       metrics.authored.totalLines,
       metrics.graph.totalLines + metrics.otherAuthored.totalLines,

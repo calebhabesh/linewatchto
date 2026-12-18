@@ -142,26 +142,6 @@
   filter: none;
 }
 
-.commute-card.danger,
-.commute-card.planned {
-  border-left-color: var(--danger);
-}
-
-.commute-card.warning {
-  border-left-color: var(--warning);
-}
-
-.commute-card.ok {
-  border-left-color: var(--ok);
-}
-
-.commute-card.filtered {
-  border-left-color: var(--quiet);
-}
-.commute-card.neutral {
-  border-left-color: var(--quiet);
-}
-
 /* The commute's status, one pill per direction that differs ("Suspended to Union"), each toned
    by its own direction (CommuteLegTone) rather than the card's worst. */
 .commute-card .saved-commute-status-pill {
@@ -336,28 +316,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@keyframes commuteOriginSwapIn {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes commuteDestSwapIn {
-  from {
-    opacity: 0;
-    transform: translateY(-14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .saved-commute-origin-swap {

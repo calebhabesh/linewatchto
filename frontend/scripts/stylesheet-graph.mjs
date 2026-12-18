@@ -15,9 +15,14 @@ const STYLES_URL = new URL("../src/styles/", import.meta.url);
  * tests/css-architecture-guardrails.test.mjs checks all of this.
  */
 export const PANEL_STYLESHEETS = [
+  { file: "account/my-stations.css", before: "account/my-stations-shared.css", loadedBy: "components/saved-panel-styles.ts" },
+  { file: "account/saved-commutes.css", before: "account/saved-commutes-shared.css", loadedBy: "components/saved-panel-styles.ts" },
+  { file: "account/commute-alerts.css", before: "account/commute-alerts-shared.css", loadedBy: "components/saved-panel-styles.ts" },
+  { file: "account/saved-commute-rules.css", before: "account/saved-commute-rules-shared.css", loadedBy: "components/saved-panel-styles.ts" },
   { file: "panels/accessibility-outages.css", before: "panels/surface-notices.css", loadedBy: "components/AccessibilityOutagesPanel.tsx" },
   { file: "panels/reliability.css", before: "panels/reliability-shared.css", loadedBy: "components/ReliabilityPanel.tsx" },
   { file: "panels/feedback.css", before: "panels/info-modals.css", loadedBy: "components/FeedbackPanel.tsx" },
+  { file: "station/station-picker-popover.css", before: "station/station-picker-popover-shared.css", loadedBy: "components/saved-panel-styles.ts" },
 ];
 
 function panelStylesheetsByAnchor() {

@@ -55,6 +55,7 @@ import { PanelHeader } from "./PanelHeader";
 import { SavedCommuteCard } from "./SavedCommuteCard";
 import { SavedCommuteRouteDraftEditor, type SavedCommuteStationPickerId } from "./SavedCommuteRouteDraftEditor";
 import { AccountPromptActions } from "./AccountPromptActions";
+import "./saved-panel-styles";
 
 // drawer-layout.test.mjs compatibility: grid-cols-1
 // drawer-layout.test.mjs compatibility: flex-wrap

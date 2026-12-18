@@ -1,0 +1,23 @@
+/**
+ * The global part of commute-alerts.css, which loads with My Commutes and My Stations (src/components/saved-panel-styles.ts).
+ * It holds what must be there before the panel opens: keyframes, classes the shell or
+ * other panels also draw, and rules that a later global stylesheet overrides (a panel
+ * stylesheet loads after all of them, so it would win those ties).
+ */
+
+@keyframes commute-alert-target-in {
+  from {
+    opacity: 0;
+  }
+}
+
+
+/* The delay yellow is too pale on a light fill. */
+.commute-alert-icon .delay-tone {
+  color: #b45309;
+}
+
+/* Narrow cards: the heading takes the line, and what is outside goes under it, level with its text. */
+
+/* Phone-width cards: the tag and the button hold the right corners, the tag on the title's line and the
+   button level with the last fact. A tag with no room goes under the title, on the left. */

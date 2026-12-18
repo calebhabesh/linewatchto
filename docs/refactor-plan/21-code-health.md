@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H7, H9 done; H5 in progress). Baseline measured at `f7194a3c`;
+Status: done 2026-12-18 (H1–H9). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -22,7 +22,7 @@ visible change. There is no line-count target.
 | H5 | Design tokens, then shared components | H3 | Done 2026-12-17 (H5a PR #64; H5b PR #76 and the scale PRs after it; H5c PRs #65, #72–#75 and the inline count) |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
-| H8 | Load panel CSS with its panel | H5 | – |
+| H8 | Load panel CSS with its panel | H5 | Done 2026-12-18 (PRs #84, #85) |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
 
 Plan 20 reached production on 2026-12-16 (`abb930ac`), so nothing blocks H1–H3.
@@ -410,11 +410,50 @@ section divider spacing and My Commutes' alert boxes.
 
 ### H8: Load less
 
-Panels already load on demand, but all their CSS is in the global file. Moving a
-panel's CSS beside its component would shrink the first download. It also makes
-cascade order depend on load order, which the import manifest test prevents
-today, so use cascade layers and do this last. Measure first paint before and
-after on a production build.
+Done 2026-12-18 (H8a PR #84, H8b PR #85). Five panels now import their own
+stylesheets: Reliability, Feedback, Accessibility Outages, and My Commutes with
+My Stations, which share theirs through `components/saved-panel-styles.ts`.
+The first download carries 152 KB less CSS.
+
+Not with cascade layers, as first planned. The CSS has 413 `!important`
+declarations, which reverse layer order, and MapLibre's stylesheet and CSS
+modules are unlayered, so they would beat every layered rule. Panel stylesheets
+stay unlayered and load after all the global CSS. Two guardrail tests make that
+safe whichever panel opens first:
+
+- A panel stylesheet styles only elements that its own panels render, judged
+  by the import graph. Classes the shell or another panel also draws stay global.
+- No global rule after its old place ties one of its rules (same specificity,
+  importance and property, on an element the panel renders). The panel file
+  would now win that tie.
+
+Rules that fail either test stay in the matching `*-shared.css`, which keeps
+the old place in `globals.css` along with the keyframes. `PANEL_STYLESHEETS`
+in `scripts/stylesheet-graph.mjs` puts each panel file back in its old place,
+so the colour, size and scale checks still read every file. Other panels' CSS
+stays global, because the first screen draws it too (alert lists, the station
+sheet, notices).
+
+Each figure is the median of five cold loads of a production build over HTTP/2
+(like production), run twice. Phone: Pixel 5, 4x CPU, 150 ms and 1.6 Mbit/s.
+
+| | Before | H8a | H8b |
+| --- | ---: | ---: | ---: |
+| First-load CSS | 951 KB (144 KB gzip) | 927 KB (141 KB) | 799 KB (122 KB) |
+| Phone first paint | 6.52 s | 6.48 s | 6.14 s |
+| Phone first paint, scripts blocked | 3.78 s | – | 3.51 s |
+| Desktop first paint | 108 ms | 108 ms | 108 ms |
+
+Phone noise was about ±30 ms. Desktop ranged 68–132 ms in every build, so it
+did not change. The panels' CSS (25 KB gzip in all) preloads with their scripts
+once the map is ready, adding about 12 ms of main-thread work.
+
+Nothing looks different. Computed styles of every element matched the old
+build in TTC and GO/UP, light, dark and high contrast, at 360px and 1440px: each
+Reliability tab, and My Commutes and My Stations opened directly, in the other
+order and after the preload. At 400 kbit/s no frame was drawn unstyled. With the
+service worker, the panels opened styled offline and in a page left open across
+a deploy, so the worker needed no change.
 
 ## Source-text tests
 
