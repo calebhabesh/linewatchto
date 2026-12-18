@@ -355,6 +355,29 @@ test.describe("System Map and Map View switch", () => {
       expect(Math.abs((await camera()).lat - shown.lat)).toBeLessThan(0.0002);
     });
 
+    test("it is built on the station selected, and closing that station puts the camera back", async ({ page, isMobile }) => {
+      test.skip(isMobile, "phones do not build ahead");
+      const camera = () => page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera());
+      let releaseBasemap!: () => void;
+      const basemapHeld = new Promise<void>(resolve => { releaseBasemap = resolve; });
+      await page.route("https://tiles.openfreemap.org/styles/*", async route => { await basemapHeld; await route.fallback(); });
+      await page.goto(`${previewUrl}&network=ttc&station=finch`);
+      await expect(page.locator(".station-detail-panel")).toBeVisible();
+      await toggle(page).hover();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "building");
+      // Framed on the station as soon as the map exists, while its basemap loads.
+      await expect.poll(async () => (await camera())?.zoom ?? 0).toBeGreaterThan(13);
+      releaseBasemap();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+
+      await page.locator(".desktop-sidebar-container .station-detail-panel").getByRole("button", { name: "Close station details" }).click();
+      await expect(page.locator(".station-detail-panel")).toHaveCount(0);
+      await toggle(page).click();
+      await settled(page, "geographic");
+      expect((await camera())!.zoom).toBeLessThan(12.5); // the whole network, as a first open shows it
+      expect(await lifecycle(page)).toEqual({ constructors: 1, removals: 0 });
+    });
+
     test("one that fails is dropped without a word, and the rider's own open starts afresh", async ({ page, isMobile }) => {
       test.skip(isMobile, "phones do not build ahead");
       await page.route("https://tiles.openfreemap.org/styles/*", route => route.abort());
@@ -630,6 +653,25 @@ test.describe("System Map and Map View switch", () => {
       const reframed = await page.locator("[data-system-map=ttc] .map-stage").evaluate((stage) => getComputedStyle(stage).transform);
       const numbers = (transform: string) => transform.match(/-?[\d.]+/g)!.map(Number);
       numbers(reframed).forEach((value, index) => expect(Math.abs(value - numbers(framed)[index])).toBeLessThan(2));
+    });
+
+    test("pointing at the toggle prepares a parked Map View on a newly selected alert", async ({ page }) => {
+      const framed = (id: string) => page.evaluate(id => (window.__linewatchGeographicMapLifecycle?.events ?? [])
+        .some(event => event.type === "focus" && Boolean(event.detail?.includes(id))), id);
+      await selectAlert(page);
+      await toggle(page).hover();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      expect(await framed(alertId)).toBe(true);
+      await page.mouse.move(700, 600);
+      await viewAlert(page, otherAlertId).click();
+      await expect(page.locator(`[data-map-highlight-id="${otherAlertId}"]`).first()).toBeAttached();
+      await systemMapAtRest(page, "ttc");
+      // Parked, it does nothing about a new selection until the rider goes for the toggle.
+      expect(await framed(otherAlertId)).toBe(false);
+      await toggle(page).hover();
+      await expect.poll(() => framed(otherAlertId)).toBe(true);
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      expectMapViewInPlace(await switchView(page, "geographic"), 13);
     });
 
     test("the selection pulses on without the fast flash, in both directions", { tag: "@frame-timing" }, async ({ page }) => {

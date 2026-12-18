@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
 import {
   holdMapViewSwitch,
+  MAP_VIEW_SWITCH_LATE_MS,
   mapViewSwitchShown,
   mapViewSwitchState,
   markMapViewSwitchPressed,
@@ -82,12 +83,19 @@ describe("map view toggle switch state", () => {
     assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
   }));
 
-  it("never shows the spinner for a parked view, however long it takes", () => withTimers(() => {
+  it("shows the spinner for a parked view only once it runs late", () => withTimers(() => {
     markMapViewSwitchPressed();
     const release = holdMapViewSwitch({ parked: true });
-    mock.timers.tick(5000);
+    mock.timers.tick(MAP_VIEW_SWITCH_LATE_MS - 1);
     assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: false });
+    mock.timers.tick(1);
+    assert.deepEqual(mapViewSwitchState(), { switching: true, waiting: true });
     release();
+    assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
+    // One that showed in time leaves no spinner behind for the next.
+    holdMapViewSwitch({ parked: true })();
+    mock.timers.tick(5000);
+    assert.deepEqual(mapViewSwitchState(), { switching: false, waiting: false });
   }));
 
   it("lets go of a press that started no switch", () => withTimers(() => {

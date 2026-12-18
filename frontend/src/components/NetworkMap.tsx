@@ -311,11 +311,19 @@ export function NetworkMap({
   useEffect(() => {
     if (geographicOpened) rememberMapViewOpened();
   }, [geographicOpened]);
-  const canBuildAhead = view === "diagram" && drawn && !geographicMounted && buildAhead === "idle" && !props.mobilePerformanceMode;
+  // A way into the Map View builds it, on whatever is selected. One already parked is
+  // prepared again, the same way, when the selection is not the one it last drew.
+  const preparedFocusKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (view === "geographic" || isGeographicBuilding) preparedFocusKeyRef.current = focusKey;
+  }, [focusKey, isGeographicBuilding, view]);
+  const canBuildAhead = view === "diagram" && drawn && buildAhead === "idle" && !props.mobilePerformanceMode
+    && (!geographicMounted || (isGeographicParked && focusKey !== null));
   useEffect(() => {
     if (!canBuildAhead) return;
     let cancelled = false;
     const unsubscribe = subscribeMapViewBuildRequests(() => {
+      if (isGeographicParked && focusKey === preparedFocusKeyRef.current) return;
       void geographicMapReadyToBuild(network).then(ready => {
         if (ready && !cancelled) setBuildAhead("building");
       });
@@ -324,7 +332,7 @@ export function NetworkMap({
       cancelled = true;
       unsubscribe();
     };
-  }, [canBuildAhead, network]);
+  }, [canBuildAhead, focusKey, isGeographicParked, network]);
 
   // Mobile memory safety: release a parked WebGL2 Map View, or a parked
   // System Map and its decoded rasters, when the tab is backgrounded so iOS
@@ -393,24 +401,24 @@ export function NetworkMap({
               networkFadeRef={geographicFadeRef}
               isDark={props.isDark}
               highContrast={Boolean(props.highContrast)}
-              selectedStationId={isGeographicBuilding ? null : props.selectedStationId}
+              selectedStationId={props.selectedStationId}
               onSelectStationId={props.onSelectStationId}
-              selectedSurfaceStopCode={isGeographicBuilding ? null : selectedSurfaceStopCode}
+              selectedSurfaceStopCode={selectedSurfaceStopCode}
               onSelectSurfaceStop={onSelectSurfaceStop}
               onOpenSurfaceRoute={onOpenSurfaceRoute}
-              surfaceSelection={isGeographicBuilding ? null : surfaceSelection}
-              selection={isGeographicBuilding ? null : props.selection}
+              surfaceSelection={surfaceSelection}
+              selection={props.selection}
               onSelectImpact={(next) => {
                 if (!isRepeatMapSelection(props, next)) props.onSelectImpact(next);
               }}
-              commutePathPreview={isGeographicBuilding ? null : props.commutePathPreview}
+              commutePathPreview={props.commutePathPreview}
               {...cameraCommands.geographic}
               reducedMotion={props.reducedMotion}
               onReady={isGeographicBuilding ? undefined : handleMapReady}
               dormant={isGeographicParked}
               onStatusChange={handleGeographicStatusChange}
               viewHandoff={isGeographicBuilding ? "building" : isGeographicParked ? undefined : geographicRole}
-              inheritsSelection={inheritsSelection && view === "geographic"}
+              inheritsSelection={isGeographicBuilding ? focusKey !== null : inheritsSelection && view === "geographic"}
               onSettled={handleGeographicSettled}
               onSwitchToDiagram={() => props.onMapViewChange?.("diagram")}
               isMapActive={!isGeographicParked && isMapActive}
