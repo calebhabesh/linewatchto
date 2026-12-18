@@ -3,6 +3,7 @@ import { ChevronDown, Star } from "lucide-react";
 import type { BoardRow, BoardTile } from "../app/saved-station-board";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 import { ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
+import { InlineCount } from "./InlineCount";
 
 /**
  * A station board's arrival rows (plan 19): consecutive rows of a line share a
@@ -100,7 +101,7 @@ export function SavedStationBoardRows({
         <button type="button" className="saved-station-board-more" onClick={onToggleExpanded} aria-expanded={expanded}>
           {expanded ? "Fewer Departures" : "More Departures"}
           <span className="sr-only"> at {stationName}</span>
-          {expanded ? null : <span className="saved-station-board-count" aria-hidden="true">{extraCount}</span>}
+          {expanded ? null : <InlineCount count={extraCount} hidden />}
           <ChevronDown className="saved-station-board-more-chevron" size={14} aria-hidden="true" />
         </button>
       ) : null}

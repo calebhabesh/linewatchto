@@ -181,7 +181,7 @@ test.describe("Surface stop departures on the Map View", () => {
     await filter.fill("dufferin college");
     await expect(route.locator("[data-surface-route-stop='2034']")).toBeVisible();
     expect(await stops.count()).toBeLessThan(total);
-    await expect(route.getByRole("button", { name: /^Southbound/ }).locator(".surface-route-filter-count")).not.toHaveText("0");
+    await expect(route.getByRole("button", { name: /^Southbound/ }).locator(".inline-count")).not.toHaveText("0");
     await expect(route.locator("[data-surface-route-stop='2034'] mark").first()).toBeVisible();
 
     // Enter opens the top match; Back returns to the same filtered list.

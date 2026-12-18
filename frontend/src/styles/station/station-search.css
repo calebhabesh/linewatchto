@@ -200,7 +200,7 @@
   transition: all 150ms ease-out;
 }
 
-.station-search-amenity-chip span:not(.station-search-amenity-chip-count) {
+.station-search-amenity-chip span:not(.inline-count) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -244,39 +244,6 @@
 .station-search-amenity-chip:focus-visible {
   outline: 2px solid rgb(37, 99, 235);
   outline-offset: 1px;
-}
-
-.station-search-amenity-chip-count {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 4.5px;
-  border-radius: 999px;
-  background: rgba(100, 116, 139, 0.14);
-  box-shadow: var(--rim-bright);
-  color: #334155;
-  flex-shrink: 0;
-  line-height: 1;
-  font-feature-settings: "tnum";
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-.dark .station-search-amenity-chip-count {
-  background: rgba(148, 163, 184, 0.2);
-  box-shadow: var(--rim-soft);
-  color: #cbd5e1;
-}
-
-.station-search-amenity-chip.active .station-search-amenity-chip-count {
-  background: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-  box-shadow: var(--rim-strong);
-}
-
-.dark .station-search-amenity-chip.active .station-search-amenity-chip-count {
-  background: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-  box-shadow: var(--rim-soft);
 }
 
 .station-search-amenity-clear {

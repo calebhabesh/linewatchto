@@ -14,6 +14,7 @@ import {
 import { recentSurfaceSnapshots, rememberSurfaceSnapshot, surfaceSnapshotKey } from "../app/station-request-lifecycle";
 import { buildSurfaceBoardRows, surfaceBoardRow, type SurfaceBoardRow } from "../app/saved-station-board";
 import { ttcRouteBadgeStyle } from "../app/ttc-route-badge";
+import { InlineCount } from "./InlineCount";
 import { SavedStationBoardStar, SavedStationBoardTile } from "./SavedStationBoardRows";
 
 const REFRESH_MS = 15_000;
@@ -98,7 +99,7 @@ export function SavedStationSurfaceConnections({
       >
         <Bus size={16} aria-hidden="true" />
         <span>Surface Connections</span>
-        <span className="saved-station-board-count">{rows.length}</span>
+        <InlineCount count={rows.length} />
         <ChevronDown className="saved-station-surface-chevron" size={15} aria-hidden="true" />
       </button>
       {!open && starredRows.length > 0 ? <SurfaceRows rows={starredRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} /> : null}

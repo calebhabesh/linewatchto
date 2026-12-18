@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { InlineCount } from "./InlineCount";
 
 export type StationSubmenuNavItem = {
   id: string;
@@ -33,7 +34,7 @@ export function StationSubmenuNavButtons({ items, onJumpToSection, className }: 
             key={item.id}
             type="button"
             onClick={() => onJumpToSection(item.id)}
-            className="station-submenu-nav-btn group relative flex h-8.5 md:h-9.5 w-full min-w-0 max-w-full items-center justify-center gap-1.5 md:gap-2 rounded-md px-1.5 md:px-2.5 py-1 md:py-1.5 text-slate-700 dark:text-slate-200 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 active:scale-98 text-[11px] font-semibold"
+            className="station-submenu-nav-btn group relative flex h-8.5 md:h-9.5 w-full min-w-0 max-w-full items-center justify-center gap-1 md:gap-2 rounded-md px-1.5 md:px-2.5 py-1 md:py-1.5 text-slate-700 dark:text-slate-200 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 active:scale-98 text-[11px] font-semibold"
             aria-label={`Jump to ${item.label}`}
             title={`Jump to ${item.label}`}
             data-station-nav-target={item.id}
@@ -45,12 +46,7 @@ export function StationSubmenuNavButtons({ items, onJumpToSection, className }: 
               {item.shortLabel ?? item.label}
             </span>
             {item.count !== undefined && item.count > 0 ? (
-              <span
-                className="station-submenu-count-badge"
-                data-single-digit={item.count < 10 ? "true" : undefined}
-              >
-                {item.count}
-              </span>
+              <InlineCount count={item.count} />
             ) : null}
           </button>
         ))}
