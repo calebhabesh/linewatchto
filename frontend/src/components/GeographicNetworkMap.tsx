@@ -77,39 +77,19 @@ import { GeographicStreetcarVehicleCard } from "./GeographicStreetcarVehicleCard
 import {
   distanceToStreetcarRoute,
   findStreetcarVehicle,
-  getStreetcarPositions,
-  streetcarPositionsDelayMs,
-  streetcarVehicleAgeSeconds,
-  streetcarVehicleFeatures,
   streetcarVehicleState,
   STREETCAR_OFF_ROUTE_METERS,
   type StreetcarPositionsRead,
 } from "../app/streetcar-positions";
 import {
   BUS_VEHICLE_MIN_ZOOM,
-  busPositionsArea,
-  busPositionsAreaCovers,
-  busVehicleFeatures,
-  busVehicleFeaturesSignature,
   findBusVehicle,
-  getBusPositions,
   isBusOffRoute,
-  type BusPositionsArea,
   type BusPositionsRead,
-  type BusVehicle,
 } from "../app/bus-positions";
-import {
-  hasBusVehicleLayers,
-  installBusVehicleLayers,
-  removeBusVehicleLayers,
-  setBusVehicleData,
-} from "./geographic-bus-vehicles";
 import {
   GO_BUS_VEHICLE_MIN_ZOOM,
   findGoBusVehicle,
-  getGoBusPositions,
-  goBusVehicleFeatures,
-  goBusVehicleFeaturesSignature,
   goBusVehicleState,
   goBusVehicleStop,
   readGoBusPositionsPreference,
@@ -119,8 +99,6 @@ import {
 import {
   cachedNightCatalog,
   cachedNightStops,
-  loadNightCatalog,
-  loadNightStops,
   nightCardRows,
   type NightCatalog,
   type NightStopCatalog,
@@ -128,8 +106,6 @@ import {
 import {
   NIGHT_SELECTION_TARGETS,
   NIGHT_STOP_SELECTION_TARGET,
-  hasNightLayers,
-  installNightLayers,
   installNightSelectionSources,
   installNightStopSelectionSource,
   removeNightLayers,
@@ -160,21 +136,9 @@ import {
   type SurfaceSelectionLayer,
 } from "../app/surface-map-selection";
 import {
-  hasGoBusVehicleLayers,
-  installGoBusVehicleLayers,
-  removeGoBusVehicleLayers,
-  setGoBusVehicleData,
-} from "./geographic-go-bus-vehicles";
-import {
-  hasStreetcarVehicleLayers,
-  installStreetcarVehicleLayers,
-  setStreetcarVehicleData,
-} from "./geographic-streetcar-vehicles";
-import {
   cachedStreetcarCatalog,
   isStreetcarCorridorFeature,
   isStreetcarStopFeature,
-  loadStreetcarCatalog,
   nearestStreetcarStop,
   streetcarCardRows,
   streetcarSchedulePeriodLabel,
@@ -182,30 +146,19 @@ import {
 } from "../app/geographic-surface-catalog";
 import {
   STREETCAR_SELECTION_TARGET,
-  hasStreetcarLayers,
-  installStreetcarLayers,
   installStreetcarSelectionSources,
   removeStreetcarLayers,
   updateStreetcarStopSelection,
 } from "./geographic-streetcar-layers";
 import {
   BUS_SELECTION_TARGET,
-  hasBusLayers,
-  hasBusStopLayers,
-  installBusLayers,
   installBusSelectionSources,
-  installBusStopLayers,
   removeBusLayers,
-  removeBusStopLayers,
   updateBusStopSelection,
 } from "./geographic-bus-layers";
 import {
   GO_BUS_SELECTION_TARGET,
-  hasGoBusLayers,
-  hasGoBusStopLayers,
-  installGoBusLayers,
   installGoBusSelectionSources,
-  installGoBusStopLayers,
   removeGoBusLayers,
   updateGoBusStopSelection,
 } from "./geographic-go-bus-layers";
@@ -213,8 +166,6 @@ import {
   cachedGoBusCatalog,
   cachedGoBusStops,
   goBusCardRows,
-  loadGoBusCatalog,
-  loadGoBusStops,
   type GoBusCatalog,
   type GoBusStopCatalog,
   type GoBusStopFeature,
@@ -235,20 +186,9 @@ import {
 import { MapLayerSwitchList } from "./MapLayerSwitchList";
 import { MapLayersSheet } from "./MapLayersSheet";
 import {
-  hasStationPlanLayers,
-  installStationPlanLayers,
-  prepareStationPlanImages,
-  requestStationPlans,
-} from "./geographic-station-plan-layers";
-import { STATION_PLANS_LOAD_ZOOM } from "../app/geographic-station-plans";
-import {
-  BUS_STOPS_LOAD_ZOOM,
   busCardRows,
   cachedBusCatalog,
   cachedBusStops,
-  loadBusCatalog,
-  loadBusStops,
-  nearestBusStop,
   type BusCatalog,
   type BusStopCatalog,
   type BusStopFeature,
@@ -319,6 +259,10 @@ import { measureDesktopMapInsets } from "../app/desktop-sidebar-state";
 import { readMapOccludedInsets } from "./map-camera/useMapFraming";
 import { impactTargetPress, type GeographicMapPress, type GeographicOverlapChooserState } from "./geographic-map-press";
 import { attachGeographicMapListeners, type GeographicMapListeners } from "./geographic-map-listeners";
+import { stopCodeSetOf, streetcarStopCodeSet } from "./geographic-surface-layer-sync";
+import { useGeographicSurfaceLayers, type GeographicSurfaceLayerHost } from "./useGeographicSurfaceLayers";
+import { busVehicleNearestStop, useBusVehicles, useGoBusVehicles, useStreetcarVehicles } from "./useGeographicSurfaceVehicles";
+import { vehicleCardOutlives, type VehiclePositionsUpdate } from "./geographic-vehicle-polling";
 import { DEFAULT_STATION_LABEL_PLACEMENT, stationLabelPlacements } from "../app/geographic-station-label-placement";
 
 export {
@@ -496,33 +440,6 @@ type GeographicStreetcarCardState =
   | { kind: "bus-vehicle"; key: string; coordinate: [number, number] }
   /** A live GO bus (S9), on GO/UP. */
   | { kind: "go-bus-vehicle"; key: string; coordinate: [number, number] };
-
-/** Pole numbers the streetcar layer draws; a shared pole shows its streetcar label only. */
-const streetcarStopCodeSets = new WeakMap<object, Set<string>>();
-function streetcarStopCodeSet(catalog: ReturnType<typeof cachedStreetcarCatalog>): Set<string> {
-  if (!catalog) return new Set();
-  let codes = streetcarStopCodeSets.get(catalog);
-  if (!codes) {
-    codes = new Set(catalog.features.flatMap((feature) => (
-      feature.properties.featureType === "streetcar-stop" && "stopCode" in feature.properties && feature.properties.stopCode
-        ? [feature.properties.stopCode]
-        : []
-    )));
-    streetcarStopCodeSets.set(catalog, codes);
-  }
-  return codes;
-}
-
-/** Pole numbers in a stop file, built once per file. */
-const stopCodeSets = new WeakMap<object, Set<string>>();
-function stopCodeSetOf(stops: { features: ReadonlyArray<{ properties: { stopCode: string } }> }): Set<string> {
-  let codes = stopCodeSets.get(stops);
-  if (!codes) {
-    codes = new Set(stops.features.map((feature) => feature.properties.stopCode));
-    stopCodeSets.set(stops, codes);
-  }
-  return codes;
-}
 
 type SurfaceSelectionFiles = {
   streetcars: ReturnType<typeof cachedStreetcarCatalog>;
@@ -891,21 +808,6 @@ function commutePreviewFrame(
   return { bounds, padding: { ...base, bottom: Math.max(base.bottom, readCommutePreviewInset(container)) }, maxZoom: 13 };
 }
 
-/**
- * The stop a live bus's card offers (S8): the nearest bus stop on its route
- * within 300 m, or for a replacement bus the nearest stop of the streetcar
- * route it stands in for. Null until the stop file has loaded.
- */
-function busVehicleNearestStop(vehicle: BusVehicle): StreetcarStopFeature | BusStopFeature | null {
-  const coordinate: [number, number] = [vehicle.longitude, vehicle.latitude];
-  if (vehicle.replacement) {
-    const streetcars = cachedStreetcarCatalog();
-    return streetcars ? nearestStreetcarStop(streetcars, coordinate, [vehicle.route])?.stop ?? null : null;
-  }
-  const stops = cachedBusStops();
-  return stops ? nearestBusStop(stops, coordinate, [vehicle.route])?.stop ?? null : null;
-}
-
 export function GeographicNetworkMap({
   network,
   networkFadeRef,
@@ -1144,27 +1046,11 @@ export function GeographicNetworkMap({
       if (opened) setStreetcarCard(null);
     });
   };
-  // Live streetcar positions (S4): the latest read, and the clock their ages are read against.
-  const [streetcarPositions, setStreetcarPositions] = useState<StreetcarPositionsRead | null>(null);
-  const [streetcarPositionsNow, setStreetcarPositionsNow] = useState(() => Date.now());
-  const streetcarPositionsRef = useRef(streetcarPositions);
-  useLayoutEffect(() => {
-    streetcarPositionsRef.current = streetcarPositions;
-  }, [streetcarPositions]);
-  // Live bus positions (S8): the latest read of the area around the view, and its clock.
-  const [busPositions, setBusPositions] = useState<BusPositionsRead | null>(null);
-  const [busPositionsNow, setBusPositionsNow] = useState(() => Date.now());
-  const busPositionsRef = useRef(busPositions);
-  useLayoutEffect(() => {
-    busPositionsRef.current = busPositions;
-  }, [busPositions]);
-  // Live GO bus positions (S9): the latest read of the area around the view, and its clock.
-  const [goBusPositions, setGoBusPositions] = useState<GoBusPositionsRead | null>(null);
-  const [goBusPositionsNow, setGoBusPositionsNow] = useState(() => Date.now());
-  const goBusPositionsRef = useRef(goBusPositions);
-  useLayoutEffect(() => {
-    goBusPositionsRef.current = goBusPositions;
-  }, [goBusPositions]);
+  // The latest live vehicle reads (S4, S8, S9), for handlers that run outside
+  // a render; the vehicle hooks below keep them current.
+  const streetcarPositionsRef = useRef<StreetcarPositionsRead | null>(null);
+  const busPositionsRef = useRef<BusPositionsRead | null>(null);
+  const goBusPositionsRef = useRef<GoBusPositionsRead | null>(null);
   // One card is open at a time; the alert chooser and the streetcar card share
   // its placement and follower.
   const chooserAnchor = useMemo(() => {
@@ -2000,214 +1886,53 @@ export function GeographicNetworkMap({
     updateGeographicLineFilter(map, activeFilteredLine);
   }, [activeFilteredLine, loadStatus]);
 
-  // Streetcars load only for the TTC network, after the map is usable. Later
-  // installs (theme or network changes) read the cached catalog themselves.
-  const [streetcarCatalog, setStreetcarCatalog] = useState(cachedStreetcarCatalog);
-  useEffect(() => {
-    if (loadStatus !== "ready" || network !== "ttc") return;
-    let cancelled = false;
-    loadStreetcarCatalog().then((loaded) => {
-      if (cancelled) return;
-      setStreetcarCatalog(loaded);
-      const map = mapRef.current;
-      if (!map || isStyleLoadingRef.current || appliedCatalogRef.current?.network !== "ttc" || hasStreetcarLayers(map)) return;
-      if (!streetcarRoutesShownRef.current) return;
-      installStreetcarLayers(map, loaded, { dark: isDarkRef.current, activeFilteredLine: activeFilteredLineRef.current });
-      installTransitOpacity(map);
-    }, () => {
-      // Streetcars are an optional layer; the subway map stays usable without them.
-    });
-    return () => { cancelled = true; };
-  }, [loadStatus, network, styleRevision]);
-
-  // TTC buses (S5): while the toggle is on, on the TTC network, the corridors
-  // load once and install (again after a style change); the stop file loads
-  // near stop zoom, or when a stop opens. Off removes the layers and sources.
-  const busesShown = busesEnabled && network === "ttc";
-  const busesShownRef = useRef(busesShown);
-  if (!busesShown && streetcarCard?.kind === "routes" && (streetcarCard.mode === "bus" || streetcarCard.mode === "night")) {
-    setStreetcarCard(null);
-  }
-  useLayoutEffect(() => {
-    busesShownRef.current = busesShown;
-  }, [busesShown]);
-  const [busCatalog, setBusCatalog] = useState(cachedBusCatalog);
-  const [nightCatalog, setNightCatalog] = useState(cachedNightCatalog);
-  const [busStops, setBusStops] = useState(cachedBusStops);
-  const syncBusLayers = useCallback(() => {
-    const map = mapRef.current;
-    if (!map || isStyleLoadingRef.current || loadStatusRef.current !== "ready") return;
-    if (!busesShownRef.current || appliedCatalogRef.current?.network !== "ttc") {
-      removeNightLayers(map);
-      removeBusLayers(map);
-      // A selected bus or night route or stop still draws on its own.
-      syncSurfaceSelectionRef.current();
-      return;
-    }
-    let installed = false;
-    // The night network (S10) shows with Bus Routes, under the daytime lines.
-    const nightRoutes = cachedNightCatalog();
-    if (nightRoutes && !hasNightLayers(map)) {
-      installNightLayers(map, nightRoutes, { dark: isDarkRef.current, activeFilteredLine: activeFilteredLineRef.current });
-      installed = true;
-    }
-    const corridors = cachedBusCatalog();
-    if (!corridors) {
-      if (installed) installTransitOpacity(map);
-      return;
-    }
-    if (!hasBusLayers(map)) {
-      installBusLayers(map, corridors, { dark: isDarkRef.current, activeFilteredLine: activeFilteredLineRef.current });
-      installed = true;
-    }
-    const stops = cachedBusStops();
-    if (stops && !hasBusStopLayers(map)) {
-      installBusStopLayers(map, stops, {
-        activeFilteredLine: activeFilteredLineRef.current,
-        selectedStopCodes: surfaceSelectionRef.current?.stopCodes ?? [],
-        streetcarStopCodes: streetcarRoutesShownRef.current ? streetcarStopCodeSet(cachedStreetcarCatalog()) : new Set(),
-      });
-      installed = true;
-    }
-    if (installed) installTransitOpacity(map);
-  }, []);
-  useEffect(() => {
-    if (loadStatus !== "ready") return;
-    syncBusLayers();
-    if (!busesShown) return;
-    let cancelled = false;
-    loadBusCatalog().then((loaded) => {
-      if (cancelled) return;
-      setBusCatalog(loaded);
-      syncBusLayers();
-    }, () => {
-      // Buses are an optional layer; the map stays usable without them.
-    });
-    loadNightCatalog().then((loaded) => {
-      if (cancelled) return;
-      setNightCatalog(loaded);
-      syncBusLayers();
-    }, () => {
-      // Night routes are optional; the daytime layers draw without them.
-    });
-    return () => { cancelled = true; };
-  }, [busesShown, loadStatus, styleRevision, syncBusLayers]);
-  const wantBusStops = busesShown && (currentZoom >= BUS_STOPS_LOAD_ZOOM || Boolean(mapSurfaceSelection?.stopCodes.length)
-    || streetcarCard?.kind === "bus-vehicle");
-  useEffect(() => {
-    if (loadStatus !== "ready" || !wantBusStops) return;
-    let cancelled = false;
-    loadBusStops().then((loaded) => {
-      if (cancelled) return;
-      setBusStops(loaded);
-      syncBusLayers();
-    }, () => {
-      // Without the stop file the bus lines still draw.
-    });
-    return () => { cancelled = true; };
-  }, [loadStatus, syncBusLayers, wantBusStops]);
-  // Station floor plans (S7): no switch. Once the TTC Map View nears plan
-  // zoom the map is given the file's URL (MapLibre's worker fetches and
-  // parses it, 91 KB gzipped), then installTransitLayers draws plans after
-  // every style change or network switch.
-  const stationPlansWanted = network === "ttc" && currentZoom >= STATION_PLANS_LOAD_ZOOM;
-  useEffect(() => {
-    if (loadStatus !== "ready" || !stationPlansWanted) return;
-    requestStationPlans();
-    void prepareStationPlanImages();
-    const map = mapRef.current;
-    if (!map || isStyleLoadingRef.current || appliedCatalogRef.current?.network !== "ttc" || hasStationPlanLayers(map)) return;
-    if (installStationPlanLayers(map, { dark: isDarkRef.current })) installTransitOpacity(map);
-  }, [loadStatus, stationPlansWanted, styleRevision]);
-
-  // The Streetcar Routes switch adds or removes the routes and their stops;
-  // live cars and the catalog's lookups stay. A shared pole moves to the bus
-  // layer's label while streetcar routes are off.
+  // The surface layers (plan 21, H7b): catalogs, stop files and floor plans,
+  // loaded and installed as switches, zoom and the selection need them.
+  // syncSurfaceSelection below reads what they leave: busesShownRef,
+  // goBusesShownRef, streetcarRoutesShownRef and the cached catalogs and stop
+  // files, and redraws whenever one of those changes.
   useLayoutEffect(() => {
     streetcarRoutesShownRef.current = streetcarRoutesShown;
   }, [streetcarRoutesShown]);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || isStyleLoadingRef.current) return;
-    if (appliedCatalogRef.current?.network !== "ttc") return;
-    if (streetcarRoutesShown === hasStreetcarLayers(map)) return;
-    if (streetcarRoutesShown) {
-      installStreetcarLayers(map, streetcarCatalog, {
-        dark: isDarkRef.current,
-        activeFilteredLine: activeFilteredLineRef.current,
-        selectedStopCodes: surfaceSelectionRef.current?.stopCodes ?? [],
-      });
-      installTransitOpacity(map);
-    } else {
-      removeStreetcarLayers(map);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the routes' card closes with them
+  const surfaceLayerHost = useMemo<GeographicSurfaceLayerHost>(() => ({
+    map: () => mapRef.current,
+    styleLoading: () => isStyleLoadingRef.current,
+    ready: () => loadStatusRef.current === "ready",
+    appliedNetwork: () => appliedCatalogRef.current?.network ?? null,
+    dark: () => isDarkRef.current,
+    activeFilteredLine: () => activeFilteredLineRef.current,
+    selectedStopCodes: () => surfaceSelectionRef.current?.stopCodes ?? [],
+    streetcarRoutesShown: () => streetcarRoutesShownRef.current,
+    redrawSurfaceSelection: () => syncSurfaceSelectionRef.current(),
+    onStreetcarRoutesHidden: () => {
+      // The routes' card closes with them.
       setStreetcarCard((card) => (card?.kind === "routes" && card.mode === "streetcar" ? null : card));
-    }
-    if (hasBusStopLayers(map)) {
-      removeBusStopLayers(map);
-      syncBusLayers();
-    }
-  }, [loadStatus, network, streetcarCatalog, streetcarRoutesShown, styleRevision, syncBusLayers]);
-
-  // GO buses (S6): while the toggle is on, on the GO/UP network, the corridors
-  // and the stop file (18 KB gzipped) load once and install (again after a
-  // style change). Off removes the layers and sources. GO buses are wayfinding
-  // only: nothing here reads or affects GO/UP rail status.
-  const goBusesShown = goBusesEnabled && network === "regional";
-  const goBusesShownRef = useRef(goBusesShown);
+    },
+  }), []);
+  const {
+    streetcarCatalog, busCatalog, nightCatalog, busStops, nightStops, goBusCatalog, goBusStops,
+    busesShown, goBusesShown, busesShownRef, goBusesShownRef,
+  } = useGeographicSurfaceLayers(surfaceLayerHost, {
+    loadStatus,
+    network,
+    styleRevision,
+    currentZoom,
+    busesEnabled,
+    goBusesEnabled,
+    streetcarRoutesShown,
+    selection: mapSurfaceSelection,
+    busVehicleCardOpen: streetcarCard?.kind === "bus-vehicle",
+    inheritsSelection,
+  });
+  if (!busesShown && streetcarCard?.kind === "routes" && (streetcarCard.mode === "bus" || streetcarCard.mode === "night")) {
+    setStreetcarCard(null);
+  }
   if (!goBusesShown && streetcarCard?.kind === "routes" && streetcarCard.mode === "go-bus") setStreetcarCard(null);
-  useLayoutEffect(() => {
-    goBusesShownRef.current = goBusesShown;
-  }, [goBusesShown]);
-  const [goBusCatalog, setGoBusCatalog] = useState(cachedGoBusCatalog);
-  const [goBusStops, setGoBusStops] = useState(cachedGoBusStops);
-  const syncGoBusLayers = useCallback(() => {
-    const map = mapRef.current;
-    if (!map || isStyleLoadingRef.current || loadStatusRef.current !== "ready") return;
-    if (!goBusesShownRef.current || appliedCatalogRef.current?.network !== "regional") {
-      removeGoBusLayers(map);
-      // A selected GO bus route or stop still draws on its own.
-      syncSurfaceSelectionRef.current();
-      return;
-    }
-    const corridors = cachedGoBusCatalog();
-    if (!corridors) return;
-    let installed = false;
-    if (!hasGoBusLayers(map)) {
-      installGoBusLayers(map, corridors, { dark: isDarkRef.current, activeFilteredLine: activeFilteredLineRef.current });
-      installed = true;
-    }
-    const stops = cachedGoBusStops();
-    if (stops && !hasGoBusStopLayers(map)) {
-      installGoBusStopLayers(map, stops, {
-        activeFilteredLine: activeFilteredLineRef.current,
-        selectedStopCodes: surfaceSelectionRef.current?.stopCodes ?? [],
-      });
-      installed = true;
-    }
-    if (installed) installTransitOpacity(map);
-  }, []);
-  useEffect(() => {
-    if (loadStatus !== "ready") return;
-    syncGoBusLayers();
-    if (!goBusesShown) return;
-    let cancelled = false;
-    Promise.all([loadGoBusCatalog(), loadGoBusStops().catch(() => null)]).then(([corridors, stops]) => {
-      if (cancelled) return;
-      setGoBusCatalog(corridors);
-      if (stops) setGoBusStops(stops);
-      syncGoBusLayers();
-    }, () => {
-      // GO buses are an optional layer; the map stays usable without them.
-    });
-    return () => { cancelled = true; };
-  }, [goBusesShown, loadStatus, styleRevision, syncGoBusLayers]);
   // Neutral selection (plan 14, U4): the open stop and what an open panel
   // shows on the map. A selected route gets an outline under its line and
   // selected stops the selected pill, at every zoom. A layer whose switch is
   // off draws only the selection, from its sources holding only the selected
   // features; the switch is unchanged, and clearing the selection removes them.
-  const [nightStops, setNightStops] = useState(cachedNightStops);
   const syncSurfaceSelection = useCallback(() => {
     const map = mapRef.current;
     if (!map || isStyleLoadingRef.current || loadStatusRef.current !== "ready") return;
@@ -2341,7 +2066,7 @@ export function GeographicNetworkMap({
       if (drawn.length > 0) container.dataset.surfaceSelectionLayers = drawn.join(" ");
       else delete container.dataset.surfaceSelectionLayers;
     }
-  }, []);
+  }, [busesShownRef, goBusesShownRef]);
   useLayoutEffect(() => {
     syncSurfaceSelectionRef.current = syncSurfaceSelection;
   }, [syncSurfaceSelection]);
@@ -2353,37 +2078,6 @@ export function GeographicNetworkMap({
     busCatalog, busStops, busesShown, goBusCatalog, goBusStops, goBusesShown, loadStatus, network, nightCatalog,
     nightStops, streetcarCatalog, streetcarRoutesShown, styleRevision, surfaceSelectionKeyValue, surfaceStretchKeyValue, syncSurfaceSelection,
   ]);
-
-  // The files a selection needs, loaded even with its layer's switch off: a
-  // stop the streetcar file lacks needs the bus stops, then the night-only poles.
-  const busRoutesSelected = selectedRoutesInLayer(mapSurfaceSelection, "bus").length > 0;
-  const nightRoutesSelected = selectedRoutesInLayer(mapSurfaceSelection, "night").length > 0;
-  const goRoutesSelected = selectedRoutesInLayer(mapSurfaceSelection, "go-bus").length > 0;
-  const ttcStopFileNeeded = network === "ttc" && mapSurfaceSelection
-    ? assignSelectedTtcStops(mapSurfaceSelection.stopCodes, {
-      streetcar: streetcarCatalog ? streetcarStopCodeSet(streetcarCatalog) : null,
-      bus: busStops ? stopCodeSetOf(busStops) : null,
-      night: nightStops ? stopCodeSetOf(nightStops) : null,
-    }).needs
-    : null;
-  const goStopFileNeeded = network === "regional" && Boolean(mapSurfaceSelection?.stopCodes.length);
-  // An inherited selection's files load with the map, so it opens framed on them.
-  const loadsSelectionFiles = loadStatus === "ready" || inheritsSelection;
-  useEffect(() => {
-    if (!loadsSelectionFiles) return;
-    let cancelled = false;
-    const keep = <T,>(set: (value: T) => void) => (value: T) => { if (!cancelled) set(value); };
-    const optional = () => {
-      // The panel works without the map's selection; the map stays usable.
-    };
-    if (ttcStopFileNeeded === "bus") loadBusStops().then(keep(setBusStops), optional);
-    if (ttcStopFileNeeded === "night") loadNightStops().then(keep(setNightStops), optional);
-    if (network === "ttc" && busRoutesSelected) loadBusCatalog().then(keep(setBusCatalog), optional);
-    if (network === "ttc" && nightRoutesSelected) loadNightCatalog().then(keep(setNightCatalog), optional);
-    if (network === "regional" && goRoutesSelected) loadGoBusCatalog().then(keep(setGoBusCatalog), optional);
-    if (goStopFileNeeded) loadGoBusStops().then(keep(setGoBusStops), optional);
-    return () => { cancelled = true; };
-  }, [busRoutesSelected, goRoutesSelected, goStopFileNeeded, loadsSelectionFiles, network, nightRoutesSelected, ttcStopFileNeeded]);
 
   // A new selection is framed once its files are in: one stop is flown to
   // like a station, at street level; routes or several stops are fitted with
@@ -2454,382 +2148,70 @@ export function GeographicNetworkMap({
     reducedMotion, runSurfaceAttention, stopSurfaceAttentionLoop, streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
-  // Live streetcar positions (S4), read while the TTC Map View is open and the
-  // page is visible, at the server's cadence; a disabled source is not asked again.
-  useEffect(() => {
-    if (loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog) return;
-    if (!streetcarPositionsShown) {
-      // Turned off: the cars go, and nothing is read until they are turned back on.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last read with the switch
-      setStreetcarPositions(null);
-      setStreetcarCard((card) => (card?.kind === "vehicle" ? null : card));
-      return;
-    }
-    let cancelled = false;
-    let timer: number | undefined;
-    let controller: AbortController | null = null;
-    const read = async () => {
-      window.clearTimeout(timer);
-      controller?.abort();
-      if (cancelled || document.visibilityState === "hidden") return;
-      const current = new AbortController();
-      controller = current;
-      let result: Awaited<ReturnType<typeof getStreetcarPositions>>;
-      try {
-        result = await getStreetcarPositions({ signal: current.signal });
-      } catch {
-        return;
-      }
-      if (cancelled || controller !== current) return;
-      if (result.kind === "ok") {
-        const next = result.read;
-        setStreetcarPositions(next);
-        setStreetcarPositionsNow(next.receivedAt);
-        // A car that is no longer reported closes its card.
-        setStreetcarCard((card) => (
-          card?.kind === "vehicle" && !findStreetcarVehicle(next, card.key) ? null : card
-        ));
-      }
-      const delay = streetcarPositionsDelayMs(result);
-      if (delay !== null) timer = window.setTimeout(() => { void read(); }, delay);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void read();
-    };
-    void read();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      controller?.abort();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [loadStatus, network, streetcarCatalog, streetcarPositionsShown]);
+  // Live vehicles (S4, S8, S9; plan 21, H7b): each feed is read at the
+  // server's cadence while wanted and the page is visible, aged between reads,
+  // and drawn. A vehicle's card closes once it is no longer reported, when its
+  // report expires, or with its feed.
+  const closeStreetcarCard = useCallback((update: VehiclePositionsUpdate<StreetcarPositionsRead>) => {
+    setStreetcarCard((card) => (card?.kind === "vehicle"
+      && !vehicleCardOutlives(update, card.key, findStreetcarVehicle, streetcarVehicleState) ? null : card));
+  }, []);
+  const { positions: streetcarPositions, card: streetcarVehicleCard } = useStreetcarVehicles({
+    host: surfaceLayerHost,
+    loadStatus,
+    styleRevision,
+    network,
+    shown: streetcarPositionsShown,
+    streetcarCatalog,
+    selectedKey: streetcarCard?.kind === "vehicle" ? streetcarCard.key : null,
+    readRef: streetcarPositionsRef,
+    onUpdate: closeStreetcarCard,
+  });
 
-  // Ages grow between reads: cars turn stale, then drop off, without a new read.
-  useEffect(() => {
-    if (!streetcarPositions || streetcarPositions.data.vehicles.length === 0) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setStreetcarPositionsNow(now);
-      setStreetcarCard((card) => {
-        if (card?.kind !== "vehicle") return card;
-        const vehicle = findStreetcarVehicle(streetcarPositions, card.key);
-        return vehicle && streetcarVehicleState(vehicle, streetcarPositions, now) !== "expired" ? card : null;
-      });
-    }, 5_000);
-    return () => window.clearInterval(interval);
-  }, [streetcarPositions]);
-
-  const selectedStreetcarVehicleKey = streetcarCard?.kind === "vehicle" ? streetcarCard.key : null;
-  const streetcarVehicleData = useMemo(() => (
-    network === "ttc"
-      ? streetcarVehicleFeatures(streetcarPositions, streetcarCatalog, streetcarPositionsNow, selectedStreetcarVehicleKey)
-      : null
-  ), [network, selectedStreetcarVehicleKey, streetcarCatalog, streetcarPositions, streetcarPositionsNow]);
-
-  // Cars go above the streetcar lines; installed with them, then fed each read.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || !streetcarVehicleData) return;
-    if (isStyleLoadingRef.current || appliedCatalogRef.current?.network !== "ttc") return;
-    if (hasStreetcarVehicleLayers(map)) {
-      setStreetcarVehicleData(map, streetcarVehicleData);
-      return;
-    }
-    installStreetcarVehicleLayers(map, {
-      dark: isDarkRef.current,
-      activeFilteredLine: activeFilteredLineRef.current,
-      color: streetcarCatalog.routes.find((route) => route.drawn)?.color,
-      data: streetcarVehicleData,
-    });
-    installTransitOpacity(map);
-  }, [loadStatus, network, streetcarCatalog, streetcarVehicleData, styleRevision]);
-
-  const streetcarVehicleCard = useMemo(() => {
-    if (streetcarCard?.kind !== "vehicle" || !streetcarPositions || !streetcarCatalog) return null;
-    const vehicle = findStreetcarVehicle(streetcarPositions, streetcarCard.key);
-    if (!vehicle) return null;
-    const state = streetcarVehicleState(vehicle, streetcarPositions, streetcarPositionsNow);
-    if (state === "expired") return null;
-    return {
-      vehicle,
-      state,
-      ageSeconds: streetcarVehicleAgeSeconds(vehicle, streetcarPositions, streetcarPositionsNow),
-      offRoute: distanceToStreetcarRoute(streetcarCatalog, vehicle.route, [vehicle.longitude, vehicle.latitude])
-        > STREETCAR_OFF_ROUTE_METERS,
-      nearestStop: nearestStreetcarStop(streetcarCatalog, [vehicle.longitude, vehicle.latitude], [vehicle.route])?.stop
-        ?? null,
-    };
-  }, [streetcarCard, streetcarCatalog, streetcarPositions, streetcarPositionsNow]);
-
-  // Live buses (S8): with Bus Routes and Vehicles on, on the TTC network, from
-  // the bus zoom. Only the area around the view is read, again when the view
-  // leaves it, at the server's cadence while the page is visible; a disabled
-  // source is not asked again until the view or switches change.
-  const busPositionsWanted = busesShown && streetcarPositionsShown && currentZoom >= BUS_VEHICLE_MIN_ZOOM;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || network !== "ttc") return;
-    if (!busPositionsWanted) {
-      // Off or zoomed out: the buses go, and nothing is read.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last read with the switch or zoom
-      setBusPositions(null);
-      setStreetcarCard((card) => (card?.kind === "bus-vehicle" ? null : card));
-      return;
-    }
-    let cancelled = false;
-    let disabled = false;
-    let timer: number | undefined;
-    let controller: AbortController | null = null;
-    let requestedArea: BusPositionsArea | null = null;
-    const view = (): BusPositionsArea => {
-      const bounds = map.getBounds();
-      return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-    };
-    const read = async () => {
-      window.clearTimeout(timer);
-      controller?.abort();
-      if (cancelled || document.visibilityState === "hidden") return;
-      const current = new AbortController();
-      controller = current;
-      const area = busPositionsArea(view());
-      requestedArea = area;
-      let result: Awaited<ReturnType<typeof getBusPositions>>;
-      try {
-        result = await getBusPositions({ area, signal: current.signal });
-      } catch {
-        return;
-      }
-      if (cancelled || controller !== current) return;
-      if (result.kind === "ok") {
-        const next = result.read;
-        disabled = next.data.state === "disabled";
-        setBusPositions(next);
-        setBusPositionsNow(next.receivedAt);
-        // A bus that is no longer reported (or has left the area) closes its card.
-        setStreetcarCard((card) => (
-          card?.kind === "bus-vehicle" && !findBusVehicle(next, card.key) ? null : card
-        ));
-      }
-      const delay = streetcarPositionsDelayMs(result);
-      if (delay !== null) timer = window.setTimeout(() => { void read(); }, delay);
-    };
-    const onMoveEnd = () => {
-      if (!disabled && !busPositionsAreaCovers(requestedArea, view())) void read();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void read();
-    };
-    void read();
-    map.on("moveend", onMoveEnd);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      controller?.abort();
-      map.off("moveend", onMoveEnd);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [busPositionsWanted, loadStatus, network]);
-
-  // Bus ages grow between reads, as cars' do.
-  useEffect(() => {
-    if (!busPositions || busPositions.data.vehicles.length === 0) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setBusPositionsNow(now);
-      setStreetcarCard((card) => {
-        if (card?.kind !== "bus-vehicle") return card;
-        const vehicle = findBusVehicle(busPositions, card.key);
-        return vehicle && streetcarVehicleState(vehicle, busPositions, now) !== "expired" ? card : null;
-      });
-    }, 5_000);
-    return () => window.clearInterval(interval);
-  }, [busPositions]);
-
-  const selectedBusVehicleKey = streetcarCard?.kind === "bus-vehicle" ? streetcarCard.key : null;
-  const busVehicleData = useMemo(
-    () => busVehicleFeatures(busPositions, busPositionsNow, selectedBusVehicleKey),
-    [busPositions, busPositionsNow, selectedBusVehicleKey],
-  );
-  // What the map last drew: an age tick that changes no bus's state or the
-  // selection leaves the source alone (about 1,400 buses citywide at peak).
-  const busVehicleSignatureRef = useRef<string | null>(null);
+  // Buses from the bus zoom, for the area around the view.
   const busVehiclesShown = busesShown && streetcarPositionsShown;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
-    if (!busVehiclesShown) {
-      removeBusVehicleLayers(map);
-      busVehicleSignatureRef.current = null;
-      return;
-    }
-    if (appliedCatalogRef.current?.network !== "ttc") return;
-    const signature = busVehicleFeaturesSignature(busVehicleData);
-    if (hasBusVehicleLayers(map)) {
-      if (signature !== busVehicleSignatureRef.current) {
-        setBusVehicleData(map, busVehicleData);
-        busVehicleSignatureRef.current = signature;
-      }
-      return;
-    }
-    installBusVehicleLayers(map, {
-      dark: isDarkRef.current,
-      activeFilteredLine: activeFilteredLineRef.current,
-      data: busVehicleData,
-    });
-    busVehicleSignatureRef.current = signature;
-    installTransitOpacity(map);
-  }, [busVehicleData, busVehiclesShown, loadStatus, styleRevision]);
+  const busPositionsWanted = busVehiclesShown && currentZoom >= BUS_VEHICLE_MIN_ZOOM;
+  const closeBusCard = useCallback((update: VehiclePositionsUpdate<BusPositionsRead>) => {
+    setStreetcarCard((card) => (card?.kind === "bus-vehicle"
+      && !vehicleCardOutlives(update, card.key, findBusVehicle, streetcarVehicleState) ? null : card));
+  }, []);
+  const { positions: busPositions, card: busVehicleCard } = useBusVehicles({
+    host: surfaceLayerHost,
+    mapRef,
+    loadStatus,
+    styleRevision,
+    network,
+    shown: busVehiclesShown,
+    wanted: busPositionsWanted,
+    busCatalog,
+    busStops,
+    streetcarCatalog,
+    selectedKey: streetcarCard?.kind === "bus-vehicle" ? streetcarCard.key : null,
+    readRef: busPositionsRef,
+    onUpdate: closeBusCard,
+  });
 
-  const busVehicleCard = useMemo(() => {
-    if (streetcarCard?.kind !== "bus-vehicle" || !busPositions) return null;
-    const vehicle = findBusVehicle(busPositions, streetcarCard.key);
-    if (!vehicle) return null;
-    const state = streetcarVehicleState(vehicle, busPositions, busPositionsNow);
-    if (state === "expired") return null;
-    return {
-      vehicle,
-      state,
-      ageSeconds: streetcarVehicleAgeSeconds(vehicle, busPositions, busPositionsNow),
-      offRoute: isBusOffRoute(busCatalog, vehicle),
-      nearestStop: busStops || streetcarCatalog ? busVehicleNearestStop(vehicle) : null,
-    };
-  }, [busCatalog, busPositions, busPositionsNow, busStops, streetcarCard, streetcarCatalog]);
-
-  // Live GO buses (S9): with GO Buses and the GO/UP Live GPS switch on, on
-  // GO/UP, from the GO bus vehicle zoom. Read like TTC buses: the area around
-  // the view, again when the view leaves it, at the server's cadence while
-  // visible; a disabled source is not asked again until the view or switches
-  // change. GO buses never feed the train markers or GO/UP rail status.
+  // GO buses from the GO bus vehicle zoom; they never feed the train markers or GO/UP rail status.
   const goBusVehiclesShown = goBusesShown && goBusPositionsShown;
   const goBusPositionsWanted = goBusVehiclesShown && currentZoom >= GO_BUS_VEHICLE_MIN_ZOOM;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || network !== "regional") return;
-    if (!goBusPositionsWanted) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last read with the switch or zoom
-      setGoBusPositions(null);
-      setStreetcarCard((card) => (card?.kind === "go-bus-vehicle" ? null : card));
-      return;
-    }
-    let cancelled = false;
-    let disabled = false;
-    let timer: number | undefined;
-    let controller: AbortController | null = null;
-    let requestedArea: BusPositionsArea | null = null;
-    const view = (): BusPositionsArea => {
-      const bounds = map.getBounds();
-      return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-    };
-    const read = async () => {
-      window.clearTimeout(timer);
-      controller?.abort();
-      if (cancelled || document.visibilityState === "hidden") return;
-      const current = new AbortController();
-      controller = current;
-      const area = busPositionsArea(view());
-      requestedArea = area;
-      let result: Awaited<ReturnType<typeof getGoBusPositions>>;
-      try {
-        result = await getGoBusPositions({ area, signal: current.signal });
-      } catch {
-        return;
-      }
-      if (cancelled || controller !== current) return;
-      if (result.kind === "ok") {
-        const next = result.read;
-        disabled = next.data.state === "disabled";
-        setGoBusPositions(next);
-        setGoBusPositionsNow(next.receivedAt);
-        setStreetcarCard((card) => (
-          card?.kind === "go-bus-vehicle" && !findGoBusVehicle(next, card.key) ? null : card
-        ));
-      }
-      const delay = streetcarPositionsDelayMs(result);
-      if (delay !== null) timer = window.setTimeout(() => { void read(); }, delay);
-    };
-    const onMoveEnd = () => {
-      if (!disabled && !busPositionsAreaCovers(requestedArea, view())) void read();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void read();
-    };
-    void read();
-    map.on("moveend", onMoveEnd);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      controller?.abort();
-      map.off("moveend", onMoveEnd);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [goBusPositionsWanted, loadStatus, network]);
-
-  // GO bus ages grow between reads.
-  useEffect(() => {
-    if (!goBusPositions || goBusPositions.data.vehicles.length === 0) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setGoBusPositionsNow(now);
-      setStreetcarCard((card) => {
-        if (card?.kind !== "go-bus-vehicle") return card;
-        const vehicle = findGoBusVehicle(goBusPositions, card.key);
-        return vehicle && goBusVehicleState(vehicle, goBusPositions, now) !== "expired" ? card : null;
-      });
-    }, 5_000);
-    return () => window.clearInterval(interval);
-  }, [goBusPositions]);
-
-  const selectedGoBusVehicleKey = streetcarCard?.kind === "go-bus-vehicle" ? streetcarCard.key : null;
-  const goBusVehicleData = useMemo(
-    () => goBusVehicleFeatures(goBusPositions, goBusPositionsNow, selectedGoBusVehicleKey),
-    [goBusPositions, goBusPositionsNow, selectedGoBusVehicleKey],
-  );
-  const goBusVehicleSignatureRef = useRef<string | null>(null);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
-    if (!goBusVehiclesShown) {
-      removeGoBusVehicleLayers(map);
-      goBusVehicleSignatureRef.current = null;
-      return;
-    }
-    if (appliedCatalogRef.current?.network !== "regional") return;
-    const signature = goBusVehicleFeaturesSignature(goBusVehicleData);
-    if (hasGoBusVehicleLayers(map)) {
-      if (signature !== goBusVehicleSignatureRef.current) {
-        setGoBusVehicleData(map, goBusVehicleData);
-        goBusVehicleSignatureRef.current = signature;
-      }
-      return;
-    }
-    installGoBusVehicleLayers(map, {
-      dark: isDarkRef.current,
-      activeFilteredLine: activeFilteredLineRef.current,
-      data: goBusVehicleData,
-    });
-    goBusVehicleSignatureRef.current = signature;
-    installTransitOpacity(map);
-  }, [goBusVehicleData, goBusVehiclesShown, loadStatus, styleRevision]);
-
-  const goBusVehicleCard = useMemo(() => {
-    if (streetcarCard?.kind !== "go-bus-vehicle" || !goBusPositions) return null;
-    const vehicle = findGoBusVehicle(goBusPositions, streetcarCard.key);
-    if (!vehicle) return null;
-    const state = goBusVehicleState(vehicle, goBusPositions, goBusPositionsNow);
-    if (state === "expired") return null;
-    const summary = goBusCatalog?.routes.find((route) => route.route === vehicle.route) ?? null;
-    return {
-      vehicle,
-      state,
-      ageSeconds: streetcarVehicleAgeSeconds(vehicle, goBusPositions, goBusPositionsNow),
-      route: summary,
-      stop: goBusStops ? goBusVehicleStop(goBusStops, vehicle) : null,
-    };
-  }, [goBusCatalog, goBusPositions, goBusPositionsNow, goBusStops, streetcarCard]);
+  const closeGoBusCard = useCallback((update: VehiclePositionsUpdate<GoBusPositionsRead>) => {
+    setStreetcarCard((card) => (card?.kind === "go-bus-vehicle"
+      && !vehicleCardOutlives(update, card.key, findGoBusVehicle, goBusVehicleState) ? null : card));
+  }, []);
+  const { positions: goBusPositions, card: goBusVehicleCard } = useGoBusVehicles({
+    host: surfaceLayerHost,
+    mapRef,
+    loadStatus,
+    styleRevision,
+    network,
+    shown: goBusVehiclesShown,
+    wanted: goBusPositionsWanted,
+    goBusCatalog,
+    goBusStops,
+    selectedKey: streetcarCard?.kind === "go-bus-vehicle" ? streetcarCard.key : null,
+    readRef: goBusPositionsRef,
+    onUpdate: closeGoBusCard,
+  });
 
   // React to theme changes: compare applied style and only replace when genuinely changed
   useEffect(() => {

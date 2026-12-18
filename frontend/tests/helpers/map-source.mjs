@@ -54,6 +54,10 @@ export const GEOGRAPHIC_MAP_SOURCE_FILES = [
   "../../src/components/GeographicNetworkMap.tsx",
   "../../src/components/geographic-map-press.ts",
   "../../src/components/geographic-map-listeners.ts",
+  "../../src/components/useGeographicSurfaceLayers.ts",
+  "../../src/components/geographic-surface-layer-sync.ts",
+  "../../src/components/useGeographicSurfaceVehicles.ts",
+  "../../src/components/geographic-vehicle-polling.ts",
 ];
 
 export function readGeographicMapSource() {
