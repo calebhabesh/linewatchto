@@ -70,6 +70,7 @@ import {
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { SearchReturnIcon } from "./SearchReturnIcon";
 import { CompactImpactLocation, LineBadge } from "./ImpactCardFields";
+import { InlineCount } from "./InlineCount";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { StationImpactTypeBadges } from "./StationImpactTypeBadges";
 import { StationOutageBadge } from "./StationOutageBadge";
@@ -1422,7 +1423,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 rounded-[2px] shrink-0"
                 />
                 <span>Accessible</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.wheelchair}</span>
+                <InlineCount count={currentAmenityCounts.wheelchair} />
               </button>
             )}
             {currentAmenityCounts.elevator > 0 && (
@@ -1441,7 +1442,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 shrink-0"
                 />
                 <span>Elevator</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.elevator}</span>
+                <InlineCount count={currentAmenityCounts.elevator} />
               </button>
             )}
             {currentAmenityCounts.washroom > 0 && (
@@ -1460,7 +1461,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 shrink-0"
                 />
                 <span>Washrooms</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.washroom}</span>
+                <InlineCount count={currentAmenityCounts.washroom} />
               </button>
             )}
             {currentAmenityCounts.parking > 0 && (
@@ -1479,7 +1480,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 rounded-full shrink-0"
                 />
                 <span>Parking</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.parking}</span>
+                <InlineCount count={currentAmenityCounts.parking} />
               </button>
             )}
             {currentAmenityCounts.bicycleLockup > 0 && (
@@ -1498,7 +1499,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 shrink-0"
                 />
                 <span>Bike Lock-up</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.bicycleLockup}</span>
+                <InlineCount count={currentAmenityCounts.bicycleLockup} />
               </button>
             )}
             {currentAmenityCounts.bicycleRepair > 0 && (
@@ -1517,7 +1518,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 shrink-0"
                 />
                 <span>Bike Repair</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.bicycleRepair}</span>
+                <InlineCount count={currentAmenityCounts.bicycleRepair} />
               </button>
             )}
             {currentAmenityCounts.bikeShare > 0 && (
@@ -1536,7 +1537,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 rounded-full shrink-0"
                 />
                 <span>Bike Share</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.bikeShare}</span>
+                <InlineCount count={currentAmenityCounts.bikeShare} />
               </button>
             )}
             {currentAmenityCounts.ppudo > 0 && (
@@ -1555,7 +1556,7 @@ export function StationSearchPanel({
                   className="h-3.5 w-3.5 shrink-0"
                 />
                 <span>Passenger Pick-up</span>
-                <span className="station-search-amenity-chip-count">{currentAmenityCounts.ppudo}</span>
+                <InlineCount count={currentAmenityCounts.ppudo} />
               </button>
             )}
           </div>

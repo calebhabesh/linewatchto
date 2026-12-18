@@ -35,6 +35,7 @@ import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
 import { usePanelClose } from "../hooks/usePanelClose";
 import { FilterSearchRow } from "./FilterSearchRow";
 import { MapPinned } from "./ImpactCardFields";
+import { InlineCount } from "./InlineCount";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { StationDetailHeader } from "./StationDetailHeader";
 import { surfaceRouteBadgeStyle, surfaceRouteKindLabel } from "./SurfaceSearchResults";
@@ -325,7 +326,7 @@ export function SurfaceRoutePanel({
                 >
                   <span className="surface-route-variant-badge route-code-badge" style={surfaceRouteBadgeStyle(route)}>{candidate.code}</span>
                   <VariantName name={candidate.name} />
-                  {filtering ? <small className="surface-route-filter-count">{countVariantMatches(filterTokens, candidate, shownName)}</small> : null}
+                  {filtering ? <InlineCount count={countVariantMatches(filterTokens, candidate, shownName)} /> : null}
                 </button>
               ))}
             </div>
@@ -441,7 +442,7 @@ export function SurfaceRoutePanel({
                     onClick={() => chooseDirection(candidate.direction)}
                   >
                     {candidate.label}
-                    {filtering ? <small className="surface-route-filter-count">{countDirectionMatches(filterTokens, candidate, shownName)}</small> : null}
+                    {filtering ? <InlineCount count={countDirectionMatches(filterTokens, candidate, shownName)} /> : null}
                   </button>
                 ))}
               </div>

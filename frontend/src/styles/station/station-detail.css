@@ -207,37 +207,6 @@
   background: rgba(30, 58, 138, 0.35);
 }
 
-/* Station Submenu Quick Jump Count Badge */
-.station-submenu-count-badge {
-  align-items: center;
-  background: rgba(100, 116, 139, 0.18);
-  border-radius: 999px;
-  box-shadow: var(--rim-soft);
-  color: #334155;
-  display: inline-flex;
-  flex-shrink: 0;
-  font-feature-settings: "tnum";
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  height: 18px;
-  justify-content: center;
-  line-height: 1;
-  min-width: 18px;
-  padding: 0 4.5px;
-}
-
-.dark .station-submenu-count-badge {
-  background: rgba(148, 163, 184, 0.22);
-  color: #cbd5e1;
-}
-
-.station-submenu-count-badge[data-single-digit="true"] {
-  padding-left: 0;
-  padding-right: 0;
-  width: 18px;
-}
-
 /* ==========================================================================
    Station Submenu Header View on Map Circle Button
    ========================================================================== */

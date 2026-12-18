@@ -31,6 +31,7 @@ import { NotificationTapNotice } from "./NotificationTapNotice";
 import { DropdownMenuPortal } from "./DropdownMenuPortal";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { ImpactCardMapButton } from "./ImpactCardFields";
+import { InlineCount } from "./InlineCount";
 import { NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import { useOverflowFade } from "../hooks/useOverflowFade";
 import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
@@ -643,7 +644,7 @@ export function SurfaceNoticesPanel({
                   >
                     <Icon size={15} aria-hidden="true" />
                     <span className="regional-notices-tab-name">{label}</span>
-                    {data ? <span className="regional-notices-tab-count" aria-hidden="true">{regionalTabCounts[value]}</span> : null}
+                    {data ? <InlineCount count={regionalTabCounts[value]} hidden /> : null}
                   </button>
                 ))}
               </div>

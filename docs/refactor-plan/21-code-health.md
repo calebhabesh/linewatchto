@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows, timings done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows, timings done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75), inline count done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -368,13 +368,19 @@ This changes nothing on screen, and the rest is not worth doing without it.
      header, was imported nowhere and is deleted with its `.line-list` and `.line-row` rules.
      Ceilings: `3,768 → 3,763` / `1,296 → 1,290` graph; `3,820 → 3,815` /
      `1,320 → 1,314` authored.
-   - **Counts left out of the icon count chip.** None sits on an icon's corner;
-     they run in a line of text, and differ in more than colour:
-     - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),
-       `.station-search-amenity-chip-count` (height from its padding),
-       `.regional-notices-tab-count` (19px) and `.surface-route-filter-count` (16px
-       line) are neutral counts beside a label, each with its own height, weight and
-       ink. Sharing one moves pixels, so it waits for the scales (step 2).
+   - **Inline count (H5c, 2026-12-17):** the neutral count after a label inside a button
+     or row is one [InlineCount](../../frontend/src/components/InlineCount.tsx): My
+     Stations' Surface Connections and More Departures, the stations' Jump To buttons,
+     Filter Amenities, the Service Notices slider, and a surface route's branches and
+     directions. One `.inline-count` rule set in `badges.css` (19px, 11px digits on an
+     11px line) replaces `.saved-station-board-count`, `.station-submenu-count-badge`,
+     `.station-search-amenity-chip-count`, `.regional-notices-tab-count` and
+     `.surface-route-filter-count`. In a pressed button it takes the button's own ink,
+     so the Service Notices slider's count is no longer green. High contrast outlines
+     every one, as it did only on that slider. The Jump To buttons' gap is 4px on a
+     phone, so no label is cut that fitted before. Ceilings: `3,567 → 3,547` / `1,290 → 1,285`
+     graph; `3,618 → 3,598` / `1,314 → 1,309` authored.
+   - **Counts left as they are.** None is a neutral count after a label:
      - `.current-service-active-count` is a red gradient pill with a separate zero
        state, and a 25px outlined one in section headers.
      - `.surface-search-stop-count` shares its rules with the stop code plate beside

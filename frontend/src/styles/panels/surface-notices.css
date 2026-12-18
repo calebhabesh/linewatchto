@@ -166,38 +166,6 @@
   text-overflow: ellipsis;
 }
 
-/* Count beside each list's name: 11px digits on an 11px line in a 19px pill. */
-.regional-notices-tab-count {
-  background: rgb(148 163 184 / 0.2);
-  border-radius: 999px;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  height: 19px;
-  line-height: 11px;
-  min-width: 23px;
-  padding: 4px 6px;
-  text-align: center;
-}
-
-.regional-notices-filter button[aria-pressed="true"] .regional-notices-tab-count {
-  background: rgba(5, 150, 105, 0.14);
-  color: #047857;
-}
-
-.dark .regional-notices-filter button[aria-pressed="true"] .regional-notices-tab-count {
-  background: rgba(16, 185, 129, 0.24);
-  color: #a7f3d0;
-}
-
-.high-contrast .regional-notices-tab-count {
-  background: transparent;
-  border: 1px solid currentColor;
-  padding: 3px 5px;
-}
-
 .motion-paused .regional-notices-glider {
   transition: none;
 }

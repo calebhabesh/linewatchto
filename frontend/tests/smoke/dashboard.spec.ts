@@ -5689,7 +5689,7 @@ test.describe("My Stations station boards", () => {
     // More Departures shows every direction in place.
     const moreDepartures = union.getByRole("button", { name: "More Departures at Union" });
     await expect(moreDepartures).toHaveAttribute("aria-expanded", "false");
-    await expect(moreDepartures.locator(".saved-station-board-count")).toHaveText("1");
+    await expect(moreDepartures.locator(".inline-count")).toHaveText("1");
     await moreDepartures.click();
     await expect(union.getByRole("button", { name: "Fewer Departures at Union" })).toHaveAttribute("aria-expanded", "true");
     await expect(unionTrains.locator(".saved-station-board-row")).toHaveCount(5);
@@ -5705,7 +5705,7 @@ test.describe("My Stations station boards", () => {
     // Surface Connections: collapsed below the arrivals, opening to board rows with the same tiles.
     const surfaceToggle = stub.getByRole("button", { name: /Surface Connections/ });
     await expect(surfaceToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(stub.locator(".saved-station-board-count")).toHaveText("1");
+    await expect(stub.locator(".inline-count")).toHaveText("1");
     await expect(stub.locator(".saved-station-surface-list")).toHaveAttribute("inert", "");
     await surfaceToggle.click();
     await expect(surfaceToggle).toHaveAttribute("aria-expanded", "true");
