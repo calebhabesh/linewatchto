@@ -247,7 +247,8 @@ test.describe("still at rest", () => {
     await expectOnlySelectionBreathes(page, browserName, isMobile);
   });
 
-  test("the Map View, and a delay on it that breathes until it is closed", async ({ page, browserName, isMobile }) => {
+  /** Opens the app on the Map View, over a plain base map, with the stub delay on a segment it draws. */
+  async function stubMapView(page: Page) {
     await page.route("https://tiles.openfreemap.org/styles/*", route => route.fulfill({ json: {
       version: 8, sources: {}, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
       layers: [{ id: "fixture-base", type: "background", paint: { "background-color": "#e5edf0" } }],
@@ -263,15 +264,20 @@ test.describe("still at rest", () => {
     });
     // Open on the Map View: phones hide its toggle while something is selected.
     await page.addInitScript(() => localStorage.setItem("linewatch-map-view-v1", "geographic"));
-    const mapAtRest = async () => {
-      await expect(page.locator(".geographic-network-map[data-status=ready]")).toBeVisible();
-      await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.isMoving() ?? true)).toBe(false);
-    };
+  }
 
+  async function mapViewAtRest(page: Page) {
+    await expect(page.locator(".geographic-network-map[data-status=ready]")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.isMoving() ?? true)).toBe(false);
+  }
+
+  const hasWebgl2 = (page: Page) => page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null);
+
+  test("the Map View, and a delay on it that breathes until it is closed", async ({ page, browserName, isMobile }) => {
+    await stubMapView(page);
     await page.goto("/");
-    const webgl2 = await page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null);
-    test.skip(!webgl2, "The Map View needs WebGL2, which CI's headless Firefox lacks");
-    await mapAtRest();
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    await mapViewAtRest(page);
     await expectStillAtRest(page, browserName);
 
     // A fresh selection plays the Map View's intro, then breathes (a MapLibre
@@ -279,7 +285,7 @@ test.describe("still at rest", () => {
     await page.goto("/?panel=delays");
     const view = page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first();
     await view.click();
-    await mapAtRest();
+    await mapViewAtRest(page);
     await page.waitForTimeout(2_500);
     if (!isMobile) {
       await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
@@ -289,5 +295,30 @@ test.describe("still at rest", () => {
       await expect(view).toContainText("View");
     }
     await expectStillAtRest(page, browserName);
+  });
+
+  test("leaving the Map View with a delay open leaves none of its frames running", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Phones hide the view toggle while something is selected");
+    await stubMapView(page);
+    await page.goto("/?panel=delays");
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    await mapViewAtRest(page);
+    await page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first().click();
+    await mapViewAtRest(page);
+    await page.waitForTimeout(2_500);
+    await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
+    await page.waitForTimeout(1_000);
+    expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the Map View's selection breathes").toBeGreaterThan(10);
+
+    await page.locator(".map-view-toggle-btn:visible").first().click();
+    await expect(page.locator(".geographic-network-map")).toHaveCount(0);
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    // The System Map breathes by CSS, so nothing should ask for frames.
+    await page.waitForTimeout(1_000);
+    await page.evaluate(() => { (window as FrameCounter).__appFrameCallers = []; });
+    await page.waitForTimeout(2_000);
+    const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
+    expect(callers.length, `animation frames requested after the Map View closed, by:\n${callers.slice(0, 5).join("\n")}`)
+      .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
   });
 });
