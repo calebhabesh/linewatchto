@@ -49,7 +49,7 @@
     font-family: var(--font-wordmark);
     font-size: 13px;
     font-weight: 600;
-    gap: 6.5px;
+    gap: 7px;
     letter-spacing: -0.01em;
     line-height: 1.2;
     text-transform: none;
@@ -467,7 +467,7 @@
     display: flex;
     font-size: 13px;
     font-weight: 700;
-    gap: 9px;
+    gap: 10px;
     min-height: 48px;
     padding: 10px 14px;
     text-align: left;
@@ -728,7 +728,7 @@
   .android-notification-help-heading {
     align-items: center;
     display: flex;
-    gap: 9px;
+    gap: 10px;
   }
 
   .android-notification-help-heading > svg {
@@ -992,7 +992,7 @@
   }
 
   html[data-visual-keyboard="open"] .account-dialog {
-    margin-top: 0.5rem;
+    margin-top: 8px;
     margin-bottom: auto;
   }
 }
@@ -1663,7 +1663,7 @@
   .mobile-impact-inspector-title-row {
     align-items: center;
     display: flex;
-    gap: 9px;
+    gap: 10px;
     min-width: 0;
   }
 

@@ -190,7 +190,7 @@ img.transit-line-badge {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
-  padding: 6px 9px;
+  padding: 6px 10px;
   white-space: nowrap;
 }
 
@@ -836,7 +836,7 @@ img.transit-line-badge {
   .toolbar-status-badge {
     font-size: 11px;
     height: 25px;
-    padding: 0 9.5px;
+    padding: 0 10px;
   }
 }
 

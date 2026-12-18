@@ -42,7 +42,7 @@
     --mobile-train-toggle-height: 44px;
     --mobile-train-toggle-padding: 2px;
     --mobile-map-controls-top-offset: 106px;
-    --service-sheet-notice-margin: 15px;
+    --service-sheet-notice-margin: 14px;
     --mobile-map-recenter-size: var(--mobile-top-action-button-size);
     --mobile-map-zoom-width: 44px;
     --mobile-map-zoom-height: 36px;
@@ -212,7 +212,7 @@
 
   .opening-disclaimer-content {
     gap: 7px;
-    padding: 9px 10px 10px;
+    padding: 10px 10px 10px;
   }
 
   .opening-disclaimer-logo {
@@ -290,7 +290,7 @@
     gap: 7px;
     grid-template-columns: 18px minmax(0, 1fr) auto;
     max-width: calc(100vw - 20px);
-    padding: 8px 9px;
+    padding: 8px 10px;
     width: calc(100vw - 20px);
   }
 
@@ -313,7 +313,7 @@
     max-height: calc(100dvh - 16px);
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 11px 12px;
+    padding: 10px 12px;
   }
 
   .subway-closed-icon-shell img {
@@ -590,7 +590,7 @@
 
   .mobile-sheet-kicker {
     font-size: 12px;
-    gap: 5.5px;
+    gap: 6px;
   }
 
   .mobile-status-sheet-live-blip {
@@ -618,8 +618,8 @@
   .mobile-status-content-scroll,
   .mobile-more-content-scroll {
     gap: 10px;
-    margin-right: -9px;
-    padding-right: 9px;
+    margin-right: -10px;
+    padding-right: 10px;
   }
 
   .mobile-status-actions {
@@ -684,11 +684,11 @@
   .mobile-more-row {
     font-size: 13px;
     min-height: 42px;
-    padding: 8px 9px;
+    padding: 8px 10px;
   }
 
   .mobile-more-row {
-    gap: 9px;
+    gap: 10px;
   }
 
   .mobile-more-install-copy span:last-child,
@@ -708,7 +708,7 @@
   .notification-follow-up-option,
   .account-feature-preview,
   .feedback-content {
-    padding: 9px;
+    padding: 10px;
   }
 
   .alert-card > p,
@@ -792,7 +792,7 @@
 
   .saved-commute-card-header,
   .saved-commute-card-identity {
-    gap: 0.45rem;
+    gap: 8px;
   }
 
   .status-pill {
@@ -801,11 +801,11 @@
   }
 
   .saved-commute-impact-disclosure {
-    margin-top: 0.7rem;
+    margin-top: 12px;
   }
 
   .saved-commute-impact-summary {
-    padding-block: 0.5rem;
+    padding-block: 8px;
   }
 
   .notification-settings-scroll,
@@ -813,7 +813,7 @@
   .notification-settings-card,
   .notification-settings-list,
   .notification-follow-up-options {
-    gap: 0.4rem;
+    gap: 7px;
   }
 
   .notification-settings-section-header h3 {
@@ -823,7 +823,7 @@
   .account-network-filter button {
     font-size: 11px;
     min-height: 32px;
-    padding-inline: 0.45rem;
+    padding-inline: 8px;
   }
 
   .accessibility-outages-scroll > div {
@@ -866,7 +866,7 @@
 
   .surface-notices-body button.rounded-full {
     font-size: 10px;
-    padding: 5px 9px;
+    padding: 5px 10px;
   }
 
   .surface-notice-route-group > div {
@@ -913,7 +913,7 @@
 
   .station-search-input-row {
     min-height: 44px;
-    padding: 7px 9px;
+    padding: 7px 10px;
   }
 
   .station-search-content,
@@ -954,13 +954,13 @@
   }
 
   .mobile-impact-inspector {
-    padding: 9px;
+    padding: 10px;
   }
 
   .mobile-impact-inspector-scroll {
     gap: 8px;
-    margin-right: -9px;
-    padding-right: 9px;
+    margin-right: -10px;
+    padding-right: 10px;
   }
 
   .mobile-impact-inspector-action {

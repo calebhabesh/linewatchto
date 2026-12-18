@@ -47,7 +47,7 @@
   border-radius: 8px;
   color: rgb(15, 23, 42);
   min-height: 40px;
-  padding: 0.5rem 0.625rem;
+  padding: 8px 10px;
   scroll-margin-bottom: 2rem;
 }
 
@@ -95,7 +95,7 @@
   font-weight: 700;
   height: 34px;
   justify-content: space-between;
-  padding: 0.35rem 0.5rem;
+  padding: 6px 8px;
   transition: background-color 200ms, border-color 200ms;
   width: 100%;
 }
@@ -168,7 +168,7 @@
   font-size: 13px;
   font-weight: 700;
   justify-content: space-between;
-  padding: 0.5rem 0.75rem;
+  padding: 8px 12px;
   text-align: left;
   transition: background-color 200ms, color 200ms;
   width: 100%;
@@ -247,10 +247,10 @@
   display: inline-flex;
   font-size: 13px;
   font-weight: 700;
-  gap: 0.4rem;
+  gap: 7px;
   justify-content: center;
   min-height: 38px;
-  padding: 0.5rem 0.75rem;
+  padding: 8px 12px;
   text-transform: uppercase;
   transition: all 200ms ease;
 }
@@ -294,7 +294,7 @@
   border-image: var(--divider-seam) 1;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 8px;
   margin-top: var(--divider-gap);
   padding-top: var(--divider-gap);
 }
@@ -309,11 +309,11 @@
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-size: 12px;
   font-weight: 700;
-  gap: 0.4rem;
+  gap: 7px;
   justify-content: center;
   letter-spacing: 0.025em;
   min-height: 36px;
-  padding: 0.5rem 0.75rem;
+  padding: 8px 12px;
   text-transform: uppercase;
   transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 140ms ease;
   user-select: none;
@@ -349,9 +349,9 @@
   border-radius: 8px;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px;
   justify-content: space-between;
-  padding: 0.5rem 0.75rem;
+  padding: 8px 12px;
   width: 100%;
 }
 
@@ -384,7 +384,7 @@
   justify-content: center;
   letter-spacing: 0.025em;
   min-height: 28px;
-  padding: 0.25rem 0.65rem;
+  padding: 4px 10px;
   text-transform: uppercase;
   transition: all 150ms ease;
 }
@@ -424,7 +424,7 @@
 
 .saved-commute-form {
   display: grid;
-  gap: 0.625rem;
+  gap: 10px;
   border: none;
   background: transparent;
   box-shadow: none;
@@ -437,7 +437,7 @@
 
 .commute-station-picker {
   display: grid;
-  gap: 0.35rem;
+  gap: 6px;
   min-width: 0;
   position: relative;
 }
@@ -475,7 +475,7 @@
   justify-content: space-between;
   min-height: 40px;
   min-width: 0;
-  padding: 0.5rem 0.625rem;
+  padding: 8px 10px;
   text-align: left;
   width: 100%;
   transition: all 200ms ease;
@@ -500,12 +500,12 @@
   background: rgba(248, 250, 252, 0.98);
   box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2);
   display: grid;
-  gap: 0.45rem;
+  gap: 8px;
   grid-template-rows: auto minmax(0, 1fr);
   left: 0;
   max-height: 320px;
   overflow: hidden;
-  padding: 0.5rem 0 0.5rem 0.5rem;
+  padding: 8px 0 8px 8px;
   position: absolute;
   right: 0;
   top: calc(100% + 0.35rem);
@@ -516,11 +516,11 @@
   align-items: center;
   background: rgba(255, 255, 255, 0.95);
   display: grid;
-  gap: 0.35rem;
+  gap: 6px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-height: 36px;
-  margin-right: 0.5rem;
-  padding: 0 0.45rem;
+  margin-right: 8px;
+  padding: 0 8px;
 }
 
 .commute-station-search-row input {
@@ -549,13 +549,13 @@
 .commute-station-lines,
 .commute-station-options {
   display: grid;
-  gap: 0.3rem;
+  gap: 5px;
 }
 
 .commute-station-popover > .commute-station-options {
   min-height: 0;
   overflow-y: auto;
-  padding-right: 0.5rem;
+  padding-right: 8px;
 }
 
 .commute-station-line-trigger,
@@ -572,10 +572,10 @@
   font-size: 13px;
   font-weight: 700;
   justify-content: space-between;
-  gap: 0.85rem;
+  gap: 14px;
   min-height: 38px;
   min-width: 0;
-  padding: 0.55rem 0.65rem;
+  padding: 10px 10px;
   text-align: left;
   transition: all 200ms ease;
   width: 100%;
@@ -585,7 +585,7 @@
 .commute-station-option-name {
   align-items: center;
   display: flex;
-  gap: 0.35rem;
+  gap: 6px;
   /* The name keeps room before a station with many lines (Union GO) wraps its badges. */
   min-width: min(9rem, 50%);
   flex: 1 1 auto;
@@ -616,7 +616,7 @@
   display: inline-flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
-  gap: 0.2rem;
+  gap: 3px;
   justify-content: flex-end;
   min-width: 0;
 }
@@ -643,7 +643,7 @@
   font-size: 13px;
   font-weight: 700;
   margin: 0;
-  padding: 0.45rem;
+  padding: 8px;
 }
 
 .dark .commute-station-trigger,
@@ -672,7 +672,7 @@
 
 .saved-commute-station-grid {
   display: grid;
-  gap: 0.55rem;
+  gap: 10px;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -689,9 +689,9 @@
   display: flex;
   font-size: 13px;
   font-weight: 700;
-  gap: 0.6rem;
+  gap: 10px;
   justify-content: flex-start;
-  margin: 0.25rem 0;
+  margin: 4px 0;
   padding: 0;
   width: fit-content;
 }
@@ -709,16 +709,16 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     var(--mobile-card-shadow);
   display: flex;
-  gap: 0.6rem;
+  gap: 10px;
   justify-content: space-between;
   min-width: 0;
-  padding: 0.625rem;
+  padding: 10px;
 }
 
 .saved-commute-notification-summary-copy {
   align-items: center;
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -754,20 +754,20 @@
   flex: 0 0 auto;
   font-size: 12px;
   font-weight: 700;
-  padding: 0.38rem 0.5rem;
+  padding: 6px 8px;
 }
 
 .saved-commute-rule-drawer {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 0.35rem;
+  gap: 12px;
+  margin-top: 6px;
   min-width: 0;
 }
 
 .saved-commute-notification-rule,
 .saved-commute-rule-editor {
   display: grid;
-  gap: 0.75rem;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -778,16 +778,16 @@
 .saved-commute-notification-master-row {
   align-items: center;
   display: flex;
-  gap: 0.75rem;
+  gap: 12px;
   justify-content: space-between;
   min-width: 0;
-  padding: 0.25rem 0;
+  padding: 4px 0;
 }
 
 .saved-commute-notification-master-copy {
   align-items: center;
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -799,7 +799,7 @@
 .saved-commute-notification-master-copy > span,
 .saved-commute-notification-section-heading {
   display: grid;
-  gap: 0.08rem;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -822,7 +822,7 @@
 
 .saved-commute-schedule-list {
   display: grid;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .saved-commute-schedule {
@@ -844,10 +844,10 @@
 .saved-commute-schedule-header {
   align-items: center;
   display: grid;
-  gap: 0.35rem;
+  gap: 6px;
   grid-template-columns: 24px minmax(0, 1fr);
   min-height: 44px;
-  padding: 0.45rem 0.55rem;
+  padding: 8px 10px;
 }
 
 .saved-commute-schedule-header .saved-commute-notification-leg-toggle {
@@ -866,11 +866,11 @@
   display: flex;
   font-size: 12px;
   font-weight: 700;
-  gap: 0.35rem;
+  gap: 6px;
   justify-content: flex-end;
   min-height: 30px;
   min-width: 0;
-  padding: 0.2rem 0;
+  padding: 3px 0;
   text-align: right;
   width: 100%;
 }
@@ -879,7 +879,7 @@
   align-items: center;
   display: flex;
   flex: 1 1 auto;
-  gap: 0.75rem;
+  gap: 12px;
   justify-content: space-between;
   min-width: 0;
 }
@@ -905,14 +905,14 @@
   border-top: 1px solid var(--divider-color);
   border-image: var(--divider-seam) 1;
   display: grid;
-  gap: 0.65rem;
+  gap: 10px;
   margin-top: calc(var(--divider-gap) - 0.45rem);
   padding: var(--divider-gap) 0.65rem 0.65rem;
 }
 
 .saved-commute-notification-block {
   display: grid;
-  gap: 0.4rem;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -929,7 +929,7 @@
 .saved-commute-notification-leg-toggle {
   align-items: center;
   color: rgb(51, 65, 85);
-  column-gap: 0.4rem;
+  column-gap: 7px;
   display: grid;
   font-family: inherit;
   grid-template-columns: 14px;
@@ -960,7 +960,7 @@
 .saved-commute-notification-event-label {
   align-items: center;
   display: inline-flex;
-  gap: 0.35rem;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -982,7 +982,7 @@
 
 .saved-commute-day-grid {
   display: grid;
-  gap: 0.32rem;
+  gap: 5px;
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
@@ -1008,7 +1008,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     0 1px 2px rgba(0, 0, 0, 0.04);
   color: rgb(51, 65, 85);
-  padding: 0.32rem 0.38rem;
+  padding: 5px 6px;
 }
 
 .saved-commute-day-button:active:not(:disabled),
@@ -1039,12 +1039,12 @@
 
 .saved-commute-notification-segmented {
   display: grid;
-  gap: 0.35rem;
+  gap: 6px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .saved-commute-notification-segmented button {
-  gap: 0.3rem;
+  gap: 5px;
 }
 
 .saved-commute-notification-segmented button svg {
@@ -1054,8 +1054,8 @@
 .saved-commute-custom-schedule {
   border-left: 2px solid rgba(16, 185, 129, 0.38);
   display: grid;
-  gap: 0.55rem;
-  padding-left: 0.65rem;
+  gap: 10px;
+  padding-left: 10px;
 }
 
 .saved-commute-custom-schedule > strong {
@@ -1068,13 +1068,13 @@
 
 .saved-commute-time-window {
   display: grid;
-  gap: 0.45rem;
+  gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .saved-commute-time-window label {
   display: grid;
-  gap: 0.24rem;
+  gap: 4px;
 }
 
 .saved-commute-time-window label span {
@@ -1093,13 +1093,13 @@
     var(--mobile-card-shadow);
   color: rgb(15, 23, 42);
   min-height: 34px;
-  padding: 0.35rem 0.45rem;
+  padding: 6px 8px;
   width: 100%;
 }
 
 .saved-commute-notification-checks {
   display: grid;
-  gap: 0.35rem;
+  gap: 6px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -1116,11 +1116,11 @@
   display: flex;
   font-size: 12px;
   font-weight: 700;
-  gap: 0.38rem;
+  gap: 6px;
   justify-content: space-between;
   min-height: 36px;
   min-width: 0;
-  padding: 0.45rem 0.55rem;
+  padding: 8px 10px;
   transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 120ms ease;
 }
 
@@ -1139,7 +1139,7 @@
 .saved-commute-event-types {
   border: 0;
   container-type: inline-size;
-  gap: 0.55rem;
+  gap: 10px;
   padding-top: 0;
 }
 
@@ -1215,7 +1215,7 @@
   align-items: center;
   cursor: pointer;
   display: flex;
-  gap: 0.35rem;
+  gap: 6px;
   list-style: none;
   min-height: 28px;
   width: 100%;
@@ -1237,12 +1237,12 @@
 
 .saved-commute-notification-help ul {
   display: grid;
-  gap: 0.3rem;
+  gap: 5px;
   list-style-position: outside;
   list-style-type: disc;
   line-height: 1.4;
-  margin: 0.25rem 0 0;
-  padding-left: 1.9rem;
+  margin: 4px 0 0;
+  padding-left: 32.3px;
 }
 
 .saved-commute-notification-help li::marker {
@@ -1259,11 +1259,11 @@
     var(--mobile-card-shadow);
   display: flex;
   flex-direction: row;
-  gap: 0.7rem;
-  margin-top: 0.65rem;
+  gap: 12px;
+  margin-top: 10px;
   min-width: 0;
   outline: none;
-  padding: 0.65rem 0.6rem 0.65rem 0.65rem;
+  padding: 10px 10px 10px 10px;
 }
 
 /* The bell in a tile, then the row's lines stacked: on or off for this direction, its trip times,
@@ -1291,7 +1291,7 @@
   align-items: flex-start;
   display: flex;
   flex-direction: column;
-  gap: 0.22rem;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -1303,8 +1303,8 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem 5px;
-  margin-top: 0.1rem;
+  gap: 3px 5px;
+  margin-top: 2px;
 }
 
 /* Between the icons and their count, as between the days and times above. The spacing is tight
@@ -1413,7 +1413,7 @@
   font-size: 11px;
   line-height: 17px;
   min-height: 31px;
-  padding: 6px 0.48rem;
+  padding: 6px 8px;
   transition: all 150ms ease;
 }
 
@@ -1425,7 +1425,7 @@
 .saved-commute-rule-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 7px;
   justify-content: flex-end;
 }
 
@@ -1660,7 +1660,7 @@
 
 .commute-station-browse-container {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   min-height: 0;
   overflow: hidden;
 }
@@ -1668,7 +1668,7 @@
 .commute-station-lines-column {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 5px;
   flex: 1;
   min-width: 0;
 }
@@ -1676,16 +1676,16 @@
 .commute-station-lines-list {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding-right: 0.5rem;
+  gap: 5px;
+  padding-right: 8px;
 }
 
 .commute-station-stations-column {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 7px;
   border-left: 1px solid rgba(15, 23, 42, 0.12);
-  padding-left: 0.5rem;
+  padding-left: 8px;
   width: 320px; /* Expanded to avoid squishing of station names and accessibility icons */
   flex-shrink: 0;
   overflow: hidden;
@@ -1694,8 +1694,8 @@
 
 .commute-station-stations-column > .commute-station-mobile-back {
   box-sizing: border-box;
-  margin-right: 0.5rem;
-  width: calc(100% - 0.5rem);
+  margin-right: 8px;
+  width: calc(100% - 8px);
 }
 
 .commute-station-stations-scroll {
@@ -1710,10 +1710,10 @@
 .commute-station-stations-scroll-content {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 7px;
   /* Keep content clear of the edge-pinned scrollbar by the same 8px as the Back control. */
   margin-right: 0;
-  padding-right: 0.5rem;
+  padding-right: 8px;
 }
 
 .commute-station-popover[data-expanded="true"] .commute-station-stations-column {
@@ -1774,8 +1774,8 @@
   justify-content: space-between;
   letter-spacing: 0.05em;
   margin-bottom: 0;
-  margin-top: 0.25rem;
-  padding: 0.6rem 0.625rem;
+  margin-top: 4px;
+  padding: 10px 10px;
   transition: all 180ms ease;
   width: 100%;
 }
@@ -1834,7 +1834,7 @@
 
   .saved-commute-schedule-header {
     align-items: center;
-    gap: 0.4rem;
+    gap: 7px;
     grid-template-columns: 24px minmax(0, 1fr);
   }
 
@@ -1847,7 +1847,7 @@
   .saved-commute-schedule-copy {
     align-items: start;
     display: grid;
-    gap: 0.18rem;
+    gap: 3px;
     justify-content: stretch;
     text-align: center;
   }

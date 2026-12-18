@@ -93,7 +93,7 @@ describe("desktop navigation destinations", () => {
     assert.match(regionalMapSource, /className="desktop-map-control-network-group hidden md:flex items-center"/);
     assert.match(regionalMapSource, /network: "regional",/);
 
-    assert.match(mapControlsCss, /\.desktop-map-control-network-group\s*\{[^}]*gap:\s*21px;/s);
+    assert.match(mapControlsCss, /\.desktop-map-control-network-group\s*\{[^}]*gap:\s*20px;/s);
     assert.match(mapControlsCss, /\.map-control-rail\s+\.network-selector\s*\{[^}]*margin:\s*0 7px 0 0;/s);
   });
 

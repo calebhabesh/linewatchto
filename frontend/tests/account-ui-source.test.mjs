@@ -205,7 +205,7 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /commute-route-stop-list/);
     assert.match(
       globalCss,
-      /\.commute-route-actions \.commute-route-stop-toggle\s*\{(?=[^}]*gap:\s*0\.42rem;)(?=[^}]*justify-content:\s*center;)(?=[^}]*letter-spacing:\s*0\.015em;)[^}]*\}/s,
+      /\.commute-route-actions \.commute-route-stop-toggle\s*\{(?=[^}]*gap:\s*7px;)(?=[^}]*justify-content:\s*center;)(?=[^}]*letter-spacing:\s*0\.015em;)[^}]*\}/s,
     );
     assert.match(savedCommuteCardSource, /<SquarePen size=\{16\}[^>]*\/>[\s\S]*?Edit Route/);
     assert.match(savedCommuteCardSource, /View \$\{routeStops\.length\} Stops`\}[\s\S]*?<ChevronDown size=\{16\}/);
@@ -220,7 +220,7 @@ describe("account UI source", () => {
     assert.match(globalCss, /@media \(max-width:\s*30rem\)\s*\{[\s\S]*?\.commute-card\s*\{(?=[^}]*max-width:\s*100%;)(?=[^}]*overflow-x:\s*hidden;)(?=[^}]*width:\s*100%;)[^}]*\}/s);
     assert.match(
       globalCss,
-      /@media \(max-width:\s*30rem\)\s*\{(?=[\s\S]*?\.commute-route-actions\s*\{[^}]*gap:\s*0\.25rem;)(?=[\s\S]*?\.commute-route-actions \.commute-route-stop-toggle\s*\{[^}]*font-size:\s*12px;)(?=[\s\S]*?\.saved-commute-map-action,\s*\.commute-route-actions \.commute-route-map-button\s*\{[^}]*font-size:\s*11px;)/s,
+      /@media \(max-width:\s*30rem\)\s*\{(?=[\s\S]*?\.commute-route-actions\s*\{[^}]*gap:\s*4px;)(?=[\s\S]*?\.commute-route-actions \.commute-route-stop-toggle\s*\{[^}]*font-size:\s*12px;)(?=[\s\S]*?\.saved-commute-map-action,\s*\.commute-route-actions \.commute-route-map-button\s*\{[^}]*font-size:\s*11px;)/s,
     );
     assert.match(
       globalCss,
@@ -270,7 +270,7 @@ describe("account UI source", () => {
   it("keeps the alert summary My Stations shows", () => {
     // Their row folds on the list's curve (and takes the gap above it), so the board never jumps.
     assert.match(globalCss, /\.saved-commute-impact-summary-chips-row\s*\{(?=[^}]*margin-top:\s*var\(--impact-summary-row-gap)(?=[^}]*transition:[^}]*grid-template-rows var\(--disclosure-motion\))[^}]*\}/s);
-    assert.match(globalCss, /\.saved-commute-impact-summary\s*\{[^}]*gap:\s*0 0\.75rem;/s);
+    assert.match(globalCss, /\.saved-commute-impact-summary\s*\{[^}]*gap:\s*0 12px;/s);
     assert.match(globalCss, /\.saved-commute-impact-disclosure\s*\{(?=[^}]*border-bottom:)(?=[^}]*border-top:)[^}]*\}/s);
     assert.match(globalCss, /\.saved-commute-impact-summary-action\s*\{(?=[^}]*align-self:\s*flex-start;)(?=[^}]*justify-self:\s*end;)[^}]*\}/s);
     assert.match(globalCss, /\.saved-commute-impact-summary-heading strong\s*\{(?=[^}]*-webkit-line-clamp:\s*2;)(?=[^}]*display:\s*-webkit-box;)[^}]*\}/s);
@@ -278,7 +278,7 @@ describe("account UI source", () => {
     assert.match(globalCss, /\.saved-commute-impact-content-wrapper\s*\{(?=[^}]*display:\s*grid;)(?=[^}]*grid-template-rows:\s*0fr;)(?=[^}]*transition:\s*grid-template-rows)[^}]*\}/s);
     assert.match(globalCss, /\.saved-commute-impact-content\s*\{(?=[^}]*opacity:\s*0;)(?=[^}]*transform:\s*translateY\(-6px\);)(?=[^}]*transition:)[^}]*\}/s);
     assert.match(globalCss, /\.saved-commute-impact-icon\s*\{[^}]*align-items:\s*center;[^}]*height:\s*0\.875rem;/s);
-    assert.match(globalCss, /\.saved-commute-impact-list\s*\{[^}]*gap:\s*0\.75rem;/s);
+    assert.match(globalCss, /\.saved-commute-impact-list\s*\{[^}]*gap:\s*12px;/s);
   });
 
   it("renders a prominent saved-commute map preview banner shared by both map modes", () => {
@@ -370,7 +370,7 @@ describe("account UI source", () => {
     assert.match(globalCss, /\.saved-commute-event-types\s*\{[^}]*border:\s*0;/s);
     assert.ok(eventTypesIndex < masterToggleIndex);
     assert.ok(masterToggleIndex < schedulingHelpIndex);
-    assert.match(globalCss, /\.saved-commute-notification-master-row\s*\{[^}]*padding:\s*0\.25rem 0;/s);
+    assert.match(globalCss, /\.saved-commute-notification-master-row\s*\{[^}]*padding:\s*4px 0;/s);
     assert.match(globalCss, /@container \(min-width:\s*34rem\)[\s\S]*label\[data-event-type="reducedSpeedZones"\]\s*\{[^}]*order:\s*3;[\s\S]*label\[data-event-type="plannedClosures"\]\s*\{[^}]*order:\s*4;[\s\S]*label\[data-event-type="serviceRestored"\]\s*\{[^}]*order:\s*5;/s);
     assert.doesNotMatch(globalCss, /\.saved-commute-section-(grid|select)/);
   });
@@ -437,8 +437,8 @@ describe("account UI source", () => {
     assert.match(globalCss, /\.commute-station-popover \.commute-station-option\s*\{[\s\S]*border-radius:\s*7px/);
     assert.doesNotMatch(globalCss, /\.commute-station-popover\s*\{[^}]*background:\s*var\(--panel\)\s*!important/s);
     assert.match(globalCss, /\.commute-station-search-row input\[type="search"\]::\-webkit-search-cancel-button\s*\{[\s\S]*display:\s*none/);
-    assert.match(globalCss, /\.commute-station-stations-column > \.commute-station-mobile-back\s*\{[\s\S]*margin-left:\s*0\.5rem;[\s\S]*width:\s*calc\(100% - 1rem\)/);
-    assert.match(globalCss, /\.commute-station-stations-scroll-content\s*\{[\s\S]*padding-left:\s*0\.5rem;[\s\S]*padding-right:\s*0\.5rem/);
+    assert.match(globalCss, /\.commute-station-stations-column > \.commute-station-mobile-back\s*\{[\s\S]*margin-left:\s*8px;[\s\S]*width:\s*calc\(100% - 16px\)/);
+    assert.match(globalCss, /\.commute-station-stations-scroll-content\s*\{[\s\S]*padding-left:\s*8px;[\s\S]*padding-right:\s*8px/);
   });
 
   it("validates create-account input before sending registration requests", () => {

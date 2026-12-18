@@ -131,7 +131,7 @@
   font-size: 14px;
   font-weight: 700;
   min-height: 40px;
-  padding: 7px 12px 9px;
+  padding: 7px 12px 10px;
   position: relative;
   transition: color 180ms ease;
 }
@@ -275,7 +275,7 @@
 }
 
 .opening-welcome-carousel .step-indicator-row {
-  padding: 12px 1rem 0;
+  padding: 12px 16px 0;
 }
 
 .opening-welcome-carousel-viewport {
@@ -532,7 +532,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   left: 50%;
   max-width: min(520px, calc(100vw - 32px));
-  padding: 13px 14px;
+  padding: 12px 14px;
   position: fixed;
   transform: translateX(-50%);
   width: max-content;
@@ -574,7 +574,7 @@
   font-size: 13px;
   font-weight: 700;
   min-height: 36px;
-  padding: 7px 13px;
+  padding: 7px 12px;
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
   white-space: nowrap;
 }
@@ -822,7 +822,7 @@
     gap: 10px;
     grid-template-columns: auto minmax(0, 1fr) auto;
     max-width: calc(100vw - 28px);
-    padding: 11px 12px;
+    padding: 10px 12px;
     width: min(500px, calc(100vw - 28px));
   }
 
@@ -1027,7 +1027,7 @@
 .site-guide-title {
   align-items: flex-start;
   display: flex;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -1155,7 +1155,7 @@
 .site-guide-overlay-row {
   align-items: flex-start;
   display: flex;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -1430,7 +1430,7 @@
   color: #b45309;
   display: flex;
   gap: 8px;
-  padding: 9px;
+  padding: 10px;
 }
 
 .dark .site-guide-note,

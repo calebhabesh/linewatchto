@@ -22,7 +22,7 @@
   height: 56px;
   min-height: 56px;
   min-width: 0;
-  padding: 8px 13px;
+  padding: 8px 12px;
   pointer-events: none;
   width: min(calc(100vw - 32px), 340px);
 }

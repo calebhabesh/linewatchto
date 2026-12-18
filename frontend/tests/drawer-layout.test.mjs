@@ -235,8 +235,8 @@ describe("floating menu layout", () => {
     assert.match(impactCardFieldsSource, /<ImpactCardMapButton[\s\S]*?<ImpactRouteHeader/s);
     assert.match(globalCss, /\.impact-card-utility-row\s*\{[^}]*justify-content:\s*space-between/s);
     assert.match(globalCss, /\.alert-card\s*>\s*\.impact-route,\s*\.closure-card\s*>\s*\.impact-route\s*\{[^}]*margin:\s*24px 0 0/s);
-    assert.match(globalCss, /\.impact-route__bounds\s*\{[^}]*font-size:\s*18px;[^}]*gap:\s*11px;/s);
-    assert.match(globalCss, /@media \(min-width:\s*768px\)\s*\{[^}]*\.impact-route__bounds\s*\{[^}]*font-size:\s*26px;[^}]*gap:\s*17px;/s);
+    assert.match(globalCss, /\.impact-route__bounds\s*\{[^}]*font-size:\s*18px;[^}]*gap:\s*10px;/s);
+    assert.match(globalCss, /@media \(min-width:\s*768px\)\s*\{[^}]*\.impact-route__bounds\s*\{[^}]*font-size:\s*26px;[^}]*gap:\s*16px;/s);
     assert.match(globalCss, /\.impact-route__arrow\s*\{[^}]*height:\s*22px;[^}]*width:\s*22px;/s);
     assert.match(globalCss, /\.impact-route__bounds--segment\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
     assert.match(globalCss, /\.impact-route__target\s*\{[^}]*display:\s*inline-flex;/s);
