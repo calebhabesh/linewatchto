@@ -304,7 +304,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 10px 14px;
-  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
   width: 100%;
 }
 
@@ -321,7 +321,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 10px 14px;
-  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
   width: 100%;
 }
 
@@ -437,7 +437,7 @@
   min-height: 38px;
   padding: 8px 12px;
   text-transform: uppercase;
-  transition: all 200ms ease;
+  transition: all 180ms ease;
 }
 
 .account-primary-button:hover:not(:disabled),
@@ -554,7 +554,7 @@
   min-height: 32px;
   padding: 4px 6px;
   text-align: left;
-  transition: color 200ms ease, background 200ms ease;
+  transition: color 180ms ease, background 180ms ease;
   width: fit-content;
 }
 

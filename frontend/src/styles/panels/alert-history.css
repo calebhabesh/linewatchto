@@ -179,7 +179,7 @@
 
 /* A slow switch: the filters keep their size, their old counts step back. */
 .alert-history-controls .filter-option-count {
-  transition: opacity 160ms ease;
+  transition: opacity 150ms ease;
 }
 
 .alert-history-controls[data-counts-stale="true"] .filter-option-count {
@@ -579,7 +579,7 @@
   padding: 12px;
   content-visibility: auto;
   contain-intrinsic-size: auto 12rem;
-  transition: background-color 160ms ease, box-shadow 160ms ease;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .alert-history-load-more {
@@ -1024,7 +1024,7 @@
 
 .alert-history-details-chevron {
   flex: 0 0 auto;
-  transition: transform 160ms ease;
+  transition: transform 150ms ease;
 }
 
 .alert-history-details[open] .alert-history-details-chevron {

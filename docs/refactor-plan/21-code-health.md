@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows, timings done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -284,6 +284,10 @@ This changes nothing on screen, and the rest is not worth doing without it.
        `--shadow-resting*`, `--shadow-raised-*` and `--shadow-floating-*`. Coloured
        glows keep their own. Radii: `34 → 29` graph, `38 → 32` authored. Raw colours:
        `3,763 → 3,567` graph, `3,815 → 3,618` authored.
+     - **Timings:** hover and press feedback takes 120, 150 or 180ms; 110 changed, each
+       by 20ms or less. The sidebar, bottom bar, sheets, network switch, maps, commute
+       alert reveal and anything that moves layout keep theirs, because code waits on
+       them or the owner tuned them.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.

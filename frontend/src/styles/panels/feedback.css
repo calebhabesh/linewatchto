@@ -198,7 +198,7 @@
   padding: 8px 12px;
   border-radius: 8px;
   text-decoration: none;
-  transition: background-color 200ms ease, transform 100ms ease;
+  transition: background-color 180ms ease, transform 120ms ease;
   box-shadow: var(--shadow-resting-light);
   white-space: nowrap;
 }

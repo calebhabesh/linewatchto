@@ -906,7 +906,7 @@
   height: 24px;
   width: 24px;
   filter: invert(34%) sepia(85%) saturate(1900%) hue-rotate(200deg) brightness(95%) contrast(98%);
-  transition: opacity 200ms ease;
+  transition: opacity 180ms ease;
 }
 
 .dark .site-guide-trigger-icon,

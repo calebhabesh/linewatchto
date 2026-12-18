@@ -520,7 +520,7 @@
   min-height: 46px;
   padding: 0 28px;
   box-shadow: var(--shadow-resting-deep);
-  transition: background 200ms ease, color 200ms ease, box-shadow 200ms ease, transform 150ms ease;
+  transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 150ms ease;
   outline: none;
 }
 
