@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle, ArrowRight } from "lucide-react";
-import { OverlappingCountBadge } from "./OverlappingCountBadge";
+import { IconCountChip } from "./IconCountChip";
 
 export { groupStationDisruptions } from "./station-disruption-headline";
 
@@ -56,9 +56,7 @@ export function StationDisruptionSummary({ badges, title = "Schedule May Be Disr
               aria-hidden="true"
             >
               {badge.icon}
-              {badge.count > 1 && (
-                <OverlappingCountBadge className="station-access-outage-count station-disruption-count" count={badge.count} />
-              )}
+              {badge.count > 1 && <IconCountChip tone="impact" count={badge.count} />}
             </span>
           ))}
         </span>

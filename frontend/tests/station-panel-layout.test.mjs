@@ -78,12 +78,10 @@ describe("station detail panel layout", () => {
     assert.match(disruptionSummarySource, /Schedule May Be Disrupted/);
     // Still: the icon blinked forever while a station panel stayed open.
     assert.match(disruptionSummarySource, /<AlertCircle size=\{19\} className="station-banner-heading-icon"/);
-    assert.match(disruptionSummarySource, /badge\.count > 1 &&[\s\S]*?<OverlappingCountBadge/);
+    assert.match(disruptionSummarySource, /badge\.count > 1 && <IconCountChip tone="impact"/);
     assert.match(panelSource, /station-banner-heading station-access-outage-heading/);
     assert.match(regionalPanelSource, /station-banner-heading station-access-outage-heading/);
     assert.doesNotMatch(globalCss, /terminating-blink/);
-    assert.match(globalCss, /\.station-access-outage-count\s*\{[^}]*--overlapping-count-font-size:\s*11px;/);
-    assert.match(globalCss, /\.station-search-outage-count\s*\{[^}]*--overlapping-count-font-size:\s*10px;/);
     assert.match(panelSource, /data-arrivals-disrupted/);
     assert.match(panelSource, /arrivalContext\.scheduleMayBeDisrupted/);
     assert.match(panelSource, /onJump=\{\(origin\) => jumpToStationImpactsSection\(origin, reducedMotion\)\}/);
@@ -94,7 +92,6 @@ describe("station detail panel layout", () => {
     assert.doesNotMatch(globalCss, /@keyframes station-impact-card-highlight-pulse\s*\{[^@]*box-shadow/);
     assert.match(globalCss, /\.station-impact-card-highlight-soft\s*\{[^}]*animation:\s*station-impact-card-highlight-pulse 1\.6s ease-in-out 1 both;/s);
     assert.doesNotMatch(globalCss, /\.station-impact-card::after/);
-    assert.match(disruptionSummarySource, /<OverlappingCountBadge className="station-access-outage-count station-disruption-count"/);
     assert.match(panelSource, /data-station-impact-tone=\{impactTone\}/);
     assert.match(globalCss, /--highlight-color:\s*rgba\(239,\s*68,\s*68/);
     assert.match(globalCss, /--highlight-color:\s*rgba\(59,\s*130,\s*246/);
@@ -186,9 +183,8 @@ describe("station detail panel layout", () => {
     assert.match(panelSource, /formatStationOutageLabel\("elevator", elevatorOutagesCount\)/);
     assert.match(panelSource, /formatStationOutageLabel\("escalator", escalatorOutagesCount\)/);
     assert.match(panelSource, /station-access-outage-badge/);
-    assert.match(panelSource, /station-access-outage-count/);
+    assert.match(panelSource, /<IconCountChip tone="outage"/);
     assert.match(globalCss, /\.station-access-outage-badge\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;[^}]*flex:\s*0 0 30px;/s);
-    assert.match(globalCss, /\.station-access-outage-count\s*\{[^}]*min-width:\s*16px;[^}]*height:\s*16px;[^}]*font-size:\s*8px;/s);
   });
 
   it("applies borderless tactile container styling across station submenu containers and controls", () => {

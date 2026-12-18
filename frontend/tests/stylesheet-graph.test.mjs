@@ -552,7 +552,6 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.station-notices-details/);
     assert.match(content, /\.station-notices-chevron/);
     assert.match(content, /\.station-access-outage-badge/);
-    assert.match(content, /\.station-access-outage-count/);
     assert.match(content, /\[data-station-access-outage-summary\]/);
     assert.match(content, /\.station-notice-card/);
     assert.match(content, /\.station-accessibility-card/);

@@ -12,8 +12,11 @@ const mapBadgeSvg = readFileSync(new URL("../src/components/map-overlap-svg.ts",
 const regionalMap = readRegionalMapSource();
 const ttcMap = readTtcMapSource();
 const mobileNav = readFileSync(new URL("../src/components/MobileBottomNav.tsx", import.meta.url), "utf8");
+const iconCountChip = readFileSync(new URL("../src/components/IconCountChip.tsx", import.meta.url), "utf8");
 const stationOutageBadge = readFileSync(new URL("../src/components/StationOutageBadge.tsx", import.meta.url), "utf8");
 const stationDetail = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
+const regionalStationDetail = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
+const disruptionSummary = readFileSync(new URL("../src/components/StationDisruptionSummary.tsx", import.meta.url), "utf8");
 
 describe("overlapping count badge sizing", () => {
   it("renders the count in an SVG coordinate system instead of live HTML text", () => {
@@ -59,8 +62,13 @@ describe("overlapping count badge sizing", () => {
 
   it("hardens the mobile nav and icon-overlap counters", () => {
     assert.match(mobileNav, /<OverlappingCountBadge className="mobile-bottom-nav-badge" count=\{badge\}/);
-    assert.match(stationOutageBadge, /<OverlappingCountBadge className="station-search-outage-count" count=\{count\}/);
-    assert.match(stationDetail, /<OverlappingCountBadge className="station-access-outage-count" count=\{count\}/);
+    assert.match(iconCountChip, /<OverlappingCountBadge className="icon-count-chip" count=\{count\} tone=\{tone\} size=\{size\}/);
+    assert.match(badge, /data-tone=\{tone\}/);
+    assert.match(badge, /data-size=\{size\}/);
+    assert.match(stationOutageBadge, /<IconCountChip tone="outage" size="compact" count=\{count\}/);
+    assert.match(stationDetail, /<IconCountChip tone="outage" count=\{count\}/);
+    assert.match(regionalStationDetail, /<IconCountChip tone="outage" count=\{count\}/);
+    assert.match(disruptionSummary, /<IconCountChip tone="impact" count=\{badge\.count\}/);
   });
 
   it("preserves circular 1:1 aspect ratio for single digits and expands for multi-digit counts", () => {
@@ -79,14 +87,8 @@ describe("overlapping count badge sizing", () => {
       css,
       /\.desktop-menu-count-badge\[data-single-digit="true"\]\s*\{(?=[^}]*padding-left:\s*0\s*!important;)(?=[^}]*padding-right:\s*0\s*!important;)(?=[^}]*width:\s*28px;)[^}]*\}/s,
     );
-    assert.match(
-      css,
-      /\.station-access-outage-count\[data-single-digit="true"\]\s*\{(?=[^}]*padding:\s*0;)(?=[^}]*width:\s*16px;)[^}]*\}/s,
-    );
-    assert.match(
-      css,
-      /\.station-search-outage-count\[data-single-digit="true"\]\s*\{(?=[^}]*padding:\s*0;)(?=[^}]*width:\s*15px;)[^}]*\}/s,
-    );
+    assert.match(css, /\.icon-count-chip\s*\{(?=[^}]*height:\s*16px;)(?=[^}]*min-width:\s*16px;)(?=[^}]*padding:\s*0 3px;)[^}]*\}/s);
+    assert.match(css, /\.icon-count-chip\[data-size="compact"\]\s*\{(?=[^}]*height:\s*15px;)(?=[^}]*min-width:\s*15px;)[^}]*\}/s);
   });
 
   it("renders shared TTC and GO/UP map counts as vector geometry without live glyph text", () => {

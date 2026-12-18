@@ -5,7 +5,7 @@
  * .station-accessibility-content-wrapper, .station-accessibility-content),
  * station notices section (.station-notices-details, .station-notices-chevron,
  * .station-notices-content-wrapper, .station-notices-content),
- * elevator/escalator access outage badge and count (.station-access-outage-badge, .station-access-outage-count),
+ * elevator/escalator access outage badge (.station-access-outage-badge; its count is .icon-count-chip in badges.css),
  * station access outage summary banner button ([data-station-access-outage-summary]),
  * card styling for notices and accessibility items, and high-contrast theme overrides.
  */
@@ -73,7 +73,7 @@
 }
 
 /* ==========================================================================
-   Station Accessibility Outage Badges & Count
+   Station Accessibility Outage Badges
    ========================================================================== */
 
 .station-access-outage-badge {
@@ -95,42 +95,6 @@
 
 .dark .station-access-outage-badge img {
   border-color: rgba(255, 255, 255, 0.15);
-}
-
-.station-access-outage-count {
-  --overlapping-count-font-size: 11px;
-  position: absolute;
-  top: -6px;
-  right: -7px;
-  display: flex;
-  min-width: 16px;
-  height: 16px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: rgb(220, 38, 38);
-  padding: 0 3px;
-  color: white;
-  font-size: 8px;
-  font-weight: 950;
-  line-height: 1;
-  box-shadow: 0 0 0 1px rgb(248, 250, 252);
-}
-
-.station-access-outage-count[data-single-digit="true"] {
-  /* The 9px digit SVG would center on a half pixel in this 16px circle; see the
-     nudge note in badges.css. */
-  --overlapping-count-nudge-x: 0.5px;
-  padding: 0;
-  width: 16px;
-}
-
-.station-access-outage-count[data-single-digit="true"] .overlapping-count-badge__svg {
-  margin-left: -1px;
-}
-
-.dark .station-access-outage-count {
-  box-shadow: 0 0 0 1px rgb(10, 12, 16);
 }
 
 /* ==========================================================================

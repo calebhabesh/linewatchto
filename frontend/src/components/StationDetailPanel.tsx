@@ -71,7 +71,7 @@ import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { ttcStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
-import { OverlappingCountBadge } from "./OverlappingCountBadge";
+import { IconCountChip } from "./IconCountChip";
 import { StationLineDirectionIndicator } from "./StationLineDirectionIndicator";
 
 type Props = {
@@ -251,7 +251,7 @@ function StationAccessOutageBadge({
         height={30}
         aria-hidden="true"
       />
-      <OverlappingCountBadge className="station-access-outage-count" count={count} />
+      <IconCountChip tone="outage" count={count} />
     </span>
   );
 }
