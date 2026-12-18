@@ -982,5 +982,107 @@ describe("Geographic map operations", () => {
       installTransitLayers(mockMap, mockCatalog, "ttc", false, false);
       assert.equal(addedLayers.length, layerCount, "Second call should not re-add existing layers");
     });
+
+    it("scopes line badges to the active network, caches sprite ImageData, and defers commute pins and train markers", () => {
+      const previousDocument = globalThis.document;
+      let canvasesCreated = 0;
+      const stubContext = () => ({
+        scale() {},
+        save() {},
+        restore() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        arc() {},
+        roundRect() {},
+        ellipse() {},
+        bezierCurveTo() {},
+        closePath() {},
+        stroke() {},
+        fill() {},
+        fillText() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        getImageData: (_x, _y, width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
+      });
+      globalThis.document = {
+        createElement: (tag) => {
+          if (tag === "canvas") canvasesCreated += 1;
+          return { width: 0, height: 0, getContext: () => stubContext() };
+        },
+      };
+
+      const makeMockMap = () => {
+        const addedSources = {};
+        const addedLayers = [];
+        const addedImages = new Map();
+        return {
+          addedImages,
+          getSource: (id) => addedSources[id],
+          addSource: (id, config) => {
+            addedSources[id] = { ...config, setData: (data) => { addedSources[id].data = data; } };
+          },
+          getLayer: (id) => addedLayers.find((l) => l.id === id),
+          addLayer: (layer) => { addedLayers.push(layer); },
+          moveLayer: () => {},
+          hasImage: (id) => addedImages.has(id),
+          addImage: (id, data, options) => { addedImages.set(id, { data, options }); },
+          getContainer: () => null,
+        };
+      };
+
+      const ttcCatalog = {
+        network: "ttc",
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: [[-79.38, 43.65], [-79.38, 43.66]] },
+            properties: { featureType: "link", lineId: "line-1", segmentId: "seg-1", stationAId: "stn-1", stationBId: "stn-2" },
+          },
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [-79.38, 43.65] },
+            properties: { featureType: "station", stationId: "stn-1", lineIds: ["line-1"], name: "Station 1" },
+          },
+        ],
+      };
+
+      try {
+        // 1. TTC mount: registers arrows + 5 TTC badges only (no regional badges, no commute pins, no train markers).
+        const map1 = makeMockMap();
+        installTransitLayers(map1, ttcCatalog, "ttc", false, false);
+        assert.ok(map1.addedImages.has("direction-arrow"));
+        assert.ok(map1.addedImages.has("direction-arrow-bidirectional"));
+        assert.ok(map1.addedImages.has("line-badge-1"));
+        assert.ok(!map1.addedImages.has("line-badge-LW"), "TTC mount must not register regional line badges");
+        assert.ok(!map1.addedImages.has("commute-endpoint-origin"), "commute pins deferred when no commute preview");
+        assert.ok(!map1.addedImages.has("commute-endpoint-destination"));
+
+        // 2. Second TTC mount: reuses cached sprite ImageData without drawing any new canvases.
+        const canvasesAfterFirstMount = canvasesCreated;
+        const map2 = makeMockMap();
+        installTransitLayers(map2, ttcCatalog, "ttc", true, false);
+        assert.equal(canvasesCreated, canvasesAfterFirstMount, "second mount reuses cached static sprite ImageData");
+        assert.ok(map2.addedImages.has("line-badge-1"));
+
+        // 3. Commute pins register lazily when commute stations data arrives.
+        updateGeographicDynamicSources(map2, {
+          impactedLinks: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          impactedStations: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          impactBadges: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          impactArrows: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          trainMarkers: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          commuteLinks: EMPTY_GEOJSON_FEATURE_COLLECTION,
+          commuteStations: {
+            type: "FeatureCollection",
+            features: [{ type: "Feature", geometry: { type: "Point", coordinates: [-79.38, 43.65] }, properties: { stationId: "stn-1", isOrigin: true } }],
+          },
+          commuteWalk: EMPTY_GEOJSON_FEATURE_COLLECTION,
+        });
+        assert.ok(map2.addedImages.has("commute-endpoint-origin"));
+        assert.ok(map2.addedImages.has("commute-endpoint-destination"));
+      } finally {
+        globalThis.document = previousDocument;
+      }
+    });
   });
 });

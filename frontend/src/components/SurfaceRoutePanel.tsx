@@ -41,6 +41,7 @@ import { StationDetailHeader } from "./StationDetailHeader";
 import { surfaceRouteBadgeStyle, surfaceRouteKindLabel } from "./SurfaceSearchResults";
 import { ttcRouteBadgeColors } from "../app/ttc-route-badge";
 import { searchBackLabel } from "../app/search-return";
+import { warmGeographicViewIntent } from "./geographic-map-loader";
 
 /** Where the rider was in the panel, so Back from a stop returns there. */
 export type SurfaceRoutePanelPlace = {
@@ -366,6 +367,9 @@ export function SurfaceRoutePanel({
             type="button"
             className="impact-card-map-btn surface-route-map-button"
             aria-pressed={shownOnMap}
+            onPointerEnter={() => { if (!shownOnMap) warmGeographicViewIntent({ network: route.network }); }}
+            onPointerDown={() => { if (!shownOnMap) warmGeographicViewIntent({ network: route.network }); }}
+            onFocus={() => { if (!shownOnMap) warmGeographicViewIntent({ network: route.network }); }}
             onClick={() => onToggleMap(!shownOnMap, mapBranch(variant))}
           >
             <MapPinned size={18} className="map-pinned-icon" aria-hidden="true" />

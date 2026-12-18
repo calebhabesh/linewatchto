@@ -17,11 +17,15 @@ describe("geographic map sprite sharpness", () => {
 
     assert.match(
       source,
-      /map\.addImage\("direction-arrow", createSdfImageData\(imgData\), \{ sdf: true, pixelRatio: 2 \}\)/,
+      /registerCachedSprite\(map, "direction-arrow",[\s\S]*?return \{ data: createSdfImageData\(imgData\), options: \{ sdf: true, pixelRatio: 2 \} \};/,
     );
     assert.match(
       source,
-      /map\.addImage\("direction-arrow-bidirectional", createSdfImageData\(imgData\), \{ sdf: true, pixelRatio: 2 \}\)/,
+      /registerCachedSprite\(map, "direction-arrow-bidirectional",[\s\S]*?return \{ data: createSdfImageData\(imgData\), options: \{ sdf: true, pixelRatio: 2 \} \};/,
+    );
+    assert.match(
+      source,
+      /map\.addImage\(id, sprite\.data as ImageData, sprite\.options\)/,
     );
   });
 

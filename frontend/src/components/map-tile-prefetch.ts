@@ -105,14 +105,29 @@ export function connectionAllowsBulkDownload(connection: ConnectionInfo | undefi
   return connectionAllowsPrefetch(connection) && !/^3g$/.test(connection?.effectiveType ?? "");
 }
 
-export function installTilePrefetch(map: MapLibreMap, sources: () => PrefetchSource[]) {
+export type TilePrefetchHandle = (() => void) & {
+  /** Stops any queued timer or in-flight prefetch round (e.g., while parked). */
+  pause: () => void;
+};
+
+export function installTilePrefetch(
+  map: MapLibreMap,
+  sources: () => PrefetchSource[],
+  options: { isPaused?: () => boolean } = {},
+): TilePrefetchHandle {
   const fetched = new Set<string>();
   let timer: number | null = null;
   let round = 0;
 
+  const pause = () => {
+    round++;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+  };
+
   const run = async () => {
     timer = null;
-    if (document.visibilityState === "hidden" || !connectionAllowsPrefetch()) return;
+    if (options.isPaused?.() || document.visibilityState === "hidden" || !connectionAllowsPrefetch()) return;
     const current = ++round;
     const view = map.getBounds();
     const [west, south, east, north] = [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()];
@@ -139,22 +154,20 @@ export function installTilePrefetch(map: MapLibreMap, sources: () => PrefetchSou
     // A few at a time, and none once the camera moves again (MapLibre's own
     // requests for the new view come first).
     const worker = async () => {
-      while (queue.length > 0 && current === round) await queue.shift()!();
+      while (queue.length > 0 && current === round && !options.isPaused?.()) await queue.shift()!();
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   };
 
   const onMoveStart = () => {
-    round++;
-    if (timer !== null) window.clearTimeout(timer);
-    timer = null;
+    pause();
   };
   // Nothing before the first view's own tiles are in: camera jumps while the
   // map loads (its entrance) end moves too, and prefetching then would compete
   // with the tiles the first view is waiting for.
   let firstViewDrawn = false;
   const onMoveEnd = () => {
-    if (!firstViewDrawn) return;
+    if (!firstViewDrawn || options.isPaused?.()) return;
     if (timer !== null) window.clearTimeout(timer);
     timer = window.setTimeout(() => { void run(); }, SETTLE_MS);
   };
@@ -165,11 +178,11 @@ export function installTilePrefetch(map: MapLibreMap, sources: () => PrefetchSou
   map.on("movestart", onMoveStart);
   map.on("moveend", onMoveEnd);
   map.once("idle", onFirstIdle);
-  return () => {
-    round++;
-    if (timer !== null) window.clearTimeout(timer);
+  const stop = () => {
+    pause();
     map.off("movestart", onMoveStart);
     map.off("moveend", onMoveEnd);
     map.off("idle", onFirstIdle);
   };
+  return Object.assign(stop, { pause });
 }

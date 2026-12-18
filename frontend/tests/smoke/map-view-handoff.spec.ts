@@ -14,22 +14,28 @@ declare global { interface Window { __mapViewFrames?: Frame[]; __mapSwitchFrames
 
 const previewUrl = "/?previewTime=2026-08-14T16:00:00.000Z";
 const toggle = (page: Page) => page.locator(".map-view-toggle-btn:visible").first();
-const layers = (page: Page) => page.locator("[data-map-view-layer]");
+const layers = (page: Page) => page.locator("[data-map-view-layer]:not([data-map-view-parked])");
+const allLayers = (page: Page) => page.locator("[data-map-view-layer]");
 const layer = (page: Page, view: "diagram" | "geographic") => page.locator(`[data-map-view-layer=${view}]`);
 
-/** A switch has finished: the one layer left is this view's. */
+/** A switch has finished: the one active layer left is this view's (a ready Map View may remain parked out of sight). */
 async function settled(page: Page, view: "diagram" | "geographic") {
   await expect(layers(page)).toHaveCount(1);
+  await expect(layer(page, view)).not.toHaveAttribute("data-map-view-parked");
   await expect(layer(page, view)).not.toHaveAttribute("data-map-view-handoff");
 }
 
-/** Records, per frame, how visible each map's drawn artwork is (0 when absent, held out of sight or not yet drawn). */
+/** Records, per frame, how visible each map's drawn artwork is (0 when absent, parked, held out of sight or not yet drawn). */
 async function recordFrames(page: Page) {
   await page.evaluate(() => {
     window.__mapViewFrames = [];
     const opacityOf = (element: Element | null | undefined) => {
       let opacity = element ? 1 : 0;
-      for (let node = element; node && node !== document.body; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+      for (let node = element; node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return 0;
+        opacity *= Number(style.opacity);
+      }
       return opacity;
     };
     const sample = () => {
@@ -38,7 +44,7 @@ async function recordFrames(page: Page) {
       window.__mapViewFrames!.push({
         diagram: opacityOf(diagram?.querySelector("[data-map-ready=true]:not([data-preparing]) .map-stage[data-raster-map-ready=true]")),
         geographic: opacityOf(geographic?.querySelector(".geographic-network-map[data-status=ready] canvas")),
-        layers: document.querySelectorAll("[data-map-view-layer]").length,
+        layers: document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])").length,
       });
       requestAnimationFrame(sample);
     };
@@ -80,6 +86,46 @@ test.describe("System Map and Map View switch", () => {
       expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
       expect(frames.some(frame => frame.diagram > 0.99 && frame.geographic > 0.05 && frame.geographic < 0.95)).toBe(true);
     }
+  });
+
+  test("repeat switches reuse the parked Map View instance without recreating MapLibre or flashing", async ({ page }) => {
+    let styleRequests = 0;
+    page.on("request", (request) => {
+      if (request.url().startsWith("https://tiles.openfreemap.org/styles/")) styleRequests += 1;
+    });
+
+    // Cold switch: constructs MapLibre once.
+    await toggle(page).click();
+    await settled(page, "geographic");
+    expect(await page.evaluate(() => ({
+      constructors: window.__linewatchGeographicMapLifecycle?.constructors ?? 0,
+      removals: window.__linewatchGeographicMapLifecycle?.removals ?? 0,
+    }))).toEqual({ constructors: 1, removals: 0 });
+    expect(styleRequests).toBe(1);
+
+    // Returning to System Map parks the ready Map View instead of destroying it.
+    await toggle(page).click();
+    await settled(page, "diagram");
+    await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+    await expect(layer(page, "geographic")).toHaveAttribute("inert", "");
+    await expect(layer(page, "geographic")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator(".geographic-network-map")).toBeHidden();
+    expect(await page.evaluate(() => ({
+      constructors: window.__linewatchGeographicMapLifecycle?.constructors ?? 0,
+      removals: window.__linewatchGeographicMapLifecycle?.removals ?? 0,
+    }))).toEqual({ constructors: 1, removals: 0 });
+
+    // Repeat switch back to Map View reuses the same instance without flashing or refetching the style.
+    await recordFrames(page);
+    await toggle(page).click();
+    await settled(page, "geographic");
+    const frames = await page.evaluate(() => window.__mapViewFrames!.slice());
+    expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
+    expect(styleRequests).toBe(1);
+    expect(await page.evaluate(() => ({
+      constructors: window.__linewatchGeographicMapLifecycle?.constructors ?? 0,
+      removals: window.__linewatchGeographicMapLifecycle?.removals ?? 0,
+    }))).toEqual({ constructors: 1, removals: 0 });
   });
 
   test("the view being prepared or replaced takes no input, and only one toolbar shows", async ({ page, isMobile }) => {
@@ -152,6 +198,7 @@ test.describe("System Map and Map View switch", () => {
     await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-handoff", "entering");
     await toggle(page).click();
     await settled(page, "diagram");
+    await expect(layer(page, "geographic")).toHaveCount(0);
     await expect(layer(page, "diagram")).not.toHaveAttribute("inert");
     expect(await stage!.evaluate(element => element.isConnected)).toBe(true);
   });
@@ -171,7 +218,7 @@ test.describe("System Map and Map View switch", () => {
     await page.addInitScript(() => localStorage.setItem("linewatch-map-view-v1", "geographic"));
     await page.reload();
     await expect(layer(page, "geographic")).toHaveCount(1);
-    await expect(layers(page)).toHaveCount(1);
+    await expect(allLayers(page)).toHaveCount(1);
     await expect(layer(page, "geographic")).not.toHaveAttribute("data-map-view-handoff");
     await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready");
   });
@@ -232,10 +279,15 @@ test.describe("System Map and Map View switch", () => {
           const system = document.querySelector("[data-network-map-layer]:not([data-preparing]) .system-map");
           const stage = system?.querySelector(".map-stage");
           const canvas = document.querySelector(".geographic-network-map[data-status=ready] canvas");
-          const layers = [...document.querySelectorAll("[data-map-view-layer]")];
+          const activeLayers = [...document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])")];
           let geographic = canvas ? 1 : 0;
           for (let node: Element | null = canvas; node && node !== document.body; node = node.parentElement) {
-            geographic *= Number(getComputedStyle(node).opacity);
+            const style = getComputedStyle(node);
+            if (style.display === "none" || style.visibility === "hidden") {
+              geographic = 0;
+              break;
+            }
+            geographic *= Number(style.opacity);
           }
           const camera = canvas ? window.__linewatchGeographicMapLifecycle?.getCamera() ?? null : null;
           window.__mapSwitchFrames!.push({
@@ -246,7 +298,7 @@ test.describe("System Map and Map View switch", () => {
               .flatMap((element) => element.getAnimations())
               .filter((animation) => animation.playState === "running")
               .map((animation) => (animation as CSSAnimation).animationName ?? ""),
-            switching: layers.length > 1,
+            switching: activeLayers.length > 1,
           });
           requestAnimationFrame(sample);
         };

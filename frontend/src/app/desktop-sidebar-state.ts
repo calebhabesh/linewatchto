@@ -468,7 +468,18 @@ export function measureDesktopMapInsets(
   }
 
   const shell = container.closest<HTMLElement>(".linewatch-shell");
-  const effectiveRail = rail ?? shell?.querySelector<HTMLElement>(".desktop-map-control-rail") ?? null;
+  const visibleRail = (root: ParentNode | null | undefined) => {
+    if (!root) return null;
+    if (typeof root.querySelectorAll !== "function") {
+      return root.querySelector<HTMLElement>(".desktop-map-control-rail");
+    }
+    const candidates = [...root.querySelectorAll<HTMLElement>(".desktop-map-control-rail")];
+    return candidates.find((candidate) => (
+      !candidate.closest?.('[data-map-view-parked="true"]')
+      && window.getComputedStyle(candidate).display !== "none"
+    )) ?? candidates[0] ?? null;
+  };
+  const effectiveRail = rail ?? visibleRail(shell);
   let top = 0;
   if (effectiveRail && window.getComputedStyle(effectiveRail).display !== "none") {
     const railRect = effectiveRail.getBoundingClientRect();

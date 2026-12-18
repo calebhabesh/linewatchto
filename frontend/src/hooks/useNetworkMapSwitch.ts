@@ -7,6 +7,8 @@ import type { RasterMapDensity, RasterMapTheme } from "../app/map-raster-manifes
 import { startMapSurfaceTransition, type MapFadeController } from "../app/map-surface-transition";
 import type { MapViewPreference } from "../app/visual-preferences";
 import { prepareNetworkMap } from "../components/NetworkMap";
+import { warmGeographicFirstPartyAssets } from "../components/geographic-map-loader";
+import { connectionAllowsBulkDownload } from "../components/map-tile-prefetch";
 import { MOBILE_PERFORMANCE_QUERY } from "./useMobilePerformanceMode";
 
 /** One network switch, as the shell asks for it. */
@@ -122,6 +124,59 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [initialMapReady, selectedNetwork, highContrast, isDark, mapView, mobilePerformanceMode]);
+
+  // First-party idle warm for Map View: once the System Map is ready and the
+  // browser is idle (with no active gesture and a non-metered connection),
+  // preload the Map View chunk, prewarm MapLibre's worker pool, and cache the
+  // active network's first-party catalogs. Zero third-party OpenFreeMap traffic.
+  useEffect(() => {
+    if (!initialMapReady || mapView !== "diagram") return;
+    if (!connectionAllowsBulkDownload()) return;
+    let cancelled = false;
+    let warmed = false;
+    let idleCallback: number | null = null;
+    let timer: number | null = null;
+    const surface = networkMapSurfaceRef.current;
+
+    const runWarm = () => {
+      idleCallback = null;
+      timer = null;
+      if (cancelled || warmed) return;
+      if (document.visibilityState === "hidden") return;
+      if (surface?.querySelector('[data-map-gesture-active="true"]')) return;
+      warmed = true;
+      warmGeographicFirstPartyAssets(selectedNetwork);
+    };
+
+    const scheduleWarm = () => {
+      if (cancelled || warmed || idleCallback !== null || timer !== null) return;
+      if (surface?.querySelector('[data-map-gesture-active="true"]')) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleCallback = window.requestIdleCallback(runWarm, { timeout: 1200 });
+      } else {
+        timer = window.setTimeout(runWarm, 400);
+      }
+    };
+
+    const gestureObserver = surface ? new MutationObserver(scheduleWarm) : null;
+    if (gestureObserver && surface) {
+      gestureObserver.observe(surface, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-map-gesture-active"],
+      });
+    }
+    scheduleWarm();
+
+    return () => {
+      cancelled = true;
+      gestureObserver?.disconnect();
+      if (idleCallback !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleCallback);
+      }
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [initialMapReady, mapView, selectedNetwork]);
 
   const switchNetwork = (network: NetworkId, request: NetworkSwitchRequest) => {
     if (network === networkTransitionTargetRef.current) return;

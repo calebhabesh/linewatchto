@@ -34,6 +34,11 @@
   opacity: 0;
 }
 
+/* Keep-alive parked Map View: removed from layout/paint/GPU compositor trees (rule 5). */
+.map-view-layer[data-map-view-parked="true"] {
+  display: none;
+}
+
 .map-view-layer[data-map-view-handoff="leaving"] {
   pointer-events: none;
 }

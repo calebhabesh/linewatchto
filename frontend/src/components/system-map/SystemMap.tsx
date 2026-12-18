@@ -819,6 +819,7 @@ function SystemMapComponent({
     >
       <SystemMapControls
         network={manifest.network}
+        isDark={isDark}
         railRef={railRef}
         cameraStore={cameraStore}
         fitScale={fitScale}
@@ -1098,6 +1099,7 @@ function OverlapBadge({
 /** Center, zoom, and on desktop the network and view switchers. */
 function SystemMapControls({
   network,
+  isDark,
   railRef,
   cameraStore,
   fitScale,
@@ -1110,6 +1112,7 @@ function SystemMapControls({
   onMapViewChange,
 }: {
   network: NetworkId;
+  isDark: boolean;
   railRef: RefObject<HTMLDivElement | null>;
   cameraStore: MapCameraStore;
   fitScale: number;
@@ -1160,7 +1163,7 @@ function SystemMapControls({
       {onMapViewChange && (
         <div className="desktop-map-control-view-group hidden md:flex items-center">
           <div className="map-control-divider" aria-hidden="true" />
-          <MapViewSelector view={mapView ?? "diagram"} onChange={onMapViewChange} />
+          <MapViewSelector view={mapView ?? "diagram"} onChange={onMapViewChange} network={network} isDark={isDark} />
         </div>
       )}
     </SharedMapControlRail>

@@ -93,4 +93,17 @@ test("prefetch waits for the first view's tiles, ignoring camera jumps while the
   fire("moveend");
   t.mock.timers.tick(1000);
   assert.equal(rounds, 2);
+
+  // Pausing (e.g. when Map View is parked) cancels pending timers and blocks new rounds.
+  let paused = false;
+  const pausedHandle = installTilePrefetch(map, () => { rounds += 1; return []; }, { isPaused: () => paused });
+  fire("idle");
+  t.mock.timers.tick(1000);
+  const beforePause = rounds;
+  paused = true;
+  pausedHandle.pause();
+  fire("moveend");
+  t.mock.timers.tick(1000);
+  assert.equal(rounds, beforePause + 1, "original unpaused handle still ticks once while paused handle does not");
+  pausedHandle();
 });

@@ -240,7 +240,8 @@ test.describe("Notice View", () => {
     await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.events
       ?.some((event) => event.type === "focus" && event.detail?.startsWith("surface:")))).toBe(true);
     await page.goBack();
-    await expect(page.locator(".geographic-network-map")).toHaveCount(0);
+    await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
+    await expect(page.locator(".geographic-network-map")).toBeHidden();
     await expect(list(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("linewatch-map-view-v1"))).toBe("diagram");
   });

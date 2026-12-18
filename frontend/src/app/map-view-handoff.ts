@@ -6,11 +6,30 @@
  * moving ahead of the maps while the new view is still loading.
  */
 
+import type { MapViewPreference } from "./visual-preferences.ts";
+
 /** The maps' crossfade; the toolbar's move during a switch uses the same timing. */
 export const MAP_VIEW_CROSSFADE: KeyframeAnimationOptions = {
-  duration: 240,
+  duration: 140,
   easing: "cubic-bezier(0.4, 0, 0.2, 1)",
 };
+
+/**
+ * Only delay leaving Map View when an exit animation (the desktop layer deck
+ * roll-up via `onTransitionStart`) needs time to finish. Switching
+ * System Map → Map View and mobile switches run immediately.
+ */
+export function shouldDelayMapViewToggle({
+  nextView,
+  hasTransitionStart,
+  reducedMotion,
+}: {
+  nextView: MapViewPreference;
+  hasTransitionStart: boolean;
+  reducedMotion: boolean;
+}): boolean {
+  return nextView === "diagram" && hasTransitionStart && !reducedMotion;
+}
 
 const holds = new Set<object>();
 let waiters: Array<() => void> = [];

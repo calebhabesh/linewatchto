@@ -200,7 +200,8 @@ test.describe("Alert History modes", () => {
 
     await pastChip(page).getByRole("button", { name: "Back to Alert History" }).click();
     await expect(pastChip(page)).toHaveCount(0);
-    await expect(page.locator(".geographic-network-map")).toHaveCount(0);
+    await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
+    await expect(page.locator(".geographic-network-map")).toBeHidden();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("linewatch-map-view-v1"))).toBe("diagram");
     await expect(modeButton(page, "surface")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".alert-history-item")).toHaveCount(57);
