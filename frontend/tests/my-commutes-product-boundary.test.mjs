@@ -19,9 +19,9 @@ describe("My Commutes launch product boundary", () => {
     assert.match(summary, /className="saved-commute-routing-boundary-trigger"[\s\S]*gridTemplateColumns: "minmax\(0, 1fr\) auto"[\s\S]*saved-commute-routing-boundary-label[\s\S]*<Info size=\{11\}[\s\S]*Monitored Routes Disclaimer/);
     assert.doesNotMatch(panel, /contentId="saved-commutes-routing-disclaimer"/);
     assert.match(panel, /className="saved-commute-routing-boundary-static"[\s\S]*Monitoring the rail routes you selected\. They may not be the fastest or most optimal routes in every scenario\./);
-    assert.match(styles, /\.saved-commute-routing-boundary-disclosure\s*\{[^}]*margin:\s*-0\.125rem 0 -0\.25rem;/s);
-    assert.match(styles, /@media \(max-width:\s*767px\)[\s\S]*?\.saved-commute-routing-boundary-disclosure\s*\{[^}]*margin-bottom:\s*-0\.375rem;/s);
-    assert.match(styles, /@media \(max-width:\s*767px\)[\s\S]*?\.saved-commute-routing-boundary-static\s*\{[^}]*margin-bottom:\s*-0\.1875rem;/s);
+    assert.match(styles, /\.saved-commute-routing-boundary-disclosure\s*\{[^}]*margin:\s*-2px 0 -4px;/s);
+    assert.match(styles, /@media \(max-width:\s*767px\)[\s\S]*?\.saved-commute-routing-boundary-disclosure\s*\{[^}]*margin-bottom:\s*-6px;/s);
+    assert.match(styles, /@media \(max-width:\s*767px\)[\s\S]*?\.saved-commute-routing-boundary-static\s*\{[^}]*margin-bottom:\s*-3px;/s);
     assert.match(styles, /\.saved-commute-routing-boundary-trigger\s*\{[^}]*min-height:\s*18px;/s);
     assert.match(onboarding, /My Commutes is designed to monitor routes[\s\S]*It is not a[\s\S]*journey planner or wayfinder such as Google Maps/);
     assert.match(onboarding, /Monitor disruptions on routes within the transit systems LineWatchTO covers[\s\S]*My Commutes is not a journey[\s\S]*planner or wayfinder such as Google Maps/);

@@ -648,7 +648,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 2px 8px rgba(15, 23, 42, 0.08);
   display: flex;
-  gap: 0.75rem;
+  gap: 12px;
   justify-content: space-between;
   text-align: left;
   width: 100%;
@@ -682,7 +682,7 @@ button.station-detail-disruption-card:focus-visible {
 .station-disruption-summary-main {
   align-items: center;
   display: flex;
-  gap: 0.625rem;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -698,7 +698,7 @@ button.station-detail-disruption-card:focus-visible {
   align-items: center;
   display: flex;
   flex-shrink: 0;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .station-disruption-badge {

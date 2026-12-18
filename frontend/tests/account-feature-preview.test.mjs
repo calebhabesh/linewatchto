@@ -13,7 +13,7 @@ describe("signed-out account feature previews", () => {
     assert.match(notifications, /account-feature-preview notification-settings-prompt/);
     assert.match(commutes, /account-feature-preview saved-commute-account-prompt/);
     assert.match(stations, /account-feature-preview saved-commute-account-prompt/);
-    assert.match(styles, /\.account-feature-preview\s*\{[^}]*padding:\s*1rem !important;/s);
+    assert.match(styles, /\.account-feature-preview\s*\{[^}]*padding:\s*16px !important;/s);
     assert.match(styles, /\.dark \.account-feature-preview\s*\{[^}]*background:\s*#151821 !important;/s);
     assert.match(styles, /\.saved-commute-account-prompt:not\(\.account-feature-preview\)/);
   });

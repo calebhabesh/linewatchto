@@ -288,8 +288,8 @@ test("the line and station menus work from the keyboard", async ({ page }) => {
   await line.focus();
   await line.press("ArrowDown");
   await expect(line).toHaveAttribute("aria-expanded", "true");
-  // Names fit on one line, and the menu stays on screen, at any field width.
-  for (const option of await page.getByRole("option").all()) expect((await option.boundingBox())!.height).toBeLessThan(45);
+  // Names fit on one line (45px; a second adds about 19), and the menu stays on screen, at any field width.
+  for (const option of await page.getByRole("option").all()) expect((await option.boundingBox())!.height).toBeLessThan(50);
   await expectNoOverflow(page, "line menu open");
   await line.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);

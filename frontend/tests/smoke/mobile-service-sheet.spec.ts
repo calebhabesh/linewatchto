@@ -387,9 +387,9 @@ for (const [state, time] of [
     expect(await gridLocator.evaluate(el => getComputedStyle(el).rowGap)).toBe(initialRowGap);
     expect(badgeBox.height).toBeCloseTo(initialBadge.height, 0);
     expect(badgeBox.width).toBeCloseTo(initialBadge.width, 0);
-    expect(initialSheet.y - box.y).toBeCloseTo(noticeBox.height + 15, 0);
-    expect(noticeBox.y - heading.y - heading.height).toBeCloseTo(15, 0);
-    expect(grid.y - noticeBox.y - noticeBox.height).toBeCloseTo(15, 0);
+    expect(initialSheet.y - box.y).toBeCloseTo(noticeBox.height + 14, 0);
+    expect(noticeBox.y - heading.y - heading.height).toBeCloseTo(14, 0);
+    expect(grid.y - noticeBox.y - noticeBox.height).toBeCloseTo(14, 0);
     expect(grid.y + grid.height).toBeLessThan(nav.y);
     expect(box.y - controlsBox.y - controlsBox.height).toBeCloseTo(controlGap, 0);
     await page.screenshot({ path: `/tmp/linewatch-sheet-${state}.png` });

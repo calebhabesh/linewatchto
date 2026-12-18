@@ -219,7 +219,7 @@ export function MobileMoreSheet({
                 )
               ) : null}
               <button type="button" className="mobile-more-row w-full flex items-center justify-between" onClick={onOpenCommutes}>
-                <span className="flex items-center gap-[9px]">
+                <span className="flex items-center gap-[10px]">
                   <Navigation size={18} className="text-slate-500 dark:text-slate-400" />
                   My Commutes
                 </span>
@@ -231,7 +231,7 @@ export function MobileMoreSheet({
                 ) : null}
               </button>
               <button type="button" className="mobile-more-row w-full flex items-center justify-between" onClick={onOpenMyStations}>
-                <span className="flex items-center gap-[9px]">
+                <span className="flex items-center gap-[10px]">
                   <MapPin size={18} className="text-slate-500 dark:text-slate-400" />
                   My Stations
                 </span>
@@ -269,7 +269,7 @@ export function MobileMoreSheet({
               </button>
               {accountActionError ? <p role="alert" className="mobile-more-account-error px-3 py-1 text-xs font-semibold text-red-600 dark:text-red-300">{accountActionError}</p> : null}
               <button type="button" className="mobile-more-row w-full flex items-center justify-between" onClick={onOpenCommutes}>
-                <span className="flex items-center gap-[9px]">
+                <span className="flex items-center gap-[10px]">
                   <Navigation size={18} className="text-slate-500 dark:text-slate-400" />
                   My Commutes
                 </span>
@@ -281,7 +281,7 @@ export function MobileMoreSheet({
                 ) : null}
               </button>
               <button type="button" className="mobile-more-row w-full flex items-center justify-between" onClick={onOpenMyStations}>
-                <span className="flex items-center gap-[9px]">
+                <span className="flex items-center gap-[10px]">
                   <MapPin size={18} className="text-slate-500 dark:text-slate-400" />
                   My Stations
                 </span>
@@ -316,8 +316,8 @@ export function MobileMoreSheet({
             <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" />
             <h3>Notifications</h3>
           </div>
-          <button type="button" className="mobile-more-row w-full flex items-center justify-between gap-[9px]" onClick={onOpenNotifications}>
-            <div className="flex items-center gap-[9px] min-w-0 flex-1">
+          <button type="button" className="mobile-more-row w-full flex items-center justify-between gap-[10px]" onClick={onOpenNotifications}>
+            <div className="flex items-center gap-[10px] min-w-0 flex-1">
               <div className="shrink-0">
                 <Bell size={18} className="text-slate-500 dark:text-slate-400" />
               </div>

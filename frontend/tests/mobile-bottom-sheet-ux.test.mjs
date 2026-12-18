@@ -84,8 +84,8 @@ describe("mobile bottom sheet UX", () => {
   });
 
   it("maintains balanced vertical centering around mobile badge grid in standard configuration", () => {
-    assert.match(globalCss, /\.mobile-service-sheet\s+\.mobile-service-sheet-heading\s*\{[^}]*margin-bottom:\s*15px;/s);
-    assert.match(globalCss, /\.mobile-service-sheet\s+\.mobile-status-peek-grid\s*\{[^}]*margin-bottom:\s*15px;/s);
+    assert.match(globalCss, /\.mobile-service-sheet\s+\.mobile-service-sheet-heading\s*\{[^}]*margin-bottom:\s*14px;/s);
+    assert.match(globalCss, /\.mobile-service-sheet\s+\.mobile-status-peek-grid\s*\{[^}]*margin-bottom:\s*14px;/s);
   });
 
   it("renders a mobile-specific status sheet that drills into existing alert categories", () => {

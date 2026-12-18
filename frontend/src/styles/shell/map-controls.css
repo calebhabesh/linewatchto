@@ -4,7 +4,7 @@
   top: 9.5rem;
   z-index: 4;
   display: grid;
-  gap: 0.4rem;
+  gap: 7px;
 }
 
 @media (max-width: 767px) {
@@ -322,7 +322,7 @@
 .desktop-map-control-network-group {
   display: flex;
   align-items: center;
-  gap: 21px;
+  gap: 20px;
 }
 
 .desktop-map-control-network-group .map-control-divider {

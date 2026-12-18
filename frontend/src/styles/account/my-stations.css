@@ -126,7 +126,7 @@
   justify-content: center;
   height: 34px;
   min-height: 34px;
-  padding: 0 11px;
+  padding: 0 10px;
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
   white-space: nowrap;
 }
@@ -597,7 +597,7 @@
 .saved-station-board .saved-station-disruption-list .saved-commute-impact-map-button {
   font-size: 11px;
   min-height: 29px;
-  padding: 5px 9px;
+  padding: 5px 10px;
 }
 
 .dark .saved-station-board .saved-station-board-status .saved-commute-impact-summary-heading strong {
@@ -1851,7 +1851,7 @@
   display: flex;
   font-size: 12px;
   gap: 12px;
-  padding: 9px 10px 9px 12px;
+  padding: 10px 10px 10px 12px;
 }
 
 .saved-station-inline-undo {
@@ -2173,7 +2173,7 @@
   font-size: 12px;
   font-weight: 700;
   min-height: 34px;
-  padding: 0.35rem 0.65rem;
+  padding: 6px 10px;
   transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), color 200ms ease;
   cursor: pointer;
 }
@@ -2228,7 +2228,7 @@
   font-weight: 700;
   letter-spacing: 0.05em;
   line-height: 11px;
-  padding: 4px 0.42rem;
+  padding: 4px 7px;
   text-transform: uppercase;
   vertical-align: middle;
   white-space: nowrap;

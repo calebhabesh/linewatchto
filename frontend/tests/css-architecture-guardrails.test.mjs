@@ -43,12 +43,12 @@ const BASELINE_CEILINGS = {
 const CSS_GROWTH_CEILINGS = {
   GRAPH_RAW_COLOR_DECLARATIONS: 3763,
   GRAPH_DISTINCT_FONT_SIZES: 56,
-  GRAPH_DISTINCT_PADDINGS: 275,
+  GRAPH_DISTINCT_PADDINGS: 218,
   GRAPH_DISTINCT_BORDER_RADII: 34,
   GRAPH_THEME_ONLY_RULES: 1290,
   AUTHORED_RAW_COLOR_DECLARATIONS: 3815,
   AUTHORED_DISTINCT_FONT_SIZES: 75,
-  AUTHORED_DISTINCT_PADDINGS: 293,
+  AUTHORED_DISTINCT_PADDINGS: 235,
   AUTHORED_DISTINCT_BORDER_RADII: 38,
   AUTHORED_THEME_ONLY_RULES: 1314,
 };
@@ -60,6 +60,13 @@ const CSS_GROWTH_CEILINGS = {
 const SCALES = {
   // Whole pixels. Badge text under 10px, fluid sizes and sizes relative to their parent stay.
   text: { prop: /^font-size$/, allows: ({ value }) => /^(\d(\.\d+)?|1\d|2[0-2]|24|26|29|30|45)px$/.test(value) || /^(0|inherit|[\d.]+em|[\d.]+%|(var|calc|clamp)\(.*\))$/.test(value) },
+  // 1 to 8, then 10, 12, 14, 16, 18, 20 and 24. Fractions under 5px place glyphs and badges; larger
+  // values are one-off offsets. Commute alert boxes keep the spacing the owner settled.
+  spacing: {
+    prop: /^(padding|margin|gap|row-gap|column-gap)(-|$)/,
+    allows: ({ value, parent }) => /\(/.test(value) || /\.commute-alert|\.mobile-status-peek-count-badge/.test(parent.selector) ||
+      value.split(/\s+/).every(part => /^(0|auto|inherit|-?[0-4]\.\d+px|-?([1-8]|10|12|14|16|18|20|2[1-9](\.\d+)?|[3-9]\d(\.\d+)?)px|-?[\d.]+em|[\d.]+%)$/.test(part)),
+  },
   // Switzer has no weight above 700. "Live" is set in Inter, which does.
   weight: { maps: true, prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },
 };

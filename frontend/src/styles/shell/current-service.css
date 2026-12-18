@@ -1307,7 +1307,7 @@
     align-items: stretch;
   }
   .linewatch-shell .mobile-service-sheet[data-has-notice="true"] {
-    --service-sheet-overview-height: min(var(--service-sheet-expanded-height), calc(var(--service-sheet-overview-base) + var(--service-sheet-notice-height, 44px) + var(--service-sheet-notice-margin, 15px)));
+    --service-sheet-overview-height: min(var(--service-sheet-expanded-height), calc(var(--service-sheet-overview-base) + var(--service-sheet-notice-height, 44px) + var(--service-sheet-notice-margin, 14px)));
   }
   .linewatch-shell .mobile-service-sheet[data-snap="halfway"] { --service-sheet-visible-height: var(--service-sheet-middle-height); }
   .linewatch-shell .mobile-service-sheet[data-snap="expanded"] { --service-sheet-visible-height: var(--service-sheet-expanded-height); }
@@ -1383,7 +1383,7 @@
     flex-wrap: wrap;
     flex-shrink: 0;
     margin-top: -6px;
-    margin-bottom: 15px;
+    margin-bottom: 14px;
     position: relative;
   }
   .mobile-service-sheet-heading strong {
@@ -1412,11 +1412,11 @@
     width: 100%;
     gap: 10px 6px;
     padding: 0;
-    margin-bottom: 15px;
+    margin-bottom: 14px;
   }
 
   .mobile-service-sheet-notice-row {
-    margin-bottom: var(--service-sheet-notice-margin, 15px);
+    margin-bottom: var(--service-sheet-notice-margin, 14px);
   }
   .linewatch-shell .mobile-service-sheet .mobile-status-peek-count-badge {
     width: 100%;
@@ -1722,7 +1722,7 @@
     min-width: 44px;
     height: 36px;
     border-radius: 24px;
-    padding: 0 13px;
+    padding: 0 12px;
     background: var(--mobile-map-control-surface);
     color: var(--text);
     border: 0;
@@ -1773,7 +1773,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0 11px;
+    padding: 0 10px;
     min-width: 44px;
     height: 36px;
     border-radius: 24px;
@@ -2211,7 +2211,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 10px 9px 11px;
+  padding: 8px 10px 10px 10px;
   position: relative;
   text-align: left;
   width: 100%;

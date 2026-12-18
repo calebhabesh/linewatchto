@@ -353,7 +353,7 @@
   flex-wrap: wrap;
   font-size: 18px;
   font-weight: 700;
-  gap: 11px;
+  gap: 10px;
   justify-content: center;
   line-height: 1.25;
 }
@@ -421,7 +421,7 @@
 @media (min-width: 768px) {
   .impact-route__bounds {
     font-size: 26px;
-    gap: 17px;
+    gap: 16px;
   }
 
   .impact-route__arrow {
@@ -1292,7 +1292,7 @@
     min-height: 36px;
     flex: 0 1 auto;
     gap: 5px;
-    padding: 5px 9px;
+    padding: 5px 10px;
     font-size: 11px;
     white-space: nowrap;
   }
@@ -1662,7 +1662,7 @@
   border-left-width: 2px;
   border-radius: 7px;
   background: rgb(248, 250, 252);
-  padding: 9px 10px;
+  padding: 10px 10px;
   color: rgb(30, 41, 59);
   scroll-margin-top: 10px;
   text-align: left;
@@ -2004,7 +2004,7 @@
   /* Impact filters remain compact even though saved-commute controls use touch-sized targets. */
   .impact-list-select-trigger {
     height: 30px;
-    padding-block: 0.25rem;
+    padding-block: 4px;
   }
 }
 
@@ -2317,7 +2317,7 @@
 /* Keep filter result counts aligned independently of labels and selection state. */
 .filter-option-count {
   margin-left: auto;
-  padding-left: 0.75rem;
+  padding-left: 12px;
   flex-shrink: 0;
   color: #806f47;
   font-variant-numeric: tabular-nums;
