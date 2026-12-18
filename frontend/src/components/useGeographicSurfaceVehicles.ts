@@ -113,15 +113,16 @@ export function useVehiclePositions<Read extends VehiclePositionsRead>(options: 
   }, [feed, mapRef, status]);
 
   // Ages grow between reads: vehicles turn stale, then drop off, without a new read.
+  // Stopped whenever the feed is idle/off (e.g., parked Map View or other network).
   useEffect(() => {
-    if (!read || read.data.vehicles.length === 0) return;
+    if (status !== "on" || !read || read.data.vehicles.length === 0) return;
     const interval = window.setInterval(() => {
       const tick = Date.now();
       setNow(tick);
       onUpdateRef.current({ read, now: tick, cause: "tick" });
     }, VEHICLE_AGE_TICK_MS);
     return () => window.clearInterval(interval);
-  }, [read]);
+  }, [read, status]);
 
   return { read, now };
 }
@@ -135,6 +136,8 @@ type VehicleFeedOptions<Read> = {
   loadStatus: "loading" | "ready" | "error";
   styleRevision: number;
   network: NetworkId;
+  /** True while Map View is parked out of sight (keep-alive): forces idle status. */
+  dormant?: boolean;
   /** The open card's vehicle on this feed, drawn selected. */
   selectedKey: string | null;
   readRef: { current: Read | null };
@@ -151,9 +154,9 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
   shown: boolean;
   streetcarCatalog: StreetcarCatalog | null;
 }) {
-  const { host, loadStatus, styleRevision, network, selectedKey, streetcarCatalog } = options;
+  const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, streetcarCatalog } = options;
   const { read: positions, now } = useVehiclePositions({
-    status: vehicleFeedStatus(loadStatus === "ready" && network === "ttc" && Boolean(streetcarCatalog), options.shown),
+    status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "ttc" && Boolean(streetcarCatalog), options.shown),
     feed: readStreetcars,
     readRef: options.readRef,
     onUpdate: options.onUpdate,
@@ -165,7 +168,7 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
 
   useEffect(() => {
     const map = host.map();
-    if (!map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || !data) return;
+    if (dormant || !map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || !data) return;
     if (host.styleLoading() || host.appliedNetwork() !== "ttc") return;
     if (hasStreetcarVehicleLayers(map)) {
       setStreetcarVehicleData(map, data);
@@ -178,7 +181,7 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
       data,
     });
     installTransitOpacity(map);
-  }, [data, host, loadStatus, network, streetcarCatalog, styleRevision]);
+  }, [data, dormant, host, loadStatus, network, streetcarCatalog, styleRevision]);
 
   const card = useMemo(() => {
     if (selectedKey === null || !positions || !streetcarCatalog) return null;
@@ -235,14 +238,14 @@ const GO_BUS_VEHICLE_LAYER: SignedVehicleLayer<ReturnType<typeof goBusVehicleFea
  */
 function useSignedVehicleLayer<Data>(
   layer: SignedVehicleLayer<Data>,
-  options: { host: GeographicLayerHost; loadStatus: string; styleRevision: number; shown: boolean; data: Data },
+  options: { host: GeographicLayerHost; loadStatus: string; styleRevision: number; dormant?: boolean; shown: boolean; data: Data },
 ) {
-  const { host, loadStatus, styleRevision, shown, data } = options;
+  const { host, loadStatus, styleRevision, dormant = false, shown, data } = options;
   // What the map last drew.
   const signatureRef = useRef<string | null>(null);
   useEffect(() => {
     const map = host.map();
-    if (!map || loadStatus !== "ready" || host.styleLoading()) return;
+    if (dormant || !map || loadStatus !== "ready" || host.styleLoading()) return;
     if (!shown) {
       layer.remove(map);
       signatureRef.current = null;
@@ -260,7 +263,7 @@ function useSignedVehicleLayer<Data>(
     layer.install(map, { dark: host.dark(), activeFilteredLine: host.activeFilteredLine(), data });
     signatureRef.current = signature;
     installTransitOpacity(map);
-  }, [data, host, layer, loadStatus, shown, styleRevision]);
+  }, [data, dormant, host, layer, loadStatus, shown, styleRevision]);
 }
 
 /**
@@ -291,16 +294,16 @@ export function useBusVehicles(options: VehicleFeedOptions<BusPositionsRead> & {
   busStops: BusStopCatalog | null;
   streetcarCatalog: StreetcarCatalog | null;
 }) {
-  const { host, loadStatus, styleRevision, network, selectedKey, busCatalog, busStops, streetcarCatalog } = options;
+  const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, busCatalog, busStops, streetcarCatalog } = options;
   const { read: positions, now } = useVehiclePositions({
-    status: vehicleFeedStatus(loadStatus === "ready" && network === "ttc", options.wanted),
+    status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "ttc", options.wanted),
     feed: readBuses,
     mapRef: options.mapRef,
     readRef: options.readRef,
     onUpdate: options.onUpdate,
   });
   const data = useMemo(() => busVehicleFeatures(positions, now, selectedKey), [positions, now, selectedKey]);
-  useSignedVehicleLayer(BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, shown: options.shown, data });
+  useSignedVehicleLayer(BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, dormant, shown: options.shown, data });
 
   const card = useMemo(() => {
     if (selectedKey === null || !positions) return null;
@@ -332,16 +335,16 @@ export function useGoBusVehicles(options: VehicleFeedOptions<GoBusPositionsRead>
   goBusCatalog: GoBusCatalog | null;
   goBusStops: GoBusStopCatalog | null;
 }) {
-  const { host, loadStatus, styleRevision, network, selectedKey, goBusCatalog, goBusStops } = options;
+  const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, goBusCatalog, goBusStops } = options;
   const { read: positions, now } = useVehiclePositions({
-    status: vehicleFeedStatus(loadStatus === "ready" && network === "regional", options.wanted),
+    status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "regional", options.wanted),
     feed: readGoBuses,
     mapRef: options.mapRef,
     readRef: options.readRef,
     onUpdate: options.onUpdate,
   });
   const data = useMemo(() => goBusVehicleFeatures(positions, now, selectedKey), [positions, now, selectedKey]);
-  useSignedVehicleLayer(GO_BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, shown: options.shown, data });
+  useSignedVehicleLayer(GO_BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, dormant, shown: options.shown, data });
 
   const card = useMemo(() => {
     if (selectedKey === null || !positions) return null;

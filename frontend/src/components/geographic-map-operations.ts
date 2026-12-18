@@ -82,6 +82,8 @@ interface InstallTransitLayersInitialData {
   plannedClosures?: PlannedClosure[];
   /** The rider's Streetcar Routes switch (default on); live cars install either way. */
   streetcarRoutes?: boolean;
+  /** Defer train marker canvas drawing until Estimated Train Markers are enabled. */
+  estimatedTrainsEnabled?: boolean;
 }
 
 export function ensureBadgeImages(
@@ -106,90 +108,211 @@ export function ensureBadgeImages(
   }
 }
 
-function registerMapImages(map: MapLibreMap): void {
-  if (typeof document === "undefined") return;
+type CachedStaticSprite = {
+  data: ImageData | { width: number; height: number; data: Uint8ClampedArray };
+  options: { sdf?: boolean; pixelRatio: number };
+};
 
-  if (map.hasImage && !map.hasImage("direction-arrow")) {
+const staticSpriteCache = new Map<string, CachedStaticSprite>();
+
+const TTC_LINE_BADGE_SPRITES = [
+  { number: "1", background: "#F8C300", foreground: "#000000" },
+  { number: "2", background: "#00923F", foreground: "#ffffff" },
+  { number: "4", background: "#A21A68", foreground: "#ffffff" },
+  { number: "5", background: "#EB8738", foreground: "#ffffff" },
+  { number: "6", background: "#969594", foreground: "#ffffff" },
+] as const;
+
+const REGIONAL_LINE_BADGE_SPRITES = REGIONAL_ROUTE_DEFINITIONS.map((route) => ({
+  number: route.number,
+  background: route.color,
+  foreground: "#ffffff",
+}));
+
+function registerCachedSprite(
+  map: MapLibreMap,
+  id: string,
+  build: () => CachedStaticSprite | null,
+): void {
+  if (!map.hasImage || map.hasImage(id)) return;
+  let sprite = staticSpriteCache.get(id);
+  if (!sprite) {
     try {
-      const size = 64;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.scale(2, 2);
-        ctx.lineWidth = 4.5;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(8, 21);
-        ctx.lineTo(16, 9);
-        ctx.lineTo(24, 21);
-        ctx.stroke();
-        const imgData = ctx.getImageData(0, 0, size, size);
-        map.addImage("direction-arrow", createSdfImageData(imgData), { sdf: true, pixelRatio: 2 });
-      }
+      const built = build();
+      if (!built) return;
+      sprite = built;
+      staticSpriteCache.set(id, sprite);
     } catch {
       // Ignored if canvas or WebGL image creation is unsupported
+      return;
     }
   }
+  try {
+    map.addImage(id, sprite.data as ImageData, sprite.options);
+  } catch {
+    // Ignored if WebGL image upload is unsupported
+  }
+}
+
+export function ensureCommuteEndpointImages(map: MapLibreMap): void {
+  if (typeof document === "undefined") return;
+
+  // Commute preview start (origin bullseye) and end (emerald teardrop pin) sprites,
+  // drawn with dual dark/white contrast edges so they stay readable over dense downtown badges.
+  registerCachedSprite(map, "commute-endpoint-origin", () => {
+    const s = 2;
+    const cssSize = 28;
+    const canvas = document.createElement("canvas");
+    canvas.width = cssSize * s;
+    canvas.height = cssSize * s;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.scale(s, s);
+    const c = cssSize / 2;
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+    ctx.beginPath();
+    ctx.arc(c, c, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(c, c, 8.75, 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+    ctx.stroke();
+    const grad = ctx.createLinearGradient(c, c - 6.2, c, c + 6.2);
+    grad.addColorStop(0, "#22c55e");
+    grad.addColorStop(1, "#16a34a");
+    ctx.beginPath();
+    ctx.arc(c, c, 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(c, c, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    return { data: ctx.getImageData(0, 0, canvas.width, canvas.height), options: { pixelRatio: s } };
+  });
+
+  registerCachedSprite(map, "commute-endpoint-destination", () => {
+    const s = 2;
+    const cssW = 32;
+    const cssH = 40;
+    const canvas = document.createElement("canvas");
+    canvas.width = cssW * s;
+    canvas.height = cssH * s;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.scale(s, s);
+    const cx = cssW / 2;
+    const headY = 14.5;
+    const headR = 10.2;
+    const tipY = 36.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, tipY, 5.2, 2.0, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
+    ctx.fill();
+
+    const tracePin = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx, tipY);
+      ctx.bezierCurveTo(cx - 1.4, 31.8, cx - headR, 22.8, cx - headR, headY);
+      ctx.arc(cx, headY, headR, Math.PI, 0, false);
+      ctx.bezierCurveTo(cx + headR, 22.8, cx + 1.4, 31.8, cx, tipY);
+      ctx.closePath();
+    };
+
+    ctx.lineJoin = "round";
+    tracePin();
+    ctx.lineWidth = 4.4;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+    ctx.stroke();
+
+    tracePin();
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    const grad = ctx.createLinearGradient(cx, headY - headR, cx, tipY);
+    grad.addColorStop(0, "#22c55e");
+    grad.addColorStop(1, "#15803d");
+    tracePin();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, headY, 4.0, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+
+    return { data: ctx.getImageData(0, 0, canvas.width, canvas.height), options: { pixelRatio: s } };
+  });
+}
+
+function registerMapImages(map: MapLibreMap, network: "ttc" | "regional"): void {
+  if (typeof document === "undefined") return;
+
+  registerCachedSprite(map, "direction-arrow", () => {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.strokeStyle = "#ffffff";
+    ctx.scale(2, 2);
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(8, 21);
+    ctx.lineTo(16, 9);
+    ctx.lineTo(24, 21);
+    ctx.stroke();
+    const imgData = ctx.getImageData(0, 0, size, size);
+    return { data: createSdfImageData(imgData), options: { sdf: true, pixelRatio: 2 } };
+  });
 
   // Register joined opposing-chevron glyph for explicit bidirectionality (side-by-side)
-  if (map.hasImage && !map.hasImage("direction-arrow-bidirectional")) {
-    try {
-      const size = 64;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.scale(2, 2);
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        // Forward chevron on left (pointing up along link tangent)
-        ctx.moveTo(3, 21);
-        ctx.lineTo(9, 9);
-        ctx.lineTo(15, 21);
-        // Reverse chevron on right (pointing down along link tangent)
-        ctx.moveTo(17, 11);
-        ctx.lineTo(23, 23);
-        ctx.lineTo(29, 11);
-        ctx.stroke();
-        const imgData = ctx.getImageData(0, 0, size, size);
-        map.addImage("direction-arrow-bidirectional", createSdfImageData(imgData), { sdf: true, pixelRatio: 2 });
-      }
-    } catch {
-      // Ignored if unsupported
-    }
-  }
+  registerCachedSprite(map, "direction-arrow-bidirectional", () => {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.strokeStyle = "#ffffff";
+    ctx.scale(2, 2);
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    // Forward chevron on left (pointing up along link tangent)
+    ctx.moveTo(3, 21);
+    ctx.lineTo(9, 9);
+    ctx.lineTo(15, 21);
+    // Reverse chevron on right (pointing down along link tangent)
+    ctx.moveTo(17, 11);
+    ctx.lineTo(23, 23);
+    ctx.lineTo(29, 11);
+    ctx.stroke();
+    const imgData = ctx.getImageData(0, 0, size, size);
+    return { data: createSdfImageData(imgData), options: { sdf: true, pixelRatio: 2 } };
+  });
 
-
-  const lineBadgeSprites = [
-    { number: "1", background: "#F8C300", foreground: "#000000" },
-    { number: "2", background: "#00923F", foreground: "#ffffff" },
-    { number: "4", background: "#A21A68", foreground: "#ffffff" },
-    { number: "5", background: "#EB8738", foreground: "#ffffff" },
-    { number: "6", background: "#969594", foreground: "#ffffff" },
-    ...REGIONAL_ROUTE_DEFINITIONS.map((route) => ({
-      number: route.number,
-      background: route.color,
-      foreground: "#ffffff",
-    })),
-  ] as const;
+  const lineBadgeSprites = network === "regional" ? REGIONAL_LINE_BADGE_SPRITES : TTC_LINE_BADGE_SPRITES;
   for (const sprite of lineBadgeSprites) {
     const imageId = `line-badge-${sprite.number}`;
-    if (!map.hasImage || map.hasImage(imageId)) continue;
-    try {
+    registerCachedSprite(map, imageId, () => {
       const size = 64;
       const canvas = document.createElement("canvas");
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
+      if (!ctx) return null;
       ctx.beginPath();
       if (sprite.number.length === 1) {
         ctx.arc(size / 2, size / 2, 27, 0, Math.PI * 2);
@@ -206,114 +329,8 @@ function registerMapImages(map: MapLibreMap): void {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(sprite.number, size / 2, size / 2 + 1);
-      map.addImage(imageId, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
-    } catch {
-      // Ignored if canvas or WebGL image creation is unsupported
-    }
-  }
-
-  // Commute preview start (origin bullseye) and end (emerald teardrop pin) sprites,
-  // drawn with dual dark/white contrast edges so they stay readable over dense downtown badges.
-  if (map.hasImage && !map.hasImage("commute-endpoint-origin")) {
-    try {
-      const s = 2;
-      const cssSize = 28;
-      const canvas = document.createElement("canvas");
-      canvas.width = cssSize * s;
-      canvas.height = cssSize * s;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.scale(s, s);
-        const c = cssSize / 2;
-        ctx.save();
-        ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1;
-        ctx.beginPath();
-        ctx.arc(c, c, 8.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-        ctx.restore();
-        ctx.beginPath();
-        ctx.arc(c, c, 8.75, 0, Math.PI * 2);
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
-        ctx.stroke();
-        const grad = ctx.createLinearGradient(c, c - 6.2, c, c + 6.2);
-        grad.addColorStop(0, "#22c55e");
-        grad.addColorStop(1, "#16a34a");
-        ctx.beginPath();
-        ctx.arc(c, c, 6.2, 0, Math.PI * 2);
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(c, c, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-        map.addImage("commute-endpoint-origin", ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: s });
-      }
-    } catch {
-      // Ignored if canvas or WebGL image creation is unsupported
-    }
-  }
-
-  if (map.hasImage && !map.hasImage("commute-endpoint-destination")) {
-    try {
-      const s = 2;
-      const cssW = 32;
-      const cssH = 40;
-      const canvas = document.createElement("canvas");
-      canvas.width = cssW * s;
-      canvas.height = cssH * s;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.scale(s, s);
-        const cx = cssW / 2;
-        const headY = 14.5;
-        const headR = 10.2;
-        const tipY = 36.5;
-        ctx.beginPath();
-        ctx.ellipse(cx, tipY, 5.2, 2.0, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
-        ctx.fill();
-
-        const tracePin = () => {
-          ctx.beginPath();
-          ctx.moveTo(cx, tipY);
-          ctx.bezierCurveTo(cx - 1.4, 31.8, cx - headR, 22.8, cx - headR, headY);
-          ctx.arc(cx, headY, headR, Math.PI, 0, false);
-          ctx.bezierCurveTo(cx + headR, 22.8, cx + 1.4, 31.8, cx, tipY);
-          ctx.closePath();
-        };
-
-        ctx.lineJoin = "round";
-        tracePin();
-        ctx.lineWidth = 4.4;
-        ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
-        ctx.stroke();
-
-        tracePin();
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = "#ffffff";
-        ctx.stroke();
-
-        const grad = ctx.createLinearGradient(cx, headY - headR, cx, tipY);
-        grad.addColorStop(0, "#22c55e");
-        grad.addColorStop(1, "#15803d");
-        tracePin();
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(cx, headY, 4.0, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-
-        map.addImage("commute-endpoint-destination", ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: s });
-      }
-    } catch {
-      // Ignored if canvas or WebGL image creation is unsupported
-    }
+      return { data: ctx.getImageData(0, 0, size, size), options: { pixelRatio: 2 } };
+    });
   }
 }
 
@@ -552,6 +569,9 @@ export function updateGeographicDynamicSources(
     }
   });
   send("transit-commute-stations", overlayData.commuteStations, () => {
+    if (overlayData.commuteStations.features.length > 0) {
+      ensureCommuteEndpointImages(map);
+    }
     if (map.getLayer?.("transit-station-labels") && map.setFilter) {
       map.setFilter("transit-station-labels", stationLabelFilterForCommuteEndpoints(commuteEndpointStationIds(overlayData.commuteStations)));
     }
@@ -1127,8 +1147,11 @@ export function installTransitLayers(
     );
   }
 
-  // Register image sprites (chevrons, arrows, and line badges)
-  registerMapImages(map);
+  // Register image sprites (chevrons, arrows, and active network's line badges)
+  registerMapImages(map, network);
+  if ((initialOverlay?.commuteStations?.features?.length ?? 0) > 0) {
+    ensureCommuteEndpointImages(map);
+  }
 
   // Match expression for route line colors across both networks
   const routeColorExpr = [
@@ -1869,8 +1892,12 @@ export function installTransitLayers(
   // The System Map's train glyph, drawn at a few sizes and turned to the
   // heading. GO/UP opens near zoom 9 (the whole region), so its trains show
   // from there; TTC's appear once the city is zoomed in.
+  // Deferred until Estimated Train Markers are enabled to skip 15-24 high-DPI
+  // canvas draws on initial mount.
   const trainZoom = estimatedTrainMarkerZoomRange(network);
-  registerTrainMarkerImages(map, [...new Set(links.features.map((link) => link.properties.lineId))]);
+  if (initialData?.estimatedTrainsEnabled || (initialOverlay?.trainMarkers?.features?.length ?? 0) > 0) {
+    registerTrainMarkerImages(map, [...new Set(links.features.map((link) => link.properties.lineId))]);
+  }
 
   // --- LAYER 11b: Selected train ring ---
   if (!map.getLayer("transit-train-markers-halo")) {

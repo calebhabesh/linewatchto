@@ -311,7 +311,8 @@ test.describe("still at rest", () => {
     expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the Map View's selection breathes").toBeGreaterThan(10);
 
     await page.locator(".map-view-toggle-btn:visible").first().click();
-    await expect(page.locator(".geographic-network-map")).toHaveCount(0);
+    await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
+    await expect(page.locator(".geographic-network-map")).toBeHidden();
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
     // The System Map breathes by CSS, so nothing should ask for frames.
     await page.waitForTimeout(1_000);

@@ -70,6 +70,8 @@ export type GeographicMapListeners = {
   hoveredStation(): { stationId: string | null; nameDrawn: boolean };
   /** Fades the hovered alerts' outlines in and out, as on the System Map. */
   fadeHoveredImpacts(hovered: { segmentIds: readonly string[]; stationIds: readonly string[] }): void;
+  /** Stops hover rAF fades and clears hover state (used when parking the map). */
+  clearHover(): void;
   dispose(): void;
 };
 
@@ -78,6 +80,7 @@ const BADGE_LAYER = "transit-impact-badges";
 /** Wires one MapLibre map's pointer, press and camera events, once, when its style has loaded. */
 export function attachGeographicMapListeners(map: MapLibreMap, host: GeographicMapListenerHost): GeographicMapListeners {
   let dragging = false;
+  let dragEndTimer: number | null = null;
   let hoveredStationId: string | null = null;
   let hoveredStationNameDrawn = true;
 
@@ -244,7 +247,9 @@ export function attachGeographicMapListeners(map: MapLibreMap, host: GeographicM
     setHoveredStation(null);
   });
   map.on("dragend", () => {
-    window.setTimeout(() => {
+    if (dragEndTimer !== null) window.clearTimeout(dragEndTimer);
+    dragEndTimer = window.setTimeout(() => {
+      dragEndTimer = null;
       dragging = false;
     }, 80);
   });
@@ -266,7 +271,21 @@ export function attachGeographicMapListeners(map: MapLibreMap, host: GeographicM
   return {
     hoveredStation: () => ({ stationId: hoveredStationId, nameDrawn: hoveredStationNameDrawn }),
     fadeHoveredImpacts: (hovered) => impactHoverFade.setHovered(hovered),
+    clearHover() {
+      hoveredStationId = null;
+      hoveredStationNameDrawn = true;
+      stationHoverAnimator.reset();
+      impactHoverFade.reset();
+      const container = host.container();
+      if (container) delete container.dataset.hoveredStation;
+      const canvas = map.getCanvas?.();
+      if (canvas) canvas.style.cursor = "";
+    },
     dispose() {
+      if (dragEndTimer !== null) {
+        window.clearTimeout(dragEndTimer);
+        dragEndTimer = null;
+      }
       stationHoverAnimator.dispose();
       impactHoverFade.dispose();
     },

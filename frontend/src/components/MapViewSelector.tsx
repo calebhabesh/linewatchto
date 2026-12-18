@@ -2,19 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Map } from "lucide-react";
+import { shouldDelayMapViewToggle } from "../app/map-view-handoff";
+import type { NetworkId } from "../app/regional-data";
 import type { MapViewPreference } from "../app/visual-preferences";
-import { PreloadableGeographicMap } from "./geographic-map-loader";
+import { warmGeographicViewIntent } from "./geographic-map-loader";
 
 const MAP_VIEW_SELECTOR_ANIMATION_MS = 160;
-
-/**
- * Starts loading the Map View's code (MapLibre with it) when a switch to it
- * looks likely: the toggle is hovered, focused or pressed. The System Map
- * stays on screen until the Map View has drawn, so this shortens that wait.
- */
-const warmMapView = () => {
-  void PreloadableGeographicMap.preload().catch(() => undefined);
-};
 
 function EarthViewIcon() {
   return (
@@ -61,6 +54,8 @@ export function MapViewSelector({
   disabled = false,
   ariaLabel,
   onTransitionStart,
+  network,
+  isDark,
 }: {
   view: MapViewPreference;
   onChange: (view: MapViewPreference) => void;
@@ -70,6 +65,8 @@ export function MapViewSelector({
   className?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  network?: NetworkId;
+  isDark?: boolean;
 }) {
   const [pendingView, setPendingView] = useState<MapViewPreference | null>(null);
   const [lastPropView, setLastPropView] = useState<MapViewPreference>(view);
@@ -93,13 +90,21 @@ export function MapViewSelector({
   const nextView: MapViewPreference = displayedView === "diagram" ? "geographic" : "diagram";
 
   const warmNextView = () => {
-    if (nextView === "geographic" && !disabled) warmMapView();
+    if (nextView === "geographic" && !disabled) {
+      warmGeographicViewIntent({ network, isDark });
+    }
   };
 
   const requestToggle = () => {
     if (isTransitioning || disabled) return;
 
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const reducedMotion = typeof window !== "undefined"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!shouldDelayMapViewToggle({
+      nextView,
+      hasTransitionStart: Boolean(onTransitionStart),
+      reducedMotion,
+    })) {
       onChange(nextView);
       return;
     }

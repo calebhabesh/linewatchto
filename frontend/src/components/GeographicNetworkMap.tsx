@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type RefObject } from "react";
-import { Map as MapLibreMap, AttributionControl, getVersion, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
-import { installTilePrefetch, type PrefetchSource } from "./map-tile-prefetch";
+import { Map as MapLibreMap, AttributionControl, getVersion, prewarm, setWorkerUrl, type StyleSpecification, type VectorTileSource } from "maplibre-gl";
+import { installTilePrefetch, type PrefetchSource, type TilePrefetchHandle } from "./map-tile-prefetch";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AlertCircle, RefreshCw, Layers, Locate, ZoomIn, ZoomOut } from "lucide-react";
 import { cachedGeographicCatalog, loadGeographicCatalog } from "../app/geographic-catalog-loader";
+import {
+  ensureOpenFreeMapPreconnect,
+  getCachedGeographicStyle,
+  loadGeographicStyle,
+} from "../app/geographic-style-loader";
 import type { MapFadeController } from "../app/map-surface-transition";
 import { createGeographicMapFade, setTransitPaintProperty } from "./geographic-network-transition";
 import type { GeographicCatalog } from "../app/geographic-catalog";
@@ -161,7 +166,6 @@ import {
 } from "./map-chooser-keepouts";
 import {
   installTransitLayers,
-  applyGeographicDynamicState,
   registerTrainMarkerImages,
   updateGeographicDynamicSources,
   updateGeographicLineFilter,
@@ -237,6 +241,13 @@ export type GeographicNetworkMapProps = {
   zoomOutSignal?: number;
   reducedMotion?: boolean;
   onReady?: () => void;
+  /**
+   * True while the Map View is kept mounted in the background after leaving it
+   * (keep-alive): guarantees 0 CPU/GPU/network activity until reactivated.
+   */
+  dormant?: boolean;
+  /** Reports load status transitions so NetworkMap only parks a ready map. */
+  onStatusChange?: (status: "loading" | "ready" | "error") => void;
   /**
    * A System Map ⇄ Map View switch in progress (NetworkMap): "entering" while
    * this map is prepared out of sight, "leaving" while it stays on screen to be
@@ -370,16 +381,36 @@ type GeographicStreetcarCardState =
   /** A live GO bus (S9), on GO/UP. */
   | { kind: "go-bus-vehicle"; key: string; coordinate: [number, number] };
 
-function isWebGL2Supported(): boolean {
-  if (typeof window === "undefined") return false;
+let workerPoolPrewarmed = false;
+
+/** Points MapLibre at the versioned worker pair copied by predev/prebuild. */
+export function ensureMapLibreWorkerUrl(): void {
+  setWorkerUrl(`/assets/maplibre/${getVersion()}/maplibre-gl-worker.mjs`);
+}
+
+/**
+ * Pre-warms MapLibre's Web Worker pool ahead of first open.
+ * Strictly first-party (zero WebGL context, zero external requests).
+ */
+export function prewarmMapLibreWorkerPool(): void {
+  if (workerPoolPrewarmed || typeof window === "undefined") return;
+  if (!window.WebGL2RenderingContext) return;
+  workerPoolPrewarmed = true;
   try {
-    const canvas = document.createElement("canvas");
-    return Boolean(
-      window.WebGL2RenderingContext && canvas.getContext("webgl2"),
-    );
+    ensureMapLibreWorkerUrl();
+    prewarm();
   } catch {
-    return false;
+    workerPoolPrewarmed = false;
   }
+}
+
+function hasWebGL2Api(): boolean {
+  return typeof window !== "undefined" && Boolean(window.WebGL2RenderingContext);
+}
+
+function isWebGL2InitError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? "");
+  return /webgl/i.test(message);
 }
 
 /**
@@ -434,6 +465,8 @@ export function GeographicNetworkMap({
   zoomOutSignal,
   reducedMotion = false,
   onReady,
+  dormant = false,
+  onStatusChange,
   viewHandoff,
   inheritsSelection = false,
   onSettled,
@@ -460,6 +493,15 @@ export function GeographicNetworkMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<HTMLInputElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const tilePrefetchRef = useRef<TilePrefetchHandle | null>(null);
+  const dormantRef = useRef(dormant);
+  const wasDormantRef = useRef(dormant);
+  const parkedCameraByNetworkRef = useRef<Partial<Record<NetworkId, { lng: number; lat: number; zoom: number }>>>({});
+  const selectionAttentionGenerationRef = useRef(selectionAttentionGeneration);
+  useLayoutEffect(() => {
+    dormantRef.current = dormant;
+    selectionAttentionGenerationRef.current = selectionAttentionGeneration;
+  }, [dormant, selectionAttentionGeneration]);
   const interruptCameraMotion = useCallback(() => {
     // stop() also resets native gestures and discards queued movement/inertia.
     // A drag released outside the tab must not continue when the user returns.
@@ -486,12 +528,17 @@ export function GeographicNetworkMap({
   const catalogRef = useRef<GeographicCatalog | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const loadStatusRef = useRef(loadStatus);
+  const onStatusChangeRef = useRef(onStatusChange);
+  useLayoutEffect(() => { onStatusChangeRef.current = onStatusChange; }, [onStatusChange]);
+  useEffect(() => {
+    onStatusChangeRef.current?.(loadStatus);
+  }, [loadStatus]);
 
   // Selection attention and framing (plan 21, H7c): each selection's flash
   // and breathe, on its own clock, and the one camera flight waiting to start.
   const selectionAttentionHost = useMemo<GeographicSelectionAttentionHost>(() => ({
     map: () => mapRef.current,
-    ready: () => loadStatusRef.current === "ready",
+    ready: () => loadStatusRef.current === "ready" && !dormantRef.current,
     selection: () => selectionRef.current,
   }), []);
   const selectionAttention = useGeographicSelectionAttention(selectionAttentionHost);
@@ -631,11 +678,12 @@ export function GeographicNetworkMap({
   const [overlapChooserLayout, setOverlapChooserLayout] = useState<
     (GeographicOverlapChooserLayout & { followAnchor: ChooserFollowAnchor }) | null
   >(null);
+  const activeChooserLayout = !dormant && (overlapChooser || streetcarCard) && loadStatus === "ready" ? overlapChooserLayout : null;
   const [overlapChooserFollower] = useState(() => new MapChooserFollower());
-  const overlapChooserLayoutRef = useRef(overlapChooserLayout);
+  const overlapChooserLayoutRef = useRef(activeChooserLayout);
   useLayoutEffect(() => {
-    overlapChooserLayoutRef.current = overlapChooserLayout;
-  }, [overlapChooserLayout]);
+    overlapChooserLayoutRef.current = activeChooserLayout;
+  }, [activeChooserLayout]);
   const [hoveredOverlapImpact, setHoveredOverlapImpact] = useState<MapImpact | null>(null);
   // The open chooser's kind filter: with no row hovered, only its shown alerts are outlined.
   const [overlapChooserFilter, setOverlapChooserFilter] = useState<MapImpactKind | null>(null);
@@ -648,7 +696,20 @@ export function GeographicNetworkMap({
   } | null>(null);
   /** A hovered or focused Current Service card's alert, raised here as a chooser row's is. */
   const [panelHoveredImpact, setPanelHoveredImpact] = useState<PanelImpactHover | null>(null);
-  useEffect(() => subscribePanelImpactHover(setPanelHoveredImpact), []);
+  const [prevDormant, setPrevDormant] = useState(dormant);
+  if (prevDormant !== dormant) {
+    setPrevDormant(dormant);
+    if (dormant) {
+      setOverlapChooser(null);
+      setOverlapChooserLayout(null);
+      setStreetcarCard(null);
+      setHoveredOverlapImpact(null);
+      setHoveredBadge(null);
+      setHoveredMapTarget(null);
+      setPanelHoveredImpact(null);
+    }
+  }
+  useEffect(() => (dormant ? undefined : subscribePanelImpactHover(setPanelHoveredImpact)), [dormant]);
   // Unmounting lets go of this map's hover on the side panel's cards.
   useEffect(() => () => setMapImpactHover("geographic", null), []);
   const [styleRevision, setStyleRevision] = useState(0);
@@ -656,6 +717,7 @@ export function GeographicNetworkMap({
   // Style and generation lifecycle guards
   const appliedStyleUrlRef = useRef<string | null>(null);
   const isStyleLoadingRef = useRef<boolean>(false);
+  const transitInstalledRef = useRef<boolean>(false);
   const initGenerationRef = useRef<number>(0);
 
   const activeFilteredLine = filteredLineId ?? null;
@@ -848,6 +910,7 @@ export function GeographicNetworkMap({
     partNetwork in partCatalogs || Boolean(cachedGeographicCatalog(partNetwork))
   ));
   useEffect(() => {
+    if (dormant) return;
     let cancelled = false;
     for (const partNetwork of otherPartNetworks) {
       if (partNetwork in partCatalogs || cachedGeographicCatalog(partNetwork)) continue;
@@ -859,7 +922,7 @@ export function GeographicNetworkMap({
       });
     }
     return () => { cancelled = true; };
-  }, [otherPartNetworks, partCatalogs]);
+  }, [dormant, otherPartNetworks, partCatalogs]);
 
   const commute = useMemo(() => {
     if (!catalog) return null;
@@ -890,6 +953,7 @@ export function GeographicNetworkMap({
   const activeFilteredLineRef = useRef(activeFilteredLine);
   const highContrastRef = useRef(highContrast);
   const isDarkRef = useRef(isDark);
+  const estimatedTrainsEnabledRef = useRef(estimatedTrainsEnabled);
   const callbacksRef = useRef({
     onReady,
     onSelectStationId,
@@ -909,6 +973,7 @@ export function GeographicNetworkMap({
     activeFilteredLineRef.current = activeFilteredLine;
     highContrastRef.current = highContrast;
     isDarkRef.current = isDark;
+    estimatedTrainsEnabledRef.current = estimatedTrainsEnabled;
     callbacksRef.current = {
       onReady,
       onSelectStationId,
@@ -917,7 +982,7 @@ export function GeographicNetworkMap({
       onFilterLineId,
       persistCamera,
     };
-  }, [loadStatus, overlayData, selectedStationId, selection, commutePathPreview, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera]);
+  }, [loadStatus, overlayData, selectedStationId, selection, commutePathPreview, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, estimatedTrainsEnabled, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera]);
 
 
   const activateImpactTarget = useCallback(
@@ -1019,29 +1084,40 @@ export function GeographicNetworkMap({
   // Main Map lifecycle: owns creation, initial catalog acquisition, listeners, and cleanup.
   // Network switches update transit layers without recreating the base map or camera.
   useEffect(() => {
-    const network = networkRef.current;
+    const initialNetwork = networkRef.current;
     let cancelled = false;
     let timeoutId: number | null = null;
-    let stopPrefetch: (() => void) | null = null;
+    let stopPrefetch: TilePrefetchHandle | null = null;
+    let stopRenderWatch: (() => void) | null = null;
     const currentGeneration = ++initGenerationRef.current;
+
+    const clearLoadTimeout = () => {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
 
     // Bounded loading timeout (12s engineering default)
     timeoutId = window.setTimeout(() => {
       if (!cancelled && currentGeneration === initGenerationRef.current) {
+        timeoutId = null;
         setLoadStatus("error");
         recordGeographicMapLifecycle("error", "timeout");
         setErrorMessage("Map loading timed out (12 seconds). Check your internet connection.");
       }
     }, GEOGRAPHIC_LOAD_TIMEOUT_MS);
 
-    async function init() {
+    function init() {
       try {
         if (!containerRef.current) return;
+        transitInstalledRef.current = false;
         setLoadStatus("loading");
         recordGeographicMapLifecycle("loading", "init");
 
-        // MapLibre 6 requires WebGL2; keep the diagram fallback available.
-        if (!isWebGL2Supported()) {
+        // MapLibre 6 requires WebGL2; avoid allocating a throwaway probe canvas.
+        if (!hasWebGL2Api()) {
+          clearLoadTimeout();
           if (!cancelled && currentGeneration === initGenerationRef.current) {
             setLoadStatus("error");
             recordGeographicMapLifecycle("error", "webgl-unsupported");
@@ -1050,33 +1126,49 @@ export function GeographicNetworkMap({
           return;
         }
 
-        const loadedCatalog = await loadGeographicCatalog(network);
-        if (cancelled || currentGeneration !== initGenerationRef.current) return;
-        catalogRef.current = loadedCatalog;
-        setCatalog(loadedCatalog);
+        ensureOpenFreeMapPreconnect();
+
+        // Start catalog fetch and style+TileJSON resolution in parallel with MapLibre boot.
+        const cachedCat = cachedGeographicCatalog(initialNetwork);
+        if (cachedCat) {
+          catalogRef.current = cachedCat;
+        }
+        const catalogPromise = cachedCat
+          ? Promise.resolve(cachedCat)
+          : loadGeographicCatalog(initialNetwork).then((loaded) => {
+            if (!cancelled && currentGeneration === initGenerationRef.current && networkRef.current === loaded.network) {
+              catalogRef.current = loaded;
+              setCatalog(loaded);
+            }
+            return loaded;
+          });
+        // Prevent unhandled rejection if map unmounts before style.load awaits catalogPromise.
+        catalogPromise.catch(() => undefined);
 
         // Restore saved camera or fallback to network bounds
         const mobile = window.matchMedia("(max-width: 767px)").matches;
         const savedCamera = mobile
-          ? readGeographicMapViewport(window.localStorage, network)
+          ? readGeographicMapViewport(window.localStorage, initialNetwork)
           : null;
 
         const initialCenter = savedCamera
           ? ([savedCamera.lng, savedCamera.lat] as [number, number])
-          : getGeographicCenter(network);
-        const initialZoom = savedCamera ? savedCamera.zoom : getGeographicDefaultZoom(network);
+          : getGeographicCenter(initialNetwork);
+        const initialZoom = savedCamera ? savedCamera.zoom : getGeographicDefaultZoom(initialNetwork);
         setCurrentZoom(initialZoom);
 
         const initialStyleUrl = isDarkRef.current ? OPENFREEMAP_STYLES.dark : OPENFREEMAP_STYLES.light;
         appliedStyleUrlRef.current = initialStyleUrl;
+        const cachedStyle = getCachedGeographicStyle(initialStyleUrl);
+        const stylePromise = cachedStyle ? null : loadGeographicStyle(initialStyleUrl);
 
         // Next.js does not emit MapLibre's worker and its shared module together.
         // predev/prebuild copies the installed pair to this versioned path.
-        setWorkerUrl(`/assets/maplibre/${getVersion()}/maplibre-gl-worker.mjs`);
-        recordGeographicMapLifecycle("constructor", `network:${network}`);
+        ensureMapLibreWorkerUrl();
+        recordGeographicMapLifecycle("constructor", `network:${initialNetwork}`);
         const map = new MapLibreMap({
           container: containerRef.current,
-          style: initialStyleUrl,
+          ...(cachedStyle ? { style: cachedStyle } : {}),
           center: initialCenter,
           zoom: initialZoom,
           minZoom: GEOGRAPHIC_MIN_ZOOM,
@@ -1085,6 +1177,7 @@ export function GeographicNetworkMap({
           maxPitch: 0,
           dragRotate: false,
           touchPitch: false,
+          trackResize: false,
           attributionControl: false,
         });
 
@@ -1094,44 +1187,126 @@ export function GeographicNetworkMap({
         setCreatedMaps((current) => current + 1);
         // Dev-only handle for scripted checks (never return the map itself from page.evaluate).
         if (process.env.NODE_ENV !== "production") window.__geographicMapDebug = { map };
-        attributionRef.current = new AttributionControl({ compact: false, customAttribution: getGeographicAttribution(network) });
+        attributionRef.current = new AttributionControl({ compact: false, customAttribution: getGeographicAttribution(initialNetwork) });
         map.addControl(attributionRef.current, "bottom-right");
         if (networkFadeRef) networkFadeRef.current = createGeographicMapFade(map);
-        stopPrefetch = installTilePrefetch(map, () => openMapTilesPrefetchSources(map));
+        stopPrefetch = installTilePrefetch(
+          map,
+          () => openMapTilesPrefetchSources(map),
+          { isPaused: () => dormantRef.current },
+        );
+        tilePrefetchRef.current = stopPrefetch;
 
-        map.on("load", () => {
-          if (cancelled || currentGeneration !== initGenerationRef.current) return;
-          if (timeoutId !== null) window.clearTimeout(timeoutId);
+        let readyDispatched = false;
+        const markReady = () => {
+          if (readyDispatched || cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) return;
+          readyDispatched = true;
+          clearLoadTimeout();
+          setLoadStatus("ready");
+          recordGeographicMapLifecycle("ready", "map loaded");
+          if (networkRef.current === appliedCatalogRef.current?.network) callbacksRef.current.onReady?.();
+        };
+
+        const waitForFirstPaintedFrame = () => {
+          if (cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) return;
+          const onRenderCheck = () => {
+            if (cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) {
+              map.off("render", onRenderCheck);
+              return;
+            }
+            if (map.loaded()) {
+              map.off("render", onRenderCheck);
+              stopRenderWatch = null;
+              markReady();
+            }
+          };
+          stopRenderWatch?.();
+          map.on("render", onRenderCheck);
+          stopRenderWatch = () => {
+            map.off("render", onRenderCheck);
+            stopRenderWatch = null;
+          };
+          map.triggerRepaint();
+        };
+
+        // Install transit layers on style.load (before basemap tiles finish) so
+        // MapLibre tiles our GeoJSON transit sources and compiles transit shaders
+        // concurrently with OpenFreeMap vector tiles in a single pass.
+        const handleStyleLoad = async () => {
+          if (transitInstalledRef.current || cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) return;
+          let activeCatalog: GeographicCatalog;
+          try {
+            const targetNetwork = networkRef.current;
+            if (catalogRef.current?.network === targetNetwork) {
+              activeCatalog = catalogRef.current;
+            } else if (targetNetwork === initialNetwork) {
+              activeCatalog = await catalogPromise;
+            } else {
+              activeCatalog = await loadGeographicCatalog(targetNetwork);
+            }
+          } catch (err: unknown) {
+            if (!cancelled && currentGeneration === initGenerationRef.current) {
+              clearLoadTimeout();
+              setLoadStatus("error");
+              recordGeographicMapLifecycle("error", err instanceof Error ? err.message : "catalog error");
+              setErrorMessage("Unable to load map routes. Please retry or use Diagram.");
+            }
+            return;
+          }
+          if (cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) return;
+
+          catalogRef.current = activeCatalog;
+          setCatalog(activeCatalog);
+          transitInstalledRef.current = true;
 
           installTransitLayers(
             map,
-            loadedCatalog!,
-            network,
+            activeCatalog,
+            activeCatalog.network,
             isDarkRef.current,
             highContrastRef.current,
-            { streetcarRoutes: streetcarRoutesShownRef.current },
+            {
+              overlayData: overlayDataRef.current,
+              activeFilteredLine: activeFilteredLineRef.current,
+              selectedStationId: selectedStationIdRef.current ?? null,
+              selection: selectionRef.current ?? null,
+              plannedClosures: resolvedPlannedClosuresRef.current,
+              streetcarRoutes: streetcarRoutesShownRef.current,
+              estimatedTrainsEnabled: estimatedTrainsEnabledRef.current,
+            },
           );
-          applyGeographicDynamicState(map, {
-            overlayData: overlayDataRef.current,
-            activeFilteredLine: activeFilteredLineRef.current,
-            selectedStationId: selectedStationIdRef.current ?? null,
-            selection: selectionRef.current ?? null,
-            plannedClosures: resolvedPlannedClosuresRef.current,
-          });
 
-          appliedCatalogRef.current = loadedCatalog;
+          appliedCatalogRef.current = activeCatalog;
+          if (activeCatalog.network !== initialNetwork) {
+            if (attributionRef.current) map.removeControl(attributionRef.current);
+            attributionRef.current = new AttributionControl({ compact: false, customAttribution: getGeographicAttribution(activeCatalog.network) });
+            map.addControl(attributionRef.current, "bottom-right");
+          }
           attachMapListeners(map);
+          waitForFirstPaintedFrame();
+        };
 
-          setLoadStatus("ready");
-          recordGeographicMapLifecycle("ready", "map loaded");
-          if (networkRef.current === network) callbacksRef.current.onReady?.();
-        });
+        if (cachedStyle && map.isStyleLoaded()) {
+          void handleStyleLoad();
+        } else {
+          map.once("style.load", () => {
+            void handleStyleLoad();
+          });
+        }
+
+        if (stylePromise) {
+          void stylePromise.then((resolvedStyle) => {
+            if (cancelled || currentGeneration !== initGenerationRef.current || mapRef.current !== map) return;
+            map.setStyle(resolvedStyle);
+          });
+        }
 
         map.on("error", (e) => {
           // Normal tile errors during usable state must not trigger a full error overlay or return to loading
           if (loadStatusRef.current !== "ready") {
             if (e.error?.message?.includes("style") || e.error?.message?.includes("Failed to fetch")) {
               if (!cancelled && currentGeneration === initGenerationRef.current) {
+                clearLoadTimeout();
                 setLoadStatus("error");
                 recordGeographicMapLifecycle("error", "style error");
                 setErrorMessage("Failed to load map style from OpenFreeMap.");
@@ -1144,6 +1319,7 @@ export function GeographicNetworkMap({
         canvas.addEventListener("webglcontextlost", (event) => {
           event.preventDefault();
           if (!cancelled && currentGeneration === initGenerationRef.current) {
+            clearLoadTimeout();
             setLoadStatus("error");
             recordGeographicMapLifecycle("error", "webglcontextlost");
             setErrorMessage("WebGL graphics context was lost. Please retry or use Diagram.");
@@ -1151,19 +1327,28 @@ export function GeographicNetworkMap({
         });
       } catch (err: unknown) {
         if (!cancelled && currentGeneration === initGenerationRef.current) {
+          clearLoadTimeout();
           setLoadStatus("error");
-          recordGeographicMapLifecycle("error", err instanceof Error ? err.message : "init error");
-          setErrorMessage(err instanceof Error ? err.message : "Failed to load map.");
+          if (isWebGL2InitError(err)) {
+            recordGeographicMapLifecycle("error", "webgl-unsupported");
+            setErrorMessage("WebGL2 is not available on this device or browser. Use Diagram to view the network.");
+          } else {
+            recordGeographicMapLifecycle("error", err instanceof Error ? err.message : "init error");
+            setErrorMessage(err instanceof Error ? err.message : "Failed to load map.");
+          }
         }
       }
     }
 
-    void init();
+    init();
 
     return () => {
       cancelled = true;
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      clearLoadTimeout();
+      stopRenderWatch?.();
       stopPrefetch?.();
+      if (tilePrefetchRef.current === stopPrefetch) tilePrefetchRef.current = null;
+      transitInstalledRef.current = false;
       if (mapRef.current) {
         recordGeographicMapLifecycle("removal", "cleanup");
         mapListenersRef.current?.dispose();
@@ -1178,9 +1363,76 @@ export function GeographicNetworkMap({
     };
   }, [retryCount, attachMapListeners, networkFadeRef]);
 
+  // Park/wake lifecycle for keep-alive: guarantee 0 CPU/GPU/network work while
+  // dormant, and resize + reconcile camera/selection cleanly on re-entry.
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    const wasDormant = wasDormantRef.current;
+    wasDormantRef.current = dormant;
+
+    if (dormant) {
+      if (map && appliedCatalogRef.current) {
+        const center = map.getCenter();
+        parkedCameraByNetworkRef.current[appliedCatalogRef.current.network] = {
+          lng: center.lng,
+          lat: center.lat,
+          zoom: map.getZoom(),
+        };
+      }
+      selectionAttention.rail.deselect();
+      selectionAttention.surface.deselect();
+      selectionAttention.stop();
+      selectionFlight.cancel();
+      map?.stop();
+      tilePrefetchRef.current?.pause();
+      setMapImpactHover("geographic", null);
+      mapListenersRef.current?.clearHover();
+      lastSelectedStationIdRef.current = null;
+      lastSelectionRef.current = null;
+      lastCommutePreviewIdRef.current = null;
+      lastFramedSurfaceSelectionRef.current = "";
+      settledRef.current = false;
+      return;
+    }
+
+    if (wasDormant && map && loadStatusRef.current === "ready") {
+      settledRef.current = false;
+      const container = containerRef.current;
+      if (container) {
+        const canvas = map.getCanvas();
+        if (
+          container.clientWidth > 0
+          && container.clientHeight > 0
+          && (canvas.clientWidth !== container.clientWidth || canvas.clientHeight !== container.clientHeight)
+        ) {
+          map.resize();
+        }
+      }
+      const hasAnySelection = Boolean(
+        selectionRef.current
+        || selectedStationIdRef.current
+        || commutePathPreviewRef.current
+        || surfaceSelectionKey(surfaceSelectionRef.current),
+      );
+      if (!hasAnySelection && appliedCatalogRef.current && appliedCatalogRef.current.network !== network) {
+        const savedForNetwork = parkedCameraByNetworkRef.current[network];
+        if (savedForNetwork) {
+          map.jumpTo({ center: [savedForNetwork.lng, savedForNetwork.lat], zoom: savedForNetwork.zoom });
+        } else {
+          const mobile = window.matchMedia("(max-width: 767px)").matches;
+          const savedMobile = mobile ? readGeographicMapViewport(window.localStorage, network) : null;
+          map.jumpTo({
+            center: savedMobile ? [savedMobile.lng, savedMobile.lat] : getGeographicCenter(network),
+            zoom: savedMobile ? savedMobile.zoom : getGeographicDefaultZoom(network),
+          });
+        }
+      }
+    }
+  }, [dormant, network, selectionAttention, selectionFlight]);
+
   // Catalog fetching is independent of the WebGL instance's lifetime.
   useEffect(() => {
-    if (catalog) return;
+    if (dormant || catalog) return;
     let cancelled = false;
     void loadGeographicCatalog(network).then(next => {
       if (!cancelled) setCatalog(next);
@@ -1191,12 +1443,12 @@ export function GeographicNetworkMap({
       }
     });
     return () => { cancelled = true; };
-  }, [catalog, network]);
+  }, [catalog, dormant, network]);
 
   // Install only destination transit layers; base style, canvas, and camera survive.
   useLayoutEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || isStyleLoadingRef.current || !catalog || appliedCatalogRef.current === catalog) return;
+    if (dormant || !map || loadStatus !== "ready" || isStyleLoadingRef.current || !catalog || appliedCatalogRef.current === catalog) return;
     selectionAttention.rail.reset();
     cameraAdjustedByUserRef.current = false;
     setOverlapChooser(null);
@@ -1212,6 +1464,7 @@ export function GeographicNetworkMap({
       selectedStationId: selectedStationIdRef.current ?? null,
       selection: selectionRef.current ?? null, plannedClosures: resolvedPlannedClosuresRef.current,
       streetcarRoutes: streetcarRoutesShownRef.current,
+      estimatedTrainsEnabled: estimatedTrainsEnabledRef.current,
     });
     appliedCatalogRef.current = catalog;
     if (attributionRef.current) map.removeControl(attributionRef.current);
@@ -1245,18 +1498,29 @@ export function GeographicNetworkMap({
       map.off("sourcedata", ready);
       map.off("render", rendered);
     };
-  }, [catalog, network, loadStatus, styleRevision, selectionAttention]);
+  }, [catalog, dormant, network, loadStatus, styleRevision, selectionAttention]);
+
+  // Register train marker sprites lazily when Estimated Train Markers are enabled
+  // (or restyled by high contrast, mobile performance mode, network, or theme).
+  // Runs before dynamic source updates so images exist before train features draw.
+  useEffect(() => {
+    if (dormant || !estimatedTrainsEnabled) return;
+    const map = mapRef.current;
+    const activeCatalog = catalogRef.current;
+    if (!map || !transitInstalledRef.current || !activeCatalog || isStyleLoadingRef.current) return;
+    registerTrainMarkerImages(map, [...new Set(getLinkFeatures(activeCatalog).map((link) => link.properties.lineId))]);
+  }, [dormant, estimatedTrainsEnabled, highContrast, loadStatus, mobilePerformanceMode, network, styleRevision]);
 
   // Update dynamic overlay sources in-place whenever live data or commute changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
+    if (dormant || !map || !transitInstalledRef.current || isStyleLoadingRef.current) return;
     updateGeographicDynamicSources(map, overlayData);
-  }, [overlayData, loadStatus]);
+  }, [dormant, overlayData, loadStatus]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
+    if (dormant || !map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
 
     let segmentIds: string[] = [];
     let stationIds: string[] = [];
@@ -1334,14 +1598,14 @@ export function GeographicNetworkMap({
       if (raised) container.dataset.raisedImpact = `${raised.kind}:${raised.id}`;
       else delete container.dataset.raisedImpact;
     }
-  }, [hoveredBadge, hoveredMapTarget, hoveredOverlapImpact, loadStatus, overlapChooser, overlapChooserFilter, overlayData, panelHoveredImpact, selection, styleRevision]);
+  }, [dormant, hoveredBadge, hoveredMapTarget, hoveredOverlapImpact, loadStatus, overlapChooser, overlapChooserFilter, overlayData, panelHoveredImpact, selection, styleRevision]);
 
   // React to line/corridor filtering changes via paint properties
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
     updateGeographicLineFilter(map, activeFilteredLine);
-  }, [activeFilteredLine, loadStatus]);
+  }, [activeFilteredLine, dormant, loadStatus]);
 
   // The surface layers (plan 21, H7b): catalogs, stop files and floor plans,
   // loaded and installed as switches, zoom and the selection need them.
@@ -1380,6 +1644,7 @@ export function GeographicNetworkMap({
     selection: mapSurfaceSelection,
     busVehicleCardOpen: streetcarCard?.kind === "bus-vehicle",
     inheritsSelection,
+    dormant,
   });
   if (!busesShown && streetcarCard?.kind === "routes" && (streetcarCard.mode === "bus" || streetcarCard.mode === "night")) {
     setStreetcarCard(null);
@@ -1421,10 +1686,10 @@ export function GeographicNetworkMap({
   }, [syncSurfaceSelection]);
   // Again after every install the selection reads from (theme, network, switches, files).
   useEffect(() => {
-    if (loadStatus !== "ready") return;
+    if (dormant || loadStatus !== "ready") return;
     syncSurfaceSelection();
   }, [
-    busCatalog, busStops, busesShown, goBusCatalog, goBusStops, goBusesShown, loadStatus, network, nightCatalog,
+    busCatalog, busStops, busesShown, dormant, goBusCatalog, goBusStops, goBusesShown, loadStatus, network, nightCatalog,
     nightStops, streetcarCatalog, streetcarRoutesShown, styleRevision, surfaceSelectionKeyValue, surfaceStretchKeyValue, syncSurfaceSelection,
   ]);
 
@@ -1434,13 +1699,14 @@ export function GeographicNetworkMap({
   // Resize when map becomes active. Before the framing below: resize() stops a
   // camera in flight, so a View from a System Map would light up off screen.
   useEffect(() => {
-    if (isMapActive && mapRef.current && loadStatus === "ready") {
+    if (!dormant && isMapActive && mapRef.current && loadStatus === "ready") {
       mapRef.current.resize();
     }
-  }, [isMapActive, loadStatus]);
+  }, [dormant, isMapActive, loadStatus]);
 
   // The camera moves whether or not the selection's layer is switched on.
   useEffect(() => {
+    if (dormant) return;
     const map = mapRef.current;
     const selection = surfaceSelectionRef.current;
     if (!surfaceSelectionKeyValue || !selection) {
@@ -1460,12 +1726,13 @@ export function GeographicNetworkMap({
     recordGeographicMapLifecycle("focus", `surface:${surfaceSelectionKeyValue}`);
     selectionFlight.frame("surface", map, frame);
   }, [
-    busCatalog, busStops, goBusCatalog, goBusStops, loadStatus, network, nightCatalog, nightStops, selectionFlight,
+    busCatalog, busStops, dormant, goBusCatalog, goBusStops, loadStatus, network, nightCatalog, nightStops, selectionFlight,
     streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
   // After the framing above, so a selection that just took off waits for the camera.
   useEffect(() => {
+    if (dormant) return;
     const map = mapRef.current;
     if (!surfaceSelectionKeyValue) {
       selectionAttention.surface.deselect();
@@ -1478,7 +1745,7 @@ export function GeographicNetworkMap({
       staticFallback: Boolean(reducedMotion || mobilePerformanceMode || document.visibilityState === "hidden"),
     });
   }, [
-    busCatalog, busStops, goBusCatalog, goBusStops, loadStatus, mobilePerformanceMode, nightCatalog, nightStops,
+    busCatalog, busStops, dormant, goBusCatalog, goBusStops, loadStatus, mobilePerformanceMode, nightCatalog, nightStops,
     reducedMotion, selectionAttention, selectionFlight, streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
@@ -1495,6 +1762,7 @@ export function GeographicNetworkMap({
     loadStatus,
     styleRevision,
     network,
+    dormant,
     shown: streetcarPositionsShown,
     streetcarCatalog,
     selectedKey: streetcarCard?.kind === "vehicle" ? streetcarCard.key : null,
@@ -1515,6 +1783,7 @@ export function GeographicNetworkMap({
     loadStatus,
     styleRevision,
     network,
+    dormant,
     shown: busVehiclesShown,
     wanted: busPositionsWanted,
     busCatalog,
@@ -1538,6 +1807,7 @@ export function GeographicNetworkMap({
     loadStatus,
     styleRevision,
     network,
+    dormant,
     shown: goBusVehiclesShown,
     wanted: goBusPositionsWanted,
     goBusCatalog,
@@ -1550,48 +1820,74 @@ export function GeographicNetworkMap({
   // React to theme changes: compare applied style and only replace when genuinely changed
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
 
     const targetStyle = isDark ? OPENFREEMAP_STYLES.dark : OPENFREEMAP_STYLES.light;
     if (appliedStyleUrlRef.current === targetStyle) {
       return;
     }
 
+    let cancelled = false;
+    let dispatched = false;
+    const previousStyle = appliedStyleUrlRef.current;
     isStyleLoadingRef.current = true;
     appliedStyleUrlRef.current = targetStyle;
 
-    // Register rehydration before replacement
-    map.once("style.load", () => {
-      isStyleLoadingRef.current = false;
-      if (catalogRef.current && mapRef.current === map) {
-        installTransitLayers(
-          map,
-          catalogRef.current,
-          catalogRef.current.network,
-          isDark,
-          highContrastRef.current,
-          { streetcarRoutes: streetcarRoutesShownRef.current },
-        );
-        applyGeographicDynamicState(map, {
-          overlayData: overlayDataRef.current,
-          activeFilteredLine: activeFilteredLineRef.current,
-          selectedStationId: selectedStationIdRef.current ?? null,
-          selection: selectionRef.current ?? null,
-          plannedClosures: resolvedPlannedClosuresRef.current,
-        });
-        appliedCatalogRef.current = catalogRef.current;
-        setStyleRevision((current) => current + 1);
-      }
-    });
+    const applyThemeStyle = (resolvedStyle: StyleSpecification | string) => {
+      if (cancelled || mapRef.current !== map || appliedStyleUrlRef.current !== targetStyle) return;
+      dispatched = true;
+      // Register rehydration before replacement
+      map.once("style.load", () => {
+        if (mapRef.current !== map || appliedStyleUrlRef.current !== targetStyle) return;
+        isStyleLoadingRef.current = false;
+        if (catalogRef.current) {
+          installTransitLayers(
+            map,
+            catalogRef.current,
+            catalogRef.current.network,
+            isDark,
+            highContrastRef.current,
+            {
+              overlayData: overlayDataRef.current,
+              activeFilteredLine: activeFilteredLineRef.current,
+              selectedStationId: selectedStationIdRef.current ?? null,
+              selection: selectionRef.current ?? null,
+              plannedClosures: resolvedPlannedClosuresRef.current,
+              streetcarRoutes: streetcarRoutesShownRef.current,
+              estimatedTrainsEnabled: estimatedTrainsEnabledRef.current,
+            },
+          );
+          appliedCatalogRef.current = catalogRef.current;
+          setStyleRevision((current) => current + 1);
+        }
+      });
 
-    recordGeographicMapLifecycle("setStyle", isDark ? "dark" : "light");
-    map.setStyle(targetStyle);
-  }, [isDark, loadStatus, network]);
+      recordGeographicMapLifecycle("setStyle", isDark ? "dark" : "light");
+      map.setStyle(resolvedStyle);
+    };
+
+    const cached = getCachedGeographicStyle(targetStyle);
+    if (cached) {
+      applyThemeStyle(cached);
+    } else {
+      void loadGeographicStyle(targetStyle).then(applyThemeStyle);
+    }
+
+    return () => {
+      cancelled = true;
+      if (!dispatched) {
+        isStyleLoadingRef.current = false;
+        if (appliedStyleUrlRef.current === targetStyle) {
+          appliedStyleUrlRef.current = previousStyle;
+        }
+      }
+    };
+  }, [dormant, isDark, loadStatus, network]);
 
   // React to high contrast changes without style reload
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
 
     if (map.getLayer("transit-routes-casing")) {
       setTransitPaintProperty(map, "transit-routes-casing", "line-opacity", highContrast ? 1.0 : 0.85);
@@ -1610,21 +1906,12 @@ export function GeographicNetworkMap({
         highContrast ? "#ffffff" : ["coalesce", ["get", "coreColor"], "#ffffff"],
       );
     }
-  }, [highContrast, loadStatus]);
-
-  // High contrast and mobile performance mode restyle the train glyph
-  // (train-markers.css) without a style reload; redraw its images.
-  useEffect(() => {
-    const map = mapRef.current;
-    const activeCatalog = catalogRef.current;
-    if (!map || loadStatus !== "ready" || !activeCatalog || isStyleLoadingRef.current) return;
-    registerTrainMarkerImages(map, [...new Set(getLinkFeatures(activeCatalog).map((link) => link.properties.lineId))]);
-  }, [highContrast, loadStatus, mobilePerformanceMode]);
+  }, [dormant, highContrast, loadStatus]);
 
   // React to station selection changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
 
     updateGeographicStationSelection(map, selectedStationId ?? null);
     const hovered = mapListenersRef.current?.hoveredStation() ?? { stationId: null, nameDrawn: true };
@@ -1645,12 +1932,12 @@ export function GeographicNetworkMap({
       }
     }
     lastSelectedStationIdRef.current = selectedStationId ?? null;
-  }, [selectedStationId, loadStatus, selectionFlight]);
+  }, [dormant, selectedStationId, loadStatus, selectionFlight]);
 
   // The selected alert's card glows on this map's flash clock (app/selection-intro-sync.ts),
   // as on the System Maps: the active map says a flash is coming before the card checks,
   // then reports when it starts (now, or when its camera lands).
-  const announcesIntro = Boolean(selection && !inheritsSelection && isMapActive && loadStatus === "ready" && !reducedMotion && !mobilePerformanceMode);
+  const announcesIntro = Boolean(!dormant && selection && !inheritsSelection && isMapActive && loadStatus === "ready" && !reducedMotion && !mobilePerformanceMode);
   const announcedKind = selection?.kind;
   const announcedId = selection?.id;
   useLayoutEffect(() => {
@@ -1663,7 +1950,7 @@ export function GeographicNetworkMap({
   // React to impact selection changes (focus camera on affected corridor/station and drive attention controller)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
 
     updateGeographicImpactSelection(map, selection ?? null, resolvedPlannedClosures);
 
@@ -1704,6 +1991,7 @@ export function GeographicNetworkMap({
       staticFallback: Boolean(reducedMotion || mobilePerformanceMode || isDocHidden),
     });
   }, [
+    dormant,
     selection,
     selectionAttentionGeneration,
     selectionIntroKey,
@@ -1720,7 +2008,7 @@ export function GeographicNetworkMap({
   // A phone frames an alert above its inspector, in place of the flight above:
   // two in a row would stop one another and show as a jolt.
   useEffect(() => {
-    if (typeof window === "undefined" || window.innerWidth >= 768 || !selection) return;
+    if (dormant || typeof window === "undefined" || window.innerWidth >= 768 || !selection) return;
     const map = mapRef.current;
     if (!map || loadStatus !== "ready") return;
     if (!phoneImpactSelectionFrame(containerRef.current, selection, overlayDataRef.current)) return;
@@ -1737,7 +2025,7 @@ export function GeographicNetworkMap({
     };
     if (inPlace) start();
     else selectionFlight.start("rail", map, start);
-  }, [layoutResetSignal, loadStatus, reducedMotion, selection, selectionFlight]);
+  }, [dormant, layoutResetSignal, loadStatus, reducedMotion, selection, selectionFlight]);
 
   // An inherited selection is also framed as soon as the map exists, so it
   // loads those tiles and not the whole network's first. The effects above
@@ -1746,7 +2034,7 @@ export function GeographicNetworkMap({
     const map = mapRef.current;
     const container = containerRef.current;
     const loadingCatalog = catalogRef.current;
-    if (!inheritsSelection || !createdMaps || !map || !container || loadStatus !== "loading") return;
+    if (dormant || !inheritsSelection || !createdMaps || !map || !container || loadStatus !== "loading") return;
     if (!catalog || loadingCatalog?.network !== network) return;
     const surface = surfaceSelectionRef.current;
     const stationCoords = selectedStationId ? getStationCoordinates(loadingCatalog, selectedStationId) : null;
@@ -1761,14 +2049,14 @@ export function GeographicNetworkMap({
           : commutePathPreview ? commutePreviewFrame(container, commutePathPreview, loadingCatalog) : null;
     if (frame && frame !== "loading") applyGeographicFrame(map, container, frame, true);
   }, [
-    busCatalog, busStops, catalog, commutePathPreview, createdMaps, goBusCatalog, goBusStops, inheritsSelection, loadStatus,
+    busCatalog, busStops, catalog, commutePathPreview, createdMaps, dormant, goBusCatalog, goBusStops, inheritsSelection, loadStatus,
     network, nightCatalog, nightStops, overlayData, partCatalogsReady, resolvedPlannedClosures, selectedStationId, selection,
     streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
   // Invisibility fallback handler
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (dormant || typeof document === "undefined") return;
     const handleVisibilityChange = () => {
       if (!selectionRef.current) return;
       const isDocHidden = document.visibilityState === "hidden";
@@ -1782,12 +2070,12 @@ export function GeographicNetworkMap({
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [reducedMotion, mobilePerformanceMode, selectionAttentionGeneration, selectionAttention]);
+  }, [dormant, reducedMotion, mobilePerformanceMode, selectionAttentionGeneration, selectionAttention]);
 
   useEffect(() => {
     setGeographicProjectedImpactAnchorResolver((key) => {
       const map = mapRef.current;
-      if (!map || loadStatusRef.current !== "ready") return null;
+      if (dormantRef.current || !map || loadStatusRef.current !== "ready") return null;
       const separator = key.indexOf(":");
       if (separator < 0) return null;
       const targetType = key.slice(0, separator);
@@ -1838,7 +2126,7 @@ export function GeographicNetworkMap({
   useEffect(() => {
     setGeographicProjectedSelectionBoundsResolver((key) => {
       const map = mapRef.current;
-      if (!map || loadStatusRef.current !== "ready") return null;
+      if (dormantRef.current || !map || loadStatusRef.current !== "ready") return null;
       const separator = key.indexOf(":");
       if (separator < 0) return null;
       const id = key.slice(separator + 1);
@@ -1867,7 +2155,7 @@ export function GeographicNetworkMap({
     setGeographicProjectedStationResolver((stationId) => {
       const map = mapRef.current;
       const catalog = catalogRef.current;
-      if (!map || !catalog || loadStatusRef.current !== "ready") return null;
+      if (dormantRef.current || !map || !catalog || loadStatusRef.current !== "ready") return null;
       const coordinates = getStationCoordinates(catalog, stationId);
       if (!coordinates) return null;
       const marker = map.project(coordinates);
@@ -1901,14 +2189,15 @@ export function GeographicNetworkMap({
 
   useEffect(() => {
     const stats = getGeographicMapLifecycle();
-    stats.isMoving = () => selectionFlight.pending() || (mapRef.current?.isMoving() ?? false);
+    stats.isMoving = () => !dormantRef.current && (selectionFlight.pending() || (mapRef.current?.isMoving() ?? false));
     stats.getCamera = () => {
       const map = mapRef.current;
-      if (!map) return null;
+      if (dormantRef.current || !map) return null;
       const center = map.getCenter();
       return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
     };
     stats.projectPoint = (lng, lat) => {
+      if (dormantRef.current) return null;
       const point = mapRef.current?.project([lng, lat]);
       return point ? { x: point.x, y: point.y } : null;
     };
@@ -1922,8 +2211,7 @@ export function GeographicNetworkMap({
   useEffect(() => {
     const map = mapRef.current;
     const container = containerRef.current;
-    if (!map || !container || !chooserAnchor || loadStatus !== "ready") {
-      setOverlapChooserLayout(null);
+    if (dormant || !map || !container || !chooserAnchor || loadStatus !== "ready") {
       return;
     }
 
@@ -2049,10 +2337,11 @@ export function GeographicNetworkMap({
       resizeObserver.disconnect();
       if (frameId !== null) window.cancelAnimationFrame(frameId);
     };
-  }, [loadStatus, chooserAnchor, overlapChooserFollower]);
+  }, [dormant, loadStatus, chooserAnchor, overlapChooserFollower]);
 
   // React to commute preview changes (focus camera on commute route)
   useEffect(() => {
+    if (dormant) return;
     const map = mapRef.current;
     if (!commutePathPreview) {
       // Viewing the same route again (after Back) frames it again.
@@ -2072,11 +2361,12 @@ export function GeographicNetworkMap({
     }
     lastCommutePreviewIdRef.current = commutePathPreview.id;
     if (inheritsSelectionRef.current && !settledRef.current) map.triggerRepaint();
-  }, [commutePathPreview, loadStatus, partCatalogsReady, reducedMotion]);
+  }, [commutePathPreview, dormant, loadStatus, partCatalogsReady, reducedMotion]);
 
   // A part pressed in the route banner (a new `partFocus`) is framed once its network's lines
   // are in place, as the System Map shows that part on its own map.
   useEffect(() => {
+    if (dormant) return;
     const preview = commutePathPreview;
     if (!preview?.partFocus) {
       lastCommutePartFocusRef.current = null;
@@ -2091,7 +2381,7 @@ export function GeographicNetworkMap({
     lastCommutePartFocusRef.current = key;
     const frame = commutePreviewFrame(containerRef.current, { ...preview, parts: [part] }, catalog);
     if (frame) applyGeographicFrame(map, containerRef.current, frame, Boolean(reducedMotion));
-  }, [catalog, commutePathPreview, loadStatus, reducedMotion, styleRevision]);
+  }, [catalog, commutePathPreview, dormant, loadStatus, reducedMotion, styleRevision]);
 
   // Center, as on the System Maps (usePanZoom's recenterWithFeedback): the camera
   // snaps to the fitted network and a wash in the map's colour fades off it, rather
@@ -2113,11 +2403,11 @@ export function GeographicNetworkMap({
   useEffect(() => {
     if (recenterSignal === undefined || recenterSignal === lastRecenterSignalRef.current) return;
     lastRecenterSignalRef.current = recenterSignal;
-    if (loadStatus !== "ready") return;
+    if (dormant || loadStatus !== "ready") return;
     // A camera command from the toolbar, run as the map's own button runs it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     centerOnNetwork();
-  }, [centerOnNetwork, recenterSignal, loadStatus]);
+  }, [centerOnNetwork, dormant, recenterSignal, loadStatus]);
 
   // Zoom In signal reaction
   useEffect(() => {
@@ -2125,10 +2415,10 @@ export function GeographicNetworkMap({
     lastZoomInSignalRef.current = zoomInSignal;
 
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
     cameraAdjustedByUserRef.current = true;
     map.zoomIn({ animate: !reducedMotion });
-  }, [zoomInSignal, loadStatus, reducedMotion]);
+  }, [dormant, zoomInSignal, loadStatus, reducedMotion]);
 
   // Zoom Out signal reaction
   useEffect(() => {
@@ -2136,16 +2426,16 @@ export function GeographicNetworkMap({
     lastZoomOutSignalRef.current = zoomOutSignal;
 
     const map = mapRef.current;
-    if (!map || loadStatus !== "ready") return;
+    if (dormant || !map || loadStatus !== "ready") return;
     cameraAdjustedByUserRef.current = true;
     map.zoomOut({ animate: !reducedMotion });
-  }, [zoomOutSignal, loadStatus, reducedMotion]);
+  }, [dormant, zoomOutSignal, loadStatus, reducedMotion]);
 
   // Container ResizeObserver: coalesced to at most one animation frame
   // Calls map.resize only when container dimensions actually change
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || loadStatus !== "ready") return;
+    if (dormant || !container || loadStatus !== "ready") return;
 
     let lastWidth = container.clientWidth;
     let lastHeight = container.clientHeight;
@@ -2181,13 +2471,13 @@ export function GeographicNetworkMap({
       }
       observer.disconnect();
     };
-  }, [loadStatus]);
+  }, [dormant, loadStatus]);
 
   // The top toolbar keeps clear of the right-hand buttons as the System Map's
   // does (captions drop, then a second row), now that the TTC Map View adds a
   // Bus Routes switch there (S5).
   const controlRailRef = useRef<HTMLDivElement | null>(null);
-  const placesControlRail = !viewHandoff;
+  const placesControlRail = !dormant && !viewHandoff;
   useLayoutEffect(() => (
     placesControlRail ? observeDesktopControlRail(controlRailRef.current) : undefined
   ), [placesControlRail]);
@@ -2206,7 +2496,7 @@ export function GeographicNetworkMap({
   // animate in. A map that fails to load shows the deck at once; so does
   // reduced motion (the app setting here, the system setting in map-controls.css).
   // A map prepared behind the System Map waits the same way until it shows.
-  const layerDeckHeld = viewHandoff === "entering";
+  const layerDeckHeld = dormant || viewHandoff === "entering";
   const layerDeckWaiting = !reducedMotion && (loadStatus === "loading" || layerDeckHeld);
   useLayoutEffect(() => {
     const deck = layerDeckRef.current;
@@ -2230,21 +2520,23 @@ export function GeographicNetworkMap({
     return () => animations.forEach((animation) => animation.cancel());
   }, [mapReady, network, reducedMotion, layerDeckHeld]);
 
-  // The first complete view after each load, for a view switch to reveal: a
-  // frame drawn with every tile and source loaded, including the transit
-  // layers' first data (not waiting out the labels' fade-in, as idle would),
-  // or at most GEOGRAPHIC_SETTLE_MAX_MS after loading. A failed load settles
-  // at once, so its error card shows. An inherited surface selection is framed
-  // first, once its files are in.
+  // The first complete view after each load or keep-alive wake-up, for a view
+  // switch to reveal: a frame drawn with every tile and source loaded,
+  // including the transit layers' first data (not waiting out the labels'
+  // fade-in, as idle would), or at most GEOGRAPHIC_SETTLE_MAX_MS after loading.
+  // A failed load settles at once, so its error card shows. An inherited
+  // selection is framed first, once its files are in.
   const onSettledRef = useRef(onSettled);
   useLayoutEffect(() => { onSettledRef.current = onSettled; }, [onSettled]);
   useEffect(() => {
+    if (dormant) return;
     if (loadStatus === "error") {
       onSettledRef.current?.();
       return;
     }
     const map = mapRef.current;
     if (loadStatus !== "ready" || !map) return;
+    if (settledRef.current && viewHandoff !== "entering") return;
     let settled = false;
     const settle = () => {
       if (settled) return;
@@ -2255,9 +2547,18 @@ export function GeographicNetworkMap({
     const awaitsFraming = () => inheritsSelectionRef.current && (
       surfaceSelectionKey(surfaceSelectionRef.current) !== lastFramedSurfaceSelectionRef.current
       || Boolean(commutePathPreviewRef.current && lastCommutePreviewIdRef.current !== commutePathPreviewRef.current.id)
+      || Boolean(selectedStationIdRef.current && lastSelectedStationIdRef.current !== selectedStationIdRef.current)
+      || Boolean(selectionRef.current && lastSelectionRef.current !== `${selectionRef.current.kind}:${selectionRef.current.id}:${selectionAttentionGenerationRef.current}`)
     );
     const settleIfDrawn = () => {
-      if (map.loaded() && !awaitsFraming()) settle();
+      if (
+        !isStyleLoadingRef.current
+        && appliedCatalogRef.current?.network === networkRef.current
+        && map.loaded()
+        && !awaitsFraming()
+      ) {
+        settle();
+      }
     };
     const timer = window.setTimeout(
       settle, inheritsSelectionRef.current ? GEOGRAPHIC_SETTLE_IN_PLACE_MAX_MS : GEOGRAPHIC_SETTLE_MAX_MS,
@@ -2268,7 +2569,7 @@ export function GeographicNetworkMap({
       window.clearTimeout(timer);
       map.off("render", settleIfDrawn);
     };
-  }, [loadStatus]);
+  }, [dormant, loadStatus, viewHandoff, styleRevision]);
 
   // The inverse, as the rider leaves the Map View for the System Map, or
   // switches network: the switches fade out right to left, then the deck
@@ -2354,14 +2655,16 @@ export function GeographicNetworkMap({
   };
   const layersCustomized = mapLayersDifferFromDefaults(mapLayerSwitchRows(network, "sheet", layerSwitchState, layerSwitchHandlers));
   useEffect(() => {
+    if (dormant) return;
     onLayersCustomizedChange?.(layersCustomized);
-  }, [layersCustomized, onLayersCustomizedChange]);
+  }, [dormant, layersCustomized, onLayersCustomizedChange]);
 
   return (
     <div
       className="geographic-network-map w-full h-full relative overflow-hidden"
       data-status={loadStatus}
       data-network={network}
+      data-dormant={dormant ? "true" : undefined}
       data-high-contrast={highContrast ? "true" : undefined}
       data-buses={busesShown ? "on" : undefined}
       data-go-buses={goBusesShown ? "on" : undefined}
@@ -2373,19 +2676,19 @@ export function GeographicNetworkMap({
         role="region"
         aria-label={network === "regional" ? "Regional Rail Geographic Map" : "TTC Geographic Map"}
       />
-      {centerFeedbackKey > 0 ? (
+      {!dormant && centerFeedbackKey > 0 ? (
         <div key={centerFeedbackKey} aria-hidden="true" className="map-center-feedback" data-map-center-feedback="geographic" />
       ) : null}
 
-      {overlapChooser && overlapChooserLayout ? (
+      {!dormant && overlapChooser && activeChooserLayout ? (
         <MapOverlapChooser
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
           markerId={overlapChooser.markerId}
           label={overlapChooser.label}
           impacts={overlapChooser.impacts}
-          layout={overlapChooserLayout.layout}
+          layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
-          followAnchor={overlapChooserLayout.followAnchor}
+          followAnchor={activeChooserLayout.followAnchor}
           onSelectImpact={(nextSelection) => onSelectImpact?.(nextSelection)}
           onHoverImpact={setHoveredOverlapImpact}
           onFilterChange={setOverlapChooserFilter}
@@ -2396,11 +2699,11 @@ export function GeographicNetworkMap({
           }}
           reducedMotion={reducedMotion}
           viewportOrientation="standard"
-          viewportSize={overlapChooserLayout.viewportSize}
+          viewportSize={activeChooserLayout.viewportSize}
         />
       ) : null}
 
-      {streetcarCard?.kind === "routes" && !overlapChooser && overlapChooserLayout
+      {streetcarCard?.kind === "routes" && !overlapChooser && activeChooserLayout
         && (streetcarCard.mode === "go-bus" ? goBusCatalog : streetcarCard.mode === "night" ? nightCatalog
           : streetcarCard.mode === "bus" ? busCatalog : streetcarCatalog) ? (
         <GeographicStreetcarCard
@@ -2423,10 +2726,10 @@ export function GeographicNetworkMap({
             : streetcarCard.mode === "night" ? nightCatalog!
               : streetcarCard.mode === "bus" ? busCatalog! : streetcarCatalog!).source)}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
-          layout={overlapChooserLayout.layout}
+          layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
-          followAnchor={overlapChooserLayout.followAnchor}
-          viewportSize={overlapChooserLayout.viewportSize}
+          followAnchor={activeChooserLayout.followAnchor}
+          viewportSize={activeChooserLayout.viewportSize}
           reducedMotion={reducedMotion}
           onClose={(restoreFocus) => {
             setStreetcarCard(null);
@@ -2435,7 +2738,7 @@ export function GeographicNetworkMap({
         />
       ) : null}
 
-      {streetcarVehicleCard && !overlapChooser && overlapChooserLayout ? (
+      {streetcarVehicleCard && !overlapChooser && activeChooserLayout ? (
         <GeographicStreetcarVehicleCard
           key={streetcarCard?.kind === "vehicle" ? streetcarCard.key : undefined}
           onOpenRoute={onOpenSurfaceRoute ? (route) => openCardRoute(route, "streetcar") : undefined}
@@ -2449,10 +2752,10 @@ export function GeographicNetworkMap({
             onSelectSurfaceStop(stopCode);
           } : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
-          layout={overlapChooserLayout.layout}
+          layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
-          followAnchor={overlapChooserLayout.followAnchor}
-          viewportSize={overlapChooserLayout.viewportSize}
+          followAnchor={activeChooserLayout.followAnchor}
+          viewportSize={activeChooserLayout.viewportSize}
           reducedMotion={reducedMotion}
           onClose={(restoreFocus) => {
             setStreetcarCard(null);
@@ -2461,7 +2764,7 @@ export function GeographicNetworkMap({
         />
       ) : null}
 
-      {busVehicleCard && !overlapChooser && overlapChooserLayout ? (
+      {busVehicleCard && !overlapChooser && activeChooserLayout ? (
         <GeographicStreetcarVehicleCard
           key={streetcarCard?.kind === "bus-vehicle" ? streetcarCard.key : undefined}
           onOpenRoute={onOpenSurfaceRoute ? (route) => openCardRoute(route, "bus") : undefined}
@@ -2477,10 +2780,10 @@ export function GeographicNetworkMap({
             onSelectSurfaceStop(stopCode);
           } : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
-          layout={overlapChooserLayout.layout}
+          layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
-          followAnchor={overlapChooserLayout.followAnchor}
-          viewportSize={overlapChooserLayout.viewportSize}
+          followAnchor={activeChooserLayout.followAnchor}
+          viewportSize={activeChooserLayout.viewportSize}
           reducedMotion={reducedMotion}
           onClose={(restoreFocus) => {
             setStreetcarCard(null);
@@ -2489,7 +2792,7 @@ export function GeographicNetworkMap({
         />
       ) : null}
 
-      {goBusVehicleCard && !overlapChooser && overlapChooserLayout ? (
+      {goBusVehicleCard && !overlapChooser && activeChooserLayout ? (
         <GeographicStreetcarVehicleCard
           key={streetcarCard?.kind === "go-bus-vehicle" ? streetcarCard.key : undefined}
           onOpenRoute={onOpenSurfaceRoute ? (route) => openCardRoute(route, "go-bus") : undefined}
@@ -2506,10 +2809,10 @@ export function GeographicNetworkMap({
             onSelectSurfaceStop(stopCode);
           } : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
-          layout={overlapChooserLayout.layout}
+          layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
-          followAnchor={overlapChooserLayout.followAnchor}
-          viewportSize={overlapChooserLayout.viewportSize}
+          followAnchor={activeChooserLayout.followAnchor}
+          viewportSize={activeChooserLayout.viewportSize}
           reducedMotion={reducedMotion}
           onClose={(restoreFocus) => {
             setStreetcarCard(null);
@@ -2519,6 +2822,7 @@ export function GeographicNetworkMap({
       ) : null}
 
       {/* Desktop Top center map controls */}
+      {!dormant ? (
       <div
         ref={controlRailRef}
         className="map-control-rail desktop-map-control-rail absolute top-14 sm:top-5 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center justify-center gap-1 sm:gap-2 pointer-events-auto"
@@ -2605,6 +2909,8 @@ export function GeographicNetworkMap({
               view={mapView ?? "geographic"}
               onChange={handleMapViewChange}
               onTransitionStart={handleMapViewTransitionStart}
+              network={network}
+              isDark={isDark}
             />
           </div>
         )}
@@ -2623,9 +2929,10 @@ export function GeographicNetworkMap({
           />
         )}
       </div>
+      ) : null}
 
 
-      {surfaceStretchKeyValue ? (
+      {!dormant && surfaceStretchKeyValue ? (
         <div className="geographic-stretch-caption" role="note" data-surface-stretch={surfaceStretchKeyValue}>
           <span className="geographic-stretch-caption__key" aria-hidden="true">
             <span className="geographic-stretch-caption__stop" />
@@ -2639,7 +2946,7 @@ export function GeographicNetworkMap({
         </div>
       ) : null}
 
-      {layersSheetOpen && onCloseLayersSheet ? (
+      {!dormant && layersSheetOpen && onCloseLayersSheet ? (
         <MapLayersSheet
           network={network}
           state={layerSwitchState}

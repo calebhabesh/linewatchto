@@ -3836,6 +3836,8 @@ export function LineWatchShell({
             <MapViewSelector
               view={mapViewPreference}
               onChange={setMapViewPreference}
+              network={selectedNetwork}
+              isDark={isDark}
               compactVertical
               className="mobile-map-view-toggle"
             />

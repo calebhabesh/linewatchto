@@ -53,11 +53,20 @@ const LAYOUT_RESET_DELAY_MS = 320;
 
 export type DesktopMapInsets = { top: number; bottom: number };
 
+function activeDesktopControlRail(root: ParentNode | null | undefined): HTMLElement | null {
+  if (!root) return null;
+  const candidates = [...root.querySelectorAll<HTMLElement>(".desktop-map-control-rail")];
+  return candidates.find((candidate) => (
+    !candidate.closest('[data-map-view-parked="true"]')
+    && window.getComputedStyle(candidate).display !== "none"
+  )) ?? candidates[0] ?? null;
+}
+
 function initialDesktopMapInsets(): DesktopMapInsets {
   if (typeof window === "undefined" || window.innerWidth < 768) return { top: 0, bottom: 0 };
   const insets = measureDesktopMapInsets(
     document.querySelector<HTMLElement>(".network-map-transition-surface"),
-    document.querySelector<HTMLElement>(".desktop-map-control-rail"),
+    activeDesktopControlRail(document),
   );
   return { top: insets.top || DESKTOP_TOP_INSET_FALLBACK, bottom: insets.bottom };
 }
@@ -88,7 +97,7 @@ export function useDesktopMapInsets(
     const measure = () => {
       const rail = railRef.current?.isConnected
         ? railRef.current
-        : viewport.closest(".linewatch-shell")?.querySelector<HTMLElement>(".desktop-map-control-rail") ?? null;
+        : activeDesktopControlRail(viewport.closest(".linewatch-shell"));
       if (rail !== observedRail) {
         if (observedRail) observer.unobserve(observedRail);
         placementObserver.disconnect();

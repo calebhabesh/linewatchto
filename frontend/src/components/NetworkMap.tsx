@@ -15,14 +15,14 @@ import { NetworkMapLegend, type NetworkMapLegendProps } from "./NetworkMapLegend
 import { CommutePathPreviewChip, PastNoticeChip } from "./CommuteRouteLabel";
 import { SharedMapControlRailProvider } from "./SharedMapControlRail";
 import { useAdvancedTrainMarkers } from "../hooks/useAdvancedTrainMarkers";
-import { PreloadableGeographicMap } from "./geographic-map-loader";
+import { PreloadableGeographicMap, prewarmGeographicMapEngine } from "./geographic-map-loader";
 import type { MapViewPreference } from "../app/visual-preferences";
 
 const EMPTY_MARKERS: NonNullable<RegisteredSystemMapProps["estimatedTrainMarkers"]> = [];
 
 export async function prepareNetworkMap(network: NetworkId, view: "diagram" | "geographic", theme: RasterMapTheme, density: RasterMapDensity) {
   if (view === "geographic") {
-    await Promise.all([PreloadableGeographicMap.preload(), loadGeographicCatalog(network)]);
+    await Promise.all([prewarmGeographicMapEngine(), loadGeographicCatalog(network)]);
     return;
   }
   const mapId = NETWORK_MAPS[network];
@@ -43,10 +43,10 @@ type SystemMapShellProps = RegisteredSystemMapProps;
  * is shown.
  */
 const FrozenWhileHidden = memo(
-  function FrozenWhileHidden({ children }: { hidden: boolean; children: ReactNode }) {
+  function FrozenWhileHidden({ children }: { hidden: boolean; state?: string; children: ReactNode }) {
     return children;
   },
-  (previous, next) => previous.hidden && next.hidden,
+  (previous, next) => previous.hidden && next.hidden && previous.state === next.state,
 );
 /**
  * A switch between the System Map and the Map View (the toggle, or a stop or
@@ -150,6 +150,9 @@ export function NetworkMap({
   const [handoff, setHandoff] = useState<MapViewHandoff | null>(null);
   // A map has drawn: before that (a stored view applied just after load) there is nothing to hold on screen.
   const [drawn, setDrawn] = useState(false);
+  // Keep-alive status of the mounted Map View: only a map that reached "ready"
+  // stays parked after leaving it; failed or cancelled loads unmount cleanly.
+  const [geographicStatus, setGeographicStatus] = useState<"unmounted" | "loading" | "ready" | "error">("unmounted");
   if (shown.view !== view || shown.focusKey !== focusKey) {
     const switched = shown.view !== view;
     setShown({ view, focusKey, inherited: switched && drawn && focusKey !== null && shown.focusKey === focusKey });
@@ -161,6 +164,9 @@ export function NetworkMap({
     setDrawn(true);
     onMapReady?.();
   }, [onMapReady]);
+  const handleGeographicStatusChange = useCallback((status: "loading" | "ready" | "error") => {
+    setGeographicStatus(status);
+  }, []);
   const reducedMotion = Boolean(props.reducedMotion);
   const revealIncomingView = useCallback(() => {
     setHandoff(current => !current || current.revealed ? current : { ...current, revealed: true });
@@ -218,20 +224,44 @@ export function NetworkMap({
 
   const roleOf = (layerView: MapViewPreference) =>
     !handoff ? undefined : layerView === handoff.from ? "leaving" as const : handoff.revealed ? undefined : "entering" as const;
-  const layerAttributes = (layerView: MapViewPreference) => {
-    const role = roleOf(layerView);
+  const diagramRole = roleOf("diagram");
+  const geographicRole = roleOf("geographic");
+  const geographicActive = view === "geographic" || handoff?.from === "geographic";
+  const isGeographicParked = !geographicActive && geographicStatus === "ready";
+  const geographicMounted = geographicActive || isGeographicParked;
+  if (!geographicMounted && geographicStatus !== "unmounted") {
+    setGeographicStatus("unmounted");
+  }
+
+  // Mobile memory safety: release a parked WebGL2 Map View when the tab is
+  // backgrounded so iOS Safari memory stays bounded.
+  useEffect(() => {
+    if (!props.mobilePerformanceMode || !isGeographicParked) return;
+    const releaseIfHidden = () => {
+      if (document.visibilityState === "hidden") {
+        setGeographicStatus("unmounted");
+      }
+    };
+    if (document.visibilityState === "hidden") {
+      releaseIfHidden();
+      return;
+    }
+    document.addEventListener("visibilitychange", releaseIfHidden);
+    return () => document.removeEventListener("visibilitychange", releaseIfHidden);
+  }, [props.mobilePerformanceMode, isGeographicParked]);
+
+  const layerAttributes = (layerView: MapViewPreference, parked = false) => {
+    const role = parked ? undefined : roleOf(layerView);
     return {
       className: "map-view-layer",
       "data-map-view-layer": layerView,
       "data-map-view-handoff": role,
-      "data-map-view-fading": handoff?.revealed ? "true" : undefined,
-      "aria-hidden": role ? true : undefined,
-      inert: Boolean(role),
+      "data-map-view-parked": parked ? "true" : undefined,
+      "data-map-view-fading": !parked && handoff?.revealed ? "true" : undefined,
+      "aria-hidden": parked || role ? true : undefined,
+      inert: parked || Boolean(role),
     };
   };
-  const diagramRole = roleOf("diagram");
-  const geographicRole = roleOf("geographic");
-  const geographicShown = view === "geographic" || handoff?.from === "geographic";
   // The System Map's toolbar sits outside its layer (SharedMapControlRailProvider):
   // it stays while that map is on screen, and hands over when the other view shows.
   const diagramRail = diagramRole === "entering" || (diagramRole === "leaving" && handoff?.revealed)
@@ -249,9 +279,12 @@ export function NetworkMap({
           </FrozenWhileHidden>
         </div>
       ) : null}
-      {geographicShown ? (
-        <div ref={geographicLayerRef} {...layerAttributes("geographic")}>
-          <FrozenWhileHidden hidden={geographicRole === "leaving"}>
+      {geographicMounted ? (
+        <div ref={geographicLayerRef} {...layerAttributes("geographic", isGeographicParked)}>
+          <FrozenWhileHidden
+            hidden={geographicRole === "leaving" || isGeographicParked}
+            state={isGeographicParked ? "parked" : geographicRole ?? "active"}
+          >
             <PreloadableGeographicMap
               network={network}
               networkFadeRef={geographicFadeRef}
@@ -273,11 +306,13 @@ export function NetworkMap({
               zoomOutSignal={props.zoomOutSignal}
               reducedMotion={props.reducedMotion}
               onReady={handleMapReady}
-              viewHandoff={geographicRole}
+              dormant={isGeographicParked}
+              onStatusChange={handleGeographicStatusChange}
+              viewHandoff={isGeographicParked ? undefined : geographicRole}
               inheritsSelection={inheritsSelection && view === "geographic"}
               onSettled={revealIncomingView}
               onSwitchToDiagram={() => props.onMapViewChange?.("diagram")}
-              isMapActive={isMapActive}
+              isMapActive={!isGeographicParked && isMapActive}
               onNetworkChange={props.onNetworkChange}
               mapView={geographicRole === "leaving" ? "geographic" : props.mapView}
               onMapViewChange={props.onMapViewChange}

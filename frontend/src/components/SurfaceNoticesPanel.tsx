@@ -30,6 +30,7 @@ import { RegionalTripChangesList } from "./RegionalTripChangesList";
 import { NotificationTapNotice } from "./NotificationTapNotice";
 import { DropdownMenuPortal } from "./DropdownMenuPortal";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
+import { warmGeographicViewIntent } from "./geographic-map-loader";
 import { ImpactCardMapButton } from "./ImpactCardFields";
 import { InlineCount } from "./InlineCount";
 import { NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
@@ -510,8 +511,17 @@ export function SurfaceNoticesPanel({
       : surfaceIndex ? surfaceNoticeMapTarget(notice, networkId, surfaceIndex) : null;
     // Nothing to frame (GO/UP train notices, undrawn routes): no View. It waits, disabled, while the stop index loads.
     if (!onMap && target?.kind === "none") return null;
+    const warmMap = () => {
+      if (!onMap && target) warmGeographicViewIntent({ network: networkId });
+    };
     return (
-      <div className="surface-notice-map-action" data-notice-map-action={notice.id}>
+      <div
+        className="surface-notice-map-action"
+        data-notice-map-action={notice.id}
+        onPointerEnter={warmMap}
+        onPointerDown={warmMap}
+        onFocus={warmMap}
+      >
         <ImpactCardMapButton
           title={notice.title}
           disabled={!onMap && !target}

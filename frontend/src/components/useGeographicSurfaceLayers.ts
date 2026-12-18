@@ -49,6 +49,8 @@ export type GeographicSurfaceLayerInputs = {
   busVehicleCardOpen: boolean;
   /** An inherited selection's files load with the map, so it opens framed on them. */
   inheritsSelection: boolean;
+  /** True while Map View is parked out of sight (keep-alive): skip fetches & layer mutations. */
+  dormant?: boolean;
 };
 
 /**
@@ -64,13 +66,13 @@ export type GeographicSurfaceLayerInputs = {
  * order among the map's effects. `host` must be stable: it reads refs.
  */
 export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inputs: GeographicSurfaceLayerInputs) {
-  const { loadStatus, network, styleRevision, currentZoom, streetcarRoutesShown, selection } = inputs;
+  const { loadStatus, network, styleRevision, currentZoom, streetcarRoutesShown, selection, dormant = false } = inputs;
 
   // Streetcars load only for the TTC network, after the map is usable. Later
   // installs (theme or network changes) read the cached catalog themselves.
   const [streetcarCatalog, setStreetcarCatalog] = useState(cachedStreetcarCatalog);
   useEffect(() => {
-    if (loadStatus !== "ready" || network !== "ttc") return;
+    if (dormant || loadStatus !== "ready" || network !== "ttc") return;
     let cancelled = false;
     loadStreetcarCatalog().then((loaded) => {
       if (cancelled) return;
@@ -84,7 +86,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
       // Streetcars are an optional layer; the subway map stays usable without them.
     });
     return () => { cancelled = true; };
-  }, [host, loadStatus, network, styleRevision]);
+  }, [dormant, host, loadStatus, network, styleRevision]);
 
   // TTC buses (S5): while the toggle is on, on the TTC network, the corridors
   // load once and install (again after a style change); the stop file loads
@@ -113,7 +115,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
     if (drawn === "hidden") host.redrawSurfaceSelection();
   }, [host]);
   useEffect(() => {
-    if (loadStatus !== "ready") return;
+    if (dormant || loadStatus !== "ready") return;
     syncBusLayers();
     if (!busesShown) return;
     let cancelled = false;
@@ -132,11 +134,11 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
       // Night routes are optional; the daytime layers draw without them.
     });
     return () => { cancelled = true; };
-  }, [busesShown, loadStatus, styleRevision, syncBusLayers]);
+  }, [busesShown, dormant, loadStatus, styleRevision, syncBusLayers]);
   const wantBusStops = busesShown && (currentZoom >= BUS_STOPS_LOAD_ZOOM || Boolean(selection?.stopCodes.length)
     || inputs.busVehicleCardOpen);
   useEffect(() => {
-    if (loadStatus !== "ready" || !wantBusStops) return;
+    if (dormant || loadStatus !== "ready" || !wantBusStops) return;
     let cancelled = false;
     loadBusStops().then((loaded) => {
       if (cancelled) return;
@@ -146,27 +148,27 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
       // Without the stop file the bus lines still draw.
     });
     return () => { cancelled = true; };
-  }, [loadStatus, syncBusLayers, wantBusStops]);
+  }, [dormant, loadStatus, syncBusLayers, wantBusStops]);
   // Station floor plans (S7): no switch. Once the TTC Map View nears plan
   // zoom the map is given the file's URL (MapLibre's worker fetches and
   // parses it, 91 KB gzipped), then installTransitLayers draws plans after
   // every style change or network switch.
   const stationPlansWanted = network === "ttc" && currentZoom >= STATION_PLANS_LOAD_ZOOM;
   useEffect(() => {
-    if (loadStatus !== "ready" || !stationPlansWanted) return;
+    if (dormant || loadStatus !== "ready" || !stationPlansWanted) return;
     requestStationPlans();
     void prepareStationPlanImages();
     const map = host.map();
     if (!map || host.styleLoading() || host.appliedNetwork() !== "ttc" || hasStationPlanLayers(map)) return;
     if (installStationPlanLayers(map, { dark: host.dark() })) installTransitOpacity(map);
-  }, [host, loadStatus, stationPlansWanted, styleRevision]);
+  }, [dormant, host, loadStatus, stationPlansWanted, styleRevision]);
 
   // The Streetcar Routes switch adds or removes the routes and their stops;
   // live cars and the catalog's lookups stay. A shared pole moves to the bus
   // layer's label while streetcar routes are off.
   useEffect(() => {
     const map = host.map();
-    if (!map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || host.styleLoading()) return;
+    if (dormant || !map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || host.styleLoading()) return;
     if (host.appliedNetwork() !== "ttc") return;
     if (streetcarRoutesShown === hasStreetcarLayers(map)) return;
     if (streetcarRoutesShown) {
@@ -184,7 +186,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
       removeBusStopLayers(map);
       syncBusLayers();
     }
-  }, [host, loadStatus, network, streetcarCatalog, streetcarRoutesShown, styleRevision, syncBusLayers]);
+  }, [dormant, host, loadStatus, network, streetcarCatalog, streetcarRoutesShown, styleRevision, syncBusLayers]);
 
   // GO buses (S6): while the toggle is on, on the GO/UP network, the corridors
   // and the stop file (18 KB gzipped) load once and install (again after a
@@ -211,7 +213,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
     if (drawn === "hidden") host.redrawSurfaceSelection();
   }, [host]);
   useEffect(() => {
-    if (loadStatus !== "ready") return;
+    if (dormant || loadStatus !== "ready") return;
     syncGoBuses();
     if (!goBusesShown) return;
     let cancelled = false;
@@ -224,7 +226,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
       // GO buses are an optional layer; the map stays usable without them.
     });
     return () => { cancelled = true; };
-  }, [goBusesShown, loadStatus, styleRevision, syncGoBuses]);
+  }, [dormant, goBusesShown, loadStatus, styleRevision, syncGoBuses]);
 
   // The files a selection needs, loaded even with its layer's switch off: a
   // stop the streetcar file lacks needs the bus stops, then the night-only poles.
@@ -240,7 +242,7 @@ export function useGeographicSurfaceLayers(host: GeographicSurfaceLayerHost, inp
     }).needs
     : null;
   const goStopFileNeeded = network === "regional" && Boolean(selection?.stopCodes.length);
-  const loadsSelectionFiles = loadStatus === "ready" || inputs.inheritsSelection;
+  const loadsSelectionFiles = !dormant && (loadStatus === "ready" || inputs.inheritsSelection);
   useEffect(() => {
     if (!loadsSelectionFiles) return;
     let cancelled = false;
