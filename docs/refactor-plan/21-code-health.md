@@ -1,6 +1,6 @@
 # Code health: shell, CSS and the checks around them
 
-Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H9 done; H5 and H7 in progress). Baseline measured at `f7194a3c`;
+Status: in progress 2026-12-17 (H1, H2, H3, H4, H6, H7, H9 done; H5 in progress). Baseline measured at `f7194a3c`;
 line numbers are from that commit, so find the named symbol again before editing.
 
 Two files' worth of work keep growing back after each cleanup: the dashboard
@@ -21,7 +21,7 @@ visible change. There is no line-count target.
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
 | H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65) and icon count chip done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
-| H7 | Split `GeographicNetworkMap` | H6 | H7a listener wiring done 2026-12-17 (PR #69); H7b surface layers in review |
+| H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
 | H9 | Decide what the release gate watches | owner decision | Done 2026-12-17 (PR #63) |
 
@@ -407,9 +407,40 @@ before and after.
     329–364 after. GO/UP: 509–514 and 469–475. Surface pass idle polls: TTC
     192 and 107 ms before, 206 and 207 after; GO/UP 19 and 19 before, 18
     and 13 after. There were no tile-memory warnings.
-- **Next (H7c):** selection sync: `syncSurfaceSelection`, the selection
-  attention loops (`startAttentionLoop`, the surface attention refs) and
-  framing (`frameSelection`, the `useSettledMapSelection` path).
+- **H7c, selection sync (2026-12-17):** the map's effects still decide when a
+  selection is new; what they call now lives in four modules.
+  - `createGeographicSelectionAttention`
+    ([geographic-selection-attention-loops.ts](../../frontend/src/components/geographic-selection-attention-loops.ts))
+    owns both attention clocks (the selected alert, and the selected surface
+    route or stop), their frame loops and the wait for the camera. The map
+    calls `select`, `deselect`, `refresh` and `reset`, and `landed` when the
+    camera stops. It also tells the alert's card when its glow starts.
+  - `useGeographicSelectionAttention` and `useGeographicSelectionFlight`
+    ([useGeographicSelection.ts](../../frontend/src/components/useGeographicSelection.ts))
+    tie them, and the one deferred flight, to the map's lifetime.
+  - `syncSurfaceSelectionLayers`
+    ([geographic-surface-selection-sync.ts](../../frontend/src/components/geographic-surface-selection-sync.ts))
+    draws the surface selection from the loaded files and the switches. The
+    map's `syncSurfaceSelection` only gathers those, so the H7b contract
+    (`redrawSurfaceSelection`) is unchanged.
+  - [geographic-selection-framing.ts](../../frontend/src/components/geographic-selection-framing.ts)
+    holds the frames and paddings, moved as they were.
+
+  The effects stayed where they were, in the same order.
+  `GeographicNetworkMap.tsx` went from 3,400 lines to 2,691, from 51 effects
+  to 47 and from 60 refs to 46.
+  - One fix came with it: unmounting the map now stops the alert's frame loop
+    as well as the surface one. Before, switching to the System Map with an
+    alert open left a loop asking for a frame on every display refresh.
+    `animation-budget.spec.ts` covers it, and fails on the H7b build.
+  - Measured on the production build in real Chrome (1680 × 905), TTC and
+    GO/UP: an alert's View, 10 s of its breathe, a hop to a second alert and
+    back, closing it, a station, a stop and a route, with the H7b and H7c
+    builds interleaved. At 165 Hz frame p95 was 6.1–6.2 ms for both, with no
+    tile-memory warnings. Script time stayed within run-to-run noise, for
+    example the 10 s breathe: TTC 1,541–1,687 ms before and 1,620–1,728
+    after; GO/UP 1,447–1,681 and 1,492–1,742. Only the breathe asked for
+    frames, and nothing did once the selection closed.
 
 ## Checks and releases
 
