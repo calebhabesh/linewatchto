@@ -145,8 +145,6 @@
     -webkit-overflow-scrolling: touch;
   }
 
-
-
   .mobile-bottom-nav {
     align-items: stretch;
     background: var(--mobile-chrome-background);
@@ -848,10 +846,12 @@
     font-weight: 700;
   }
 
-  .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) {
+  .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty),
+  .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
     background-color: #fef3c7;
   }
-  .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
+  .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon,
+  .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
     color: #ea580c;
   }
   .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle {
@@ -874,12 +874,6 @@
     font-weight: 700;
   }
 
-  .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
-    background-color: #fef3c7;
-  }
-  .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
-    color: #ea580c;
-  }
   .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle {
     background: rgba(245, 158, 11, 0.18);
     border: 1px solid rgba(245, 158, 11, 0.4);
@@ -910,7 +904,6 @@
     background: rgba(239, 68, 68, 0.38);
     border: 1px solid rgba(239, 68, 68, 0.9);
     color: #ffffff;
-    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.delays:not(.mobile-status-peek-count-badge--empty) {
@@ -923,20 +916,21 @@
     background: rgba(234, 179, 8, 0.38);
     border: 1px solid rgba(254, 236, 65, 0.9);
     color: #ffffff;
-    font-weight: 700;
   }
 
-  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) {
+  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty),
+  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
     background: linear-gradient(180deg, #592e10 0%, #442109 100%);
   }
-  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
+  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon,
+  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
     color: #fdba74;
   }
-  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle {
+  .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle,
+  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle {
     background: rgba(245, 158, 11, 0.38);
     border: 1px solid rgba(245, 158, 11, 0.9);
     color: #ffffff;
-    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.planned-closures:not(.mobile-status-peek-count-badge--empty) {
@@ -949,20 +943,6 @@
     background: rgba(59, 130, 246, 0.38);
     border: 1px solid rgba(59, 130, 246, 0.9);
     color: #ffffff;
-    font-weight: 700;
-  }
-
-  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
-    background: linear-gradient(180deg, #592e10 0%, #442109 100%);
-  }
-  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-badge-icon {
-    color: #fdba74;
-  }
-  .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle {
-    background: rgba(245, 158, 11, 0.38);
-    border: 1px solid rgba(245, 158, 11, 0.9);
-    color: #ffffff;
-    font-weight: 700;
   }
 
   /* Crisp bold pure white numerals in dark mode for active mobile categories */
@@ -1044,14 +1024,12 @@
   }
   .dark .mobile-status-peek-count-badge.active-alerts.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-icon {
     color: #f87171;
-    opacity: 0.75;
   }
   .dark .mobile-status-peek-count-badge.delays.mobile-status-peek-count-badge--empty {
     background: linear-gradient(180deg, #27210f 0%, #1b1609 100%);
   }
   .dark .mobile-status-peek-count-badge.delays.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-icon {
     color: #facc15;
-    opacity: 0.75;
   }
   .dark .mobile-status-peek-count-badge.reduced-speed-zones.mobile-status-peek-count-badge--empty,
   .dark .mobile-status-peek-count-badge.trip-changes.mobile-status-peek-count-badge--empty {
@@ -1060,14 +1038,12 @@
   .dark .mobile-status-peek-count-badge.reduced-speed-zones.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-icon,
   .dark .mobile-status-peek-count-badge.trip-changes.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-icon {
     color: #fb923c;
-    opacity: 0.75;
   }
   .dark .mobile-status-peek-count-badge.planned-closures.mobile-status-peek-count-badge--empty {
     background: linear-gradient(180deg, #111e30 0%, #0b1420 100%);
   }
   .dark .mobile-status-peek-count-badge.planned-closures.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-icon {
     color: #60a5fa;
-    opacity: 0.75;
   }
 
   .dark .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-label {
@@ -1667,8 +1643,6 @@
 @media (max-width: 767px) {
   .mobile-map-recenter-btn svg,
   .mobile-map-zoom-btn svg,
-
-
 
   .mobile-alert-history-shortcut svg,
   .mobile-my-stations-shortcut svg {

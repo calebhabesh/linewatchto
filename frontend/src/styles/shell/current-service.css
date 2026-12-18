@@ -80,7 +80,7 @@
 .high-contrast .current-service-good-service-icon circle { fill: #00ff66; }
 .high-contrast .current-service-good-service-icon path { stroke: #000000; }
 .current-service-clear .lucide-circle-check { color: #15803d; }
-.dark .current-service-clear .lucide-circle-check { color: #4ade80; }
+.dark .current-service-clear .lucide-circle-check,
 .high-contrast .current-service-clear .lucide-circle-check { color: #4ade80; }
 .current-service button { cursor: pointer; text-align: left; }
 .current-service button:not(.current-service-handle):hover { background: var(--surface-hover, rgba(128, 128, 128, .1)); }
@@ -240,7 +240,6 @@
   background: var(--surface-card-opaque);
   -webkit-mask-image: none;
   mask-image: none;
-  backdrop-filter: none;
 }
 
 /* Use the badge row's width without affecting map fitting or mobile controls. */
@@ -1877,7 +1876,6 @@
   .dark .mobile-app-search > .mobile-app-account[data-authenticated="true"] {
     background: transparent;
     border: 0;
-    box-shadow: none;
     color: #34d399;
   }
   .dark .mobile-app-search > .mobile-app-account[data-authenticated="true"] svg {

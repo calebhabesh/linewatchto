@@ -396,7 +396,6 @@
 .dark .alert-history-line-filter {
   background: #0f172a;
   border-color: transparent;
-  box-shadow: var(--mobile-card-shadow);
   color: rgb(226, 232, 240);
 }
 
@@ -409,11 +408,7 @@
 }
 
 .dark .alert-history-line-filter-trigger,
-.dark .alert-history-line-filter-trigger span {
-  color: #ffffff;
-  font-weight: 700;
-}
-
+.dark .alert-history-line-filter-trigger span,
 .high-contrast .alert-history-line-filter-trigger,
 .high-contrast .alert-history-line-filter-trigger span {
   color: #ffffff;
@@ -1085,7 +1080,6 @@
 
 .dark .alert-history-lifecycle-opened::before,
 .dark .alert-history-details ol[data-multiple="true"] li:last-child.alert-history-lifecycle-opened::before {
-  background: rgb(239, 68, 68);
   border: 2px solid rgb(245, 158, 11);
   box-shadow: 0 0 0 2px rgba(18, 21, 28, 0.94);
 }

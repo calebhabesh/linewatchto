@@ -2514,10 +2514,7 @@
   color: #f8fafc;
 }
 
-.dark .notification-tap-notice-copy p {
-  color: #94a3b8;
-}
-
+.dark .notification-tap-notice-copy p,
 .dark .notification-tap-notice-dismiss {
   color: #94a3b8;
 }

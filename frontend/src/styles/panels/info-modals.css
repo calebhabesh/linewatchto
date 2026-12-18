@@ -515,7 +515,7 @@
 
 .dark .opening-disclaimer-account-link { color: #60a5fa; }
 .dark .opening-disclaimer-account-link:hover,
-.dark .opening-disclaimer-account-link:focus-visible { color: #93c5fd; }
+.dark .opening-disclaimer-account-link:focus-visible,
 .high-contrast .opening-disclaimer-account-link { color: #93c5fd; }
 
 .opening-unofficial-notice {

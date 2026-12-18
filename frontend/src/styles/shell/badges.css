@@ -364,7 +364,6 @@ img.transit-line-badge {
 }
 .dark .mobile-status-actions button[data-count="zero"] .mobile-status-btn-text {
   color: #cbd5e1;
-  text-shadow: none;
 }
 
 .mobile-status-actions button[data-count="zero"] > svg,
@@ -500,19 +499,15 @@ img.transit-line-badge {
 
 .dark .mobile-line-status-impacts button.mobile-line-status-btn-alerts:active {
   background: #4a2020 !important;
-  transform: scale(0.98);
 }
 .dark .mobile-line-status-impacts button.mobile-line-status-btn-delays:active {
   background: #474410;
-  transform: scale(0.98);
 }
 .dark .mobile-line-status-impacts button.mobile-line-status-btn-rsz:active {
   background: #473410;
-  transform: scale(0.98);
 }
 .dark .mobile-line-status-impacts button.mobile-line-status-btn-closures:active {
   background: #1a3254;
-  transform: scale(0.98);
 }
 
 .mobile-status-actions button:active {
@@ -620,7 +615,6 @@ img.transit-line-badge {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #64748b;
-  opacity: 1;
   text-shadow: none;
 }
 

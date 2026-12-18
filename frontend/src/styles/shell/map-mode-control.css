@@ -181,10 +181,7 @@
   box-shadow: var(--mobile-card-shadow);
 }
 
-.dark .default-map-mode-options[data-network="ttc"] {
-  border-color: transparent;
-}
-
+.dark .default-map-mode-options[data-network="ttc"],
 .dark .default-map-mode-options[data-network="regional"] {
   border-color: transparent;
 }
