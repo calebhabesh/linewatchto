@@ -7,7 +7,7 @@
  *
  * The view toggles answer the press before any of that work starts: a press
  * marks the switch (`markMapViewSwitchPressed`), every toggle shows it as
- * switching from the next frame (`useMapViewSwitchState`), and the view
+ * switching from the next frame (`subscribeMapViewSwitch`, `mapViewSwitchState`), and the view
  * changes a frame later. A switch still waiting for its new view
  * `MAP_VIEW_SWITCH_WAIT_INDICATOR_MS` after the press shows a spinner on the
  * toggle; a switch to a parked view never does.
