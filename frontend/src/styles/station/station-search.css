@@ -192,7 +192,7 @@
     0 1px 2px rgba(0, 0, 0, 0.06);
   background: rgba(255, 255, 255, 0.95);
   color: rgb(71, 85, 105);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   user-select: none;
@@ -2060,7 +2060,7 @@
   align-items: center;
   gap: 3px 10px;
   color: rgb(15, 23, 42);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
 }
 

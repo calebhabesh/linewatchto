@@ -143,7 +143,7 @@
   border-radius: 999px;
   color: #08090d;
   display: inline-grid;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   height: 28px;
   justify-items: center;
@@ -156,7 +156,7 @@
 }
 
 .line-badge.small {
-  font-size: 0.72rem;
+  font-size: 12px;
   height: 24px;
   min-width: 24px;
 }
@@ -188,7 +188,7 @@ img.transit-line-badge {
 
 .status-pill {
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: 700;
   padding: 6px 9px;
   white-space: nowrap;
@@ -821,7 +821,7 @@ img.transit-line-badge {
   display: inline-flex;
   flex: 0 0 auto;
   font-feature-settings: "tnum";
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   height: 23px;

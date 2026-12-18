@@ -98,7 +98,7 @@
 }
 
 .commute-card h3 {
-  font-size: 1.03rem;
+  font-size: 18px;
   margin: 0;
 }
 
@@ -317,7 +317,7 @@
 .saved-commute-endpoint-prefix {
   color: var(--muted);
   flex-shrink: 0;
-  font-size: 0.68rem;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -326,7 +326,7 @@
 .saved-commute-endpoint-station {
   color: var(--text);
   flex: 1 1 0%;
-  font-size: 0.8rem;
+  font-size: 14px;
   font-weight: 700;
   min-width: 0;
 }
@@ -397,7 +397,7 @@
   align-items: center;
   color: var(--text);
   display: flex;
-  font-size: 0.95rem;
+  font-size: 16px;
   font-weight: 700;
   gap: 0.4rem;
   line-height: 1.25;
@@ -432,7 +432,7 @@
   align-items: center;
   color: var(--text);
   display: inline-flex;
-  font-size: 0.74rem;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   gap: 0.3rem;
@@ -471,7 +471,7 @@
 .commute-card strong {
   color: var(--text);
   display: block;
-  font-size: 0.82rem;
+  font-size: 14px;
   margin-top: 10px;
 }
 
@@ -514,7 +514,7 @@
 }
 
 .saved-commute-impact-summary-heading strong {
-  font-size: 0.98rem;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.25;
   margin-top: 0;
@@ -545,7 +545,7 @@
   display: inline-flex;
   flex: 0 0 auto;
   font-feature-settings: "tnum";
-  font-size: 0.72rem;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   height: 1.4rem;
@@ -622,7 +622,7 @@
   border-radius: 6px;
   color: var(--warning);
   display: inline-flex;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   gap: 0.35rem;
   line-height: 1;
@@ -673,7 +673,7 @@
   border-radius: 5px;
   color: var(--text);
   display: inline-flex;
-  font-size: 0.62rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.2rem;
   grid-column: 2;
@@ -736,7 +736,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.4rem;
-  font-size: 0.72rem;
+  font-size: 12px;
   color: rgb(71, 85, 105);
 }
 
@@ -797,7 +797,7 @@
   color: rgb(100, 116, 139);
   display: flex;
   flex-wrap: wrap;
-  font-size: 0.66rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.16rem 0.7rem;
   line-height: 1.3;
@@ -839,7 +839,7 @@
 }
 
 .saved-commute-impact-list strong {
-  font-size: 0.66rem;
+  font-size: 11px;
   letter-spacing: 0.04em;
   line-height: 0.875rem;
   text-transform: uppercase;
@@ -893,7 +893,7 @@
   border: none;
   display: inline-flex;
   flex-shrink: 0;
-  font-size: 0.88rem;
+  font-size: 15px;
   font-weight: 700;
   min-height: 31px;
   padding: 0.25rem 0.35rem;
@@ -908,7 +908,7 @@
   color: rgb(71, 85, 105);
   display: inline-flex;
   flex-shrink: 0;
-  font-size: 0.88rem;
+  font-size: 15px;
   gap: 0.42rem;
   justify-content: center;
   letter-spacing: 0.015em;
@@ -969,7 +969,7 @@
 
 .commute-route-actions .commute-route-map-button {
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 13px;
   font-weight: 700;
   gap: 0.35rem;
   letter-spacing: 0.02em;
@@ -1097,7 +1097,7 @@
   box-sizing: border-box;
   color: #ffffff;
   display: inline-flex;
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: 700;
   gap: 0.4rem;
   justify-content: center;
@@ -1251,7 +1251,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: 700;
   gap: 0.4rem;
   letter-spacing: 0.025em;
@@ -1694,7 +1694,7 @@
   column-gap: 0.9rem;
   display: flex;
   flex-wrap: wrap;
-  font-size: 1.06rem;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   justify-content: center;
@@ -1730,7 +1730,7 @@
 }
 
 .commute-card .saved-commute-trip-context {
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.3;
   margin: 0;
@@ -1761,7 +1761,7 @@
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   gap: 0.1rem 0.4rem;
@@ -1772,7 +1772,7 @@
 
 .saved-commute-trip-breakdown > span > span {
   color: var(--quiet);
-  font-size: 0.6rem;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   margin-right: 0.15rem;
@@ -1788,7 +1788,7 @@
   align-items: center;
   color: var(--quiet);
   display: inline-flex;
-  font-size: 0.66rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.2rem;
   letter-spacing: 0.08em;
@@ -1803,7 +1803,7 @@
   color: var(--quiet);
   display: inline-flex;
   flex-wrap: wrap;
-  font-size: 0.66rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.2rem 0.4rem;
   justify-content: center;
@@ -1848,7 +1848,7 @@
 /* Typical = Ride + Wait + Walk. */
 .saved-commute-trip-operator {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 14px;
   font-weight: 700;
   margin-right: 0.35rem;
   /* "=" and "+" draw on the maths axis, which reads as raised beside the small caps labels;
@@ -1888,7 +1888,7 @@
 
 .commute-card .saved-commute-timing-note {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: 12px;
   line-height: 1.4;
   margin: 0.2rem 0 0;
   max-width: 34rem;
@@ -2026,7 +2026,7 @@
 .commute-route-part-title {
   color: rgb(30, 41, 59);
   flex: 1 1 8rem;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2040,7 +2040,7 @@
 .commute-card .commute-route-part-transfer {
   border-inline-start: 2px dashed rgba(100, 116, 139, 0.55);
   color: rgb(51, 65, 85);
-  font-size: 0.7rem;
+  font-size: 12px;
   line-height: 1.35;
   margin: 0 0 0.15rem 0.55rem;
   padding: 0.15rem 0 0.15rem 0.6rem;
@@ -2049,7 +2049,7 @@
 .commute-route-part-transfer-note {
   color: rgb(100, 116, 139);
   display: block;
-  font-size: 0.64rem;
+  font-size: 11px;
 }
 
 .dark .commute-route-part-title,
@@ -2087,7 +2087,7 @@
   align-items: center;
   color: rgb(51, 65, 85);
   display: grid;
-  font-size: 0.75rem;
+  font-size: 13px;
   gap: 0.45rem;
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -2102,7 +2102,7 @@
   border-radius: 999px;
   color: #111315;
   display: inline-flex;
-  font-size: 0.56rem;
+  font-size: 10px;
   font-weight: 700;
   height: 16px;
   justify-content: center;
@@ -2134,7 +2134,7 @@
 
 .commute-route-stop-list strong {
   color: rgb(14, 116, 144);
-  font-size: 0.62rem;
+  font-size: 11px;
   letter-spacing: 0.06em;
   margin: 0;
   text-transform: uppercase;
@@ -2173,7 +2173,7 @@
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.2);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 15px;
   pointer-events: none;
   white-space: nowrap;
   animation: linewatch-toast-lifecycle 3000ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -2188,7 +2188,7 @@
 .saved-commute-routing-boundary-disclosure {
   color: var(--quiet);
   display: block;
-  font-size: 0.62rem;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
   margin: -0.125rem 0 -0.25rem;
@@ -2250,7 +2250,7 @@
   color: var(--quiet);
   display: flex;
   flex: 0 0 auto;
-  font-size: 0.62rem;
+  font-size: 11px;
   font-weight: 600;
   gap: 0.32rem;
   line-height: 1.4;
@@ -2268,7 +2268,7 @@
   color: #ffffff;
   border: 1px solid rgba(16, 185, 129, 0.2);
   border-radius: 8px;
-  font-size: 0.75rem;
+  font-size: 13px;
   font-weight: 700;
   padding: 0.5rem 0.85rem;
   transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -2373,7 +2373,7 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     var(--mobile-card-shadow);
-  font-size: 0.75rem;
+  font-size: 13px;
   font-weight: 700;
   padding: 0.5rem 0.85rem;
   transition: all 150ms ease-in-out;
@@ -2486,13 +2486,13 @@
   /* Up to two lines beside the icon and count (it names the direction); the count never wraps
      under the button. */
   .saved-commute-impact-summary-heading strong {
-    font-size: 0.92rem;
+    font-size: 16px;
     line-height: 1.2;
     min-width: 0;
   }
 
   .saved-commute-impact-summary-action {
-    font-size: 0.56rem;
+    font-size: 10px;
     gap: 0.12rem;
     grid-row: 1;
     min-height: 27px;
@@ -2517,7 +2517,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.72rem;
+    font-size: 12px;
     min-height: 31px;
     box-sizing: border-box;
   }
@@ -2528,7 +2528,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.72rem;
+    font-size: 12px;
     gap: 0.25rem;
     letter-spacing: 0;
     padding: 0.25rem 0.35rem;
@@ -2548,7 +2548,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.72rem;
+    font-size: 12px;
     gap: 0.25rem;
     padding: 0.25rem 0.35rem;
     min-height: 31px;
@@ -2616,7 +2616,7 @@
     .commute-route-actions .commute-route-edit-button {
       box-sizing: border-box;
       flex: 0 0 auto;
-      font-size: 0.72rem;
+      font-size: 12px;
       font-weight: 700;
       gap: 0.22rem;
       justify-content: center;
@@ -2675,18 +2675,18 @@
   }
 
   .saved-commute-impact-summary-heading strong {
-    font-size: 0.85rem;
+    font-size: 14px;
   }
 
   .saved-commute-impact-total {
-    font-size: 0.66rem;
+    font-size: 11px;
     height: 1.25rem;
     min-width: 1.25rem;
     padding-inline: 0.28rem;
   }
 
   .saved-commute-impact-summary-action {
-    font-size: 0.52rem;
+    font-size: 9px;
     gap: 0.08rem;
     min-height: 25px;
     padding: 3px 0.18rem 3px 0.5rem;

@@ -430,7 +430,7 @@ describe("mobile bottom sheet UX", () => {
 
     // Increased text size in alert containers and line status names
     assert.match(globalCss, /\.mobile-status-btn-text\s*\{[\s\S]*?font-size:\s*13px;/);
-    assert.match(globalCss, /\.mobile-line-status-copy strong\s*\{[\s\S]*?font-size:\s*15\.5px;/);
+    assert.match(globalCss, /\.mobile-line-status-copy strong\s*\{[\s\S]*?font-size:\s*16px;/);
   });
 
   it("extends contemporary tactile container styling to count badges and floating panels", () => {

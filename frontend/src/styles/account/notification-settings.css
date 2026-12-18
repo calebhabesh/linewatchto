@@ -29,7 +29,7 @@
  */
 
 .notification-settings-toggle {
-  font-size: 0.72rem;
+  font-size: 12px;
   margin: 0;
 }
 
@@ -44,7 +44,7 @@
 .notification-settings-row-main strong,
 .notification-settings-row-label strong {
   color: rgb(15, 23, 42);
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -52,7 +52,7 @@
 .notification-settings-row-main em,
 .notification-settings-row-label em {
   color: rgb(71, 85, 105);
-  font-size: 0.68rem;
+  font-size: 12px;
   font-style: normal;
   font-weight: 700;
   line-height: 1.25;
@@ -112,7 +112,7 @@
 
 .notification-settings-section-header h3 {
   color: rgb(15, 23, 42);
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0;
   margin: 0;
@@ -124,7 +124,7 @@
   border-radius: 999px;
   color: rgb(71, 85, 105);
   flex: 0 0 auto;
-  font-size: 0.62rem;
+  font-size: 11px;
   font-weight: 700;
   padding: 0.18rem 0.42rem;
   text-transform: uppercase;
@@ -220,7 +220,7 @@
 
 .notification-follow-up-title strong {
   color: rgb(15, 23, 42);
-  font-size: 0.74rem;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -228,7 +228,7 @@
   background: rgba(16, 185, 129, 0.14);
   border-radius: 999px;
   color: rgb(4, 120, 87);
-  font-size: 0.57rem;
+  font-size: 10px;
   font-style: normal;
   font-weight: 700;
   padding: 0.12rem 0.35rem;
@@ -237,7 +237,7 @@
 
 .notification-follow-up-copy small {
   color: rgb(71, 85, 105);
-  font-size: 0.67rem;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -251,7 +251,7 @@
 .notification-settings-message,
 .notification-settings-prompt span {
   color: rgb(71, 85, 105);
-  font-size: 0.7rem;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.3;
   margin: 0;
@@ -271,7 +271,7 @@
 
 .notification-settings-prompt strong {
   color: rgb(15, 23, 42);
-  font-size: 0.86rem;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -281,7 +281,7 @@
   border-radius: 999px;
   display: inline-flex;
   flex: 0 0 26px;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   height: 26px;
   justify-content: center;

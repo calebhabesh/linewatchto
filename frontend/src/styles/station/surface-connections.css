@@ -254,7 +254,7 @@
 }
 
 .surface-stop-station-link strong {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -630,7 +630,7 @@ button.surface-route-variant:hover {
 
 /* Route panel (plan 14, U5): View on Map, notices, and stops by direction. */
 .impact-card-map-btn.surface-route-map-button {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   gap: 8px;
   justify-content: flex-start;
@@ -942,7 +942,7 @@ button.surface-route-variant:hover {
 }
 
 .surface-route-stop-name {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
 }

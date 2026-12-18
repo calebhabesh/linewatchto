@@ -63,14 +63,14 @@
 
 .default-map-mode-label strong {
   color: #334155;
-  font-size: 0.875rem;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.25;
 }
 
 .default-map-mode-label small {
   color: #64748b;
-  font-size: 0.6875rem;
+  font-size: 12px;
   line-height: 1.2;
   margin-top: 1px;
   white-space: nowrap;
@@ -134,7 +134,7 @@
   border: none;
   border-radius: 5px;
   color: #64748b;
-  font-size: 0.6875rem;
+  font-size: 12px;
   font-weight: 700;
   height: 26px;
   padding: 0 9px;

@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -271,6 +271,9 @@ This changes nothing on screen, and the rest is not worth doing without it.
      - **Weights:** 400, 500, 600 and 700. Switzer has nothing heavier, so the 458
        heavier weights already drew as 700 and nothing changes on screen. "Live" stays
        at 850 because it is set in Inter. This one covers the maps too.
+     - **Text sizes:** whole pixels, and Tailwind's `text-xs` to `text-xl` are 13, 15,
+       17, 19 and 21px instead of fractions. 352 sizes changed. Sizes under 10px, fluid
+       sizes and `em` sizes stay. `98 → 56` graph, `107 → 75` authored.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.
