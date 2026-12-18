@@ -213,7 +213,9 @@ describe("network-scoped regional dashboard", () => {
     assert.match(shellSource, /onMapReady=\{handleMapReady\}/);
     // Through handleMapReady, which also starts holding the old view during a map view switch.
     assert.match(networkMapSource, /const handleMapReady = useCallback\(\(\) => \{[^}]*onMapReady\?\.\(\);/);
-    assert.match(networkMapSource, /<DiagramNetworkMaps[^>]*onMapReady=\{handleMapReady\}/);
+    // The System Map's goes through handleDiagramReady, which also keeps it parked once drawn.
+    assert.match(networkMapSource, /const handleDiagramReady = useCallback\(\(ready: NetworkId\) => \{[\s\S]*?handleMapReady\(\);\s*\}, \[handleMapReady\]\)/);
+    assert.match(networkMapSource, /<DiagramNetworkMaps[^>]*onMapReady=\{handleDiagramReady\}/);
     assert.match(networkMapSource, /onReady=\{handleMapReady\}/);
     assert.match(
       panZoomSource,
@@ -797,7 +799,7 @@ describe("network-scoped regional dashboard", () => {
     assert.match(framingSource, /SELECTION_FIT_COMFORT_RATIO = 0\.82/);
     assert.match(framingSource, /computeInsetViewportFocus\(logicalWidth, logicalHeight, insets\)/);
     assert.match(framingSource, /animateTransformTo\(\{ x: focusX - mapX \* scale, y: focusY - mapY \* scale, scale \}, fitScale, !inPlace\)/);
-    assert.match(framingSource, /if \(preserveCameraOnSelectionClear\) \{[\s\S]*?keepCameraAsAdjusted\(\);\s*return;\s*\}[\s\S]*moveToDefaultCamera\(true, false\)/);
+    assert.match(framingSource, /if \(preserveCameraOnSelectionClear \|\| viewSwitching\) \{[\s\S]*?keepCameraAsAdjusted\(\);\s*return;\s*\}[\s\S]*moveToDefaultCamera\(true, false\)/);
   });
 
   it("preserves station activation across viewport pointer capture", () => {

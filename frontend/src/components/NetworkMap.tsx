@@ -53,7 +53,9 @@ const FrozenWhileHidden = memo(
  * A switch between the System Map and the Map View (the toggle, or a stop or
  * notice opened on the Map View): the new view mounts out of sight while the
  * old one stays on screen; once the new one has drawn, they crossfade
- * (`revealed`) and the old one unmounts. A switch back during it drops the new view.
+ * (`revealed`) and the old one is parked: kept mounted out of sight
+ * (`display: none`, inert, not re-rendered), so going back needs no rebuild.
+ * Only a view that has drawn is parked. A switch back during it drops the new view.
  *
  * A selection open before the switch is inherited until it changes: the new
  * view frames it without motion while out of sight, so the maps change in
@@ -160,12 +162,14 @@ export function NetworkMap({
   // Keep-alive status of the mounted Map View: only a map that reached "ready"
   // stays parked after leaving it; failed or cancelled loads unmount cleanly.
   const [geographicStatus, setGeographicStatus] = useState<"unmounted" | "loading" | "ready" | "error">("unmounted");
+  // The System Map networks that have drawn since it mounted: with any, it stays parked while the Map View shows.
+  const [diagramReady, setDiagramReady] = useState<Partial<Record<NetworkId, true>>>({});
   if (shown.view !== view || shown.focusKey !== focusKey) {
     const switched = shown.view !== view;
     setShown({ view, focusKey, inherited: switched && drawn && focusKey !== null && shown.focusKey === focusKey });
     // Asked back to the view still on screen: the one being prepared is dropped.
     if (switched) {
-      const parked = view === "geographic" && geographicStatus === "ready";
+      const parked = view === "geographic" ? geographicStatus === "ready" : Boolean(diagramReady[network]);
       setHandoff(!drawn || handoff?.from === view ? null : { from: shown.view, to: view, revealed: false, parked });
     }
   }
@@ -174,6 +178,10 @@ export function NetworkMap({
     setDrawn(true);
     onMapReady?.();
   }, [onMapReady]);
+  const handleDiagramReady = useCallback((ready: NetworkId) => {
+    setDiagramReady(current => current[ready] ? current : { ...current, [ready]: true });
+    handleMapReady();
+  }, [handleMapReady]);
   const handleGeographicStatusChange = useCallback((status: "loading" | "ready" | "error") => {
     setGeographicStatus(status);
   }, []);
@@ -203,18 +211,27 @@ export function NetworkMap({
     if (!holdingFor) return;
     const cap = window.setTimeout(revealIncomingView, MAP_VIEW_HANDOFF_MAX_HOLD_MS);
     const layer = holdingFor === "diagram" ? diagramLayerRef.current : null;
+    // A parked System Map is ready at once, but it first lays out again and
+    // frames what it inherits (its own effects, then its resize observers
+    // within the next frame), so it is checked from the second frame.
+    let armed = false;
     const check = () => {
-      if (layer?.querySelector(diagramReadySelector(network))) revealIncomingView();
+      if (armed && layer?.querySelector(diagramReadySelector(network))) revealIncomingView();
     };
     const observer = layer ? new MutationObserver(check) : null;
     if (layer) observer?.observe(layer, {
       subtree: true, attributes: true, attributeFilter: ["data-map-ready", "data-raster-map-ready"],
     });
-    const firstCheck = layer ? window.requestAnimationFrame(check) : null;
+    let frame = layer ? window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        armed = true;
+        check();
+      });
+    }) : null;
     return () => {
       window.clearTimeout(cap);
       observer?.disconnect();
-      if (firstCheck !== null) window.cancelAnimationFrame(firstCheck);
+      if (frame !== null) window.cancelAnimationFrame(frame);
     };
   }, [holdingFor, network, revealIncomingView]);
 
@@ -243,14 +260,6 @@ export function NetworkMap({
   const fading = handoff?.revealed ? handoff : null;
   useLayoutEffect(() => {
     if (!fading) return;
-    // The toolbars swap now: a rider who switched from the keyboard keeps focus on the toggle.
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && focused.matches(".desktop-map-control-rail .map-view-toggle-btn")) {
-      const geographicLayer = geographicLayerRef.current;
-      const incoming = [...document.querySelectorAll<HTMLElement>(".desktop-map-control-rail .map-view-toggle-btn")]
-        .find(toggle => toggle !== focused && (fading.to === "geographic") === Boolean(geographicLayer?.contains(toggle)));
-      incoming?.focus({ preventScroll: true });
-    }
     const finish = () => setHandoff(current => current === fading ? null : current);
     // With reduced motion the views swap without a fade, but not in the frame the
     // held chrome is released: the System Map reframes for the toolbar's place on
@@ -261,7 +270,11 @@ export function NetworkMap({
       return () => window.cancelAnimationFrame(frame);
     }
     const frames = fading.to === "geographic" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
-    const faded = geographicLayerRef.current?.querySelectorAll(".geographic-network-map > :not(.map-control-rail)") ?? [];
+    // Leaving the Map View, the layer deck under its toolbar fades with it
+    // (motion.css keeps it shown as that toolbar swaps for the System Map's).
+    const faded = geographicLayerRef.current?.querySelectorAll(fading.to === "diagram"
+      ? ".geographic-network-map > :not(.map-control-rail), .geographic-network-map > .map-control-rail > .map-view-layers-row"
+      : ".geographic-network-map > :not(.map-control-rail)") ?? [];
     const animations = [...faded].map(element => element.animate(frames, { ...MAP_VIEW_CROSSFADE, fill: "both" }));
     // Leaving the Map View, its veil goes with it, from wherever it has reached.
     const veilElement = fading.to === "diagram" ? veilRef.current : null;
@@ -277,6 +290,8 @@ export function NetworkMap({
     !handoff ? undefined : layerView === handoff.from ? "leaving" as const : handoff.revealed ? undefined : "entering" as const;
   const diagramRole = roleOf("diagram");
   const geographicRole = roleOf("geographic");
+  const diagramActive = view === "diagram" || handoff?.from === "diagram";
+  const isDiagramParked = !diagramActive && Object.keys(diagramReady).length > 0;
   const geographicActive = view === "geographic" || handoff?.from === "geographic";
   const isGeographicParked = !geographicActive && geographicStatus === "ready";
   const geographicMounted = geographicActive || isGeographicParked;
@@ -284,13 +299,15 @@ export function NetworkMap({
     setGeographicStatus("unmounted");
   }
 
-  // Mobile memory safety: release a parked WebGL2 Map View when the tab is
-  // backgrounded so iOS Safari memory stays bounded.
+  // Mobile memory safety: release a parked WebGL2 Map View, or a parked
+  // System Map and its decoded rasters, when the tab is backgrounded so iOS
+  // Safari memory stays bounded.
   useEffect(() => {
-    if (!props.mobilePerformanceMode || !isGeographicParked) return;
+    if (!props.mobilePerformanceMode || !(isGeographicParked || isDiagramParked)) return;
     const releaseIfHidden = () => {
       if (document.visibilityState === "hidden") {
-        setGeographicStatus("unmounted");
+        if (isGeographicParked) setGeographicStatus("unmounted");
+        if (isDiagramParked) setDiagramReady({});
       }
     };
     if (document.visibilityState === "hidden") {
@@ -299,7 +316,7 @@ export function NetworkMap({
     }
     document.addEventListener("visibilitychange", releaseIfHidden);
     return () => document.removeEventListener("visibilitychange", releaseIfHidden);
-  }, [props.mobilePerformanceMode, isGeographicParked]);
+  }, [props.mobilePerformanceMode, isGeographicParked, isDiagramParked]);
 
   const layerAttributes = (layerView: MapViewPreference, parked = false) => {
     const role = parked ? undefined : roleOf(layerView);
@@ -316,18 +333,23 @@ export function NetworkMap({
   };
   // The System Map's toolbar sits outside its layer (SharedMapControlRailProvider):
   // it stays while that map is on screen, and hands over when the other view shows.
-  const diagramRail = diagramRole === "entering" || (diagramRole === "leaving" && handoff?.revealed)
-    ? "hidden" as const : diagramRole === "leaving" ? "held" as const : "shown" as const;
+  // Whose toolbar is on screen: the old view's while it is held, the new one's from the crossfade.
+  const toolbarOwner = handoff ? (handoff.revealed ? handoff.to : handoff.from) : view;
+  const diagramRail = isDiagramParked ? "parked" as const
+    : diagramRole === "entering" || (diagramRole === "leaving" && handoff?.revealed)
+      ? "hidden" as const : diagramRole === "leaving" ? "held" as const : "shown" as const;
 
   return (
     <SharedMapControlRailProvider network={network} railState={diagramRail}>
-      {view === "diagram" || handoff?.from === "diagram" ? (
-        <div ref={diagramLayerRef} {...layerAttributes("diagram")}>
-          <FrozenWhileHidden hidden={diagramRole === "leaving"}>
+      <ToggleFocusHandoff owner={toolbarOwner} geographicLayerRef={geographicLayerRef} />
+      {diagramActive || isDiagramParked ? (
+        <div ref={diagramLayerRef} {...layerAttributes("diagram", isDiagramParked)}>
+          {/* Leaving and then parked, it keeps the render it left with until it is shown again. */}
+          <FrozenWhileHidden hidden={diagramRole === "leaving" || isDiagramParked}>
             <DiagramNetworkMaps network={network} preparingNetwork={preparingNetwork} warmingNetwork={warmingNetwork}
               diagramData={diagramData} diagramStations={diagramStations}
-              onMapReady={handleMapReady} onPreparedMapReady={onPreparedMapReady}
-              props={diagramRole === "leaving" ? { ...props, mapView: "diagram" } : { ...props, inheritsSelection, viewSwitching: Boolean(handoff) }} />
+              onMapReady={handleDiagramReady} onPreparedMapReady={onPreparedMapReady}
+              props={diagramRole === "leaving" || isDiagramParked ? { ...props, mapView: "diagram" } : { ...props, inheritsSelection, viewSwitching: Boolean(handoff) }} />
           </FrozenWhileHidden>
         </div>
       ) : null}
@@ -410,13 +432,68 @@ export function NetworkMap({
   );
 }
 
+const DESKTOP_VIEW_TOGGLE = ".desktop-map-control-rail .map-view-toggle-btn";
+
+/**
+ * When the toolbars swap (as the maps crossfade, or at once when a switch is
+ * turned back mid-fade), a rider who switched from the keyboard keeps focus on
+ * the view toggle, now the incoming toolbar's, ring and all. The outgoing
+ * toggle may already be gone (a parked Map View drops its toolbar), so
+ * whether a toggle had focus is kept from focus events. Rendered first, so its layout effect runs before any other
+ * in the commit: Chromium blurs a toggle turned inert or hidden at the next
+ * style update, which any later effect that reads layout forces.
+ */
+function ToggleFocusHandoff({ owner, geographicLayerRef }: {
+  owner: MapViewPreference;
+  geographicLayerRef: RefObject<HTMLDivElement | null>;
+}) {
+  const toggleFocusRef = useRef<{ visible: boolean } | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      toggleFocusRef.current = target instanceof HTMLElement && target.matches(DESKTOP_VIEW_TOGGLE)
+        ? { visible: target.matches(":focus-visible") } : null;
+    };
+    // Focus leaving for nothing is a real blur, unless the toggle went with its
+    // toolbar: Chromium fires that focusout mid-commit, before this component's
+    // layout effect has read the note, so it is cleared only once the commit is
+    // over and only for a toggle still in the page. Focus moving on is followed by focusin.
+    const onFocusOut = (event: FocusEvent) => {
+      const target = event.target;
+      if (event.relatedTarget || !(target instanceof Node)) return;
+      queueMicrotask(() => { if (target.isConnected) toggleFocusRef.current = null; });
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
+  const ownerRef = useRef(owner);
+  useLayoutEffect(() => {
+    if (ownerRef.current === owner) return;
+    ownerRef.current = owner;
+    const hadFocus = toggleFocusRef.current;
+    const active = document.activeElement;
+    // Only focus still on the outgoing toggle, or lost with it, moves.
+    if (!hadFocus || (active instanceof HTMLElement && active !== document.body && !active.matches(DESKTOP_VIEW_TOGGLE))) return;
+    const geographicLayer = geographicLayerRef.current;
+    const incoming = [...document.querySelectorAll<HTMLElement>(DESKTOP_VIEW_TOGGLE)]
+      .find(toggle => toggle !== active && (owner === "geographic") === Boolean(geographicLayer?.contains(toggle)));
+    // A programmatic focus alone may not match :focus-visible.
+    incoming?.focus({ preventScroll: true, focusVisible: hadFocus.visible } as FocusOptions);
+  }, [owner, geographicLayerRef]);
+  return null;
+}
+
 function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagramData, diagramStations, onMapReady, onPreparedMapReady, props }: {
   network: NetworkId;
   preparingNetwork?: NetworkId | null;
   warmingNetwork?: NetworkId | null;
   diagramData: Record<NetworkId, DashboardData>;
   diagramStations: Record<NetworkId, SystemMapShellProps["stations"]>;
-  onMapReady?: () => void;
+  onMapReady?: (network: NetworkId) => void;
   onPreparedMapReady?: () => void;
   props: SystemMapShellProps;
 }) {
@@ -440,7 +517,7 @@ function DiagramNetworkMaps({ network, preparingNetwork, warmingNetwork, diagram
   const readyCallbacks = useMemo(() => ({ ttc: () => markReady("ttc"), regional: () => markReady("regional") }), [markReady]);
   const isMapActive = props.isMapActive ?? props.mapChromeVisible;
   useEffect(() => {
-    if (readyNetworks[network]) onMapReady?.();
+    if (readyNetworks[network]) onMapReady?.(network);
     if (preparingNetwork && readyNetworks[preparingNetwork]) onPreparedMapReady?.();
   }, [readyNetworks, network, preparingNetwork, onMapReady, onPreparedMapReady]);
   // Each network's map from the registry; a hidden (preparing) one keeps no selection.

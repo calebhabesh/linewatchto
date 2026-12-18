@@ -18,11 +18,13 @@ const layers = (page: Page) => page.locator("[data-map-view-layer]:not([data-map
 const allLayers = (page: Page) => page.locator("[data-map-view-layer]");
 const layer = (page: Page, view: "diagram" | "geographic") => page.locator(`[data-map-view-layer=${view}]`);
 
-/** A switch has finished: the one active layer left is this view's (a ready Map View may remain parked out of sight). */
+/** A switch has finished: the one active layer left is this view's (the other may remain parked out of sight). */
 async function settled(page: Page, view: "diagram" | "geographic") {
-  await expect(layers(page)).toHaveCount(1);
-  await expect(layer(page, view)).not.toHaveAttribute("data-map-view-parked");
-  await expect(layer(page, view)).not.toHaveAttribute("data-map-view-handoff");
+  // One check, not three in turn: those passed before a switch began, or mid-crossfade.
+  await expect.poll(() => page.evaluate(() => {
+    const active = [...document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])")];
+    return active.length === 1 && !active[0].hasAttribute("data-map-view-handoff") ? active[0].getAttribute("data-map-view-layer") : null;
+  })).toBe(view);
 }
 
 /** Records, per frame, how visible each map's drawn artwork is (0 when absent, parked, held out of sight or not yet drawn). */
@@ -128,6 +130,96 @@ test.describe("System Map and Map View switch", () => {
     }))).toEqual({ constructors: 1, removals: 0 });
   });
 
+  test("the System Map is parked while the Map View shows, and comes back without a rebuild", async ({ page, isMobile }) => {
+    const stage = await page.locator("[data-network-map-layer=ttc] .map-stage").elementHandle();
+    await toggle(page).click();
+    await settled(page, "geographic");
+    await expect(layer(page, "diagram")).toHaveAttribute("data-map-view-parked", "true");
+    await expect(layer(page, "diagram")).toHaveAttribute("inert", "");
+    await expect(layer(page, "diagram")).toHaveAttribute("aria-hidden", "true");
+    await expect(layer(page, "diagram")).toBeHidden();
+    // Its toolbar is parked with it: only the Map View's shows, and it is the one desktop insets measure.
+    if (!isMobile) await expect(page.locator(".desktop-map-control-rail:visible")).toHaveCount(1);
+    await expect(page.locator("[data-map-view-parked=true] .desktop-map-control-rail")).toHaveCount(1);
+
+    await toggle(page).click();
+    await settled(page, "diagram");
+    await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+    expect(await stage!.evaluate(element => element.isConnected)).toBe(true);
+    await expect(page.locator("[data-network-map-layer=ttc] .map-stage")).toHaveCount(1);
+  });
+
+  test("a switch shows on the toggle at once, under a veil and a late spinner; a parked one shows neither", async ({ page }) => {
+    type ToggleFrame = { t: number; switching: boolean; spinner: boolean; veil: number | null };
+    const record = () => page.evaluate(() => {
+      const frames: ToggleFrame[] = [];
+      (window as unknown as { __toggleFrames: ToggleFrame[] }).__toggleFrames = frames;
+      const started = performance.now();
+      const sample = () => {
+        const veil = document.querySelector(".map-view-switch-veil");
+        frames.push({
+          t: performance.now() - started,
+          switching: document.querySelector('.map-view-toggle-btn[data-switching="true"]') !== null,
+          spinner: document.querySelector(".map-view-toggle-icon--waiting") !== null,
+          veil: veil ? Number(getComputedStyle(veil).opacity) : null,
+        });
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const frames = () => page.evaluate(() => (window as unknown as { __toggleFrames: ToggleFrame[] }).__toggleFrames.slice());
+
+    // A first open waits for the late style (beforeEach): switching from the press, a veil part of the way, then the spinner.
+    await record();
+    await toggle(page).click();
+    await settled(page, "geographic");
+    let recorded = await frames();
+    expect(recorded.slice(0, 8).some(frame => frame.switching)).toBe(true);
+    const veils = recorded.flatMap(frame => frame.veil ?? []);
+    expect(Math.max(...veils)).toBeGreaterThan(0.3);
+    expect(Math.max(...veils)).toBeLessThan(0.6);
+    expect(recorded.some(frame => frame.spinner)).toBe(true);
+    await expect(page.locator(".map-view-toggle-btn[data-switching]")).toHaveCount(0);
+    await expect(page.locator(".map-view-switch-veil")).toHaveCount(0);
+
+    // Both views are parked now: each switch shows on the toggle, without a veil or a spinner.
+    for (const view of ["diagram", "geographic"] as const) {
+      await record();
+      await toggle(page).click();
+      await settled(page, view);
+      recorded = await frames();
+      expect(recorded.some(frame => frame.switching)).toBe(true);
+      expect(recorded.filter(frame => frame.veil !== null || frame.spinner)).toEqual([]);
+    }
+  });
+
+  test("a switch from the keyboard keeps focus on the view toggle, even turned back mid-crossfade", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the desktop toolbar");
+    const focusedToggle = page.locator(".map-view-toggle-btn:visible:focus-visible");
+    await toggle(page).focus();
+    await page.keyboard.press("Enter");
+    // Held on screen while the new view loads (the late style, beforeEach), the toggle stays in use and focused.
+    await expect(page.locator('.map-view-toggle-btn[data-switching="true"]:focus-visible')).toHaveCount(1);
+    await settled(page, "geographic");
+    await expect(focusedToggle).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await settled(page, "diagram");
+    await expect(focusedToggle).toHaveCount(1);
+
+    // Turned back while the maps crossfade, the switch ends at once on the view it left.
+    await page.evaluate(() => {
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        return original.call(this, keyframes, typeof options === "object" ? { ...options, duration: 5_000 } : options);
+      };
+    });
+    await page.keyboard.press("Enter");
+    await expect(layer(page, "diagram")).toHaveAttribute("data-map-view-fading", "true");
+    await page.keyboard.press("Enter");
+    await settled(page, "diagram");
+    await expect(focusedToggle).toHaveCount(1);
+  });
+
   test("the view being prepared or replaced takes no input, and only one toolbar shows", async ({ page, isMobile }) => {
     await toggle(page).click();
     await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-handoff", "entering");
@@ -192,7 +284,7 @@ test.describe("System Map and Map View switch", () => {
   });
 
   test("switching back before the Map View has drawn keeps the same System Map", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "the desktop toolbar is out of use during a switch");
+    test.skip(!isMobile, "the desktop toolbar held during a switch keeps the view it was pressed for: only its toggle is in use, and it does not turn the switch back");
     const stage = await page.locator("[data-network-map-layer=ttc] .map-stage").elementHandle();
     await toggle(page).click();
     await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-handoff", "entering");

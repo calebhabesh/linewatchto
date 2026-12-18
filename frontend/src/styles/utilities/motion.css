@@ -80,7 +80,14 @@
 
 .map-view-layer[data-map-view-fading][data-map-view-handoff="leaving"] .geographic-network-map > .map-control-rail {
   visibility: hidden;
-  opacity: 0;
+}
+
+/* Its layer deck stays as the toolbars swap, and fades out with the maps
+   (NetworkMap's crossfade) under the System Map's toolbar. */
+@media (prefers-reduced-motion: no-preference) {
+  .linewatch-shell:not(.motion-paused) .map-view-layer[data-map-view-fading][data-map-view-handoff="leaving"] .geographic-network-map > .map-control-rail > .map-view-layers-row {
+    visibility: visible;
+  }
 }
 
 .network-map-transition-surface[data-map-surface-transition="leaving"] :is(.map-stage, .geographic-network-map > [role="region"]) {
