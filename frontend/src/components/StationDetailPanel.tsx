@@ -8,6 +8,7 @@ import type { StationPanelPosition } from "../app/station-panel-position";
 import { useStationPanelRestore } from "../hooks/useStationPanelRestore";
 import { AlertCircle, AlertTriangle, ArrowRight, BadgeInfo, Bus, ChevronDown, ConciergeBell, Construction, ExternalLink, FileText, GitMerge, Train, X } from "lucide-react";
 import Image from "next/image";
+import { CountPill } from "./CountPill";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
 import { jumpToStationImpactsSection } from "./station-impacts-jump";
@@ -1166,15 +1167,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                       <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                       <FileText size={20} className="shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                       <span className="min-w-0 truncate">Station Notices</span>
-                      <span
-                        className={`desktop-menu-count-badge ${
-                          stationNotices.length > 0 ? "desktop-menu-count-closures" : "desktop-menu-count-slate"
-                        } flex h-6 ${
-                          stationNotices.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                        } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                      >
-                        {stationNotices.length}
-                      </span>
+                      <CountPill tone={stationNotices.length > 0 ? "notice" : "neutral"} count={stationNotices.length} />
                     </div>
                     <ChevronDown
                       size={18}
@@ -1244,15 +1237,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	                <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
 	                <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" />
 	                <span className="truncate">Station Impacts</span>
-	                <span
-	                  className={`desktop-menu-count-badge ${
-	                    distinctImpacts.length > 0 ? "desktop-menu-count-rsz" : "desktop-menu-count-slate"
-	                  } flex h-6 ${
-	                    distinctImpacts.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-	                  } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-	                >
-	                  {distinctImpacts.length}
-	                </span>
+	                <CountPill tone={distinctImpacts.length > 0 ? "impact" : "neutral"} count={distinctImpacts.length} />
 	              </div>
 	              <ChevronDown
 	                size={18}
@@ -1349,15 +1334,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                   className="h-[20px] w-[20px] shrink-0"
                 />
                 <span className="min-w-0 truncate">Accessibility Outages</span>
-                <span
-                  className={`desktop-menu-count-badge ${
-                    station.access.outages.length > 0 ? "desktop-menu-count-accessibility" : "desktop-menu-count-slate"
-                  } flex h-6 ${
-                    station.access.outages.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                  } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                >
-                  {station.access.outages.length}
-                </span>
+                <CountPill tone={station.access.outages.length > 0 ? "access" : "neutral"} count={station.access.outages.length} />
               </div>
               <ChevronDown
                 size={18}

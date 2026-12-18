@@ -597,7 +597,6 @@ describe("stylesheet-graph helper", () => {
     assert.ok(files.some(f => f.endsWith("my-stations.css")), "my-stations.css must be in graph files");
     const content = readStylesheet(new URL("../src/styles/account/my-stations.css", import.meta.url));
     assert.match(content, /\.my-stations-panel/);
-    assert.match(content, /\.my-stations-count/);
     assert.match(content, /\.my-stations-body/);
     assert.match(content, /\.my-stations-controls/);
     assert.match(content, /\.my-stations-search/);
@@ -1046,7 +1045,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.status-pill/);
     assert.match(content, /\.mobile-line-status-impacts/);
     assert.match(content, /\.mobile-status-actions/);
-    assert.match(content, /\.desktop-menu-count-badge/);
+    assert.match(content, /\.count-pill/);
   });
 
   it("resolves the extracted map/map-legends.css in the application stylesheet graph", () => {

@@ -9,6 +9,7 @@ import { BACKGROUND_PREFERENCE_LABEL } from "../app/background-preference";
 import { lineWatchAppVersionLabel } from "../app/app-build";
 import type { NetworkId } from "../app/regional-data";
 import { resetLineWatchLocalAppState } from "../app/local-app-reset";
+import { CountPill } from "./CountPill";
 import { PanelIconButton } from "./PanelIconButton";
 import { LogsDropdown } from "./LogsDropdown";
 import { PushDeliveryDiagnosticsPanel } from "./PushDeliveryDiagnosticsPanel";
@@ -224,22 +225,8 @@ export function MobileMoreSheet({
                 </span>
                 {commuteClearCount + commuteAffectedCount > 0 ? (
                   <span className="flex items-center gap-1.5 shrink-0" data-testid="mobile-commute-status-badges">
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-commutes-clear flex h-6 ${
-                        commuteClearCount < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${commuteClearCount} clear commutes`}
-                    >
-                      {commuteClearCount}
-                    </span>
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-commutes-affected flex h-6 ${
-                        commuteAffectedCount < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${commuteAffectedCount} affected commutes`}
-                    >
-                      {commuteAffectedCount}
-                    </span>
+                    <CountPill tone="clear" count={commuteClearCount} label={`${commuteClearCount} clear commutes`} />
+                    <CountPill tone="affected" count={commuteAffectedCount} label={`${commuteAffectedCount} affected commutes`} />
                   </span>
                 ) : null}
               </button>
@@ -250,22 +237,8 @@ export function MobileMoreSheet({
                 </span>
                 {savedStationCount > 0 ? (
                   <span className="flex items-center gap-1.5 shrink-0" data-testid="mobile-station-status-badges">
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-stations-clear flex h-6 ${
-                        (savedStationClearCount ?? savedStationCount) < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${savedStationClearCount ?? savedStationCount} clear stations`}
-                    >
-                      {savedStationClearCount ?? savedStationCount}
-                    </span>
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-stations-affected flex h-6 ${
-                        (savedStationAffectedCount ?? 0) < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${savedStationAffectedCount ?? 0} affected stations`}
-                    >
-                      {savedStationAffectedCount ?? 0}
-                    </span>
+                    <CountPill tone="clear" count={savedStationClearCount ?? savedStationCount} label={`${savedStationClearCount ?? savedStationCount} clear stations`} />
+                    <CountPill tone="affected" count={savedStationAffectedCount ?? 0} label={`${savedStationAffectedCount ?? 0} affected stations`} />
                   </span>
                 ) : null}
               </button>
@@ -302,22 +275,8 @@ export function MobileMoreSheet({
                 </span>
                 {commuteClearCount + commuteAffectedCount > 0 ? (
                   <span className="flex items-center gap-1.5 shrink-0" data-testid="mobile-commute-status-badges">
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-commutes-clear flex h-6 ${
-                        commuteClearCount < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${commuteClearCount} clear commutes`}
-                    >
-                      {commuteClearCount}
-                    </span>
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-commutes-affected flex h-6 ${
-                        commuteAffectedCount < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${commuteAffectedCount} affected commutes`}
-                    >
-                      {commuteAffectedCount}
-                    </span>
+                    <CountPill tone="clear" count={commuteClearCount} label={`${commuteClearCount} clear commutes`} />
+                    <CountPill tone="affected" count={commuteAffectedCount} label={`${commuteAffectedCount} affected commutes`} />
                   </span>
                 ) : null}
               </button>
@@ -328,22 +287,8 @@ export function MobileMoreSheet({
                 </span>
                 {savedStationCount > 0 ? (
                   <span className="flex items-center gap-1.5 shrink-0" data-testid="mobile-station-status-badges">
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-stations-clear flex h-6 ${
-                        (savedStationClearCount ?? savedStationCount) < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${savedStationClearCount ?? savedStationCount} clear stations`}
-                    >
-                      {savedStationClearCount ?? savedStationCount}
-                    </span>
-                    <span
-                      className={`desktop-menu-count-badge desktop-menu-count-stations-affected flex h-6 ${
-                        (savedStationAffectedCount ?? 0) < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } items-center justify-center rounded-full text-[11px] font-bold`}
-                      aria-label={`${savedStationAffectedCount ?? 0} affected stations`}
-                    >
-                      {savedStationAffectedCount ?? 0}
-                    </span>
+                    <CountPill tone="clear" count={savedStationClearCount ?? savedStationCount} label={`${savedStationClearCount ?? savedStationCount} clear stations`} />
+                    <CountPill tone="affected" count={savedStationAffectedCount ?? 0} label={`${savedStationAffectedCount ?? 0} affected stations`} />
                   </span>
                 ) : null}
               </button>

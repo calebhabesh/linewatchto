@@ -48,6 +48,7 @@ import { defaultCommuteLegId } from "../app/commute-leg-status.ts";
 import { commuteAlertTarget } from "../app/commute-alert-groups.ts";
 import type { StationSummary } from "../app/station-data.ts";
 import { MOBILE_VIEWPORT_QUERY } from "../hooks/useMobilePerformanceMode";
+import { CountPill } from "./CountPill";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
 import { ToolbarSelectMenu, type ToolbarSelectOption } from "./ImpactListToolbar";
 import { PanelHeader } from "./PanelHeader";
@@ -786,24 +787,8 @@ export function SavedCommutesPanel({
         actions={
           accountState.authenticated && accountCommutes.length > 0 ? (
             <div className="flex items-center gap-1.5 shrink-0" data-testid="header-commute-status-badges">
-              <span
-                className={`desktop-menu-count-badge desktop-menu-count-commutes-clear flex h-7 ${
-                  allCommuteClearCount < 10 ? "w-7" : "min-w-[28px] px-1.5"
-                } items-center justify-center rounded-full text-sm font-bold`}
-                data-single-digit={allCommuteClearCount < 10 ? "true" : undefined}
-                aria-label={`${allCommuteClearCount} clear commutes`}
-              >
-                {allCommuteClearCount}
-              </span>
-              <span
-                className={`desktop-menu-count-badge desktop-menu-count-commutes-affected flex h-7 ${
-                  allCommuteAffectedCount < 10 ? "w-7" : "min-w-[28px] px-1.5"
-                } items-center justify-center rounded-full text-sm font-bold`}
-                data-single-digit={allCommuteAffectedCount < 10 ? "true" : undefined}
-                aria-label={`${allCommuteAffectedCount} affected commutes`}
-              >
-                {allCommuteAffectedCount}
-              </span>
+              <CountPill tone="clear" count={allCommuteClearCount} label={`${allCommuteClearCount} clear commutes`} />
+              <CountPill tone="affected" count={allCommuteAffectedCount} label={`${allCommuteAffectedCount} affected commutes`} />
             </div>
           ) : null
         }

@@ -183,7 +183,6 @@
 .panel-header-metadata .accessibility-count-badge,
 .panel-header-metadata .surface-notices-count-badge,
 .panel-header-metadata .line-impact-total-badge,
-.panel-header-metadata .my-stations-count,
 .panel-header-metadata .status-pill,
 .panel-header-metadata .panel-header-badge,
 .panel-header-metadata .surface-notices-source-tag,
@@ -200,28 +199,6 @@
   max-width: none;
   padding: 0 10px;
   white-space: nowrap;
-}
-
-.panel-header-actions .my-stations-count {
-  align-items: center;
-  border: none;
-  border-radius: 9999px;
-  box-sizing: border-box;
-  display: inline-flex;
-  font-size: 14px;
-  font-weight: 800;
-  height: 28px;
-  justify-content: center;
-  line-height: 1;
-  min-width: 28px;
-  padding: 0 6px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.panel-header-actions .my-stations-count[data-single-digit="true"] {
-  padding: 0;
-  width: 28px;
 }
 
 .panel-header-metadata .surface-notices-source-tag,
