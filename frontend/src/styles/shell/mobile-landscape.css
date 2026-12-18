@@ -215,9 +215,7 @@
 
   .dark .linewatch-shell.mobile-map-rotated .rotated-map-hud .mobile-map-controls,
   .high-contrast .linewatch-shell.mobile-map-rotated .rotated-map-hud .mobile-map-controls {
-    background: transparent;
     border-color: transparent;
-    box-shadow: none;
   }
 
   .linewatch-shell.mobile-map-rotated .rotated-map-hud .mobile-map-control-button {

@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows, timings done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75), inline count done |
+| H5 | Design tokens, then shared components | H3 | Done 2026-12-17 (H5a PR #64; H5b PR #76 and the scale PRs after it; H5c PRs #65, #72–#75 and the inline count) |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -336,10 +336,6 @@ This changes nothing on screen, and the rest is not worth doing without it.
      a phone Accessibility Outages digit moves by less than 1px in the dark theme.
      Ceilings: `3,788 → 3,769` / `1,302 → 1,296` graph; `3,840 → 3,821` /
      `1,326 → 1,320` authored; `!important` `414 → 412`.
-   - **For the scales (step 2):** the pill inherits its line height, 21px to 21.8px by
-     place, so its digit sits up to 1px higher in station headings than in
-     panel headers; and Accessibility Outages' one-digit pills are 29.75px by 28px. A fixed
-     20px line height and a 28px circle fix both, and move pixels.
    - **Buttons (H5c, 2026-12-17, zero visual change):** most of the 394 buttons have no
      near-copy, so only those that do are shared:
      - [PanelIconButton](../../frontend/src/components/PanelIconButton.tsx)
@@ -387,8 +383,23 @@ This changes nothing on screen, and the rest is not worth doing without it.
        it: a bordered 5px-radius plate, not a chip.
      - `.overlap-chooser-header-count` and `.overlap-chooser-filter-count` are the
        overlap badge's red bubble, kept as they are by owner decision.
-4. **Themes:** as each screen moves to tokens, delete the dark and high-contrast
-   rules it no longer needs.
+4. **Themes (2026-12-17, zero visual change):** every shared component above has one
+   rule set per theme in place of its copies'. On top of that, 23 dark and high-contrast
+   declarations that only repeated the light rule are gone, and the phone status badges'
+   Trip Changes rules, which repeated Reduced Speed Zones', are merged with them, as are
+   eight pairs of neighbouring rules with the same body. About 150 more repeat a value
+   but stay, because another rule could reach the same element in between.
+
+**H5 is done (2026-12-17).** The finish line, confirmed by the owner, was the near-copies of
+the count pill, button, card and row, plus the scales. Everything else is converted when its
+screen is worked on anyway. Final ceilings, graph / authored: raw colours `3,533 / 3,584`, text sizes
+`56 / 75`, paddings `217 / 234`, corner radii `29 / 32`, theme-only rules `1,283 / 1,307`,
+`!important` `412`.
+
+**Left, and why:** buttons and counts that are one of a kind (listed above); the maps' and
+transit guides' own sizes; and the count pill's inherited line height, which puts its digit up
+to 1px higher in station headings than in panel headers. A fixed 20px line and a 28px circle
+would fix that, but the owner hasn't seen it.
 
 Convert a screen when it is being worked on anyway; do not rewrite all of them
 at once. Compare TTC and GO/UP in light, dark and high contrast, at 360px and
