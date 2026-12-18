@@ -251,6 +251,128 @@ test.describe("System Map and Map View switch", () => {
     expect(Math.abs(await mapViewZoom() - zoomed)).toBeLessThan(0.01);
   });
 
+  test.describe("built ahead of its first open", () => {
+    const lifecycle = (page: Page) => page.evaluate(() => ({
+      constructors: window.__linewatchGeographicMapLifecycle?.constructors ?? 0,
+      removals: window.__linewatchGeographicMapLifecycle?.removals ?? 0,
+    }));
+    const basemapRequests = (page: Page) => {
+      const urls: string[] = [];
+      page.on("request", request => { if (request.url().startsWith("https://tiles.openfreemap.org/")) urls.push(request.url()); });
+      return urls;
+    };
+    /** Reloads as a device that has opened the Map View before. */
+    const reloadAsReturning = async (page: Page) => {
+      await page.addInitScript(() => localStorage.setItem("linewatch-map-view-opened-v1", "true"));
+      await page.reload();
+      await expect(layer(page, "diagram").locator("[data-network-map-layer=ttc]")).toHaveAttribute("data-map-ready", "true");
+    };
+
+    test("a device that has never opened it makes no basemap request until the rider goes for the toggle", async ({ page, isMobile }) => {
+      const requests = basemapRequests(page);
+      await page.reload();
+      await expect(layer(page, "diagram").locator("[data-network-map-layer=ttc]")).toHaveAttribute("data-map-ready", "true");
+      await page.waitForTimeout(2_500); // past every idle step
+      expect(requests).toEqual([]);
+      await expect(layer(page, "geographic")).toHaveCount(0);
+      if (isMobile) return;
+
+      await toggle(page).hover();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      expect(requests.length).toBeGreaterThan(0);
+      expect(await page.evaluate(() => localStorage.getItem("linewatch-map-view-opened-v1"))).toBeNull();
+      await toggle(page).click();
+      await settled(page, "geographic");
+      expect(await lifecycle(page)).toEqual({ constructors: 1, removals: 0 });
+      expect(await page.evaluate(() => localStorage.getItem("linewatch-map-view-opened-v1"))).toBe("true");
+    });
+
+    test("a device that has opened it before has it ready while idle, unseen and out of use", async ({ page, isMobile }) => {
+      if (isMobile) {
+        // Phones never build ahead: it would cost their memory and battery on every visit.
+        const requests = basemapRequests(page);
+        await reloadAsReturning(page);
+        await page.waitForTimeout(2_500);
+        await expect(layer(page, "geographic")).toHaveCount(0);
+        expect(requests).toEqual([]);
+        return;
+      }
+      await reloadAsReturning(page);
+      const prepared = layer(page, "geographic");
+      await expect(prepared).toHaveAttribute("data-map-view-parked", "building");
+      for (const [name, value] of [["inert", ""], ["aria-hidden", "true"]]) await expect(prepared).toHaveAttribute(name, value);
+      await expect(prepared).toHaveCSS("opacity", "0");
+      await expect(prepared).toHaveAttribute("data-map-view-parked", "true");
+      await expect(prepared).toBeHidden();
+      await expect(page.locator(".desktop-map-control-rail:visible")).toHaveCount(1);
+      await settled(page, "diagram");
+
+      await page.evaluate(() => {
+        const seen = window as unknown as { __spinnerSeen: boolean };
+        seen.__spinnerSeen = false;
+        new MutationObserver(() => { seen.__spinnerSeen ||= document.querySelector(".map-view-toggle-icon--waiting") !== null; })
+          .observe(document.body, { subtree: true, childList: true });
+      });
+      await toggle(page).click();
+      await settled(page, "geographic");
+      await expect(page.locator(".map-view-layers-row .map-layer-switch").first()).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __spinnerSeen: boolean }).__spinnerSeen)).toBe(false);
+      expect(await lifecycle(page)).toEqual({ constructors: 1, removals: 0 });
+    });
+
+    test("opened while it is still being built, the same map is the one shown", async ({ page, isMobile }) => {
+      test.skip(isMobile, "phones do not build ahead");
+      await toggle(page).hover();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "building");
+      await toggle(page).click();
+      await settled(page, "geographic");
+      await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready");
+      await expect(layer(page, "geographic")).not.toHaveAttribute("inert");
+      expect(await lifecycle(page)).toEqual({ constructors: 1, removals: 0 });
+    });
+
+    test("it takes up the station and network the rider chose since it was built", { tag: "@frame-timing" }, async ({ page, isMobile }) => {
+      test.skip(isMobile, "phones do not build ahead");
+      await reloadAsReturning(page);
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      await page.locator(".desktop-sidebar-container .network-btn-regional").first().click();
+      await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network", "regional");
+      await expect(page.locator(".network-map-transition-surface")).not.toHaveAttribute("data-map-surface-transition");
+      await toggle(page).click();
+      await settled(page, "geographic");
+      await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-network", "regional");
+      expect(await lifecycle(page)).toEqual({ constructors: 1, removals: 0 });
+
+      await page.goto(`${previewUrl}&network=ttc&station=finch`);
+      await expect(page.locator(".station-detail-panel")).toBeVisible();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      await toggle(page).click();
+      await settled(page, "geographic");
+      const camera = () => page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!);
+      const shown = await camera();
+      expect(shown.zoom).toBeGreaterThan(13);
+      await page.waitForTimeout(600); // a flight would be under way
+      expect(Math.abs((await camera()).lat - shown.lat)).toBeLessThan(0.0002);
+    });
+
+    test("one that fails is dropped without a word, and the rider's own open starts afresh", async ({ page, isMobile }) => {
+      test.skip(isMobile, "phones do not build ahead");
+      await page.route("https://tiles.openfreemap.org/styles/*", route => route.abort());
+      await toggle(page).hover();
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "building");
+      await expect(layer(page, "geographic")).toHaveCount(0);
+      await settled(page, "diagram");
+      await page.unroute("https://tiles.openfreemap.org/styles/*");
+      await page.route("https://tiles.openfreemap.org/styles/*", route => route.fulfill({ json: {
+        version: 8, sources: {}, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        layers: [{ id: "fixture-base", type: "background", paint: { "background-color": "#e5edf0" } }],
+      } }));
+      await toggle(page).click();
+      await settled(page, "geographic");
+      await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready");
+    });
+  });
+
   test("a switch from the keyboard keeps focus on the view toggle, even turned back mid-sweep", async ({ page, isMobile }) => {
     test.skip(isMobile, "the desktop toolbar");
     const focusedToggle = page.locator(".map-view-toggle-btn:visible:focus-visible");

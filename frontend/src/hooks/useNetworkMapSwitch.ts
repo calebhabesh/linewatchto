@@ -3,11 +3,12 @@
 import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { NetworkId } from "../app/dashboard-contract";
+import { mapViewOpenedBefore, requestMapViewBuild } from "../app/map-view-build-ahead";
 import type { RasterMapDensity, RasterMapTheme } from "../app/map-raster-manifest";
 import { startMapSurfaceTransition, type MapFadeController } from "../app/map-surface-transition";
 import type { MapViewPreference } from "../app/visual-preferences";
 import { prepareNetworkMap } from "../components/NetworkMap";
-import { warmGeographicFirstPartyAssets } from "../components/geographic-map-loader";
+import { geographicMapReadyToBuild, warmGeographicFirstPartyAssets } from "../components/geographic-map-loader";
 import { connectionAllowsBulkDownload } from "../components/map-tile-prefetch";
 import { MOBILE_PERFORMANCE_QUERY } from "./useMobilePerformanceMode";
 
@@ -125,44 +126,61 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
     };
   }, [initialMapReady, selectedNetwork, highContrast, isDark, mapView, mobilePerformanceMode]);
 
-  // First-party idle warm for Map View: once the System Map is ready and the
-  // browser is idle (with no active gesture and a non-metered connection),
-  // preload the Map View chunk, prewarm MapLibre's worker pool, and cache the
-  // active network's first-party catalogs. Zero third-party OpenFreeMap traffic.
-  // On desktop it also warms the page's first WebGL2 context in a worker.
-  // Phones (mobile performance mode) leave that to a press, focus or hover on
+  // Idle warm for the Map View: once the System Map is ready and the browser is
+  // idle (with no active gesture and a non-metered connection), preload the Map
+  // View chunk, prewarm MapLibre's worker pool, and cache the active network's
+  // first-party catalogs. Zero third-party OpenFreeMap traffic.
+  // On desktop it also warms the page's first WebGL2 context in a worker and,
+  // where this device has opened the Map View before, then asks for the map
+  // itself to be built out of sight (map-view-build-ahead.ts), in a later idle
+  // gap: that does contact OpenFreeMap, as their earlier opens did.
+  // Phones (mobile performance mode) leave both to a press, focus or hover on
   // a way into the Map View: most phone visits never open it, and a GPU
   // context on every page load costs a phone battery and memory for nothing.
   useEffect(() => {
     if (!initialMapReady || mapView !== "diagram") return;
     if (!connectionAllowsBulkDownload()) return;
     let cancelled = false;
-    let warmed = false;
     let idleCallback: number | null = null;
     let timer: number | null = null;
     const surface = networkMapSurfaceRef.current;
 
-    const runWarm = () => {
+    const steps: Array<() => unknown> = [
+      () => warmGeographicFirstPartyAssets(selectedNetwork, { webgl: !mobilePerformanceMode }),
+    ];
+    if (!mobilePerformanceMode && mapViewOpenedBefore()) {
+      steps.push(() => geographicMapReadyToBuild(selectedNetwork), requestMapViewBuild);
+    }
+    let running = false;
+
+    const busy = () => document.visibilityState === "hidden"
+      || Boolean(surface?.querySelector('[data-map-gesture-active="true"]'));
+
+    const runStep = () => {
       idleCallback = null;
       timer = null;
-      if (cancelled || warmed) return;
-      if (document.visibilityState === "hidden") return;
-      if (surface?.querySelector('[data-map-gesture-active="true"]')) return;
-      warmed = true;
-      warmGeographicFirstPartyAssets(selectedNetwork, { webgl: !mobilePerformanceMode });
+      if (cancelled || running || busy()) return;
+      const step = steps.shift();
+      if (!step) return;
+      running = true;
+      void Promise.resolve(step()).then(() => {
+        running = false;
+        schedule();
+      });
     };
 
-    const scheduleWarm = () => {
-      if (cancelled || warmed || idleCallback !== null || timer !== null) return;
-      if (surface?.querySelector('[data-map-gesture-active="true"]')) return;
+    // Each step waits for its own idle gap, and one put off by a gesture or a
+    // hidden tab is taken up again after it.
+    const schedule = () => {
+      if (cancelled || running || steps.length === 0 || idleCallback !== null || timer !== null || busy()) return;
       if (typeof window.requestIdleCallback === "function") {
-        idleCallback = window.requestIdleCallback(runWarm, { timeout: 1200 });
+        idleCallback = window.requestIdleCallback(runStep, { timeout: 1200 });
       } else {
-        timer = window.setTimeout(runWarm, 400);
+        timer = window.setTimeout(runStep, 400);
       }
     };
 
-    const gestureObserver = surface ? new MutationObserver(scheduleWarm) : null;
+    const gestureObserver = surface ? new MutationObserver(schedule) : null;
     if (gestureObserver && surface) {
       gestureObserver.observe(surface, {
         subtree: true,
@@ -170,11 +188,13 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
         attributeFilter: ["data-map-gesture-active"],
       });
     }
-    scheduleWarm();
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
 
     return () => {
       cancelled = true;
       gestureObserver?.disconnect();
+      document.removeEventListener("visibilitychange", schedule);
       if (idleCallback !== null && typeof window.cancelIdleCallback === "function") {
         window.cancelIdleCallback(idleCallback);
       }

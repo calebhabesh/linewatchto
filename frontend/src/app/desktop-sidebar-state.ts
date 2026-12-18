@@ -475,7 +475,7 @@ export function measureDesktopMapInsets(
     }
     const candidates = [...root.querySelectorAll<HTMLElement>(".desktop-map-control-rail")];
     return candidates.find((candidate) => (
-      !candidate.closest?.('[data-map-view-parked="true"]')
+      !candidate.closest?.("[data-map-view-parked]")
       && window.getComputedStyle(candidate).display !== "none"
     )) ?? candidates[0] ?? null;
   };

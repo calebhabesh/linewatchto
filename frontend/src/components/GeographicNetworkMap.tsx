@@ -251,10 +251,12 @@ export type GeographicNetworkMapProps = {
   /**
    * A System Map ⇄ Map View switch in progress (NetworkMap): "entering" while
    * this map is prepared out of sight, "leaving" while it stays on screen to be
-   * replaced. Either way its toolbar does not place itself, and an entering
-   * map's layer deck waits rolled up until it shows.
+   * replaced. "building" is the same preparation before any switch
+   * (map-view-build-ahead.ts): it is then parked, and reads no live vehicles.
+   * In each its toolbar does not place itself, and a map out of sight keeps its
+   * layer deck rolled up until it shows.
    */
-  viewHandoff?: "entering" | "leaving";
+  viewHandoff?: "building" | "entering" | "leaving";
   /**
    * The rider already had this selection on the System Map when they switched to
    * this map (NetworkMap): it is framed without motion, before the map loads
@@ -1083,7 +1085,7 @@ export function GeographicNetworkMap({
     });
   }, [activateImpactTarget, handleMapPress, selectionFlight]);
 
-  const mountedForSwitchRef = useRef(viewHandoff === "entering");
+  const mountedForSwitchRef = useRef(viewHandoff === "entering" || viewHandoff === "building");
   // Main Map lifecycle: owns creation, initial catalog acquisition, listeners, and cleanup.
   // Network switches update transit layers without recreating the base map or camera.
   useEffect(() => {
@@ -1777,12 +1779,13 @@ export function GeographicNetworkMap({
     setStreetcarCard((card) => (card?.kind === "vehicle"
       && !vehicleCardOutlives(update, card.key, findStreetcarVehicle, streetcarVehicleState) ? null : card));
   }, []);
+  const vehiclesDormant = dormant || viewHandoff === "building";
   const { positions: streetcarPositions, card: streetcarVehicleCard } = useStreetcarVehicles({
     host: surfaceLayerHost,
     loadStatus,
     styleRevision,
     network,
-    dormant,
+    dormant: vehiclesDormant,
     shown: streetcarPositionsShown,
     streetcarCatalog,
     selectedKey: streetcarCard?.kind === "vehicle" ? streetcarCard.key : null,
@@ -1803,7 +1806,7 @@ export function GeographicNetworkMap({
     loadStatus,
     styleRevision,
     network,
-    dormant,
+    dormant: vehiclesDormant,
     shown: busVehiclesShown,
     wanted: busPositionsWanted,
     busCatalog,
@@ -1827,7 +1830,7 @@ export function GeographicNetworkMap({
     loadStatus,
     styleRevision,
     network,
-    dormant,
+    dormant: vehiclesDormant,
     shown: goBusVehiclesShown,
     wanted: goBusPositionsWanted,
     goBusCatalog,
@@ -2516,7 +2519,7 @@ export function GeographicNetworkMap({
   // animate in. A map that fails to load shows the deck at once; so does
   // reduced motion (the app setting here, the system setting in map-controls.css).
   // A map prepared behind the System Map waits the same way until it shows.
-  const layerDeckHeld = dormant || viewHandoff === "entering";
+  const layerDeckHeld = dormant || viewHandoff === "entering" || viewHandoff === "building";
   const layerDeckWaiting = !reducedMotion && (loadStatus === "loading" || layerDeckHeld);
   useLayoutEffect(() => {
     const deck = layerDeckRef.current;
