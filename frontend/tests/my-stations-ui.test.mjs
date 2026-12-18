@@ -252,8 +252,8 @@ describe("My Stations UI", () => {
 
   it("fades transient station and commute save confirmations before removal", () => {
     assert.match(styles, /@keyframes linewatch-toast-lifecycle[\s\S]*100%\s*\{[^}]*opacity:\s*0;/s);
-    assert.match(styles, /\.saved-station-global-notice\s*\{[^}]*animation:\s*linewatch-toast-lifecycle 3s/s);
-    assert.match(styles, /\.commute-toast-success\s*\{[^}]*animation:\s*linewatch-toast-lifecycle 3s/s);
+    assert.match(styles, /\.saved-station-global-notice\s*\{[^}]*animation:\s*linewatch-toast-lifecycle 3000ms/s);
+    assert.match(styles, /\.commute-toast-success\s*\{[^}]*animation:\s*linewatch-toast-lifecycle 3000ms/s);
     assert.match(shell, /key=\{savedStationNoticeKey\}/);
   });
 

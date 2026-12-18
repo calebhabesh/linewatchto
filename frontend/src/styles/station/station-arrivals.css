@@ -63,7 +63,7 @@
   transform: translateX(-50%);
   width: 16px;
   height: 16px;
-  border-radius: 9999px;
+  border-radius: 999px;
   pointer-events: none;
   background-color: #ffffff;
   border: 2.5px solid #000000;

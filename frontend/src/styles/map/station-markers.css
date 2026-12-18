@@ -88,7 +88,7 @@
   /* Overlay sizes scale by the map's overlay unit (TTC 1, GO/UP 196 / 96). */
   stroke-width: calc(4px * var(--map-overlay-unit, 1));
   filter: drop-shadow(0 0 calc(6px * var(--map-overlay-unit, 1)) rgba(250, 204, 21, 0.8));
-  transition: opacity 0.2s ease, stroke-width 0.2s ease, stroke 0.2s ease;
+  transition: opacity 200ms ease, stroke-width 200ms ease, stroke 200ms ease;
 }
 
 .station-impact-ring.selected,
@@ -121,14 +121,14 @@
   stroke-width: calc(9px * var(--map-overlay-unit, 1));
   transition:
     opacity 160ms cubic-bezier(0.33, 1, 0.68, 1),
-    visibility 0s linear 160ms;
+    visibility 0ms linear 160ms;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .station-impact-hover-priority[data-map-impact-hovered="true"] {
     opacity: 1;
     visibility: visible;
-    transition-delay: 0s;
+    transition-delay: 0ms;
   }
 }
 

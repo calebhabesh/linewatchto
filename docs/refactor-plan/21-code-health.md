@@ -258,6 +258,12 @@ This changes nothing on screen, and the rest is not worth doing without it.
 2. **Scales:** choose a short list of font sizes, weights, spacing, radii,
    shadows and durations. Merging near-identical values moves some things by a
    pixel, so show the owner before and after.
+   - **One spelling per value (H5b, 2026-12-17, zero visual change):** durations are
+     written in ms, pill corners as `999px`, and numbers without trailing zeros. The
+     built CSS is byte-identical to `main`'s except for 43 pill corners that were
+     `9999px`, which draw the same on anything under 1,998px on its short side. The
+     guardrails test rejects the old spellings. Radii: `35 → 34` graph, `39 → 38`
+     authored.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.

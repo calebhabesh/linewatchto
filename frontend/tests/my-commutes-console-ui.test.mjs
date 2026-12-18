@@ -71,7 +71,7 @@ describe("My Commutes Control Console UI", () => {
 
     // Stylesheet rules
     assert.match(styles, /\.toolbar-status-badge\s*\{[^}]*box-shadow:\s*inset\s+0\s+1px\s+0\s+rgba\(255,\s*255,\s*255,\s*0\.85\);/s);
-    assert.match(styles, /\.toolbar-status-badge\s*\{[^}]*border-radius:\s*9999px;/s);
+    assert.match(styles, /\.toolbar-status-badge\s*\{[^}]*border-radius:\s*999px;/s);
     assert.match(styles, /\.toolbar-status-badge--total\s*\{[^}]*background:\s*rgba\(100,\s*116,\s*139,\s*0\.14\);/s);
     assert.match(styles, /\.toolbar-status-badge--affected\s*\{[^}]*background:\s*rgba\(245,\s*158,\s*11,\s*0\.18\);/s);
     assert.match(styles, /\.toolbar-status-badge--clear\s*\{[^}]*background:\s*rgba\(16,\s*185,\s*129,\s*0\.14\);/s);

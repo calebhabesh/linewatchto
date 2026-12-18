@@ -113,7 +113,7 @@ describe("mobile station draggable sheet UX", () => {
 
   it("defines responsive CSS rules and drag handle styles in stylesheet", () => {
     assert.match(globalCss, /\.station-sheet-drag-handle-container\s*\{[^}]*cursor:\s*grab/s);
-    assert.match(globalCss, /\.station-sheet-drag-pill\s*\{[^}]*border-radius:\s*9999px/s);
+    assert.match(globalCss, /\.station-sheet-drag-pill\s*\{[^}]*border-radius:\s*999px/s);
     assert.match(globalCss, /\.station-sheet-drag-ridges\s*\{[^}]*display:\s*flex/s);
     assert.match(globalCss, /--mobile-station-sheet-height/);
     assert.match(globalCss, /\.station-detail-panel\.station-detail-sheet-dragging\s*\{[^}]*transition:\s*none\s*!important/s);

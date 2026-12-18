@@ -178,7 +178,7 @@
   min-width: 36px;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
   width: 36px;
 }
 
@@ -304,7 +304,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 0.625rem 0.875rem;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
   width: 100%;
 }
 
@@ -321,7 +321,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 0.625rem 0.875rem;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
   width: 100%;
 }
 
@@ -437,7 +437,7 @@
   min-height: 38px;
   padding: 0.5rem 0.75rem;
   text-transform: uppercase;
-  transition: all 0.2s ease;
+  transition: all 200ms ease;
 }
 
 .account-primary-button:hover:not(:disabled),
@@ -554,7 +554,7 @@
   min-height: 32px;
   padding: 0.25rem 0.375rem;
   text-align: left;
-  transition: color 0.2s ease, background 0.2s ease;
+  transition: color 200ms ease, background 200ms ease;
   width: fit-content;
 }
 
@@ -612,7 +612,7 @@
   padding: 0.25rem 0.375rem;
   margin: -0.25rem -0.375rem;
   text-align: left;
-  transition: opacity 0.15s ease;
+  transition: opacity 150ms ease;
   width: fit-content;
   -webkit-tap-highlight-color: transparent;
 }
@@ -636,7 +636,7 @@
 .account-switch-link {
   border-radius: 3px;
   color: rgb(37, 99, 235);
-  transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .dark .account-switch-link,

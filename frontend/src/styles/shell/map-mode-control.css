@@ -19,7 +19,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   width: 100%;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .default-map-mode-control:hover:not(.is-compact) {
@@ -50,7 +50,7 @@
 .default-map-mode-label > svg {
   color: #64748b;
   flex: 0 0 auto;
-  transition: color 0.15s;
+  transition: color 150ms;
 }
 
 .default-map-mode-text,
@@ -93,7 +93,7 @@
   flex: 0 0 auto;
   padding: 2px;
   position: relative;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .default-map-mode-glider {
@@ -106,9 +106,9 @@
   position: absolute;
   transform: translateX(0);
   transition:
-    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background 0.35s ease,
-    box-shadow 0.35s ease;
+    transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 350ms ease,
+    box-shadow 350ms ease;
   width: calc((100% - 4px) / 2);
 }
 
@@ -145,7 +145,7 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: color 0.2s ease;
+  transition: color 200ms ease;
   z-index: 1;
 }
 

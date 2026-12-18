@@ -425,7 +425,7 @@
     justify-content: center;
     min-height: 40px;
     padding: 10px 24px;
-    transition: all 0.2s ease;
+    transition: all 200ms ease;
   }
 
   .rotated-map-selection-action.secondary {

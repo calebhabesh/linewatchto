@@ -44,7 +44,7 @@
   width: 24px;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
+  border-radius: 999px;
   font-weight: 750;
   font-size: 0.75rem;
   transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
@@ -74,7 +74,7 @@
 .active-dot {
   height: 6px;
   width: 6px;
-  border-radius: 9999px;
+  border-radius: 999px;
   background-color: #000000;
 }
 
@@ -163,7 +163,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
+  border-radius: 999px;
   background-color: #facc15;
   color: #000;
   font-weight: 700;

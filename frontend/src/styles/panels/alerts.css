@@ -36,7 +36,7 @@
   outline: none;
   padding: 0 12px;
   position: relative;
-  transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
   user-select: none;
   width: auto;
 }
@@ -80,7 +80,7 @@
 .impact-card-map-btn .map-pinned-icon,
 .impact-card-map-btn svg {
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform 150ms ease;
 }
 
 /* Lucide MapPinned: red pin, blue folded-map base */
@@ -925,7 +925,7 @@
   display: block;
   height: 6px;
   width: 100%;
-  transition: background-color 0.2s ease, opacity 0.2s ease;
+  transition: background-color 200ms ease, opacity 200ms ease;
 }
 
 .dark .planned-progress-step-bar {
@@ -1006,7 +1006,7 @@
   background: var(--planned);
   border-radius: 999px;
   height: 100%;
-  transition: width 0.35s ease;
+  transition: width 350ms ease;
 }
 
 .planned-progress-bar-track.is-tone-closure .planned-progress-bar-fill {
@@ -1276,7 +1276,7 @@
 }
 
 .dark .line-impact-category-filters button strong {
-  background: rgba(148, 163, 184, 0.20);
+  background: rgba(148, 163, 184, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: #cbd5e1;
 }
@@ -1910,7 +1910,7 @@
   background: rgba(241, 245, 249, 0.85);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.08);
   color: #334155;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .compact-impact-list-item__map-action-icon {
@@ -1994,7 +1994,7 @@
 }
 
 .station-impact-card-highlight {
-  animation: station-impact-card-highlight-pulse 2s ease-in-out 1 forwards;
+  animation: station-impact-card-highlight-pulse 2000ms ease-in-out 1 forwards;
 }
 
 .motion-paused .station-impact-card-highlight {
@@ -2005,7 +2005,7 @@
 /* Softer pulse on every card when the disruption banner jumps to the whole section. */
 .station-impact-card-highlight-soft {
   --highlight-strength: 70%;
-  animation: station-impact-card-highlight-pulse 1.6s ease-in-out 1 both;
+  animation: station-impact-card-highlight-pulse 1600ms ease-in-out 1 both;
 }
 
 .motion-paused .station-impact-card-highlight-soft {
@@ -2555,7 +2555,7 @@
 /* The notified row, found after a tap: one pulse of its frame (station-impact-card-highlight-pulse). */
 .notification-target-highlight {
   --highlight-color: rgba(59, 130, 246, 0.9);
-  animation: station-impact-card-highlight-pulse 1.6s ease-in-out 1 forwards;
+  animation: station-impact-card-highlight-pulse 1600ms ease-in-out 1 forwards;
   scroll-margin: 12px;
 }
 

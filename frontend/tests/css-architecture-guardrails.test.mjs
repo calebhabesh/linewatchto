@@ -43,12 +43,12 @@ const CSS_GROWTH_CEILINGS = {
   GRAPH_RAW_COLOR_DECLARATIONS: 3788,
   GRAPH_DISTINCT_FONT_SIZES: 98,
   GRAPH_DISTINCT_PADDINGS: 275,
-  GRAPH_DISTINCT_BORDER_RADII: 35,
+  GRAPH_DISTINCT_BORDER_RADII: 34,
   GRAPH_THEME_ONLY_RULES: 1302,
   AUTHORED_RAW_COLOR_DECLARATIONS: 3840,
   AUTHORED_DISTINCT_FONT_SIZES: 107,
   AUTHORED_DISTINCT_PADDINGS: 293,
-  AUTHORED_DISTINCT_BORDER_RADII: 39,
+  AUTHORED_DISTINCT_BORDER_RADII: 38,
   AUTHORED_THEME_ONLY_RULES: 1326,
 };
 
@@ -478,6 +478,14 @@ describe("CSS architecture guardrails", () => {
           `Graph ${label} (${ast[metric]}) exceeded H3 ceiling (${ceiling}); use a token or shared component instead, or inspect with \`npm --prefix frontend run metrics:css\``,
         );
       }
+    });
+
+    it("spells durations in ms and pill corners as 999px", () => {
+      const css = stripCssComments(readAppStylesheetGraph());
+      assert.match(css, /transition:[^;]*\d+ms/);
+      assert.match(css, /border-radius:\s*999px/);
+      const strays = css.match(/(?:transition|animation|--)[\w-]*\s*:[^;{}]*(?<![\w.#-])\d*\.?\d+s\b[^;{}]*|[^;{}]*\b9999px[^;{}]*/g) ?? [];
+      assert.deepEqual(strays.map(stray => stray.trim()), []);
     });
 
     it("enforces that total authored CSS raw colours, distinct sizes, and theme-only rules across all src/ files do not exceed H3 ceilings", () => {
