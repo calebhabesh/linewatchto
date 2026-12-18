@@ -710,7 +710,7 @@
   min-height: 44px;
   padding: 0 7px 0 6.5px;
     gap: 5.5px;
-    transition: transform 100ms ease, opacity 150ms ease, box-shadow 150ms ease, background-color 150ms ease, filter 150ms ease;
+    transition: transform 120ms ease, opacity 150ms ease, box-shadow 150ms ease, background-color 150ms ease, filter 150ms ease;
     user-select: none;
     white-space: nowrap;
     cursor: pointer;
@@ -1151,7 +1151,7 @@
     stroke-width: 2.2;
     flex-shrink: 0;
     filter: none;
-    transition: transform 200ms ease, fill 150ms ease;
+    transition: transform 180ms ease, fill 150ms ease;
   }
 
   .mobile-map-recenter-btn:active {
@@ -1468,7 +1468,7 @@
   height: var(--mobile-top-action-button-size) !important;
   justify-content: center;
   padding: 4px 1px;
-  transition: background-color 200ms ease-in-out, border-color 200ms ease-in-out, color 200ms ease-in-out, transform 200ms ease-in-out;
+  transition: background-color 180ms ease-in-out, border-color 180ms ease-in-out, color 180ms ease-in-out, transform 180ms ease-in-out;
   width: var(--mobile-top-action-button-size) !important;
 }
 

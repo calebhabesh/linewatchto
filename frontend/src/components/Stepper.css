@@ -138,7 +138,7 @@
 }
 
 .back-button {
-  transition: all 200ms ease;
+  transition: all 180ms ease;
   border-radius: 4px;
   padding: 4px 8px;
   color: #94a3b8;
@@ -159,7 +159,7 @@
 }
 
 .next-button {
-  transition: all 200ms ease;
+  transition: all 180ms ease;
   display: flex;
   align-items: center;
   justify-content: center;

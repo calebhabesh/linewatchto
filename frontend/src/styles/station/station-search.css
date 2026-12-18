@@ -104,7 +104,7 @@
   justify-content: center;
   border-radius: 8px;
   color: rgb(71, 85, 105);
-  transition: background 160ms ease, color 160ms ease;
+  transition: background 150ms ease, color 150ms ease;
 }
 
 .station-search-clear:hover,
@@ -197,7 +197,7 @@
   cursor: pointer;
   user-select: none;
   min-width: 0;
-  transition: all 140ms ease-out;
+  transition: all 150ms ease-out;
 }
 
 .station-search-amenity-chip span:not(.station-search-amenity-chip-count) {
@@ -420,7 +420,7 @@
   padding: 10px 8px;
   color: rgb(15, 23, 42);
   text-align: left;
-  transition: background 160ms ease, box-shadow 160ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease;
 }
 
 .global-search-impact-result:hover,
@@ -471,7 +471,7 @@
   padding: 8px;
   color: rgb(15, 23, 42);
   text-align: left;
-  transition: background 160ms ease, box-shadow 160ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease;
 }
 
 .global-search-resource-result:hover,
@@ -727,7 +727,7 @@
   color: rgb(51, 65, 85);
   font-size: 11px;
   font-weight: 700;
-  transition: background 140ms ease, box-shadow 140ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease;
 }
 
 .global-search-category-shortcuts button:hover,
@@ -969,7 +969,7 @@
   padding: 10px;
   text-align: left;
   color: rgb(30, 41, 59);
-  transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
 .station-search-line-trigger:hover,
@@ -1024,7 +1024,7 @@
   color: rgb(100, 116, 139);
   font-size: 11px;
   font-weight: 700;
-  transition: color 160ms ease, transform 160ms ease;
+  transition: color 150ms ease, transform 150ms ease;
 }
 
 .station-search-line-trigger:hover .station-search-line-action,
@@ -1063,7 +1063,7 @@
   padding: 10px;
   color: rgb(15, 23, 42);
   text-align: left;
-  transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
 .station-search-station-row {
@@ -1094,7 +1094,7 @@
   justify-content: center;
   min-height: 44px;
   width: 44px;
-  transition: background 160ms ease, box-shadow 160ms ease, color 160ms ease;
+  transition: background 150ms ease, box-shadow 150ms ease, color 150ms ease;
 }
 
 .dark .station-search-bookmark {
@@ -1855,7 +1855,7 @@
 }
 
 .surface-search-expand-icon {
-  transition: transform 160ms ease;
+  transition: transform 150ms ease;
 }
 
 [aria-expanded="true"] > .surface-search-expand-icon {

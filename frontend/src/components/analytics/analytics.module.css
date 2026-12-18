@@ -87,7 +87,7 @@
 .selectTrigger[aria-expanded="true"] { background: var(--guide-surface-hover); }
 .selectTrigger:disabled { cursor: default; }
 .selectTrigger > :nth-last-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.selectTrigger > svg { flex: none; color: var(--guide-muted); transition: transform 160ms ease-out; }
+.selectTrigger > svg { flex: none; color: var(--guide-muted); transition: transform 150ms ease-out; }
 .selectTrigger[role="combobox"][aria-expanded="true"] > svg { transform: rotate(180deg); }
 .selectMenu { box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: 8px; background: var(--guide-surface-subtle); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36); color: var(--guide-text); scrollbar-width: thin; }
 .selectOption { display: flex; min-height: 38px; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }

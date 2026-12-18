@@ -77,6 +77,13 @@ const SCALES = {
     prop: /^box-shadow$/,
     allows: ({ value }) => !postcss.list.comma(value).some(layer => /^(inset 0 1px (0|0?\.5px|1px)( 0)? rgba\(255, 255, 255|(0 1px [234]px|0 2px [4568]px|0 3px (8|10)px|0 4px (12|14|16|18|20)px) rgba\((0, 0, 0|15, 23, 42)),/.test(layer)),
   },
+  // Hover and press feedback: 120, 150 or 180ms. Layout moves and the rules named here keep their own,
+  // because code waits on them or the owner tuned them by eye.
+  timing: {
+    prop: /^transition$/,
+    allows: ({ value, parent }) => /sidebar|bottom-nav|notification-tap-notice|map-layers-sheet|accordion|alert-history-scroll|map-control|-glider|commute-alert|network-selector|network-accent|rotated-map-selection/.test(parent.selector) ||
+      /(^|[\s,])(width|height|max-width|max-height|left|top|right|bottom|margin|padding|gap|grid)/.test(value) || [...value.matchAll(/(?<![\d.])(\d+)ms/g)].every(([, ms]) => ms < 100 || ms > 200 || /^(120|150|180)$/.test(ms)),
+  },
   // Switzer has no weight above 700. "Live" is set in Inter, which does.
   weight: { maps: true, prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },
 };

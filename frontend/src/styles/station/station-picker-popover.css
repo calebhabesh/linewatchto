@@ -16,7 +16,7 @@
   color: rgb(15, 23, 42);
   font-size: 13px;
   font-weight: 700;
-  transition: background-color 200ms, border-color 200ms;
+  transition: background-color 180ms, border-color 180ms;
 }
 
 .site-dropdown-trigger:hover,
@@ -42,7 +42,7 @@
   color: rgb(71, 85, 105);
   font-size: 13px;
   font-weight: 700;
-  transition: background-color 200ms, color 200ms;
+  transition: background-color 180ms, color 180ms;
 }
 
 .site-dropdown-option:hover,
@@ -545,7 +545,7 @@
   box-shadow: var(--mobile-card-shadow);
   margin: 4px 8px 0;
   padding-inline: 8px;
-  transition: background-color 200ms, border-color 200ms, box-shadow 200ms;
+  transition: background-color 180ms, border-color 180ms, box-shadow 180ms;
 }
 
 .commute-station-popover .commute-station-search-row input[type="search"] {

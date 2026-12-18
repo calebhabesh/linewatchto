@@ -288,7 +288,7 @@
 
 .station-detail-map-button svg {
   flex-shrink: 0;
-  transition: transform 200ms ease, filter 150ms ease;
+  transition: transform 180ms ease, filter 150ms ease;
 }
 
 .station-detail-map-button span {
@@ -790,7 +790,7 @@
 }
 
 .station-impacts-chevron {
-  transition: transform 160ms ease;
+  transition: transform 150ms ease;
 }
 
 .station-impacts-details[open] .station-impacts-chevron {

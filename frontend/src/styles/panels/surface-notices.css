@@ -407,7 +407,7 @@
 }
 
 .station-trip-changes-chevron {
-  transition: transform 160ms ease;
+  transition: transform 150ms ease;
 }
 
 .station-trip-changes-details[open] .station-trip-changes-chevron {

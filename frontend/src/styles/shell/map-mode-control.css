@@ -93,7 +93,7 @@
   flex: 0 0 auto;
   padding: 2px;
   position: relative;
-  transition: border-color 200ms ease, box-shadow 200ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .default-map-mode-glider {
@@ -145,7 +145,7 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: color 200ms ease;
+  transition: color 180ms ease;
   z-index: 1;
 }
 
