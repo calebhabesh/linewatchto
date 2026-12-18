@@ -3,18 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type RefObject } from "react";
 import { Map as MapLibreMap, AttributionControl, getVersion, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
 import { installTilePrefetch, type PrefetchSource } from "./map-tile-prefetch";
-import {
-  cameraRestsAt,
-  createDeferredSelectionFlight,
-  fitSelectionBounds,
-  selectionBoundsFramed,
-  selectionFlightMotion,
-} from "./map-selection-flight";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AlertCircle, RefreshCw, Layers, Locate, ZoomIn, ZoomOut } from "lucide-react";
 import { cachedGeographicCatalog, loadGeographicCatalog } from "../app/geographic-catalog-loader";
 import type { MapFadeController } from "../app/map-surface-transition";
-import { createGeographicMapFade, installTransitOpacity, setTransitPaintProperty } from "./geographic-network-transition";
+import { createGeographicMapFade, setTransitPaintProperty } from "./geographic-network-transition";
 import type { GeographicCatalog } from "../app/geographic-catalog";
 import type { NetworkId } from "../app/regional-data";
 import type { MapViewPreference } from "../app/visual-preferences";
@@ -41,8 +34,6 @@ import {
   projectEstimatedTrainMarkers,
   projectCommutePreview,
   projectCommutePreviewParts,
-  commutePreviewCoordinates,
-  getProjectedSelectionBounds,
   getPointAlongPolyline,
 } from "../app/geographic-overlays";
 import type { EstimatedTrainMarker } from "../app/train-markers";
@@ -96,40 +87,9 @@ import {
   writeGoBusPositionsPreference,
   type GoBusPositionsRead,
 } from "../app/go-bus-positions";
+import { cachedNightCatalog, cachedNightStops, nightCardRows } from "../app/night-route-catalog";
 import {
-  cachedNightCatalog,
-  cachedNightStops,
-  nightCardRows,
-  type NightCatalog,
-  type NightStopCatalog,
-} from "../app/night-route-catalog";
-import {
-  NIGHT_SELECTION_TARGETS,
-  NIGHT_STOP_SELECTION_TARGET,
-  installNightSelectionSources,
-  installNightStopSelectionSource,
-  removeNightLayers,
-  removeNightStopSelection,
-} from "./geographic-night-layers";
-import {
-  applySurfaceSelectionLayers,
-  applySurfaceStretchLayers,
-  drawnSurfaceSelectionLayers,
-  applySurfaceSelectionAttentionFrame,
-  surfaceSelectionLayerIds,
-  BRANCH_SELECTION_SOURCE,
-  setBranchSelectionSource,
-  type SurfaceSelectionTarget,
-} from "./geographic-surface-selection-layers";
-import {
-  assignSelectedTtcStops,
   mergeSurfaceSelection,
-  branchCorridors,
-  routeCorridors,
-  routeCoordinates,
-  selectedBranchRoute,
-  selectedRoutesInLayer,
-  surfaceSelectionBounds,
   surfaceSelectionKey,
   surfaceStretchKey,
   type SurfaceMapSelection,
@@ -137,37 +97,15 @@ import {
 } from "../app/surface-map-selection";
 import {
   cachedStreetcarCatalog,
-  isStreetcarCorridorFeature,
-  isStreetcarStopFeature,
   nearestStreetcarStop,
   streetcarCardRows,
   streetcarSchedulePeriodLabel,
   type StreetcarStopFeature,
 } from "../app/geographic-surface-catalog";
 import {
-  STREETCAR_SELECTION_TARGET,
-  installStreetcarSelectionSources,
-  removeStreetcarLayers,
-  updateStreetcarStopSelection,
-} from "./geographic-streetcar-layers";
-import {
-  BUS_SELECTION_TARGET,
-  installBusSelectionSources,
-  removeBusLayers,
-  updateBusStopSelection,
-} from "./geographic-bus-layers";
-import {
-  GO_BUS_SELECTION_TARGET,
-  installGoBusSelectionSources,
-  removeGoBusLayers,
-  updateGoBusStopSelection,
-} from "./geographic-go-bus-layers";
-import {
   cachedGoBusCatalog,
   cachedGoBusStops,
   goBusCardRows,
-  type GoBusCatalog,
-  type GoBusStopCatalog,
   type GoBusStopFeature,
 } from "../app/go-bus-catalog";
 import {
@@ -189,8 +127,6 @@ import {
   busCardRows,
   cachedBusCatalog,
   cachedBusStops,
-  type BusCatalog,
-  type BusStopCatalog,
   type BusStopFeature,
 } from "../app/geographic-bus-catalog";
 import {
@@ -217,26 +153,12 @@ import {
   MAP_BADGE_DISPLAY_SCALE,
 } from "./map-overlap-svg";
 import { countUniqueImpactsByKind } from "../app/map-alert-selector";
-import {
-  GeographicSelectionAttention,
-  type SelectionAttentionFrame,
-} from "../app/geographic-selection-attention";
-import {
-  announceMapSelectionIntro,
-  forgetMapSelectionIntro,
-  settleMapSelectionIntro,
-} from "../app/selection-intro-sync";
+import { announceMapSelectionIntro, forgetMapSelectionIntro } from "../app/selection-intro-sync";
 import {
   mapChooserKeepoutRect,
   observeMapChooserKeepouts,
   visibleMapChooserKeepouts,
 } from "./map-chooser-keepouts";
-import {
-  readCommutePreviewInset,
-  readMobileImpactInspectorTop,
-  readMobilePillBottom,
-  readMobileStationSubmenuTop,
-} from "../hooks/mobileMapFrame";
 import {
   installTransitLayers,
   applyGeographicDynamicState,
@@ -246,24 +168,31 @@ import {
   updateGeographicStationSelection,
   updateGeographicStationHover,
   updateGeographicImpactSelection,
-  geographicSelectionWidthExpression,
-  GEOGRAPHIC_SELECTION_BAND_WIDTHS,
-  GEOGRAPHIC_SELECTION_GLOW_WIDTHS,
-  GEOGRAPHIC_SELECTION_GLOW_OPACITY,
   GEOGRAPHIC_IMPACT_LINE_WIDTHS,
   GEOGRAPHIC_IMPACT_STATION_RADII,
   updateGeographicImpactFeatureState,
 } from "./geographic-map-operations.ts";
 import { getLinkFeatures } from "../app/geographic-catalog";
-import { measureDesktopMapInsets } from "../app/desktop-sidebar-state";
-import { readMapOccludedInsets } from "./map-camera/useMapFraming";
 import { impactTargetPress, type GeographicMapPress, type GeographicOverlapChooserState } from "./geographic-map-press";
 import { attachGeographicMapListeners, type GeographicMapListeners } from "./geographic-map-listeners";
-import { stopCodeSetOf, streetcarStopCodeSet } from "./geographic-surface-layer-sync";
 import { useGeographicSurfaceLayers, type GeographicSurfaceLayerHost } from "./useGeographicSurfaceLayers";
 import { busVehicleNearestStop, useBusVehicles, useGoBusVehicles, useStreetcarVehicles } from "./useGeographicSurfaceVehicles";
 import { vehicleCardOutlives, type VehiclePositionsUpdate } from "./geographic-vehicle-polling";
 import { DEFAULT_STATION_LABEL_PLACEMENT, stationLabelPlacements } from "../app/geographic-station-label-placement";
+import {
+  applyGeographicFrame,
+  commutePreviewFrame,
+  impactSelectionFrame,
+  phoneImpactSelectionFrame,
+  surfaceSelectionFrame,
+} from "./geographic-selection-framing";
+import { syncSurfaceSelectionLayers } from "./geographic-surface-selection-sync";
+import type { GeographicSelectionAttentionHost } from "./geographic-selection-attention-loops";
+import {
+  useGeographicSelectionAttention,
+  useGeographicSelectionFlight,
+  type GeographicSelectionFlightHost,
+} from "./useGeographicSelection";
 
 export {
   installTransitLayers,
@@ -441,150 +370,6 @@ type GeographicStreetcarCardState =
   /** A live GO bus (S9), on GO/UP. */
   | { kind: "go-bus-vehicle"; key: string; coordinate: [number, number] };
 
-type SurfaceSelectionFiles = {
-  streetcars: ReturnType<typeof cachedStreetcarCatalog>;
-  busCorridors: BusCatalog | null;
-  busStops: BusStopCatalog | null;
-  nightCorridors: NightCatalog | null;
-  nightStops: NightStopCatalog | null;
-  goCorridors: GoBusCatalog | null;
-  goStops: GoBusStopCatalog | null;
-};
-
-/**
- * The points a selection covers (its stops and its routes' corridors), or
- * null while a file it needs is still loading.
- */
-function surfaceSelectionPoints(
-  network: NetworkId,
-  selection: SurfaceMapSelection,
-  files: SurfaceSelectionFiles,
-): Array<[number, number]> | null {
-  const points: Array<[number, number]> = [];
-  const stopsIn = (features: ReadonlyArray<{ geometry: { coordinates: [number, number] }; properties: { stopCode?: string } }>, codes: readonly string[]) => {
-    const wanted = new Set(codes);
-    for (const feature of features) if (wanted.has(feature.properties.stopCode ?? "")) points.push(feature.geometry.coordinates);
-  };
-  if (network === "regional") {
-    if (selection.stopCodes.length > 0) {
-      if (!files.goStops) return null;
-      stopsIn(files.goStops.features, selection.stopCodes);
-    }
-    const goRoutes = selectedRoutesInLayer(selection, "go-bus");
-    if (goRoutes.length > 0) {
-      if (!files.goCorridors) return null;
-      const branch = selectedBranchRoute(selection);
-      points.push(...(branch?.branch
-        ? branchCorridors(files.goCorridors.features, branch.route, branch.branch.path).flatMap((feature) => feature.geometry.coordinates)
-        : routeCoordinates(files.goCorridors.features, goRoutes)));
-    }
-    return points;
-  }
-  const assigned = assignSelectedTtcStops(selection.stopCodes, {
-    streetcar: files.streetcars ? streetcarStopCodeSet(files.streetcars) : null,
-    bus: files.busStops ? stopCodeSetOf(files.busStops) : null,
-    night: files.nightStops ? stopCodeSetOf(files.nightStops) : null,
-  });
-  if (assigned.needs) return null;
-  if (files.streetcars) stopsIn(files.streetcars.features.filter(isStreetcarStopFeature), assigned.streetcar);
-  if (files.busStops) stopsIn(files.busStops.features, assigned.bus);
-  if (files.nightStops) stopsIn(files.nightStops.features, assigned.night);
-  for (const stretch of selection.stretches ?? []) points.push(...stretch.path.map(([lon, lat]): [number, number] => [lon, lat]));
-  const layers: Array<[SurfaceSelectionLayer, ReadonlyArray<{ geometry: { coordinates: [number, number][] }; properties: { routes: readonly string[] } }> | undefined]> = [
-    ["streetcar", files.streetcars?.features.filter(isStreetcarCorridorFeature)],
-    ["bus", files.busCorridors?.features],
-    ["night", files.nightCorridors?.features],
-  ];
-  for (const [layer, corridors] of layers) {
-    const routes = selectedRoutesInLayer(selection, layer);
-    if (routes.length === 0) continue;
-    if (!corridors) return null;
-    const branch = selectedBranchRoute(selection);
-    points.push(...(branch?.branch && branch.layer === layer
-      ? branchCorridors(corridors, branch.route, branch.branch.path).flatMap((feature) => feature.geometry.coordinates)
-      : routeCoordinates(corridors, routes)));
-  }
-  return points;
-}
-
-/**
- * Phone padding for a framed route or stops: alert View's rule, with the
- * stop or route sheet in the inspector's place.
- */
-function geographicMobileSurfaceSelectionPadding(container: HTMLElement) {
-  const height = container.clientHeight;
-  const top = Math.max(104, Math.ceil(readMobilePillBottom(container) + 16));
-  // A notice's View has no sheet, only the strip in the nav's place, which 96 px clears.
-  const sheetOpen = Boolean(container.closest(".linewatch-shell")?.querySelector(".station-detail-panel"));
-  const bottom = sheetOpen ? Math.max(96, Math.ceil(height - readMobileStationSubmenuTop(container, height) + 24)) : 96;
-  // Never below the minimum visible height: a tall sheet gives way first.
-  const available = Math.max(0, height - GEOGRAPHIC_FOCUS_MIN_VISIBLE_PX);
-  const scale = top + bottom > available && top + bottom > 0 ? available / (top + bottom) : 1;
-  return { top: Math.floor(top * scale), bottom: Math.floor(bottom * scale), left: 72, right: 72 };
-}
-
-const GEOGRAPHIC_MOBILE_SELECTION_MAX_ZOOM = 14.75;
-
-/** Every layer that can draw a surface selection (plan 14, U4). */
-const SURFACE_SELECTION_PREFIXES = [
-  STREETCAR_SELECTION_TARGET, BUS_SELECTION_TARGET, ...NIGHT_SELECTION_TARGETS, NIGHT_STOP_SELECTION_TARGET, GO_BUS_SELECTION_TARGET,
-].map((target) => target.prefix);
-
-function geographicMobileSelectionPadding(container: HTMLElement) {
-  const topPillBottom = readMobilePillBottom(container);
-  const inspectorTop = readMobileImpactInspectorTop(container, container.clientHeight);
-
-  return {
-    top: Math.max(104, Math.ceil(topPillBottom + 16)),
-    bottom: Math.max(96, Math.ceil(container.clientHeight - inspectorTop + 24)),
-    left: 72,
-    right: 72,
-  };
-}
-
-/** Room kept beyond a framed alert for its badges and direction glyphs. */
-const GEOGRAPHIC_FOCUS_OVERLAY_MARGIN_PX = 16;
-/** A focus frame never shrinks the visible map below this, per axis. */
-const GEOGRAPHIC_FOCUS_MIN_VISIBLE_PX = 160;
-
-/**
- * Desktop focus padding: the edges the sidebar, toolbar and legend cover (the
- * System Map's `readMapOccludedInsets`), so a framed alert or station sits in
- * the part of the map left showing. The default camera stays full width.
- */
-function geographicDesktopFocusPadding(container: HTMLElement) {
-  const { insets } = readMapOccludedInsets(
-    container,
-    container.clientHeight,
-    false,
-    measureDesktopMapInsets(container),
-    { selection: null, selectedStationId: null },
-  );
-  const fit = (start: number, end: number, size: number) => {
-    const total = start + end;
-    const available = Math.max(0, size - GEOGRAPHIC_FOCUS_MIN_VISIBLE_PX);
-    const scale = total > available && total > 0 ? available / total : 1;
-    return [Math.floor(start * scale), Math.floor(end * scale)] as const;
-  };
-  // Selecting an alert or station widens the sidebar to its detail width
-  // over ~300 ms; frame against the width it is heading to, which the shell
-  // sets at once, not the width it has now.
-  const sidebar = container.closest(".linewatch-shell")?.querySelector<HTMLElement>(
-    ".desktop-sidebar-container:not(.desktop-sidebar-container--collapsed)",
-  );
-  const sidebarTargetWidth = sidebar && sidebar.getAttribute("aria-hidden") !== "true"
-    ? Number.parseFloat(sidebar.style.getPropertyValue("--desktop-sidebar-width"))
-    : Number.NaN;
-  const sidebarLeft = Number.isFinite(sidebarTargetWidth)
-    ? Math.max(0, sidebar!.getBoundingClientRect().left + sidebarTargetWidth
-      - container.getBoundingClientRect().left + 24)
-    : 0;
-  const margin = GEOGRAPHIC_FOCUS_OVERLAY_MARGIN_PX;
-  const [left, right] = fit(Math.max(insets.left, sidebarLeft) + margin, insets.right + margin, container.clientWidth);
-  const [top, bottom] = fit(insets.top + margin, insets.bottom + margin, container.clientHeight);
-  return { top, bottom, left, right };
-}
-
 function isWebGL2Supported(): boolean {
   if (typeof window === "undefined") return false;
   try {
@@ -623,190 +408,6 @@ function openMapTilesPrefetchSources(map: MapLibreMap): PrefetchSource[] {
   }];
 }
 
-/** Height of a selected stop's pill above its position, kept clear when stops are framed. */
-const SELECTED_STOP_PILL_ROOM_PX = 24;
-/** Street level: stop dots draw from zoom 15; the opened stop shows its number at any zoom. */
-const SURFACE_STOP_FOCUS_ZOOM = 16;
-/** GO bus stops are framed a little wider: terminals and highway stops, not street poles. */
-const GO_BUS_STOP_FOCUS_ZOOM = 15;
-
-/**
- * The camera for a selected station or stop: at least `minZoom`, centred above
- * the phone's submenu sheet, or in the area the desktop sidebar, toolbar and
- * legend leave showing.
- */
-function geographicPointCamera(map: MapLibreMap, container: HTMLDivElement | null, minZoom: number) {
-  const targetZoom = Math.max(map.getZoom(), minZoom);
-  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-  const padding = isMobile && container ? {
-    top: readMobilePillBottom(container),
-    bottom: Math.max(0, container.clientHeight - readMobileStationSubmenuTop(container, container.clientHeight)),
-    left: 0,
-    right: 0,
-  } : undefined;
-  // Desktop centres the station in the area the sidebar, toolbar and
-  // legend leave showing. An offset, unlike padding, does not persist.
-  const desktopPadding = !isMobile && container ? geographicDesktopFocusPadding(container) : null;
-  const offset: [number, number] | undefined = desktopPadding
-    ? [(desktopPadding.left - desktopPadding.right) / 2, (desktopPadding.top - desktopPadding.bottom) / 2]
-    : undefined;
-  return { targetZoom, padding, offset };
-}
-
-/** Whether the camera already has a selected station or stop there. */
-function geographicPointFramed(map: MapLibreMap, container: HTMLDivElement | null, coords: [number, number], minZoom: number) {
-  const { targetZoom, padding, offset = [0, 0] } = geographicPointCamera(map, container, minZoom);
-  const held = map.getPadding();
-  const { top = 0, bottom = 0, left = 0, right = 0 } = padding ?? held;
-  const { clientWidth, clientHeight } = map.getCanvas();
-  return cameraRestsAt(map, {
-    coordinate: coords,
-    at: { x: (clientWidth + left - right) / 2 + offset[0], y: (clientHeight + top - bottom) / 2 + offset[1] },
-    zoom: targetZoom,
-  });
-}
-
-/** Flies to a selected station or stop, or goes there at once. */
-function focusGeographicCamera(
-  map: MapLibreMap,
-  container: HTMLDivElement | null,
-  coords: [number, number],
-  minZoom: number,
-  reducedMotion: boolean,
-) {
-  const { targetZoom, padding, offset } = geographicPointCamera(map, container, minZoom);
-  if (reducedMotion) {
-    map.jumpTo({ center: coords, zoom: targetZoom, padding });
-    if (offset) map.panBy([-offset[0], -offset[1]], { animate: false });
-  } else {
-    map.flyTo({
-      center: coords,
-      zoom: targetZoom,
-      padding,
-      ...(offset ? { offset } : {}),
-      ...selectionFlightMotion(map, coords, targetZoom),
-    });
-  }
-}
-
-/** Where the camera goes for a selection: a point at least this close, or an area in the space left showing. */
-type GeographicFrame =
-  | { point: [number, number]; zoom: number }
-  | { bounds: [[number, number], [number, number]]; padding: ReturnType<typeof geographicDesktopFocusPadding>; maxZoom: number };
-
-/** Whether the camera already rests on a frame, so nothing needs to move. */
-function geographicFrameReached(map: MapLibreMap, container: HTMLDivElement | null, frame: GeographicFrame) {
-  return "point" in frame
-    ? geographicPointFramed(map, container, frame.point, frame.zoom)
-    : selectionBoundsFramed(map, frame.bounds, frame);
-}
-
-/** Flies to a frame unless the camera is there, or goes there at once. */
-function applyGeographicFrame(map: MapLibreMap, container: HTMLDivElement | null, frame: GeographicFrame, still: boolean) {
-  if (!still && geographicFrameReached(map, container, frame)) return;
-  if ("point" in frame) focusGeographicCamera(map, container, frame.point, frame.zoom, still);
-  else fitSelectionBounds(map, frame.bounds, { padding: frame.padding, maxZoom: frame.maxZoom, reducedMotion: still });
-}
-
-function coordinateBounds(coordinates: readonly (readonly number[])[]): [[number, number], [number, number]] | null {
-  if (coordinates.length === 0) return null;
-  const lngs = coordinates.map(([lng]) => lng);
-  const lats = coordinates.map(([, lat]) => lat);
-  return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
-}
-
-type ProjectedImpacts = {
-  impactedLinks: { features: Parameters<typeof getProjectedSelectionBounds>[1] };
-  impactedStations: { features: Parameters<typeof getProjectedSelectionBounds>[2] };
-};
-
-/** A selected alert: its lines and stations, and a planned closure's previewed stations. */
-function impactSelectionFrame(
-  container: HTMLDivElement | null,
-  selection: NonNullable<ImpactSelection>,
-  { impactedLinks, impactedStations }: ProjectedImpacts,
-  plannedClosures: readonly PlannedClosure[],
-  catalog: GeographicCatalog | null,
-): GeographicFrame | null {
-  const plannedStationIds = (selection.kind === "planned-closure"
-    ? plannedClosures.find((closure) => closure.id === selection.id)?.previewStationIds
-    : undefined) ?? [];
-  const bounds = coordinateBounds([
-    ...plannedStationIds.flatMap((stationId) => {
-      const coordinate = catalog && getStationCoordinates(catalog, stationId);
-      return coordinate ? [coordinate] : [];
-    }),
-    ...(getProjectedSelectionBounds(selection, impactedLinks.features, impactedStations.features) ?? []),
-  ]);
-  if (!bounds) return null;
-  const padding = container && window.innerWidth >= 768
-    ? geographicDesktopFocusPadding(container)
-    : { top: 90, bottom: 90, left: 60, right: 60 };
-  return { bounds, padding, maxZoom: 15 };
-}
-
-/** A selected alert on a phone, above its inspector; null on desktop, or with nothing drawn. */
-function phoneImpactSelectionFrame(
-  container: HTMLDivElement | null,
-  selection: NonNullable<ImpactSelection>,
-  { impactedLinks, impactedStations }: ProjectedImpacts,
-): GeographicFrame | null {
-  if (!container || window.innerWidth >= 768) return null;
-  const bounds = getProjectedSelectionBounds(selection, impactedLinks.features, impactedStations.features);
-  return bounds && {
-    bounds, padding: geographicMobileSelectionPadding(container), maxZoom: GEOGRAPHIC_MOBILE_SELECTION_MAX_ZOOM,
-  };
-}
-
-/**
- * Selected surface stops and routes: one stop at street level, like a station;
- * routes or several stops in the space left showing. "loading" while a file it
- * needs is, null with nothing to frame.
- */
-function surfaceSelectionFrame(
-  container: HTMLDivElement | null,
-  network: NetworkId,
-  selection: SurfaceMapSelection,
-  files: Parameters<typeof surfaceSelectionPoints>[2],
-): GeographicFrame | "loading" | null {
-  const target = surfaceSelectionPoints(network, selection, files);
-  if (!target) return "loading";
-  if (target.length === 0) return null;
-  if (selection.routes.length === 0 && target.length === 1) {
-    return { point: target[0], zoom: network === "regional" ? GO_BUS_STOP_FOCUS_ZOOM : SURFACE_STOP_FOCUS_ZOOM };
-  }
-  const bounds = surfaceSelectionBounds(target);
-  if (!bounds || !container) return null;
-  const isMobile = window.innerWidth < 768;
-  const padding = isMobile ? geographicMobileSurfaceSelectionPadding(container) : geographicDesktopFocusPadding(container);
-  // A stop's pill stands above its position: keep the top one clear of the chrome.
-  if (selection.stopCodes.length > 0) padding.top += SELECTED_STOP_PILL_ROOM_PX;
-  const maxZoom = selection.routes.length > 0 ? (isMobile ? GEOGRAPHIC_MOBILE_SELECTION_MAX_ZOOM : 15) : SURFACE_STOP_FOCUS_ZOOM;
-  return { bounds, padding, maxZoom };
-}
-
-/**
- * A commute preview's route, framed like a selection: clear of the sidebar,
- * toolbar and legend on desktop, the top pill on phones, and the preview chip
- * below. fitSelectionBounds allows for padding the camera still holds from an
- * earlier flight, which would otherwise leave no room and skip the move.
- */
-function commutePreviewFrame(
-  container: HTMLDivElement | null,
-  preview: AccountCommutePathPreview,
-  catalog: GeographicCatalog | null,
-): GeographicFrame | null {
-  // A cross-network commute frames every part, each on its own network's catalog.
-  const catalogFor = (networkId: NetworkId) => (catalog?.network === networkId ? catalog : cachedGeographicCatalog(networkId));
-  const bounds = coordinateBounds(commutePreviewCoordinates(catalogFor, preview, catalog));
-  if (!bounds) return null;
-  const base = !container
-    ? { top: 110, bottom: 110, left: 80, right: 80 }
-    : window.innerWidth < 768
-      ? geographicMobileSurfaceSelectionPadding(container)
-      : geographicDesktopFocusPadding(container);
-  return { bounds, padding: { ...base, bottom: Math.max(base.bottom, readCommutePreviewInset(container)) }, maxZoom: 13 };
-}
 
 export function GeographicNetworkMap({
   network,
@@ -886,136 +487,22 @@ export function GeographicNetworkMap({
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const loadStatusRef = useRef(loadStatus);
 
-  // Selection attention animation state & refs
-  const selectionAttentionRef = useRef<GeographicSelectionAttention>(new GeographicSelectionAttention());
-  const rafIdRef = useRef<number | null>(null);
-  const pendingCameraFlightGenRef = useRef<number | null>(null);
-  const selectionFlightRef = useRef(createDeferredSelectionFlight());
-  // Ends the flash's wait for a flight that turned out not to move the camera.
-  const selectionFlightEndRef = useRef<() => void>(() => undefined);
-  const startSelectionFlight = useCallback((owner: "surface" | "rail" | "station", map: MapLibreMap, start: () => void) => {
-    selectionFlightRef.current.schedule(owner, () => {
-      if (mapRef.current !== map) return;
-      start();
-      if (!map.isMoving()) selectionFlightEndRef.current();
-    });
-  }, []);
-  useEffect(() => {
-    const flight = selectionFlightRef.current;
-    return () => flight.cancel();
-  }, []);
-  /**
-   * Frames a new selection; true when the camera flies there. An inherited one
-   * is framed at once, and one already framed needs no flight, so its flash
-   * starts at once, as on the System Map.
-   */
-  const frameSelection = useCallback((owner: "surface" | "rail" | "station", map: MapLibreMap, frame: GeographicFrame) => {
-    const container = containerRef.current;
-    if (inheritsSelectionRef.current) {
-      applyGeographicFrame(map, container, frame, true);
-      return false;
-    }
-    if (geographicFrameReached(map, container, frame)) {
-      selectionFlightRef.current.cancel();
-      return false;
-    }
-    startSelectionFlight(owner, map, () => applyGeographicFrame(map, containerRef.current, frame, reducedMotionRef.current));
-    return true;
-  }, [startSelectionFlight]);
-  const lastSelectionIntroKeyRef = useRef<string | null>(null);
-  /** The selection whose flash start the card has been told, so a poll update does not restart its glow. */
-  const settledIntroKeyRef = useRef<string | null>(null);
-
-  const stopAttentionLoop = useCallback(() => {
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-  }, []);
-
-  const applyAttentionFrame = useCallback((frame: SelectionAttentionFrame) => {
-    const map = mapRef.current;
-    if (!map || loadStatusRef.current !== "ready") return;
-
-    if (map.getLayer("transit-impacts-selection")) {
-      setTransitPaintProperty(map, "transit-impacts-selection", "line-opacity", frame.opacity);
-      setTransitPaintProperty(map, "transit-impacts-selection", "line-width",
-        geographicSelectionWidthExpression(GEOGRAPHIC_SELECTION_BAND_WIDTHS, frame.widthMultiplier));
-    }
-    if (map.getLayer("transit-impacts-selection-glow")) {
-      setTransitPaintProperty(map, "transit-impacts-selection-glow", "line-opacity",
-        GEOGRAPHIC_SELECTION_GLOW_OPACITY * frame.opacity);
-      setTransitPaintProperty(map, "transit-impacts-selection-glow", "line-width",
-        geographicSelectionWidthExpression(GEOGRAPHIC_SELECTION_GLOW_WIDTHS, frame.widthMultiplier));
-    }
-
-    if (map.getLayer("transit-station-impacts-selection")) {
-      setTransitPaintProperty(map, "transit-station-impacts-selection", "circle-stroke-opacity", frame.opacity);
-      setTransitPaintProperty(map, "transit-station-impacts-selection", "circle-stroke-width", 4 * frame.widthMultiplier);
-      setTransitPaintProperty(map, "transit-station-impacts-selection", "circle-radius", [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        9,
-        9.0 * frame.widthMultiplier,
-        14,
-        15.0 * frame.widthMultiplier,
-        17,
-        22.0 * frame.widthMultiplier,
-      ]);
-    }
-  }, []);
-
-  const startAttentionLoop = useCallback(() => {
-    stopAttentionLoop();
-    const step = (now: number) => {
-      const frame = selectionAttentionRef.current.computeFrame(now);
-      applyAttentionFrame(frame);
-      if (frame.active) {
-        rafIdRef.current = requestAnimationFrame(step);
-      } else {
-        rafIdRef.current = null;
-      }
-    };
-    rafIdRef.current = requestAnimationFrame(step);
-  }, [applyAttentionFrame, stopAttentionLoop]);
-
-  // A selected surface route or stop flashes on its own clock, as a selected
-  // alert does: held still during its camera flight, then fast, then breathing.
-  const surfaceAttentionRef = useRef<GeographicSelectionAttention>(new GeographicSelectionAttention());
-  const surfaceAttentionRafRef = useRef<number | null>(null);
-  const surfaceAttentionKeyRef = useRef("");
-  const surfaceAttentionGenerationRef = useRef(0);
-  const surfaceAttentionFlightRef = useRef<number | null>(null);
-  const surfaceAttentionFlightEndRef = useRef<() => void>(() => undefined);
-  const stopSurfaceAttentionLoop = useCallback(() => {
-    if (surfaceAttentionRafRef.current !== null) {
-      cancelAnimationFrame(surfaceAttentionRafRef.current);
-      surfaceAttentionRafRef.current = null;
-    }
-  }, []);
-  const runSurfaceAttention = useCallback((frame: SelectionAttentionFrame) => {
-    stopSurfaceAttentionLoop();
-    const map = mapRef.current;
-    if (map && loadStatusRef.current === "ready") applySurfaceSelectionAttentionFrame(map, SURFACE_SELECTION_PREFIXES, frame);
-    if (!frame.active) return;
-    const step = (now: number) => {
-      const next = surfaceAttentionRef.current.computeFrame(now);
-      const current = mapRef.current;
-      if (current && loadStatusRef.current === "ready") applySurfaceSelectionAttentionFrame(current, SURFACE_SELECTION_PREFIXES, next);
-      surfaceAttentionRafRef.current = next.active ? requestAnimationFrame(step) : null;
-    };
-    surfaceAttentionRafRef.current = requestAnimationFrame(step);
-  }, [stopSurfaceAttentionLoop]);
-  useLayoutEffect(() => {
-    surfaceAttentionFlightEndRef.current = () => {
-      const flight = surfaceAttentionFlightRef.current;
-      if (flight === null) return;
-      surfaceAttentionFlightRef.current = null;
-      runSurfaceAttention(surfaceAttentionRef.current.onCameraFlightEnd(flight));
-    };
-  }, [runSurfaceAttention]);
-  useEffect(() => stopSurfaceAttentionLoop, [stopSurfaceAttentionLoop]);
+  // Selection attention and framing (plan 21, H7c): each selection's flash
+  // and breathe, on its own clock, and the one camera flight waiting to start.
+  const selectionAttentionHost = useMemo<GeographicSelectionAttentionHost>(() => ({
+    map: () => mapRef.current,
+    ready: () => loadStatusRef.current === "ready",
+    selection: () => selectionRef.current,
+  }), []);
+  const selectionAttention = useGeographicSelectionAttention(selectionAttentionHost);
+  const selectionFlightHost = useMemo<GeographicSelectionFlightHost>(() => ({
+    map: () => mapRef.current,
+    container: () => containerRef.current,
+    inheritsSelection: () => inheritsSelectionRef.current,
+    reducedMotion: () => reducedMotionRef.current,
+    landed: () => selectionAttention.landed(),
+  }), [selectionAttention]);
+  const selectionFlight = useGeographicSelectionFlight(selectionFlightHost);
 
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
@@ -1411,11 +898,6 @@ export function GeographicNetworkMap({
     onFilterLineId,
     persistCamera,
   });
-  const attentionHandlersRef = useRef({
-    applyAttentionFrame,
-    startAttentionLoop,
-    stopAttentionLoop,
-  });
 
   useLayoutEffect(() => {
     loadStatusRef.current = loadStatus;
@@ -1435,31 +917,8 @@ export function GeographicNetworkMap({
       onFilterLineId,
       persistCamera,
     };
-    attentionHandlersRef.current = {
-      applyAttentionFrame,
-      startAttentionLoop,
-      stopAttentionLoop,
-    };
-  }, [loadStatus, overlayData, selectedStationId, selection, commutePathPreview, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera, applyAttentionFrame, startAttentionLoop, stopAttentionLoop]);
+  }, [loadStatus, overlayData, selectedStationId, selection, commutePathPreview, resolvedPlannedClosures, activeFilteredLine, highContrast, isDark, onReady, onSelectStationId, onSelectSurfaceStop, onSelectImpact, onFilterLineId, persistCamera]);
 
-  useLayoutEffect(() => {
-    selectionFlightEndRef.current = () => {
-      if (pendingCameraFlightGenRef.current !== null) {
-        const flightGen = pendingCameraFlightGenRef.current;
-        pendingCameraFlightGenRef.current = null;
-        const landedAt = performance.now();
-        const frame = selectionAttentionRef.current.onCameraFlightEnd(flightGen, landedAt);
-        attentionHandlersRef.current.applyAttentionFrame(frame);
-        // The card's glow starts with the flash, the moment the camera lands.
-        const landed = selectionRef.current;
-        if (landed) settleMapSelectionIntro(landed, frame.state === "intro" ? landedAt : null);
-        if (frame.active) {
-          attentionHandlersRef.current.startAttentionLoop();
-        }
-      }
-      surfaceAttentionFlightEndRef.current();
-    };
-  }, []);
 
   const activateImpactTarget = useCallback(
     (
@@ -1552,11 +1011,10 @@ export function GeographicNetworkMap({
       moveEnd: (zoom) => {
         setCurrentZoom(zoom);
         callbacksRef.current.persistCamera();
-        // The previous flight stopping, not the one still waiting to start.
-        if (!selectionFlightRef.current.pending) selectionFlightEndRef.current();
+        selectionFlight.moveEnded();
       },
     });
-  }, [activateImpactTarget, handleMapPress]);
+  }, [activateImpactTarget, handleMapPress, selectionFlight]);
 
   // Main Map lifecycle: owns creation, initial catalog acquisition, listeners, and cleanup.
   // Network switches update transit layers without recreating the base map or camera.
@@ -1739,8 +1197,7 @@ export function GeographicNetworkMap({
   useLayoutEffect(() => {
     const map = mapRef.current;
     if (!map || loadStatus !== "ready" || isStyleLoadingRef.current || !catalog || appliedCatalogRef.current === catalog) return;
-    stopAttentionLoop();
-    selectionAttentionRef.current = new GeographicSelectionAttention();
+    selectionAttention.rail.reset();
     cameraAdjustedByUserRef.current = false;
     setOverlapChooser(null);
     setStreetcarCard(null);
@@ -1788,7 +1245,7 @@ export function GeographicNetworkMap({
       map.off("sourcedata", ready);
       map.off("render", rendered);
     };
-  }, [catalog, network, loadStatus, styleRevision, stopAttentionLoop]);
+  }, [catalog, network, loadStatus, styleRevision, selectionAttention]);
 
   // Update dynamic overlay sources in-place whenever live data or commute changes
   useEffect(() => {
@@ -1928,145 +1385,37 @@ export function GeographicNetworkMap({
     setStreetcarCard(null);
   }
   if (!goBusesShown && streetcarCard?.kind === "routes" && streetcarCard.mode === "go-bus") setStreetcarCard(null);
-  // Neutral selection (plan 14, U4): the open stop and what an open panel
-  // shows on the map. A selected route gets an outline under its line and
-  // selected stops the selected pill, at every zoom. A layer whose switch is
-  // off draws only the selection, from its sources holding only the selected
-  // features; the switch is unchanged, and clearing the selection removes them.
+  // The open stop and what an open panel shows on the map (plan 14, U4),
+  // drawn on the surface layers as their switches leave them.
   const syncSurfaceSelection = useCallback(() => {
     const map = mapRef.current;
     if (!map || isStyleLoadingRef.current || loadStatusRef.current !== "ready") return;
-    const selection = surfaceSelectionRef.current;
-    const stopCodes = selection?.stopCodes ?? [];
-    const dark = isDarkRef.current;
-    const network = appliedCatalogRef.current?.network;
-    // One selected branch draws from its own source: a layer's source holds the
-    // whole route, and with the layer on it must keep doing so.
-    const branch = selectedBranchRoute(selection);
-    const branchLayer = branch?.layer ?? null;
-    const wholeRoutesIn = (layer: SurfaceSelectionLayer) => (branchLayer === layer ? [] : selectedRoutesInLayer(selection, layer));
-    const drawnRoutesIn = (layer: SurfaceSelectionLayer) => (branchLayer === layer ? [branch!.route] : selectedRoutesInLayer(selection, layer));
-    const targetIn = (layer: SurfaceSelectionLayer, target: SurfaceSelectionTarget): SurfaceSelectionTarget => (
-      branchLayer === layer ? { ...target, corridorSource: BRANCH_SELECTION_SOURCE } : target
-    );
-    if (branch?.branch) {
-      const features: ReadonlyArray<{ geometry: { coordinates: [number, number][] }; properties: { routes: readonly string[] } }> | undefined =
-        branch.layer === "streetcar" ? cachedStreetcarCatalog()?.features.filter(isStreetcarCorridorFeature)
-          : branch.layer === "bus" ? cachedBusCatalog()?.features
-            : branch.layer === "night" ? cachedNightCatalog()?.features
-              : cachedGoBusCatalog()?.features;
-      setBranchSelectionSource(map, features ? branchCorridors(features, branch.route, branch.branch.path) : []);
-    }
-    if (network === "ttc") {
-      const streetcars = cachedStreetcarCatalog();
-      const busStopFile = cachedBusStops();
-      const nightStopFile = cachedNightStops();
-      const assigned = assignSelectedTtcStops(stopCodes, {
-        streetcar: streetcars ? streetcarStopCodeSet(streetcars) : null,
-        bus: busStopFile ? stopCodeSetOf(busStopFile) : null,
-        night: nightStopFile ? stopCodeSetOf(nightStopFile) : null,
-      });
-
-      const streetcarRoutes = wholeRoutesIn("streetcar");
-      const streetcarsOn = streetcarRoutesShownRef.current;
-      if (!streetcarsOn) {
-        if (streetcars && (streetcarRoutes.length > 0 || assigned.streetcar.length > 0)) {
-          installStreetcarSelectionSources(map, streetcars, { routes: streetcarRoutes, stopCodes: assigned.streetcar });
-        } else {
-          removeStreetcarLayers(map);
-        }
-      } else {
-        updateStreetcarStopSelection(map, stopCodes);
-      }
-      applySurfaceSelectionLayers(map, targetIn("streetcar", STREETCAR_SELECTION_TARGET), {
-        routes: drawnRoutesIn("streetcar"), stopCodes: assigned.streetcar, routeLine: !streetcarsOn, dark,
-      });
-
-      const busRoutes = wholeRoutesIn("bus");
-      const busesOn = busesShownRef.current;
-      if (!busesOn) {
-        const corridors = cachedBusCatalog();
-        if ((busRoutes.length > 0 && corridors) || assigned.bus.length > 0) {
-          const codes = new Set(assigned.bus);
-          installBusSelectionSources(map, {
-            corridors: corridors ? routeCorridors(corridors.features, busRoutes) : [],
-            stops: busStopFile ? busStopFile.features.filter((feature) => codes.has(feature.properties.stopCode)) : [],
-          });
-        } else {
-          removeBusLayers(map);
-        }
-      } else {
-        updateBusStopSelection(map, stopCodes);
-      }
-      applySurfaceSelectionLayers(map, targetIn("bus", BUS_SELECTION_TARGET), {
-        routes: drawnRoutesIn("bus"), stopCodes: assigned.bus, routeLine: !busesOn, dark,
-      });
-
-      const selectedNightRoutes = wholeRoutesIn("night");
-      const nightRoutes = cachedNightCatalog();
-      if (!busesOn) {
-        if (selectedNightRoutes.length > 0 && nightRoutes) installNightSelectionSources(map, nightRoutes, selectedNightRoutes);
-        else removeNightLayers(map);
-      }
-      // A night branch draws once, in its own kind's line.
-      const nightBranchKind = branchLayer === "night"
-        ? nightRoutes?.routes.find((route) => route.route === branch!.route)?.kind ?? "bus"
-        : null;
-      for (const target of NIGHT_SELECTION_TARGETS) {
-        const isBranchKind = nightBranchKind !== null && target.prefix === `transit-night-${nightBranchKind}`;
-        applySurfaceSelectionLayers(map, isBranchKind ? targetIn("night", target) : target, {
-          routes: isBranchKind ? [branch!.route] : selectedNightRoutes, stopCodes: [], routeLine: !busesOn, dark,
-        });
-      }
-      // Night-only poles have no layer of their own: only a selected one draws.
-      if (assigned.night.length > 0 && nightStopFile) {
-        const codes = new Set(assigned.night);
-        installNightStopSelectionSource(map, nightStopFile.features.filter((feature) => codes.has(feature.properties.stopCode)));
-        applySurfaceSelectionLayers(map, NIGHT_STOP_SELECTION_TARGET, {
-          routes: [], stopCodes: assigned.night, routeLine: false, dark,
-        });
-      } else {
-        removeNightStopSelection(map);
-      }
-    } else if (network === "regional") {
-      const goRoutes = wholeRoutesIn("go-bus");
-      const goStopFile = cachedGoBusStops();
-      const goStopCodes = goStopFile ? stopCodes.filter((code) => stopCodeSetOf(goStopFile).has(code)) : [];
-      const goBusesOn = goBusesShownRef.current;
-      if (!goBusesOn) {
-        const corridors = cachedGoBusCatalog();
-        if ((goRoutes.length > 0 && corridors) || goStopCodes.length > 0) {
-          const codes = new Set(goStopCodes);
-          installGoBusSelectionSources(map, {
-            corridors: corridors ? routeCorridors(corridors.features, goRoutes) : [],
-            stops: goStopFile ? goStopFile.features.filter((feature) => codes.has(feature.properties.stopCode)) : [],
-          });
-        } else {
-          removeGoBusLayers(map);
-        }
-      } else {
-        updateGoBusStopSelection(map, stopCodes);
-      }
-      applySurfaceSelectionLayers(map, targetIn("go-bus", GO_BUS_SELECTION_TARGET), {
-        routes: drawnRoutesIn("go-bus"), stopCodes: goStopCodes, routeLine: !goBusesOn, dark,
-      });
-    }
-    // A notice's named stretch, under every selected stop.
-    const stretchBefore = SURFACE_SELECTION_PREFIXES.map((prefix) => surfaceSelectionLayerIds(prefix).stopRing).find((id) => map.getLayer(id));
-    applySurfaceStretchLayers(map, network === "ttc" ? selection?.stretches ?? [] : [], stretchBefore);
-    if (!branch) setBranchSelectionSource(map, null);
-    if (selection) {
-      installTransitOpacity(map);
-      // Layers just added start at rest; a static selection gets no later frame.
-      applySurfaceSelectionAttentionFrame(map, SURFACE_SELECTION_PREFIXES, surfaceAttentionRef.current.computeFrame());
-    }
+    const drawn = syncSurfaceSelectionLayers(map, {
+      selection: surfaceSelectionRef.current,
+      network: appliedCatalogRef.current?.network,
+      dark: isDarkRef.current,
+      shown: {
+        streetcarRoutes: streetcarRoutesShownRef.current,
+        buses: busesShownRef.current,
+        goBuses: goBusesShownRef.current,
+      },
+      files: {
+        streetcars: cachedStreetcarCatalog(),
+        busCorridors: cachedBusCatalog(),
+        busStops: cachedBusStops(),
+        nightCorridors: cachedNightCatalog(),
+        nightStops: cachedNightStops(),
+        goCorridors: cachedGoBusCatalog(),
+        goStops: cachedGoBusStops(),
+      },
+      attentionFrame: selectionAttention.surface.frame,
+    });
     const container = containerRef.current;
     if (container) {
-      const drawn = drawnSurfaceSelectionLayers(map, SURFACE_SELECTION_PREFIXES);
       if (drawn.length > 0) container.dataset.surfaceSelectionLayers = drawn.join(" ");
       else delete container.dataset.surfaceSelectionLayers;
     }
-  }, [busesShownRef, goBusesShownRef]);
+  }, [busesShownRef, goBusesShownRef, selectionAttention]);
   useLayoutEffect(() => {
     syncSurfaceSelectionRef.current = syncSurfaceSelection;
   }, [syncSurfaceSelection]);
@@ -2096,7 +1445,7 @@ export function GeographicNetworkMap({
     const selection = surfaceSelectionRef.current;
     if (!surfaceSelectionKeyValue || !selection) {
       lastFramedSurfaceSelectionRef.current = "";
-      selectionFlightRef.current.cancel("surface");
+      selectionFlight.cancel("surface");
       return;
     }
     if (!map || loadStatus !== "ready" || surfaceSelectionKeyValue === lastFramedSurfaceSelectionRef.current) return;
@@ -2109,9 +1458,9 @@ export function GeographicNetworkMap({
     lastFramedSurfaceSelectionRef.current = surfaceSelectionKeyValue;
     if (!frame) return;
     recordGeographicMapLifecycle("focus", `surface:${surfaceSelectionKeyValue}`);
-    frameSelection("surface", map, frame);
+    selectionFlight.frame("surface", map, frame);
   }, [
-    busCatalog, busStops, goBusCatalog, goBusStops, loadStatus, network, nightCatalog, nightStops, frameSelection,
+    busCatalog, busStops, goBusCatalog, goBusStops, loadStatus, network, nightCatalog, nightStops, selectionFlight,
     streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
@@ -2119,33 +1468,18 @@ export function GeographicNetworkMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!surfaceSelectionKeyValue) {
-      surfaceAttentionKeyRef.current = "";
-      surfaceAttentionFlightRef.current = null;
-      surfaceAttentionRef.current.reset();
-      stopSurfaceAttentionLoop();
+      selectionAttention.surface.deselect();
       return;
     }
     if (!map || loadStatus !== "ready" || lastFramedSurfaceSelectionRef.current !== surfaceSelectionKeyValue) return;
-    let hasCameraFlight = false;
-    if (surfaceAttentionKeyRef.current !== surfaceSelectionKeyValue) {
-      surfaceAttentionKeyRef.current = surfaceSelectionKeyValue;
-      surfaceAttentionGenerationRef.current += 1;
-      hasCameraFlight = !reducedMotion && (selectionFlightRef.current.pending || map.isMoving());
-      surfaceAttentionFlightRef.current = hasCameraFlight ? surfaceAttentionGenerationRef.current : null;
-    }
-    const staticFallback = Boolean(reducedMotion || mobilePerformanceMode || document.visibilityState === "hidden");
-    runSurfaceAttention(surfaceAttentionRef.current.requestAttention(
-      {
-        id: surfaceSelectionKeyValue,
-        generation: surfaceAttentionGenerationRef.current,
-        hasCameraFlight,
-        introduced: inheritsSelectionRef.current,
-      },
-      staticFallback,
-    ));
+    selectionAttention.surface.select(surfaceSelectionKeyValue, {
+      cameraFlying: !reducedMotion && (selectionFlight.pending() || map.isMoving()),
+      introduced: inheritsSelectionRef.current,
+      staticFallback: Boolean(reducedMotion || mobilePerformanceMode || document.visibilityState === "hidden"),
+    });
   }, [
     busCatalog, busStops, goBusCatalog, goBusStops, loadStatus, mobilePerformanceMode, nightCatalog, nightStops,
-    reducedMotion, runSurfaceAttention, stopSurfaceAttentionLoop, streetcarCatalog, surfaceSelectionKeyValue,
+    reducedMotion, selectionAttention, selectionFlight, streetcarCatalog, surfaceSelectionKeyValue,
   ]);
 
   // Live vehicles (S4, S8, S9; plan 21, H7b): each feed is read at the
@@ -2306,12 +1640,12 @@ export function GeographicNetworkMap({
       if (catalogRef.current) {
         const coords = getStationCoordinates(catalogRef.current, selectedStationId);
         if (coords) {
-          frameSelection("station", map, { point: coords, zoom: STATION_FOCUS_ZOOM });
+          selectionFlight.frame("station", map, { point: coords, zoom: STATION_FOCUS_ZOOM });
         }
       }
     }
     lastSelectedStationIdRef.current = selectedStationId ?? null;
-  }, [selectedStationId, loadStatus, frameSelection]);
+  }, [selectedStationId, loadStatus, selectionFlight]);
 
   // The selected alert's card glows on this map's flash clock (app/selection-intro-sync.ts),
   // as on the System Maps: the active map says a flash is coming before the card checks,
@@ -2335,14 +1669,8 @@ export function GeographicNetworkMap({
 
     if (!selection) {
       lastSelectionRef.current = null;
-      lastSelectionIntroKeyRef.current = null;
-      settledIntroKeyRef.current = null;
-      pendingCameraFlightGenRef.current = null;
-      selectionFlightRef.current.cancel("rail");
-      stopAttentionLoop();
-      selectionAttentionRef.current.reset();
-      // Out of sight at once: the old band stays drawn until its filter has been reapplied.
-      applyAttentionFrame({ ...selectionAttentionRef.current.computeFrame(), opacity: 0 });
+      selectionFlight.cancel("rail");
+      selectionAttention.rail.deselect();
       return;
     }
 
@@ -2359,46 +1687,22 @@ export function GeographicNetworkMap({
       );
       if (frame) {
         recordGeographicMapLifecycle("focus", currentSelectionKey);
-        hasCameraFlight = frameSelection("rail", map, frame) && !reducedMotion;
-        pendingCameraFlightGenRef.current = hasCameraFlight ? selectionAttentionGeneration : null;
+        hasCameraFlight = selectionFlight.frame("rail", map, frame) && !reducedMotion;
         lastSelectionRef.current = currentSelectionKey;
       }
     }
 
     const isDocHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-    const staticFallback = Boolean(reducedMotion || mobilePerformanceMode || isDocHidden);
-
-    const continueAttention = Boolean(selectionIntroKey && selectionIntroKey === lastSelectionIntroKeyRef.current);
-    lastSelectionIntroKeyRef.current = selectionIntroKey;
-    const requestedAt = performance.now();
-    const frame = selectionAttentionRef.current.requestAttention(
-      {
-        id: selection.id,
-        kind: selection.kind,
-        generation: selectionAttentionGeneration,
-        hasCameraFlight,
-        continueAttention,
-        introduced: inheritsSelectionRef.current,
-      },
-      staticFallback,
-      requestedAt,
-    );
-    applyAttentionFrame(frame);
-    // A linked hop keeps its cadence through its flight, so nothing waits for the landing.
-    if (frame.state !== "camera-flight") pendingCameraFlightGenRef.current = null;
     // Once per selection: with no flight to wait for, the flash starts now, or
     // (a linked hop keeping its cadence, or a still fallback) the card glows on its own.
-    if (currentSelectionKey !== settledIntroKeyRef.current) {
-      settledIntroKeyRef.current = currentSelectionKey;
-      if (frame.state !== "camera-flight") {
-        settleMapSelectionIntro(selection, frame.state === "intro" && !continueAttention ? requestedAt : null);
-      }
-    }
-    if (frame.active) {
-      startAttentionLoop();
-    } else {
-      stopAttentionLoop();
-    }
+    selectionAttention.rail.select(selection, {
+      key: currentSelectionKey,
+      generation: selectionAttentionGeneration,
+      introKey: selectionIntroKey,
+      hasCameraFlight,
+      introduced: inheritsSelectionRef.current,
+      staticFallback: Boolean(reducedMotion || mobilePerformanceMode || isDocHidden),
+    });
   }, [
     selection,
     selectionAttentionGeneration,
@@ -2409,10 +1713,8 @@ export function GeographicNetworkMap({
     resolvedPlannedClosures,
     reducedMotion,
     mobilePerformanceMode,
-    applyAttentionFrame,
-    frameSelection,
-    startAttentionLoop,
-    stopAttentionLoop,
+    selectionAttention,
+    selectionFlight,
   ]);
 
   // A phone frames an alert above its inspector, in place of the flight above:
@@ -2434,8 +1736,8 @@ export function GeographicNetworkMap({
       if (frame) applyGeographicFrame(map, containerRef.current, frame, inPlace || Boolean(reducedMotion));
     };
     if (inPlace) start();
-    else startSelectionFlight("rail", map, start);
-  }, [layoutResetSignal, loadStatus, reducedMotion, selection, startSelectionFlight]);
+    else selectionFlight.start("rail", map, start);
+  }, [layoutResetSignal, loadStatus, reducedMotion, selection, selectionFlight]);
 
   // An inherited selection is also framed as soon as the map exists, so it
   // loads those tiles and not the whole network's first. The effects above
@@ -2470,28 +1772,17 @@ export function GeographicNetworkMap({
     const handleVisibilityChange = () => {
       if (!selectionRef.current) return;
       const isDocHidden = document.visibilityState === "hidden";
-      const staticFallback = Boolean(reducedMotion || mobilePerformanceMode || isDocHidden);
-      const frame = selectionAttentionRef.current.requestAttention(
-        {
-          id: selectionRef.current.id,
-          kind: selectionRef.current.kind,
-          generation: selectionAttentionGeneration,
-          hasCameraFlight: false,
-        },
-        staticFallback,
+      selectionAttention.rail.refresh(
+        selectionRef.current,
+        selectionAttentionGeneration,
+        Boolean(reducedMotion || mobilePerformanceMode || isDocHidden),
       );
-      applyAttentionFrame(frame);
-      if (frame.active) {
-        startAttentionLoop();
-      } else {
-        stopAttentionLoop();
-      }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [reducedMotion, mobilePerformanceMode, selectionAttentionGeneration, applyAttentionFrame, startAttentionLoop, stopAttentionLoop]);
+  }, [reducedMotion, mobilePerformanceMode, selectionAttentionGeneration, selectionAttention]);
 
   useEffect(() => {
     setGeographicProjectedImpactAnchorResolver((key) => {
@@ -2610,7 +1901,7 @@ export function GeographicNetworkMap({
 
   useEffect(() => {
     const stats = getGeographicMapLifecycle();
-    stats.isMoving = () => selectionFlightRef.current.pending || (mapRef.current?.isMoving() ?? false);
+    stats.isMoving = () => selectionFlight.pending() || (mapRef.current?.isMoving() ?? false);
     stats.getCamera = () => {
       const map = mapRef.current;
       if (!map) return null;
@@ -2626,7 +1917,7 @@ export function GeographicNetworkMap({
       stats.getCamera = () => null;
       stats.projectPoint = () => null;
     };
-  }, []);
+  }, [selectionFlight]);
 
   useEffect(() => {
     const map = mapRef.current;
