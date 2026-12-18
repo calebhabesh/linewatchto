@@ -13,6 +13,7 @@ const regionalMap = readRegionalMapSource();
 const ttcMap = readTtcMapSource();
 const mobileNav = readFileSync(new URL("../src/components/MobileBottomNav.tsx", import.meta.url), "utf8");
 const iconCountChip = readFileSync(new URL("../src/components/IconCountChip.tsx", import.meta.url), "utf8");
+const countPill = readFileSync(new URL("../src/components/CountPill.tsx", import.meta.url), "utf8");
 const stationOutageBadge = readFileSync(new URL("../src/components/StationOutageBadge.tsx", import.meta.url), "utf8");
 const stationDetail = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
 const regionalStationDetail = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
@@ -85,8 +86,10 @@ describe("overlapping count badge sizing", () => {
     );
     assert.match(
       css,
-      /\.desktop-menu-count-badge\[data-single-digit="true"\]\s*\{(?=[^}]*padding-left:\s*0\s*!important;)(?=[^}]*padding-right:\s*0\s*!important;)(?=[^}]*width:\s*28px;)[^}]*\}/s,
+      /\.count-pill\s*\{(?=[^}]*\sheight:\s*28px;)(?=[^}]*min-width:\s*28px;)[^}]*\}/s,
     );
+    assert.doesNotMatch(css, /\.count-pill\s*\{[^}]*padding/s);
+    assert.match(countPill, /count < 10\s*\? size === "wide" \? "w-7" : ""\s*: size === "wide" \? "px-2" : "px-1\.5"/);
     assert.match(css, /\.icon-count-chip\s*\{(?=[^}]*height:\s*16px;)(?=[^}]*min-width:\s*16px;)(?=[^}]*padding:\s*0 3px;)[^}]*\}/s);
     assert.match(css, /\.icon-count-chip\[data-size="compact"\]\s*\{(?=[^}]*height:\s*15px;)(?=[^}]*min-width:\s*15px;)[^}]*\}/s);
   });

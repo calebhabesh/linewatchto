@@ -3,6 +3,7 @@
 import Image from "next/image";
 import React, { useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
+import { CountPill } from "./CountPill";
 import { PanelHeader } from "./PanelHeader";
 import { ImpactCardMapButton } from "./ImpactCardFields";
 import { AccessibilityOutageResponse } from "../app/accessibility-outage-data";
@@ -199,15 +200,7 @@ export function AccessibilityOutagesPanel({
                     </p>
                   </div>
                 </div>
-                <span
-                  className={`desktop-menu-count-badge ${
-                    (elevatorSummary?.count ?? 0) > 0 ? "desktop-menu-count-delays" : "desktop-menu-count-slate"
-                  } flex h-7 ${
-                    (elevatorSummary?.count ?? 0) < 10 ? "w-7" : "min-w-[28px] px-2"
-                  } shrink-0 items-center justify-center rounded-full text-xs font-black`}
-                >
-                  {elevatorSummary?.count ?? 0}
-                </span>
+                <CountPill tone={(elevatorSummary?.count ?? 0) > 0 ? "delay" : "neutral"} size="wide" count={elevatorSummary?.count ?? 0} />
               </div>
 
               {elevatorSummary && elevatorSummary.lines.length > 0 ? (
@@ -257,15 +250,7 @@ export function AccessibilityOutagesPanel({
                     </p>
                   </div>
                 </div>
-                <span
-                  className={`desktop-menu-count-badge ${
-                    (escalatorSummary?.count ?? 0) > 0 ? "desktop-menu-count-delays" : "desktop-menu-count-slate"
-                  } flex h-7 ${
-                    (escalatorSummary?.count ?? 0) < 10 ? "w-7" : "min-w-[28px] px-2"
-                  } shrink-0 items-center justify-center rounded-full text-xs font-black`}
-                >
-                  {escalatorSummary?.count ?? 0}
-                </span>
+                <CountPill tone={(escalatorSummary?.count ?? 0) > 0 ? "delay" : "neutral"} size="wide" count={escalatorSummary?.count ?? 0} />
               </div>
 
               {escalatorSummary && escalatorSummary.lines.length > 0 ? (

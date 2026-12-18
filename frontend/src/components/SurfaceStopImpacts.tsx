@@ -15,6 +15,7 @@ import {
   surfaceStopImpactGroups,
   type SurfaceStopImpactCard,
 } from "../app/surface-notice-groups";
+import { CountPill } from "./CountPill";
 import { StationDisruptionSummary } from "./StationDisruptionSummary";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { jumpToStationImpactsSection } from "./station-impacts-jump";
@@ -118,9 +119,7 @@ export function SurfaceStopImpacts({ notices, stopId, now, routeBadgeStyle, onOp
           <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
           <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" aria-hidden="true" />
           <span className="truncate">{surfaceNoticesNameStop(notices, stopId) ? "Stop Impacts" : "Route Impacts"}</span>
-          <span className={`desktop-menu-count-badge desktop-menu-count-rsz flex h-6 ${cardCount < 10 ? "w-6" : "min-w-[24px] px-1.5"} shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}>
-            {cardCount}
-          </span>
+          <CountPill tone="impact" count={cardCount} />
         </div>
         <ChevronDown size={18} aria-hidden="true" className="station-impacts-chevron shrink-0 text-slate-500 dark:text-slate-300 transition-transform duration-200" />
       </summary>

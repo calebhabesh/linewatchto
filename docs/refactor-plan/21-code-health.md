@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65) and icon count chip done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72) and count pill done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -291,14 +291,27 @@ This changes nothing on screen, and the rest is not worth doing without it.
      identical; the other four differ the same way between two runs of `main`.
      Ceilings: `3,792 → 3,788` / `1,303 → 1,302` graph; `3,844 → 3,840` /
      `1,327 → 1,326` authored.
+   - **Count pill (H5c, 2026-12-17):** the count beside a section heading, panel title
+     or menu row is one [CountPill](../../frontend/src/components/CountPill.tsx): 23 uses
+     across the More sheet, TTC, GO/UP and surface stop panels, Accessibility Outages and
+     the My Commutes and My Stations headers. One `.count-pill` rule set in `badges.css`
+     with a `data-tone` per colour replaces `.desktop-menu-count-badge` and its
+     `.desktop-menu-count-*` colours, and `.my-stations-count` with its overrides in
+     `my-stations.css`, `floating-panels.css` and `mobile-sheets.css`. The unused `alerts`,
+     `surface`, `announcements` and `stations` colours are gone. My Stations' Station
+     Alerts count keeps only `.saved-commute-impact-total`, the commute alert boxes' count.
+     Screenshots, boxes and computed styles of 1,080 pill states (TTC and GO/UP, three
+     themes, 360px and 1440px, zero, one and two digits) matched `main`, except that a
+     two-digit count in My Stations' header is up to 0.75px wider, as in My Commutes', and
+     a phone Accessibility Outages digit moves by less than 1px in the dark theme.
+     Ceilings: `3,788 → 3,769` / `1,302 → 1,296` graph; `3,840 → 3,821` /
+     `1,326 → 1,320` authored; `!important` `414 → 412`.
+   - **For the scales (step 2):** the pill inherits its line height, 21px to 21.8px by
+     place, so its digit sits up to 1px higher in station headings than in
+     panel headers; and Accessibility Outages' one-digit pills are 29.75px by 28px. A fixed
+     20px line height and a 28px circle fix both, and move pixels.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
-     - `.my-stations-count` is an extra class on two `.desktop-menu-count-badge`
-       pills, which My Commutes' header uses without it. That pill is the next count
-       to share: about 20 uses across the More sheet, station panels, accessibility
-       outages and account headers, with its colours set by class. Fold
-       `.my-stations-count` and its `floating-panels.css` and `mobile-sheets.css`
-       overrides into it then.
      - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),
        `.station-search-amenity-chip-count` (height from its padding),
        `.regional-notices-tab-count` (19px) and `.surface-route-filter-count` (16px

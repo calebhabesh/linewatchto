@@ -33,8 +33,8 @@ describe("Reduced Speed Zone amber color", () => {
     assert.doesNotMatch(rszPanelSource, /!bg-amber-50/);
 
     // Count badges use canonical amber tokens
-    assert.match(globalCss, /\.desktop-menu-count-badge\.desktop-menu-count-rsz\s*\{[\s\S]*?color:\s*var\(--impact-rsz-ink\)/);
-    assert.match(globalCss, /\.dark \.desktop-menu-count-badge\.desktop-menu-count-rsz\s*\{[\s\S]*?color:\s*var\(--impact-rsz\)/);
+    assert.match(globalCss, /(?:^|\n)\.count-pill\[data-tone="impact"\]\s*\{[^}]*color:\s*var\(--impact-rsz-ink\)/);
+    assert.match(globalCss, /\.dark \.count-pill\[data-tone="impact"\]\s*\{[^}]*color:\s*var\(--impact-rsz\)/);
     assert.match(globalCss, /\.mobile-status-actions button\.mobile-status-btn-rsz \.mobile-status-btn-circle\[data-count="positive"\]\s*\{[\s\S]*?color:\s*var\(--impact-rsz-ink\)/);
     assert.match(globalCss, /\.dark \.mobile-status-actions button\.mobile-status-btn-rsz \.mobile-status-btn-circle\[data-count="positive"\]\s*\{[\s\S]*?color:\s*var\(--impact-rsz\)/);
   });
