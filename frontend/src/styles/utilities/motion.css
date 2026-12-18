@@ -28,8 +28,10 @@
   inset: 0;
 }
 
-/* Opacity too: the Map View's container sets visibility: visible once loaded. */
-.map-view-layer[data-map-view-handoff="entering"] {
+/* Out of sight at its full size, so it can be drawn: the view a switch waits
+   for, and a Map View built ahead of its first open (until it is parked).
+   Opacity too: the Map View's container sets visibility: visible once loaded. */
+.map-view-layer:is([data-map-view-handoff="entering"], [data-map-view-parked="building"]) {
   visibility: hidden;
   opacity: 0;
 }

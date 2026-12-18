@@ -216,7 +216,8 @@ describe("network-scoped regional dashboard", () => {
     // The System Map's goes through handleDiagramReady, which also keeps it parked once drawn.
     assert.match(networkMapSource, /const handleDiagramReady = useCallback\(\(ready: NetworkId\) => \{[\s\S]*?handleMapReady\(\);\s*\}, \[handleMapReady\]\)/);
     assert.match(networkMapSource, /<DiagramNetworkMaps[^>]*onMapReady=\{handleDiagramReady\}/);
-    assert.match(networkMapSource, /onReady=\{handleMapReady\}/);
+    // A Map View being built ahead of its first open is not the map on screen.
+    assert.match(networkMapSource, /onReady=\{isGeographicBuilding \? undefined : handleMapReady\}/);
     assert.match(
       panZoomSource,
       /const initializeCamera = useCallback\(\(\) => \{\s*if \(!restoreSavedCamera\(\)\) moveToDefaultCamera\(animateInitialEntrance, animateInitialEntrance\)/,

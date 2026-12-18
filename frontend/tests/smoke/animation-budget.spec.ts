@@ -297,6 +297,19 @@ test.describe("still at rest", () => {
     await expectStillAtRest(page, browserName);
   });
 
+  test("a Map View built ahead behind the System Map", async ({ page, browserName, isMobile }) => {
+    test.skip(isMobile, "Phones do not build it ahead");
+    await stubMapView(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("linewatch-map-view-v1", "diagram");
+      localStorage.setItem("linewatch-map-view-opened-v1", "true");
+    });
+    await page.goto("/");
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
+    await expectStillAtRest(page, browserName);
+  });
+
   test("leaving the Map View with a delay open leaves none of its frames running", async ({ page, isMobile }) => {
     test.skip(isMobile, "Phones hide the view toggle while something is selected");
     await stubMapView(page);

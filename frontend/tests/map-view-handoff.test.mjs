@@ -7,6 +7,13 @@ import {
   markMapViewSwitchPressed,
   subscribeMapViewSwitch,
 } from "../src/app/map-view-handoff.ts";
+import {
+  MAP_VIEW_OPENED_KEY,
+  mapViewOpenedBefore,
+  rememberMapViewOpened,
+  requestMapViewBuild,
+  subscribeMapViewBuildRequests,
+} from "../src/app/map-view-build-ahead.ts";
 import { canSweepMapView, mapViewSweepMask } from "../src/components/map-view-sweep.ts";
 
 const settledWithin = async (promise) => {
@@ -106,5 +113,35 @@ describe("map view sweep", () => {
 
   it("is not offered where a registered property cannot be", () => {
     assert.equal(canSweepMapView(), false);
+  });
+});
+
+describe("building the Map View ahead of its first open", () => {
+  const memory = (entries = {}) => {
+    const values = new Map(Object.entries(entries));
+    return { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } };
+  };
+
+  it("at idle only where this device has opened it before", () => {
+    const storage = memory();
+    assert.equal(mapViewOpenedBefore(() => storage), false);
+    rememberMapViewOpened(() => storage);
+    assert.equal(storage.getItem(MAP_VIEW_OPENED_KEY), "true");
+    assert.equal(mapViewOpenedBefore(() => storage), true);
+  });
+
+  it("treats blocked storage as never opened", () => {
+    const blocked = () => { throw new DOMException("denied", "SecurityError"); };
+    assert.equal(mapViewOpenedBefore(blocked), false);
+    assert.doesNotThrow(() => rememberMapViewOpened(blocked));
+  });
+
+  it("tells the map about each request until it stops listening", () => {
+    let requests = 0;
+    const stop = subscribeMapViewBuildRequests(() => { requests += 1; });
+    requestMapViewBuild();
+    stop();
+    requestMapViewBuild();
+    assert.equal(requests, 1);
   });
 });

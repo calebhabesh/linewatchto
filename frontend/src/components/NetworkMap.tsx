@@ -2,6 +2,7 @@ import type { SurfaceMapSelection } from "../app/surface-map-selection";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataProvider, type DashboardData } from "../app/DataContext";
 import { mapViewFocusKey } from "../app/map-view-focus";
+import { rememberMapViewOpened, subscribeMapViewBuildRequests } from "../app/map-view-build-ahead";
 import { holdMapViewSwitch, inertAllBut, MAP_VIEW_CROSSFADE } from "../app/map-view-handoff";
 import { isRepeatMapSelection } from "../app/map-repeat-selection";
 import type { GeographicNetworkMapProps } from "./GeographicNetworkMap";
@@ -15,7 +16,7 @@ import { NetworkMapLegend, type NetworkMapLegendProps } from "./NetworkMapLegend
 import { CommutePathPreviewChip, PastNoticeChip } from "./CommuteRouteLabel";
 import { SharedMapControlRailProvider } from "./SharedMapControlRail";
 import { useAdvancedTrainMarkers } from "../hooks/useAdvancedTrainMarkers";
-import { PreloadableGeographicMap, prewarmGeographicMapEngine } from "./geographic-map-loader";
+import { geographicMapReadyToBuild, PreloadableGeographicMap, prewarmGeographicMapEngine } from "./geographic-map-loader";
 import { canSweepMapView, createMapViewSweep } from "./map-view-sweep";
 import type { MapViewPreference } from "../app/visual-preferences";
 
@@ -164,6 +165,9 @@ export function NetworkMap({
   const [geographicStatus, setGeographicStatus] = useState<"unmounted" | "loading" | "ready" | "error">("unmounted");
   // The System Map networks that have drawn since it mounted: with any, it stays parked while the Map View shows.
   const [diagramReady, setDiagramReady] = useState<Partial<Record<NetworkId, true>>>({});
+  // The Map View built out of sight before its first open (map-view-build-ahead.ts),
+  // until it has drawn and is parked. One that fails is dropped, and left to the rider's own open.
+  const [buildAhead, setBuildAhead] = useState<"idle" | "building" | "failed">("idle");
   const cameraCommands = useViewCameraCommands(view, props);
   if (shown.view !== view || shown.focusKey !== focusKey) {
     const switched = shown.view !== view;
@@ -185,11 +189,16 @@ export function NetworkMap({
   }, [handleMapReady]);
   const handleGeographicStatusChange = useCallback((status: "loading" | "ready" | "error") => {
     setGeographicStatus(status);
+    if (status === "error") setBuildAhead(current => current === "building" ? "failed" : current);
   }, []);
   const reducedMotion = Boolean(props.reducedMotion);
   const revealIncomingView = useCallback(() => {
     setHandoff(current => !current || current.revealed ? current : { ...current, revealed: true });
   }, []);
+  const handleGeographicSettled = useCallback(() => {
+    setBuildAhead(current => current === "building" ? "idle" : current);
+    revealIncomingView();
+  }, [revealIncomingView]);
 
   // Hold the old view until the new one has drawn: the Map View reports it
   // (onSettled); a System Map is ready once its network's layer is, with its
@@ -289,11 +298,33 @@ export function NetworkMap({
   const diagramActive = view === "diagram" || handoff?.from === "diagram";
   const isDiagramParked = !diagramActive && Object.keys(diagramReady).length > 0;
   const geographicActive = view === "geographic" || handoff?.from === "geographic";
-  const isGeographicParked = !geographicActive && geographicStatus === "ready";
-  const geographicMounted = geographicActive || isGeographicParked;
+  // Opened while it is being built ahead, the same map goes on as the one the switch waits for.
+  if (geographicActive && buildAhead === "building") setBuildAhead("idle");
+  const isGeographicBuilding = !geographicActive && buildAhead === "building";
+  const isGeographicParked = !geographicActive && !isGeographicBuilding && geographicStatus === "ready";
+  const geographicMounted = geographicActive || isGeographicBuilding || isGeographicParked;
   if (!geographicMounted && geographicStatus !== "unmounted") {
     setGeographicStatus("unmounted");
   }
+
+  const geographicOpened = view === "geographic" && geographicStatus === "ready";
+  useEffect(() => {
+    if (geographicOpened) rememberMapViewOpened();
+  }, [geographicOpened]);
+  const canBuildAhead = view === "diagram" && drawn && !geographicMounted && buildAhead === "idle" && !props.mobilePerformanceMode;
+  useEffect(() => {
+    if (!canBuildAhead) return;
+    let cancelled = false;
+    const unsubscribe = subscribeMapViewBuildRequests(() => {
+      void geographicMapReadyToBuild(network).then(ready => {
+        if (ready && !cancelled) setBuildAhead("building");
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [canBuildAhead, network]);
 
   // Mobile memory safety: release a parked WebGL2 Map View, or a parked
   // System Map and its decoded rasters, when the tab is backgrounded so iOS
@@ -314,13 +345,14 @@ export function NetworkMap({
     return () => document.removeEventListener("visibilitychange", releaseIfHidden);
   }, [props.mobilePerformanceMode, isGeographicParked, isDiagramParked]);
 
-  const layerAttributes = (layerView: MapViewPreference, parked = false) => {
+  const layerAttributes = (layerView: MapViewPreference, parkedAs: "parked" | "building" | null) => {
+    const parked = parkedAs !== null;
     const role = parked ? undefined : roleOf(layerView);
     return {
       className: "map-view-layer",
       "data-map-view-layer": layerView,
       "data-map-view-handoff": role,
-      "data-map-view-parked": parked ? "true" : undefined,
+      "data-map-view-parked": parkedAs === "parked" ? "true" : parkedAs ?? undefined,
       "data-map-view-fading": !parked && handoff?.revealed ? "true" : undefined,
       // A Map View held on screen leaves its toggle in use (inertAllBut, above).
       "aria-hidden": parked || (role && !(layerView === "geographic" && role === "leaving" && !handoff?.revealed)) ? true : undefined,
@@ -339,7 +371,7 @@ export function NetworkMap({
     <SharedMapControlRailProvider network={network} railState={diagramRail}>
       <ToggleFocusHandoff owner={toolbarOwner} geographicLayerRef={geographicLayerRef} />
       {diagramActive || isDiagramParked ? (
-        <div ref={diagramLayerRef} {...layerAttributes("diagram", isDiagramParked)}>
+        <div ref={diagramLayerRef} {...layerAttributes("diagram", isDiagramParked ? "parked" : null)}>
           {/* Leaving and then parked, it keeps the render it left with until it is shown again. */}
           <FrozenWhileHidden hidden={diagramRole === "leaving" || isDiagramParked}>
             <DiagramNetworkMaps network={network} preparingNetwork={preparingNetwork} warmingNetwork={warmingNetwork}
@@ -351,35 +383,35 @@ export function NetworkMap({
         </div>
       ) : null}
       {geographicMounted ? (
-        <div ref={geographicLayerRef} {...layerAttributes("geographic", isGeographicParked)}>
+        <div ref={geographicLayerRef} {...layerAttributes("geographic", isGeographicBuilding ? "building" : isGeographicParked ? "parked" : null)}>
           <FrozenWhileHidden
             hidden={geographicRole === "leaving" || isGeographicParked}
-            state={isGeographicParked ? "parked" : geographicRole ?? "active"}
+            state={isGeographicBuilding ? "building" : isGeographicParked ? "parked" : geographicRole ?? "active"}
           >
             <PreloadableGeographicMap
               network={network}
               networkFadeRef={geographicFadeRef}
               isDark={props.isDark}
               highContrast={Boolean(props.highContrast)}
-              selectedStationId={props.selectedStationId}
+              selectedStationId={isGeographicBuilding ? null : props.selectedStationId}
               onSelectStationId={props.onSelectStationId}
-              selectedSurfaceStopCode={selectedSurfaceStopCode}
+              selectedSurfaceStopCode={isGeographicBuilding ? null : selectedSurfaceStopCode}
               onSelectSurfaceStop={onSelectSurfaceStop}
               onOpenSurfaceRoute={onOpenSurfaceRoute}
-              surfaceSelection={surfaceSelection}
-              selection={props.selection}
+              surfaceSelection={isGeographicBuilding ? null : surfaceSelection}
+              selection={isGeographicBuilding ? null : props.selection}
               onSelectImpact={(next) => {
                 if (!isRepeatMapSelection(props, next)) props.onSelectImpact(next);
               }}
-              commutePathPreview={props.commutePathPreview}
+              commutePathPreview={isGeographicBuilding ? null : props.commutePathPreview}
               {...cameraCommands.geographic}
               reducedMotion={props.reducedMotion}
-              onReady={handleMapReady}
+              onReady={isGeographicBuilding ? undefined : handleMapReady}
               dormant={isGeographicParked}
               onStatusChange={handleGeographicStatusChange}
-              viewHandoff={isGeographicParked ? undefined : geographicRole}
+              viewHandoff={isGeographicBuilding ? "building" : isGeographicParked ? undefined : geographicRole}
               inheritsSelection={inheritsSelection && view === "geographic"}
-              onSettled={revealIncomingView}
+              onSettled={handleGeographicSettled}
               onSwitchToDiagram={() => props.onMapViewChange?.("diagram")}
               isMapActive={!isGeographicParked && isMapActive}
               onNetworkChange={props.onNetworkChange}
@@ -398,7 +430,7 @@ export function NetworkMap({
               trainMarkersControl={trainMarkersControl}
               layersSheetOpen={layersSheetOpen}
               onCloseLayersSheet={onCloseLayersSheet}
-              onLayersCustomizedChange={onLayersCustomizedChange}
+              onLayersCustomizedChange={isGeographicBuilding ? undefined : onLayersCustomizedChange}
             />
           </FrozenWhileHidden>
         </div>

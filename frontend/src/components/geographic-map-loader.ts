@@ -1,6 +1,7 @@
 import type { GeographicNetworkMapProps } from "./GeographicNetworkMap";
 import { preloadablePanel } from "./preloadable-panel";
 import { loadGeographicCatalog } from "../app/geographic-catalog-loader";
+import { requestMapViewBuild } from "../app/map-view-build-ahead";
 import { loadStreetcarCatalog } from "../app/geographic-surface-catalog";
 import { prefetchGeographicBasemap } from "../app/geographic-style-loader";
 import type { NetworkId } from "../app/regional-data";
@@ -48,9 +49,29 @@ export function warmGeographicFirstPartyAssets(network: NetworkId, { webgl = tru
 }
 
 /**
+ * Resolves to whether the Map View can be built ahead of its first open
+ * (map-view-build-ahead.ts): its code, worker pool and catalog are in, and the
+ * page's first WebGL2 context has been paid in a worker, not left for the
+ * build to pay on the main thread. False if any is missing.
+ */
+export async function geographicMapReadyToBuild(network: NetworkId): Promise<boolean> {
+  try {
+    const [webgl] = await Promise.all([
+      warmWebGL2Context(),
+      PreloadableGeographicMap.preload(),
+      prewarmGeographicMapEngine(),
+      loadGeographicCatalog(network),
+    ]);
+    return webgl;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Intent-triggered warm (hover, pointerdown, focus on a Map View trigger):
  * warms first-party assets (the worker WebGL2 context included, on phones too) AND prefetches OpenFreeMap style + TileJSON +
- * sprites + glyphs + initial viewport tiles into cache.
+ * sprites + glyphs + initial viewport tiles into cache, then (on desktop) asks for the map to be built ahead.
  */
 export function warmGeographicViewIntent({
   network,
@@ -70,4 +91,5 @@ export function warmGeographicViewIntent({
 
   warmGeographicFirstPartyAssets(resolvedNetwork);
   void prefetchGeographicBasemap({ network: resolvedNetwork, isDark: resolvedDark }).catch(() => undefined);
+  requestMapViewBuild();
 }
