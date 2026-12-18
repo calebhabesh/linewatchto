@@ -252,7 +252,8 @@ export type GeographicNetworkMapProps = {
    * A System Map ⇄ Map View switch in progress (NetworkMap): "entering" while
    * this map is prepared out of sight, "leaving" while it stays on screen to be
    * replaced. "building" is the same preparation before any switch
-   * (map-view-build-ahead.ts): it is then parked, and reads no live vehicles.
+   * (map-view-build-ahead.ts), framed on what is selected: it is then parked,
+   * and reads no live vehicles.
    * In each its toolbar does not place itself, and a map out of sight keeps its
    * layer deck rolled up until it shows.
    */
@@ -501,6 +502,10 @@ export function GeographicNetworkMap({
   const dormantRef = useRef(dormant);
   const wasDormantRef = useRef(dormant);
   const parkedCameraByNetworkRef = useRef<Partial<Record<NetworkId, { lng: number; lat: number; zoom: number }>>>({});
+  const preparing = viewHandoff === "building";
+  const preparingRef = useRef(preparing);
+  /** Where the rider left the camera, while the map is prepared out of sight on a selection they may drop before opening it. */
+  const leftCameraRef = useRef<{ network: NetworkId; lng: number; lat: number; zoom: number } | null>(null);
   const selectionAttentionGenerationRef = useRef(selectionAttentionGeneration);
   useLayoutEffect(() => {
     dormantRef.current = dormant;
@@ -1161,6 +1166,8 @@ export function GeographicNetworkMap({
           : getGeographicCenter(initialNetwork);
         const initialZoom = savedCamera ? savedCamera.zoom : getGeographicDefaultZoom(initialNetwork);
         setCurrentZoom(initialZoom);
+        leftCameraRef.current = preparingRef.current
+          ? { network: initialNetwork, lng: initialCenter[0], lat: initialCenter[1], zoom: initialZoom } : null;
 
         const initialStyleUrl = isDarkRef.current ? OPENFREEMAP_STYLES.dark : OPENFREEMAP_STYLES.light;
         appliedStyleUrlRef.current = initialStyleUrl;
@@ -1394,11 +1401,13 @@ export function GeographicNetworkMap({
 
     if (dormant) {
       if (map && appliedCatalogRef.current) {
-        const center = map.getCenter();
-        parkedCameraByNetworkRef.current[appliedCatalogRef.current.network] = {
+        const parkedNetwork = appliedCatalogRef.current.network;
+        const left = leftCameraRef.current?.network === parkedNetwork ? leftCameraRef.current : null;
+        const center = left ?? map.getCenter();
+        parkedCameraByNetworkRef.current[parkedNetwork] = {
           lng: center.lng,
           lat: center.lat,
-          zoom: map.getZoom(),
+          zoom: left?.zoom ?? map.getZoom(),
         };
       }
       selectionAttention.rail.deselect();
@@ -1451,6 +1460,29 @@ export function GeographicNetworkMap({
       }
     }
   }, [dormant, network, selectionAttention, selectionFlight]);
+
+  // Prepared out of sight on a selection, the map keeps the camera the rider left it
+  // with. If nothing is selected when they open it, the camera goes back there.
+  useLayoutEffect(() => {
+    preparingRef.current = preparing;
+    if (dormant) return;
+    const map = mapRef.current;
+    const applied = appliedCatalogRef.current?.network;
+    if (preparing) {
+      if (map && applied && !leftCameraRef.current) {
+        const center = map.getCenter();
+        leftCameraRef.current = { network: applied, lng: center.lng, lat: center.lat, zoom: map.getZoom() };
+      }
+      return;
+    }
+    const left = leftCameraRef.current;
+    leftCameraRef.current = null;
+    const hasAnySelection = Boolean(selectionRef.current || selectedStationIdRef.current
+      || commutePathPreviewRef.current || surfaceSelectionKey(surfaceSelectionRef.current));
+    if (map && left && !hasAnySelection && left.network === applied && applied === network) {
+      map.jumpTo({ center: [left.lng, left.lat], zoom: left.zoom });
+    }
+  }, [dormant, network, preparing]);
 
   // Catalog fetching is independent of the WebGL instance's lifetime.
   useEffect(() => {

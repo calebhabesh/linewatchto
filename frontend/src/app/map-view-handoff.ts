@@ -12,7 +12,8 @@
  * changes a frame later. While the new view still has to be built, the old map
  * stays as it was and the toggle is what shows the wait: a spinner in place of
  * its icon, from the start of the switch until the maps change. A switch to a
- * view that has already drawn (parked) shows within a few frames, without one.
+ * view that has already drawn (parked) shows within a few frames, without one,
+ * unless it runs late (a new selection's streets still loading).
  */
 
 /**
@@ -28,6 +29,9 @@ export const MAP_VIEW_CROSSFADE: KeyframeAnimationOptions = {
 /** A press that starts no switch within this long (nothing to switch to) stops showing as switching. */
 const MAP_VIEW_SWITCH_PRESS_TIMEOUT_MS = 600;
 
+/** How long a switch to a view that has already drawn may take before the toggle shows the wait too. */
+export const MAP_VIEW_SWITCH_LATE_MS = 250;
+
 /** What the view toggles show: a switch under way, and whether it waits for a view still being built (the spinner). */
 export type MapViewSwitchState = { switching: boolean; waiting: boolean };
 
@@ -35,6 +39,7 @@ const IDLE: MapViewSwitchState = { switching: false, waiting: false };
 let switchState = IDLE;
 const switchListeners = new Set<() => void>();
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
+let lateTimer: ReturnType<typeof setTimeout> | null = null;
 
 function publish(next: MapViewSwitchState) {
   if (next.switching === switchState.switching && next.waiting === switchState.waiting) return;
@@ -47,8 +52,14 @@ function clearPressTimer() {
   pressTimer = null;
 }
 
+function clearLateTimer() {
+  if (lateTimer !== null) clearTimeout(lateTimer);
+  lateTimer = null;
+}
+
 function endSwitch() {
   clearPressTimer();
+  clearLateTimer();
   publish(IDLE);
 }
 
@@ -81,14 +92,22 @@ let waiters: Array<() => void> = [];
 
 /**
  * NetworkMap: a switch is waiting for its new view. `parked` says that view
- * has already drawn and shows within a few frames, so it gets no spinner.
+ * has already drawn and shows within a few frames, so it gets no spinner
+ * unless it is still waiting after `MAP_VIEW_SWITCH_LATE_MS`.
  * Returns the release, called once it shows (or is dropped).
  */
 export function holdMapViewSwitch({ parked = false }: { parked?: boolean } = {}): () => void {
   const hold = {};
   holds.add(hold);
   clearPressTimer();
+  clearLateTimer();
   publish({ switching: true, waiting: !parked });
+  if (parked) {
+    lateTimer = setTimeout(() => {
+      lateTimer = null;
+      publish({ switching: true, waiting: true });
+    }, MAP_VIEW_SWITCH_LATE_MS);
+  }
   return () => {
     if (!holds.delete(hold) || holds.size > 0) return;
     endSwitch();
