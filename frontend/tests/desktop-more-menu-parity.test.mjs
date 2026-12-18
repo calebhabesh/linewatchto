@@ -24,7 +24,7 @@ describe("desktop More menu parity", () => {
   it("renders the default map mode switcher directly without a nested container card, matching container footprint", () => {
     assert.doesNotMatch(
       desktopMoreSource,
-      /desktop-more-section--default-map[\s\S]*?className="desktop-more-card"/,
+      /desktop-more-section--default-map(?:(?!<\/section>)[\s\S])*?className="desktop-more-card"/,
     );
     assert.match(
       desktopMoreSource,

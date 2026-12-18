@@ -291,6 +291,18 @@ This changes nothing on screen, and the rest is not worth doing without it.
      identical; the other four differ the same way between two runs of `main`.
      Ceilings: `3,792 → 3,788` / `1,303 → 1,302` graph; `3,844 → 3,840` /
      `1,327 → 1,326` authored.
+   - **Cards, panel headers and rows (H5c, 2026-12-17, zero visual change):** the desktop
+     More panel's setting rows and link rows are one `.desktop-more-row`, drawn by
+     `MoreSettingRow` and `MoreLinkRow` in
+     [DesktopMorePanel](../../frontend/src/components/DesktopMorePanel.tsx), which replace
+     fifteen copies of the markup. Its account card was a plain stack like the section
+     around it, so it is gone. Boxes and screenshots of every row at rest, hovered, pressed
+     and focused matched `main` in three themes.
+     Panel headers need nothing more: the list panels use `PanelHeader`, and the station,
+     stop and route panels use `StationDetailHeader`. `LineStatusPanel`, the only other
+     header, was imported nowhere and is deleted with its `.line-list` and `.line-row` rules.
+     Ceilings: `3,788 → 3,783` / `1,302 → 1,296` graph; `3,840 → 3,835` /
+     `1,326 → 1,320` authored.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
      - `.my-stations-count` is an extra class on two `.desktop-menu-count-badge`

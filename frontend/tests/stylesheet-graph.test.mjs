@@ -339,8 +339,6 @@ describe("stylesheet-graph helper", () => {
     assert.match(dashboardShellContent, /\.alert-card/);
     assert.match(dashboardShellContent, /\.closure-card/);
     assert.match(dashboardShellContent, /\.commute-card/);
-    assert.match(dashboardShellContent, /\.line-list/);
-    assert.match(dashboardShellContent, /\.line-row/);
     assert.match(dashboardShellContent, /\.commute-panel/);
     assert.match(dashboardShellContent, /@media \(max-width: 1180px\)/);
     assert.match(dashboardShellContent, /@media \(max-width: 900px\)/);
