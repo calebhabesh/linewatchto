@@ -52,9 +52,9 @@ describe("desktop slate styling and card geometry cleanup (Step 2)", () => {
       // Line badge buttons have border-radius: 4px
       assert.match(globalCss, /\.desktop-status-line-badge-btn\s*\{[^}]*border-radius:\s*4px/);
 
-      // More panel account card and generic cards have border-radius: 8px
+      // More panel cards and rows have border-radius: 8px
       assert.match(globalCss, /\.desktop-more-card\s*\{[^}]*border-radius:\s*8px/);
-      assert.match(globalCss, /\.desktop-more-account-card\s*\{[^}]*border-radius:\s*8px/);
+      assert.match(globalCss, /\.desktop-more-row\s*\{[^}]*border-radius:\s*8px/);
     });
 
     it("keeps Status and More entries on the search field width guides", () => {

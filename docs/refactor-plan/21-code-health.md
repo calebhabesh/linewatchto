@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72), count pill and buttons done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72), count pill, buttons and More rows done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -326,6 +326,18 @@ This changes nothing on screen, and the rest is not worth doing without it.
      Left: `.station-detail-close-button` (its dark rule has no hover colour),
      `.account-dialog-close` (36px, with its own hover ink) and `.overlap-chooser-close`
      (a 36px circle) differ in more than size; the rest of the X buttons are one of a kind.
+   - **Cards, panel headers and rows (H5c, 2026-12-17, zero visual change):** the desktop
+     More panel's setting rows and link rows are one `.desktop-more-row`, drawn by
+     `MoreSettingRow` and `MoreLinkRow` in
+     [DesktopMorePanel](../../frontend/src/components/DesktopMorePanel.tsx), which replace
+     fifteen copies of the markup. Its account card was a plain stack like the section
+     around it, so it is gone. Boxes and screenshots of every row at rest, hovered, pressed
+     and focused matched `main` in three themes.
+     Panel headers need nothing more: the list panels use `PanelHeader`, and the station,
+     stop and route panels use `StationDetailHeader`. `LineStatusPanel`, the only other
+     header, was imported nowhere and is deleted with its `.line-list` and `.line-row` rules.
+     Ceilings: `3,768 → 3,763` / `1,296 → 1,290` graph; `3,820 → 3,815` /
+     `1,320 → 1,314` authored.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
      - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),

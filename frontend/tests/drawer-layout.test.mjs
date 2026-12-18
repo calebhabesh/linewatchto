@@ -10,7 +10,6 @@ const navSource = readFileSync(new URL("../src/hooks/useNavigationTransitions.ts
 const transitionsSource = readFileSync(new URL("../src/app/navigation-transitions.ts", import.meta.url), "utf8");
 const interactiveMapSource = readTtcMapSource();
 const overlapChooserSource = readFileSync(new URL("../src/components/MapOverlapChooser.tsx", import.meta.url), "utf8");
-const lineStatusSource = readFileSync(new URL("../src/components/LineStatusPanel.tsx", import.meta.url), "utf8");
 const activeAlertsSource = readFileSync(new URL("../src/components/ActiveAlertsPanel.tsx", import.meta.url), "utf8");
 const delaysPanelSource = readFileSync(new URL("../src/components/DelaysPanel.tsx", import.meta.url), "utf8");
 const impactCardFieldsSource = readFileSync(new URL("../src/components/ImpactCardFields.tsx", import.meta.url), "utf8");
@@ -321,8 +320,6 @@ describe("floating menu layout", () => {
   });
 
   it("keeps floating panels single-column even at desktop viewport widths", () => {
-    assert.match(lineStatusSource, /flex-wrap/);
-    assert.match(lineStatusSource, /min-w-0/);
     assert.match(savedCommutesSource, /grid-cols-1/);
     assert.match(savedCommutesSource, /flex-wrap/);
     assert.doesNotMatch(savedCommutesSource, /md:grid-cols-3/);

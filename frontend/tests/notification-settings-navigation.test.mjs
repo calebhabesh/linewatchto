@@ -29,7 +29,7 @@ describe("notification settings navigation", () => {
     assert.match(moreSheetSource, />\s*Sign In\s*</);
     assert.doesNotMatch(moreSheetSource, /currentNetwork === "ttc" \? <button[^>]*onClick=\{onOpenNotifications\}/);
     assert.match(desktopMoreSource, /onClick=\{onOpenNotifications\}/);
-    assert.match(desktopMoreSource, /<Bell[\s\S]*?<span>Notifications<\/span>/);
+    assert.match(desktopMoreSource, /<MoreLinkRow Icon=\{Bell\} onClick=\{onOpenNotifications\}>Notifications<\/MoreLinkRow>/);
     assert.match(shellSource, /<DesktopMorePanel[\s\S]*?onOpenNotifications=\{\(\) => navigateForward\("notifications"\)\}/);
 
     assert.match(savedCommutesSource, /onOpenNotificationSettings/);

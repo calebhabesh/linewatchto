@@ -56,7 +56,6 @@ describe("feedback navigation", () => {
 
     // Desktop Settings keeps Support (HeartHandshake); Feedback is its own rail item.
     assert.doesNotMatch(desktopMoreSource, /Leave Feedback/);
-    assert.match(desktopMoreSource, /HeartHandshake size=\{18\}[^>]*\/>\s*<span>Support<\/span>/);
-    assert.doesNotMatch(desktopMoreSource, /HeartHandshake size=\{18\}[^>]*\/>\s*<span>Leave Feedback<\/span>/);
+    assert.match(desktopMoreSource, /<MoreLinkRow Icon=\{HeartHandshake\} href=\{supportUrl\} external>Support<\/MoreLinkRow>/);
   });
 });
