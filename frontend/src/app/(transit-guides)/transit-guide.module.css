@@ -90,14 +90,14 @@
 .themeToggle { width: 40px; height: 40px; border-radius: 7px; background: var(--guide-surface-subtle); }
 .themeToggle:hover { background: var(--guide-surface-hover); color: var(--guide-text); }
 
-.headerDashboardBtn { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 7px; background: var(--guide-text); color: var(--guide-bg); font-size: 0.86rem; font-weight: 750; text-decoration: none; white-space: nowrap; }
+.headerDashboardBtn { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 7px; background: var(--guide-text); color: var(--guide-bg); font-size: 0.86rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .headerDashboardBtn:hover { opacity: 0.88; }
 .headerDashboardBtnIcon,
 .headerDashboardBtnArrow { flex: none; }
 
 .main { padding-block: 28px 72px; }
 .breadcrumbs { margin-bottom: 18px; }
-.breadcrumbList { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--guide-quiet); font-size: 0.79rem; font-weight: 650; }
+.breadcrumbList { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--guide-quiet); font-size: 0.79rem; font-weight: 700; }
 .breadcrumbItem { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .breadcrumbSeparator { opacity: 0.65; }
 .breadcrumbLink { color: var(--guide-muted); text-decoration: none; }
@@ -108,14 +108,14 @@
 .heroAccentBar { position: absolute; inset: 0 auto 0 0; width: 5px; }
 .heroTopMeta { padding: 24px 32px 0; }
 .heroMainBody { padding: 14px 32px 32px; }
-.eyebrow { --chip-color: var(--guide-accent); display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--chip-color); font-size: 0.78rem; font-weight: 750; letter-spacing: 0.02em; }
+.eyebrow { --chip-color: var(--guide-accent); display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--chip-color); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; }
 .eyebrowBar,
 .sectionHeaderBar { width: 3px; border-radius: 999px; background: var(--chip-color, var(--guide-accent)); flex: none; }
 .eyebrowBar { height: 15px; }
 .sectionHeaderBar { height: 22px; }
 .stationCaption { display: block; margin-bottom: 5px; color: var(--guide-quiet); font-size: 0.75rem; font-weight: 700; }
 .heroHeaderGroup { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
-.hero h1 { max-width: 900px; margin: 0; color: var(--guide-text); font-family: var(--font-sans), Arial, Helvetica, sans-serif; font-size: clamp(2.15rem, 5vw, 3.5rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.03; }
+.hero h1 { max-width: 900px; margin: 0; color: var(--guide-text); font-family: var(--font-sans), Arial, Helvetica, sans-serif; font-size: clamp(2.15rem, 5vw, 3.5rem); font-weight: 700; letter-spacing: -0.04em; line-height: 1.03; }
 .heroBadges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .pillBadge,
 .terminalTag,
@@ -126,7 +126,7 @@
 .lede { max-width: 790px; margin-top: 18px; color: var(--guide-muted); font-size: clamp(1rem, 1.8vw, 1.08rem); line-height: 1.65; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .cta,
-.secondaryCta { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 7px; font-size: 0.88rem; font-weight: 750; text-decoration: none; }
+.secondaryCta { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 7px; font-size: 0.88rem; font-weight: 700; text-decoration: none; }
 .cta { background: var(--guide-text); color: var(--guide-bg); }
 .secondaryCta { background: var(--guide-surface-subtle); color: var(--guide-text); }
 .cta:hover { opacity: 0.88; }
@@ -149,16 +149,16 @@
 .sectionHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
 .sectionHeadingLeft { --chip-color: var(--guide-accent); display: flex; align-items: center; gap: 9px; min-width: 0; }
 .section h2,
-.section h3 { margin: 0; color: var(--guide-text); font-family: var(--font-sans), Arial, Helvetica, sans-serif; font-weight: 780; letter-spacing: -0.02em; line-height: 1.2; }
+.section h3 { margin: 0; color: var(--guide-text); font-family: var(--font-sans), Arial, Helvetica, sans-serif; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 .section h2 { font-size: clamp(1.15rem, 2.2vw, 1.35rem); }
 .section h3 { font-size: 0.96rem; }
 .section p,
 .section li { color: var(--guide-muted); line-height: 1.62; }
 .section p:last-child { margin-bottom: 0; }
 .note,
-.directoryCount { margin: 0; color: var(--guide-quiet); font-size: 0.78rem; font-weight: 650; }
+.directoryCount { margin: 0; color: var(--guide-quiet); font-size: 0.78rem; font-weight: 700; }
 .sectionActionLink,
-.link { border-radius: 4px; color: var(--guide-accent); font-weight: 650; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; box-decoration-break: clone; }
+.link { border-radius: 4px; color: var(--guide-accent); font-weight: 700; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; box-decoration-break: clone; }
 .sectionActionLink { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; }
 .sectionActionLink:hover,
 .link:hover { background-color: color-mix(in srgb, var(--guide-accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--guide-accent) 12%, transparent); }
@@ -167,7 +167,7 @@
 .routeList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .routeLink { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 70px; padding: 12px 14px; border-left-style: solid; border-radius: 6px; background: var(--guide-surface-subtle); color: var(--guide-text); text-decoration: none; }
 .routeLink:hover { background: var(--guide-surface-hover); }
-.routeLink strong { display: block; color: var(--guide-text); font-size: 0.98rem; font-weight: 750; }
+.routeLink strong { display: block; color: var(--guide-text); font-size: 0.98rem; font-weight: 700; }
 .routeLink small { display: block; margin-top: 2px; color: var(--guide-muted); font-size: 0.82rem; line-height: 1.35; }
 .routeLinkArrow { color: var(--guide-quiet); flex: none; }
 .routeBadge { flex: none; }
@@ -181,7 +181,7 @@
 .directorySearch button { width: 30px; height: 30px; border-radius: 5px; background: transparent; }
 .directorySearch button:hover { background: var(--guide-surface-hover); color: var(--guide-text); }
 .directory { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.directory a { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-radius: 6px; background: var(--guide-surface-subtle); color: var(--guide-text); font-size: 0.84rem; font-weight: 650; text-decoration: none; }
+.directory a { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-radius: 6px; background: var(--guide-surface-subtle); color: var(--guide-text); font-size: 0.84rem; font-weight: 700; text-decoration: none; }
 .directory a:hover { background: var(--guide-surface-hover); color: var(--guide-accent); }
 .directoryStationName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stationDirectoryBadges { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -214,11 +214,11 @@
 .facts div { display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid color-mix(in srgb, var(--guide-text) 9%, transparent); }
 .facts div:last-child { border-bottom: 0; }
 .facts dt { color: var(--guide-quiet); font-size: 0.78rem; font-weight: 700; }
-.facts dd { margin: 0; color: var(--guide-text); font-size: 0.86rem; font-weight: 650; }
+.facts dd { margin: 0; color: var(--guide-text); font-size: 0.86rem; font-weight: 700; }
 
 .amenityGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
 .amenityItem { display: flex; min-height: 50px; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 6px; background: var(--guide-surface-subtle); }
-.amenityLabel { color: var(--guide-text); font-size: 0.8rem; font-weight: 650; line-height: 1.25; }
+.amenityLabel { color: var(--guide-text); font-size: 0.8rem; font-weight: 700; line-height: 1.25; }
 .amenityIconAccessible { width: 23px; height: 23px; border-radius: 2px; }
 .amenityIconElevator,
 .amenityIconWashroom,
@@ -252,11 +252,11 @@
 .footerDescription { max-width: 620px; margin: 0; color: var(--guide-muted); font-size: 0.84rem; line-height: 1.55; }
 .footerAdvisory { display: flex; max-width: 620px; align-items: flex-start; gap: 8px; color: var(--guide-muted); font-size: 0.79rem; line-height: 1.5; }
 .footerAdvisoryIcon { flex: none; margin-top: 2px; color: var(--guide-warning); }
-.footerAgencyLink { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; color: var(--guide-accent); font-weight: 650; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; }
+.footerAgencyLink { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; color: var(--guide-accent); font-weight: 700; text-decoration: none; transition: background-color 120ms ease, box-shadow 120ms ease; }
 .footerAgencyLink:hover { background-color: color-mix(in srgb, var(--guide-accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--guide-accent) 12%, transparent); }
 .footerNavHeader { color: var(--guide-quiet); font-size: 0.76rem; font-weight: 700; }
 .footerNavList { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
-.footerNavLink { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--guide-muted); font-size: 0.82rem; font-weight: 650; text-decoration: none; }
+.footerNavLink { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--guide-muted); font-size: 0.82rem; font-weight: 700; text-decoration: none; }
 .footerNavLink:hover { background: var(--guide-surface-subtle); color: var(--guide-text); }
 .footerNavArrow { flex: none; }
 .footerBottomBar { border-top: 1px solid color-mix(in srgb, var(--guide-text) 8%, transparent); }

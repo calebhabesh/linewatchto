@@ -257,7 +257,7 @@
   border: 0;
   color: inherit;
   font-size: 0.78rem;
-  font-weight: 750;
+  font-weight: 700;
   min-width: 0;
   outline: 0;
   width: 100%;
@@ -276,7 +276,7 @@
 .alert-history-control-prefix {
   color: rgb(100, 116, 139);
   font-size: 0.58rem;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   flex-shrink: 0;
@@ -290,7 +290,7 @@
   cursor: pointer;
   display: flex;
   font-size: 0.72rem;
-  font-weight: 750;
+  font-weight: 700;
   justify-content: space-between;
   min-width: 0;
   outline: 0;
@@ -348,7 +348,7 @@
 .alert-history-sort-group-header {
   color: rgb(100, 116, 139);
   font-size: 0.58rem;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   padding: 0.35rem 0.75rem 0.15rem;
@@ -375,7 +375,7 @@
   display: flex;
   font-family: var(--font-sans), sans-serif;
   font-size: 0.78rem;
-  font-weight: 750;
+  font-weight: 700;
   outline: 0;
   padding: 0.45rem 0.75rem;
   text-align: left;
@@ -411,13 +411,13 @@
 .dark .alert-history-line-filter-trigger,
 .dark .alert-history-line-filter-trigger span {
   color: #ffffff;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .high-contrast .alert-history-line-filter-trigger,
 .high-contrast .alert-history-line-filter-trigger span {
   color: #ffffff;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .dark .alert-history-line-filter-options {
@@ -470,7 +470,7 @@
 .high-contrast .alert-history-line-filter-option.selected {
   background: white;
   color: black;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .dark .alert-history-search-field input::placeholder,
@@ -526,7 +526,7 @@
   border-radius: 999px;
   padding: 6px 0.6rem;
   font-size: 12.5px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 19px; /* whole-px box, so the caps centre */
   background: #ffffff;
   box-shadow: var(--mobile-card-shadow);
@@ -590,7 +590,7 @@
   color: inherit;
   display: block;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0.75rem auto 0;
   min-height: 2.5rem;
   padding: 0.55rem 1rem;
@@ -688,7 +688,7 @@
   background: rgba(15, 23, 42, 0.05);
   color: rgb(100, 116, 139);
   font-size: 0.7rem;
-  font-weight: 850;
+  font-weight: 700;
 }
 
 .dark .alert-history-line-name.unknown,
@@ -698,7 +698,7 @@
 
 .alert-history-line-name {
   font-size: 0.94rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.25;
   min-width: 0;
   padding-bottom: 1px;
@@ -716,7 +716,7 @@
   color: rgb(100, 116, 139);
   display: inline-flex;
   font-size: 0.67rem;
-  font-weight: 900;
+  font-weight: 700;
   gap: 0.25rem;
   min-height: 1.5rem;
   padding: 0.22rem 0.48rem;
@@ -772,7 +772,7 @@
   color: rgb(71, 85, 105);
   display: inline-flex;
   font-size: 0.67rem;
-  font-weight: 900;
+  font-weight: 700;
   gap: 0.25rem;
   min-height: 1.5rem;
   padding: 0.22rem 0.48rem;
@@ -850,7 +850,7 @@
   display: inline-flex;
   flex-shrink: 0;
   font-size: 0.8rem;
-  font-weight: 750;
+  font-weight: 700;
   gap: 0.28rem;
   justify-self: end;
   line-height: 1;
@@ -880,7 +880,7 @@
   color: rgb(15, 23, 42);
   display: block;
   font-size: 0.82rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.25;
   min-width: 0;
   overflow-wrap: break-word;
@@ -907,14 +907,14 @@
 .alert-history-fact > span {
   color: rgb(100, 116, 139);
   font-size: 0.58rem;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
 .alert-history-fact > strong {
   color: rgb(30, 41, 59);
   font-size: 0.72rem;
-  font-weight: 850;
+  font-weight: 700;
   line-height: 1.25;
   min-width: 0;
   overflow: hidden;
@@ -968,7 +968,7 @@
   color: rgb(4, 120, 87);
   display: flex;
   font-size: 0.82rem;
-  font-weight: 900;
+  font-weight: 700;
   gap: 0.25rem;
 }
 
@@ -1003,7 +1003,7 @@
   align-items: center;
   display: inline-flex;
   font-size: 0.69rem;
-  font-weight: 900;
+  font-weight: 700;
   gap: 0.3rem;
   letter-spacing: 0.01em;
 }
@@ -1017,7 +1017,7 @@
 .alert-history-details-count {
   color: rgb(100, 116, 139);
   font-size: 0.64rem;
-  font-weight: 800;
+  font-weight: 700;
   margin-left: auto;
   white-space: nowrap;
 }
@@ -1158,13 +1158,13 @@
 
 .alert-history-details li span {
   color: rgb(51, 65, 85);
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .alert-history-details li time {
   color: rgb(71, 85, 105);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -1304,7 +1304,7 @@
 .alert-history-notice-routes-more {
   color: rgb(100, 116, 139);
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .dark .alert-history-notice-routes-more {
@@ -1314,7 +1314,7 @@
 .alert-history-start-note {
   color: rgb(71, 85, 105);
   font-size: 0.72rem;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.4;
   margin: 0;
 }

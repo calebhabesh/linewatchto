@@ -417,7 +417,7 @@ export function AccountDialog({
             key={`intro-${mode}-${entryIntent}`}
             className="account-dialog-intro"
           >
-            <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
               {accountDialogTitle(mode, entryIntent)}
             </h2>
             <p className="account-dialog-description">{accountDialogDescription(mode, entryIntent)}</p>

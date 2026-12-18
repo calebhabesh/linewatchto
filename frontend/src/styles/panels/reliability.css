@@ -106,14 +106,14 @@
 .reliability-intro h3 {
   color: var(--reliability-text);
   font-size: 15px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.3;
 }
 
 .reliability-intro p { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .reliability-intro p > span { align-items: baseline; display: inline-flex; gap: 4px; }
 .reliability-caption > span { align-items: baseline; display: inline-flex; gap: 5px; }
-.reliability-intro p strong { color: var(--reliability-text); font-weight: 750; }
+.reliability-intro p strong { color: var(--reliability-text); font-weight: 700; }
 
 .reliability-intro p {
   color: var(--reliability-muted);
@@ -129,7 +129,7 @@
   display: inline-flex;
   flex: none;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 4px;
   min-height: 40px;
   padding: 0 8px 0 12px;
@@ -156,7 +156,7 @@
   font-size: 12px;
   gap: 6px;
   justify-content: center;
-  font-weight: 800;
+  font-weight: 700;
   min-height: 34px;
   min-width: 0;
   position: relative;
@@ -209,13 +209,13 @@
 
 .reliability-notice-banner > svg { color: var(--reliability-accent); flex: none; margin-top: 1px; }
 .reliability-notice-banner p { flex: 1; min-width: 0; }
-.reliability-notice-banner strong { color: var(--reliability-text); font-weight: 800; }
+.reliability-notice-banner strong { color: var(--reliability-text); font-weight: 700; }
 
 .reliability-insight-message button {
   color: inherit;
   cursor: pointer;
   flex: none;
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -273,7 +273,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-card-heading h4 {
   padding-block: 4px;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -299,7 +299,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 }
 
 .reliability-cards > .reliability-row { background: var(--reliability-well); border-color: transparent; font-size: 12px; gap: 2px; padding: 12px; }
-.reliability-cards > .reliability-row strong { font-size: 14px; font-weight: 800; }
+.reliability-cards > .reliability-row strong { font-size: 14px; font-weight: 700; }
 .reliability-cards > .reliability-row p { color: var(--reliability-muted); }
 
 .reliability-card-active {
@@ -307,7 +307,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   border-radius: 4px;
   color: var(--reliability-active);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 1px 6px;
 }
 
@@ -329,7 +329,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   line-height: 1.35;
 }
 
-.reliability-caption > :first-child { color: var(--reliability-text); font-weight: 750; }
+.reliability-caption > :first-child { color: var(--reliability-text); font-weight: 700; }
 
 .reliability-classes {
   display: grid;
@@ -347,7 +347,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 
 .reliability-class-label { align-items: baseline; column-gap: 4px; display: flex; flex-wrap: wrap; font-size: 11px; font-weight: 700; line-height: 1.2; }
 .reliability-class-label small { color: var(--reliability-muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
-.reliability-classes strong { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 800; line-height: 1.2; }
+.reliability-classes strong { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; }
 
 .reliability-track {
   background: var(--reliability-soft);
@@ -399,7 +399,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-stats dt { align-items: flex-start; display: flex; gap: 5px; color: var(--reliability-muted); font-size: 10.5px; font-weight: 700; line-height: 1.25; }
 .reliability-stats dt > .analytics-icon { align-self: flex-start; }
 .reliability-stats dd { margin-top: auto; padding-top: 5px; }
-.reliability-stats dd strong { display: block; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 800; line-height: 1.25; }
+.reliability-stats dd strong { display: block; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.25; }
 .reliability-stats dd small { color: var(--reliability-muted); display: block; font-size: 10.5px; line-height: 1.3; }
 .reliability-stats dd strong small { font-size: 11px; font-weight: 600; white-space: nowrap; }
 .reliability-kpis dd strong { font-size: 18px; line-height: 1.15; }
@@ -458,7 +458,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   line-height: 1.4;
 }
 
-.reliability-chart-readout strong { color: var(--reliability-text); font-weight: 750; }
+.reliability-chart-readout strong { color: var(--reliability-text); font-weight: 700; }
 .reliability-insight > .reliability-chart-readout { min-height: 1.4em; }
 .reliability-legend { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .reliability-legend > span { align-items: baseline; display: inline-flex; gap: 5px; }
@@ -525,13 +525,13 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   align-items: baseline;
   display: grid;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   gap: 2px 8px;
   grid-template-columns: 18px minmax(0, 1fr) auto;
 }
 
 .reliability-hotspots li > :first-child { align-self: center; }
-.reliability-hotspots strong { font-variant-numeric: tabular-nums; font-weight: 800; }
+.reliability-hotspots strong { font-variant-numeric: tabular-nums; font-weight: 700; }
 .reliability-hotspots .reliability-track { grid-column: 2 / -1; height: 4px; }
 
 .reliability-kinds { display: flex; flex: 1; flex-direction: column; gap: 8px; }
@@ -548,10 +548,10 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 }
 
 .reliability-kinds li > .analytics-icon { align-self: center; }
-.reliability-kinds-label { font-weight: 750; }
+.reliability-kinds-label { font-weight: 700; }
 .reliability-kinds-label small { color: var(--reliability-muted); display: block; font-size: 10px; font-weight: 500; line-height: 1.2; }
 .reliability-kinds-detail { color: var(--reliability-muted); font-size: 11px; }
-.reliability-kinds li strong { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; }
+.reliability-kinds li strong { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
 /* Rows are told apart by space; only the totals are ruled off. */
 .reliability-cancellations { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
@@ -563,9 +563,9 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-cancellations tbody th > span { align-items: baseline; display: flex; gap: 9px; }
 .reliability-cancellations tbody th > span > :first-child { align-self: center; margin-block: -4px; }
 .reliability-cancellations td { color: var(--reliability-muted); font-weight: 600; }
-.reliability-cancellations td:last-child { color: var(--reliability-text); font-weight: 800; }
+.reliability-cancellations td:last-child { color: var(--reliability-text); font-weight: 700; }
 .reliability-cancellations tbody::after { content: ""; display: block; height: 5px; }
-.reliability-cancellations tfoot :is(th, td) { border-top: 1px solid var(--reliability-line); color: var(--reliability-text); font-weight: 800; padding-top: 12px; }
+.reliability-cancellations tfoot :is(th, td) { border-top: 1px solid var(--reliability-line); color: var(--reliability-text); font-weight: 700; padding-top: 12px; }
 .reliability-cancellations :is(th, td).reliability-cancellations-bar { padding-left: 14px; width: 42%; }
 .reliability-cancellations td.reliability-cancellations-bar { vertical-align: middle; }
 .reliability-cancellations-bar > span { display: flex; gap: 1px; height: 6px; }
@@ -574,7 +574,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 
 .reliability-official { display: flex; flex-direction: column; gap: 9px; }
 .reliability-official + .reliability-official { border-top: 1px solid var(--divider-color); border-image: var(--divider-seam) 1; margin-top: calc(var(--divider-gap) - 10px); /* Less the h5 half-leading, so the visible gap matches the 12px above. */ padding-top: calc(var(--divider-gap) - 4px); }
-.reliability-official h5 { align-items: center; display: flex; gap: 7px; font-size: 13px; font-weight: 800; }
+.reliability-official h5 { align-items: center; display: flex; gap: 7px; font-size: 13px; font-weight: 700; }
 
 .reliability-official-row {
   align-items: baseline;
@@ -586,7 +586,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-official-row > :first-child { align-self: center; justify-self: center; }
 .reliability-official-row > strong { font-size: 12.5px; font-weight: 700; }
 .reliability-official-row > span:not(.reliability-track) { color: var(--reliability-muted); font-size: 10.5px; }
-.reliability-official-row > b { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 800; min-width: 38px; text-align: right; }
+.reliability-official-row > b { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; min-width: 38px; text-align: right; }
 .reliability-official-row .reliability-track { grid-column: 2 / -1; }
 
 .reliability-track--official { border-radius: 3px; height: 8px; }
@@ -609,7 +609,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   cursor: pointer;
   display: flex;
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 700;
   gap: 7px;
   list-style: none;
   min-height: 40px;
@@ -620,7 +620,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-method summary > :last-child { margin-left: auto; }
 .reliability-method[open] summary > :last-child { transform: rotate(180deg); }
 .reliability-method p + p { margin-top: 6px; }
-.reliability-method strong { color: var(--reliability-text); font-weight: 750; }
+.reliability-method strong { color: var(--reliability-text); font-weight: 700; }
 
 .motion-paused :is(.reliability-cards, a.reliability-card-heading, a.reliability-card-heading > svg) { transition: none; }
 

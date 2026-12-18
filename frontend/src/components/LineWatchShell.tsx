@@ -3511,7 +3511,7 @@ export function LineWatchShell({
               aria-label="Rotate map"
             >
               <PhoneRotateLandscapeIcon size={24} />
-              <span className="text-[10px] font-black leading-[1.1] text-left uppercase tracking-wider text-slate-800 dark:text-white">
+              <span className="text-[10px] font-bold leading-[1.1] text-left uppercase tracking-wider text-slate-800 dark:text-white">
                 Rotate<br />Map
               </span>
             </button>

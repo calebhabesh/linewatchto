@@ -137,14 +137,14 @@ export function MapViewSelector({
         {displayedView === "diagram" ? (
           <>
             <EarthViewIcon />
-            <span className="map-view-toggle-label text-[9px] font-black uppercase tracking-wider leading-none">
+            <span className="map-view-toggle-label text-[9px] font-bold uppercase tracking-wider leading-none">
               Map
             </span>
           </>
         ) : (
           <>
             <SystemMapViewIcon />
-            <span className="map-view-toggle-label text-[9px] font-black uppercase tracking-wider leading-none">
+            <span className="map-view-toggle-label text-[9px] font-bold uppercase tracking-wider leading-none">
               System
             </span>
           </>
@@ -170,14 +170,14 @@ export function MapViewSelector({
       {displayedView === "diagram" ? (
         <>
           <EarthViewIcon />
-          <span className="map-view-toggle-label text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+          <span className="map-view-toggle-label text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
             Map View
           </span>
         </>
       ) : (
         <>
           <SystemMapViewIcon />
-          <span className="map-view-toggle-label text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+          <span className="map-view-toggle-label text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
             System Map
           </span>
         </>

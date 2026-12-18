@@ -114,7 +114,7 @@ export function SurfaceStopImpacts({ notices, stopId, now, routeBadgeStyle, onOp
       open
       className="station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
     >
-      <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white">
+      <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
         <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
           <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
           <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" aria-hidden="true" />

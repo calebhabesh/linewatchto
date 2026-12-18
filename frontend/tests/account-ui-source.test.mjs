@@ -215,8 +215,8 @@ describe("account UI source", () => {
     assert.match(savedCommuteDraftSource, /saved-commute-edit-delete-button/);
     assert.match(savedCommuteDraftSource, /Delete This Commute/);
     assert.match(savedCommuteDraftSource, /saved-commute-delete-confirm-box/);
-    assert.match(globalCss, /\.saved-commute-edit-delete-button\s*\{(?=[^}]*font-weight:\s*850;)(?=[^}]*text-transform:\s*uppercase;)(?=[^}]*letter-spacing:\s*0\.025em;)[^}]*\}/s);
-    assert.match(globalCss, /\.saved-commute-delete-confirm-prompt\s*\{(?=[^}]*font-weight:\s*850;)(?=[^}]*text-transform:\s*uppercase;)[^}]*\}/s);
+    assert.match(globalCss, /\.saved-commute-edit-delete-button\s*\{(?=[^}]*font-weight:\s*700;)(?=[^}]*text-transform:\s*uppercase;)(?=[^}]*letter-spacing:\s*0\.025em;)[^}]*\}/s);
+    assert.match(globalCss, /\.saved-commute-delete-confirm-prompt\s*\{(?=[^}]*font-weight:\s*700;)(?=[^}]*text-transform:\s*uppercase;)[^}]*\}/s);
     assert.match(globalCss, /@media \(max-width:\s*30rem\)\s*\{[\s\S]*?\.commute-card\s*\{(?=[^}]*max-width:\s*100%;)(?=[^}]*overflow-x:\s*hidden;)(?=[^}]*width:\s*100%;)[^}]*\}/s);
     assert.match(
       globalCss,

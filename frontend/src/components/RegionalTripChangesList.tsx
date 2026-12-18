@@ -80,10 +80,10 @@ export function RegionalTripChangesList({
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="text-sm font-black text-slate-900 dark:text-white">
+                  <strong className="text-sm font-bold text-slate-900 dark:text-white">
                     {formatRegionalTripDisplayName(change)}
                   </strong>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${changeTone(change.kind)}`}>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${changeTone(change.kind)}`}>
                     {regionalTripChangeLabel(change.kind)}
                   </span>
                 </div>
@@ -97,13 +97,13 @@ export function RegionalTripChangesList({
               {change.scheduleMatched && change.scheduledStartAt ? (
                 <div className="flex items-start gap-2">
                   <CalendarClock size={14} className="mt-0.5 shrink-0 text-slate-500" />
-                  <div><dt className="font-black uppercase tracking-wider text-slate-500">Scheduled</dt><dd className="font-semibold text-slate-800 dark:text-slate-100">{formatOperationalDateTime(change.scheduledStartAt)}</dd></div>
+                  <div><dt className="font-bold uppercase tracking-wider text-slate-500">Scheduled</dt><dd className="font-semibold text-slate-800 dark:text-slate-100">{formatOperationalDateTime(change.scheduledStartAt)}</dd></div>
                 </div>
               ) : null}
               {change.updatedAt ? (
                 <div className="flex items-start gap-2">
                   <CircleAlert size={14} className="mt-0.5 shrink-0 text-slate-500" />
-                  <div><dt className="font-black uppercase tracking-wider text-slate-500">Observed</dt><dd className="font-semibold text-slate-800 dark:text-slate-100">{formatImpactTimestamp(change.updatedAt)}</dd></div>
+                  <div><dt className="font-bold uppercase tracking-wider text-slate-500">Observed</dt><dd className="font-semibold text-slate-800 dark:text-slate-100">{formatImpactTimestamp(change.updatedAt)}</dd></div>
                 </div>
               ) : null}
             </dl>
@@ -119,7 +119,7 @@ export function RegionalTripChangesList({
               <div className="mt-3 flex items-start gap-2 rounded-md border border-black/10 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-black/10">
                 <MapPin size={14} className="mt-0.5 shrink-0 text-slate-500" />
                 <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     {change.kind === "cancellation"
                       ? change.scheduleMatched ? "Scheduled stops affected" : "Stops listed by Metrolinx"
                       : "Stop change"}

@@ -95,7 +95,7 @@ describe("My Stations UI", () => {
     assert.match(styles, /\.my-stations-done\s*\{[^}]*background:\s*rgb\(5, 150, 105\);/s);
     assert.match(styles, /\.my-stations-done:hover\s*\{[^}]*background:\s*rgb\(4, 120, 87\);/s);
     assert.match(styles, /@keyframes my-stations-search-nudge\s*\{[\s\S]*?50%/s);
-    assert.match(styles, /\.submenu-search-input::placeholder\s*\{[^}]*font-size:\s*0\.78rem;[^}]*font-weight:\s*750;/s);
+    assert.match(styles, /\.submenu-search-input::placeholder\s*\{[^}]*font-size:\s*0\.78rem;[^}]*font-weight:\s*700;/s);
   });
 
   it("lists picker stations as rows with a Save or Saved text button", () => {

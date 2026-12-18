@@ -268,7 +268,7 @@
     display: flex;
     flex-direction: column;
     font-size: 10px;
-    font-weight: 900;
+    font-weight: 700;
     gap: 3px;
     justify-content: center;
     min-height: 52px;
@@ -313,7 +313,7 @@
     color: #ffffff;
     display: inline-flex;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     height: 15px;
     justify-content: center;
     line-height: 1;
@@ -401,7 +401,7 @@
   .pwa-install-nudge-copy strong {
     color: #0f172a;
     font-size: 13px;
-    font-weight: 950;
+    font-weight: 700;
     line-height: 1.15;
   }
 
@@ -428,7 +428,7 @@
     color: #334155;
     display: inline-flex;
     font-size: 10px;
-    font-weight: 900;
+    font-weight: 700;
     gap: 5px;
     min-height: 24px;
     padding: 4px 8px;
@@ -454,7 +454,7 @@
     color: #111827;
     display: inline-flex;
     font-size: 11px;
-    font-weight: 950;
+    font-weight: 700;
     gap: 5px;
     min-height: 36px;
     padding: 8px 10px;
@@ -642,7 +642,7 @@
     display: inline-flex;
     gap: 5px;
     font-size: 14.5px;
-    font-weight: 850;
+    font-weight: 700;
     letter-spacing: -0.015em;
     line-height: 1;
     color: var(--mobile-chrome-text);
@@ -768,7 +768,7 @@
     padding: 0 4px;
     font-family: inherit;
     font-size: 13px;
-    font-weight: 950;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
     letter-spacing: -0.02em;
@@ -785,7 +785,7 @@
 
   .mobile-status-peek-badge-label {
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: -0.025em;
     white-space: normal;
     overflow: visible;
@@ -832,7 +832,7 @@
     background: rgba(239, 68, 68, 0.14);
     border: 1px solid rgba(239, 68, 68, 0.4);
     color: #b91c1c;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .mobile-status-peek-count-badge.delays:not(.mobile-status-peek-count-badge--empty) {
@@ -845,7 +845,7 @@
     background: rgba(234, 179, 8, 0.18);
     border: 1px solid rgba(217, 119, 6, 0.4);
     color: #854d0e;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) {
@@ -858,7 +858,7 @@
     background: rgba(245, 158, 11, 0.18);
     border: 1px solid rgba(245, 158, 11, 0.4);
     color: var(--impact-rsz-ink);
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .mobile-status-peek-count-badge.planned-closures:not(.mobile-status-peek-count-badge--empty) {
@@ -871,7 +871,7 @@
     background: rgba(59, 130, 246, 0.14);
     border: 1px solid rgba(59, 130, 246, 0.4);
     color: #1d4ed8;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
@@ -884,7 +884,7 @@
     background: rgba(245, 158, 11, 0.18);
     border: 1px solid rgba(245, 158, 11, 0.4);
     color: var(--trip-change-ink);
-    font-weight: 950;
+    font-weight: 700;
   }
 
   /* VisionOS / Slate Styling for Alert Containers (Dark Mode - Brighter & Fuller) */
@@ -910,7 +910,7 @@
     background: rgba(239, 68, 68, 0.38);
     border: 1px solid rgba(239, 68, 68, 0.9);
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.delays:not(.mobile-status-peek-count-badge--empty) {
@@ -923,7 +923,7 @@
     background: rgba(234, 179, 8, 0.38);
     border: 1px solid rgba(254, 236, 65, 0.9);
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.reduced-speed-zones:not(.mobile-status-peek-count-badge--empty) {
@@ -936,7 +936,7 @@
     background: rgba(245, 158, 11, 0.38);
     border: 1px solid rgba(245, 158, 11, 0.9);
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.planned-closures:not(.mobile-status-peek-count-badge--empty) {
@@ -949,7 +949,7 @@
     background: rgba(59, 130, 246, 0.38);
     border: 1px solid rgba(59, 130, 246, 0.9);
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   .dark .mobile-status-peek-count-badge.trip-changes:not(.mobile-status-peek-count-badge--empty) {
@@ -962,13 +962,13 @@
     background: rgba(245, 158, 11, 0.38);
     border: 1px solid rgba(245, 158, 11, 0.9);
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
 
   /* Crisp bold pure white numerals in dark mode for active mobile categories */
   .dark .mobile-status-peek-count-badge:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle-value {
     color: #ffffff;
-    font-weight: 950;
+    font-weight: 700;
   }
   .dark .mobile-status-peek-count-badge.active-alerts:not(.mobile-status-peek-count-badge--empty) .mobile-status-peek-count-circle-value {
     text-shadow: 0 0 4px rgba(239, 68, 68, 0.7);
@@ -993,7 +993,7 @@
   }
   .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-label {
     color: #475569;
-    font-weight: 750;
+    font-weight: 700;
     text-shadow: none;
   }
   .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-count-circle {
@@ -1072,7 +1072,7 @@
 
   .dark .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-badge-label {
     color: #cbd5e1;
-    font-weight: 750;
+    font-weight: 700;
     text-shadow: none;
   }
   .dark .mobile-status-peek-count-badge.mobile-status-peek-count-badge--empty .mobile-status-peek-count-circle {

@@ -50,7 +50,7 @@
     display: inline-flex;
     flex: 0 0 auto;
     font-size: 11px;
-    font-weight: 950;
+    font-weight: 700;
     gap: 6px;
     justify-content: center;
     min-height: 42px;
@@ -348,7 +348,7 @@
   .rotated-map-selection-card-kicker {
     color: #64748b;
     font-size: 10px;
-    font-weight: 950;
+    font-weight: 700;
     text-transform: uppercase;
   }
 
@@ -359,7 +359,7 @@
 
   .rotated-map-selection-card h2 {
     font-size: 15px;
-    font-weight: 950;
+    font-weight: 700;
     line-height: 1.14;
     margin: 0;
     overflow-wrap: anywhere;
@@ -380,7 +380,7 @@
     display: flex;
     flex-wrap: wrap;
     font-size: 11px;
-    font-weight: 850;
+    font-weight: 700;
     gap: 7px;
   }
 
@@ -394,7 +394,7 @@
   .rotated-map-selection-card-location {
     color: #1e293b;
     font-size: 12px;
-    font-weight: 750;
+    font-weight: 700;
     line-height: 1.25;
     margin: 0;
     overflow-wrap: anywhere;
@@ -420,7 +420,7 @@
     border-radius: 8px;
     display: inline-flex;
     font-size: 12px;
-    font-weight: 950;
+    font-weight: 700;
     gap: 6px;
     justify-content: center;
     min-height: 40px;
@@ -484,7 +484,7 @@
     color: #ffffff;
     display: flex;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
     gap: 6px;
   }
 

@@ -2533,7 +2533,7 @@ export function GeographicNetworkMap({
             aria-label="Center map view"
           >
             <Locate size={22} className="map-control-recenter-icon" />
-            <span className="map-control-recenter-desktop-label text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <span className="map-control-recenter-desktop-label text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
               Center
             </span>
           </button>
@@ -2553,7 +2553,7 @@ export function GeographicNetworkMap({
             aria-label="Zoom out"
           >
             <ZoomOut size={20} className="group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-            <span className="text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Out</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Out</span>
           </button>
 
           <div className="map-control-slider flex items-center justify-center mx-0.5 sm:mx-1">
@@ -2587,7 +2587,7 @@ export function GeographicNetworkMap({
             aria-label="Zoom in"
           >
             <ZoomIn size={20} className="group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-            <span className="text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">In</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">In</span>
           </button>
         </div>
 

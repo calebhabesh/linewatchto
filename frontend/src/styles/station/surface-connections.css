@@ -12,7 +12,7 @@
   flex-shrink: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   height: var(--route-badge-size);
   justify-content: center;
   line-height: 1;
@@ -93,7 +93,7 @@
   margin: 0;
   color: #0f172a;
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.1em;
   line-height: 1.2;
   text-transform: uppercase;
@@ -142,7 +142,7 @@
 .station-connection-copy strong {
   color: #0f172a;
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -160,7 +160,7 @@
 .station-connection-copy small {
   color: #64748b;
   font-size: 10px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -255,7 +255,7 @@
 
 .surface-stop-station-link strong {
   font-size: 13.5px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -316,7 +316,7 @@
   display: inline-flex;
   flex-shrink: 0;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   height: 32px;
   justify-content: center;
   min-width: 32px;
@@ -330,7 +330,7 @@
 
 .surface-stop-notices h3 {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.06em;
   margin: 4px 0 6px;
   text-transform: uppercase;
@@ -394,7 +394,7 @@
 .surface-stop-route-badge.is-small {
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   height: 28px;
   line-height: 1;
   min-width: 28px;
@@ -467,7 +467,7 @@
 .surface-bay-sign-number {
   margin-top: 1px;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 /*
@@ -598,7 +598,7 @@ button.surface-route-variant:hover {
   align-items: center;
   display: inline-flex;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 2px;
   white-space: nowrap;
 }
@@ -620,7 +620,7 @@ button.surface-route-variant:hover {
 .surface-route-panel-summary p {
   color: rgb(71, 85, 105);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.45;
 }
 
@@ -631,7 +631,7 @@ button.surface-route-variant:hover {
 /* Route panel (plan 14, U5): View on Map, notices, and stops by direction. */
 .impact-card-map-btn.surface-route-map-button {
   font-size: 13.5px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 8px;
   justify-content: flex-start;
   padding: 0 12px;
@@ -708,7 +708,7 @@ button.surface-route-variant:hover {
 
 .surface-route-stops-heading {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.06em;
   margin: 4px 0 0;
   text-transform: uppercase;
@@ -732,7 +732,7 @@ button.surface-route-variant:hover {
   border-radius: 999px;
   display: inline-block;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 16px;
   margin-left: 6px;
   min-width: 18px;
@@ -751,7 +751,7 @@ button.surface-route-variant:hover {
 .surface-route-filter-status {
   color: #64748b;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0;
 }
 
@@ -774,7 +774,7 @@ button.surface-route-variant:hover {
 .surface-route-filter-empty button {
   border-radius: 8px;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   min-height: 40px;
   padding: 8px 12px;
 }
@@ -802,7 +802,7 @@ button.surface-route-variant:hover {
 .surface-route-directions button {
   color: inherit;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   min-height: 40px;
   padding: 6px 8px;
@@ -831,7 +831,7 @@ button.surface-route-variant:hover {
 .surface-route-stops-note {
   color: #475569;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.4;
   margin: 0;
 }
@@ -952,7 +952,7 @@ button.surface-route-variant:hover {
   border-radius: 4px;
   color: #ffffff;
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.04em;
   margin-left: 6px;
   padding: 1px 5px;
@@ -973,7 +973,7 @@ button.surface-route-variant:hover {
   border-radius: 4px;
   display: flex;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 3px;
   line-height: 1;
   margin-top: 6px;
@@ -1015,7 +1015,7 @@ button.surface-route-variant:hover {
 
 .surface-notice-starts-chip strong {
   font-size: inherit;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .dark .surface-notice-starts-chip,

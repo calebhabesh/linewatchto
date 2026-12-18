@@ -779,7 +779,7 @@ export function SavedCommutesPanel({
         icon={<Navigation className="w-5 h-5 text-emerald-500 shrink-0" aria-hidden="true" />}
         titleBadge={
           accountState.user?.demo ? (
-            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
               Demo account
             </span>
           ) : null

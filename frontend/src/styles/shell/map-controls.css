@@ -278,7 +278,7 @@
   .map-control-recenter-mobile-label {
     display: block;
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: #0f172a;
@@ -517,7 +517,7 @@
 
   .mobile-train-left-cluster .map-view-toggle-btn--compact span {
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -813,7 +813,7 @@
 
 .map-layers-sheet-title {
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
 }

@@ -248,7 +248,7 @@
 
 .station-search-amenity-chip-count {
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 1px 4.5px;
   border-radius: 999px;
   background: rgba(100, 116, 139, 0.14);
@@ -364,7 +364,7 @@
 .station-search-amenity-header > span {
   color: rgb(100, 116, 139);
   font-size: 10px;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -388,7 +388,7 @@
 .global-search-group-heading > span {
   color: rgb(100, 116, 139);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .global-search-group-heading button {
@@ -397,7 +397,7 @@
   padding: 4px 7px;
   color: rgb(37, 99, 235);
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .global-search-group-heading button:hover,
@@ -498,7 +498,7 @@
 
 .global-search-resource-result strong {
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .global-search-resource-result small {
@@ -627,7 +627,7 @@
 .global-search-impact-heading strong {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -657,7 +657,7 @@
   background: none;
   border: none;
   color: rgb(30, 41, 59);
-  font-weight: 800;
+  font-weight: 700;
   padding: 0;
 }
 
@@ -702,7 +702,7 @@
   padding: 2px 5px;
   color: rgb(71, 85, 105);
   font-size: 8px;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -726,7 +726,7 @@
   padding: 5px 7px;
   color: rgb(51, 65, 85);
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 
@@ -897,7 +897,7 @@
   padding: 6px 8px 6px 11px;
   color: rgb(127, 29, 29);
   font-size: 10px;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.08em;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
   text-transform: uppercase;
@@ -1004,7 +1004,7 @@
 
 .station-search-line-title {
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0;
   text-transform: uppercase;
   color: rgb(100, 116, 139);
@@ -1013,7 +1013,7 @@
 .station-search-line-name {
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.15;
 }
 
@@ -1178,7 +1178,7 @@
   display: inline;
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.16;
 }
 
@@ -1221,7 +1221,7 @@
   padding: 5px 7px 5px 10px;
   color: rgb(127, 29, 29);
   font-size: 9px;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
@@ -1301,7 +1301,7 @@
   border-radius: 999px;
   padding: 0 7px;
   font-size: 11px;
-  font-weight: 950;
+  font-weight: 700;
 }
 
 .station-search-flags {
@@ -1348,7 +1348,7 @@
   border-radius: 4px;
   padding: 1px 5px;
   font-size: 9px;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -1412,7 +1412,7 @@
   cursor: pointer;
   display: none;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   min-height: 42px;
   justify-content: center;
   padding: 8px 10px;
@@ -1750,7 +1750,7 @@
     color: var(--text);
     display: flex;
     font-size: 12px;
-    font-weight: 900;
+    font-weight: 700;
     min-height: 42px;
     justify-content: center;
     padding: 8px 10px;
@@ -1789,7 +1789,7 @@
   color: rgb(15, 23, 42);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -1827,7 +1827,7 @@
   border-radius: 4px;
   padding: 0 3px;
   font-size: 9.5px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -1841,7 +1841,7 @@
 .surface-search-route-more {
   color: rgb(71, 85, 105);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .dark .surface-search-route-more {
@@ -1880,7 +1880,7 @@
   border-radius: 8px;
   color: rgb(37, 99, 235);
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .global-search-show-all:hover,
@@ -1935,7 +1935,7 @@
   margin: 2px 2px 4px;
   color: rgb(71, 85, 105);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.4;
 }
 
@@ -2025,7 +2025,7 @@
   flex: 0 0 auto;
   color: #b91c1c;
   font-size: 9.5px;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.04em;
 }
 
@@ -2046,7 +2046,7 @@
   color: rgb(71, 85, 105);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .dark .stops-near-me-distance {
@@ -2061,7 +2061,7 @@
   gap: 3px 10px;
   color: rgb(15, 23, 42);
   font-size: 10.5px;
-  font-weight: 850;
+  font-weight: 700;
 }
 
 .stops-near-me-departures.is-loading {

@@ -120,7 +120,7 @@ function LineBadge({ lineId, number, name, label }: { lineId: string; number?: s
   const displayLabel = label || def?.label || (lineName ? `Line ${lineNumber} ${lineName}` : `Line ${lineNumber}`);
 
   return (
-    <span className="inline-flex min-h-8 max-w-full min-w-0 items-center gap-2 text-xs font-black">
+    <span className="inline-flex min-h-8 max-w-full min-w-0 items-center gap-2 text-xs font-bold">
       <TransitLineBadge lineId={lineId} lineNumber={lineNumber} lineName={lineName} size={32} />
       <span className="min-w-0 truncate">{displayLabel}</span>
     </span>

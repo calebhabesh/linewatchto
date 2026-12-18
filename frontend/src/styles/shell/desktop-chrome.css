@@ -98,7 +98,7 @@
   border-radius: 9px;
   color: #94a3b8;
   font-size: 0.85rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1;
   /* Hover feedback is immediate; the selection glider keeps its smooth motion. */
@@ -602,7 +602,7 @@
   color: var(--rail-badge-ink);
   display: inline-flex;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   height: 21px;
   justify-content: center;
   line-height: 1;
@@ -742,7 +742,7 @@
 
 .network-selector--compact-vertical .network-btn-text {
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
   padding-top: 6px;
@@ -1411,7 +1411,7 @@
 .desktop-status-title {
   color: var(--text, #0f172a);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.2;
   margin: 0;
@@ -1599,7 +1599,7 @@
   font-feature-settings: "tnum";
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   height: 20px;
   justify-content: center;
   letter-spacing: -0.01em;
@@ -1908,7 +1908,7 @@
   color: var(--text, #0f172a);
   /* Key info: one size under the card's 18px title (desktop-status-incident-title), never over it. */
   font-size: 17px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 24px;
 }
 

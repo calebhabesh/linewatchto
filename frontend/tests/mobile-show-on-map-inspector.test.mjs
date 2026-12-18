@@ -225,7 +225,7 @@ describe("mobile Show on Map inspector", () => {
     assert.match(globalCss, /\.mobile-impact-inspector-metadata\s*\{[^}]*animation:\s*mobile-impact-inspector-meta-enter/s);
     assert.match(
       globalCss,
-      /\.mobile-impact-inspector \.impact-metadata-grid dt\s*\{[^}]*font-size:\s*12px;[^}]*font-weight:\s*800;/s,
+      /\.mobile-impact-inspector \.impact-metadata-grid dt\s*\{[^}]*font-size:\s*12px;[^}]*font-weight:\s*700;/s,
     );
     assert.match(
       globalCss,

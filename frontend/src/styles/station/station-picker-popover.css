@@ -449,7 +449,7 @@
   color: rgb(100, 116, 139);
   flex: 0 0 auto;
   font-size: 0.54rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1;
 }
@@ -506,7 +506,7 @@
   color: rgb(71, 85, 105);
   flex: 0 0 auto;
   font-size: 0.68rem;
-  font-weight: 800;
+  font-weight: 700;
   padding: 2px 6px;
   white-space: nowrap;
 }
@@ -723,7 +723,7 @@
     color: inherit;
     display: flex;
     font-size: 12px;
-    font-weight: 900;
+    font-weight: 700;
     min-height: 38px;
     padding: 8px 10px;
     margin-bottom: 4px;

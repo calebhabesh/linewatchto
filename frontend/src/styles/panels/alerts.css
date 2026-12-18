@@ -230,7 +230,7 @@
   border-radius: 6px;
   display: inline-flex;
   font-size: 10px;
-  font-weight: 750;
+  font-weight: 700;
   gap: 4px;
   line-height: 1;
   min-height: 24px;
@@ -352,7 +352,7 @@
   display: flex;
   flex-wrap: wrap;
   font-size: 1.08rem;
-  font-weight: 850;
+  font-weight: 700;
   gap: 11px;
   justify-content: center;
   line-height: 1.25;
@@ -408,7 +408,7 @@
 .impact-route__direction {
   color: var(--muted);
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 @container impact-details (max-width: 28rem) {
@@ -463,7 +463,7 @@
 .impact-metadata-grid dt {
   color: var(--quiet);
   font-size: 0.64rem;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0;
   text-transform: uppercase;
 }
@@ -537,7 +537,7 @@
 .closure-card .impact-metadata-grid dt,
 .mobile-impact-inspector .impact-metadata-grid dt {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.25;
 }
@@ -586,7 +586,7 @@
 /* Shared operational-time treatment keeps timestamps legible across impact cards. */
 .impact-timestamp {
   font-variant-numeric: tabular-nums;
-  font-weight: 850;
+  font-weight: 700;
   letter-spacing: -0.012em;
 }
 
@@ -601,7 +601,7 @@
   display: inline-flex;
   flex: 0 0 auto;
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 700;
   gap: 5px;
   line-height: 1;
   min-height: 24px;
@@ -687,7 +687,7 @@
   display: inline-flex;
   flex: 0 1 auto;
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 700;
   gap: 5px;
   line-height: 1;
   max-width: 100%;
@@ -782,7 +782,7 @@
 }
 
 .planned-closure-metadata .is-emphasized dd {
-  font-weight: 850;
+  font-weight: 700;
 }
 
 /* Planned advisory schedule: one window as Starts / Regular Service Resumes;
@@ -795,7 +795,7 @@
 .planned-schedule-heading {
   color: var(--color-logo-blue);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.035em;
   line-height: 1.25;
   margin: 0 0 6px;
@@ -818,7 +818,7 @@
 .planned-schedule-row dt {
   color: var(--muted);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -826,7 +826,7 @@
   color: var(--text);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-  font-weight: 850;
+  font-weight: 700;
   line-height: 1.35;
   margin: 0;
   min-width: 0;
@@ -894,7 +894,7 @@
 .planned-progress-headline {
   color: var(--text);
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.25;
 }
@@ -943,7 +943,7 @@
   color: var(--muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.25;
   margin-left: auto;
 }
@@ -1022,7 +1022,7 @@
 .planned-progress-step.is-overdue .planned-progress-step-label,
 .planned-progress-step.is-next .planned-progress-step-label {
   color: var(--text);
-  font-weight: 850;
+  font-weight: 700;
 }
 
 .planned-progress-window {
@@ -1126,7 +1126,7 @@
 
 .closure-window-date {
   color: var(--text);
-  font-weight: 850;
+  font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
   overflow-wrap: break-word;
@@ -1135,7 +1135,7 @@
 .closure-window-time {
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
   overflow-wrap: break-word;
@@ -1218,7 +1218,7 @@
   color: rgb(71, 85, 105);
   cursor: pointer;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .dark .line-impact-category-filters button {
@@ -1256,7 +1256,7 @@
   color: #334155;
   font-size: 11px;
   line-height: 13px;
-  font-weight: 800;
+  font-weight: 700;
   font-feature-settings: "tnum";
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -1401,7 +1401,7 @@
   margin-bottom: 2px;
   color: rgb(100, 116, 139);
   font-size: 8px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -1451,7 +1451,7 @@
   background: transparent;
   color: rgb(30, 41, 59);
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 700;
   outline: none;
   text-overflow: ellipsis;
 }
@@ -1459,7 +1459,7 @@
 .submenu-search-input::placeholder {
   color: rgb(100, 116, 139);
   font-size: 0.78rem;
-  font-weight: 750;
+  font-weight: 700;
   opacity: 1;
 }
 
@@ -1578,7 +1578,7 @@
 .impact-list-control-prefix {
   color: rgb(100, 116, 139);
   font-size: 8px;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -1741,7 +1741,7 @@
 .compact-impact-list-item__heading strong {
   color: inherit;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: normal;
   word-break: break-word;
 }
@@ -1756,14 +1756,14 @@
   padding: 2px 5px;
   color: var(--status-planned-ink);
   font-size: 10px;
-  font-weight: 850;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
 .compact-impact-list-item__location {
   color: rgb(51, 65, 85);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 700;
   white-space: normal;
   word-break: break-word;
   line-height: 1.35;
@@ -1787,7 +1787,7 @@
 .compact-impact-list-item__direction {
   color: rgb(100, 116, 139);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.35;
   white-space: normal;
   word-break: break-word;
@@ -1803,7 +1803,7 @@
   justify-content: flex-start;
   color: rgb(100, 116, 139);
   font-size: 10px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.4;
   margin-top: 2px;
 }
@@ -1834,7 +1834,7 @@
 .compact-impact-list-item__key {
   margin-right: 3px;
   color: rgb(71, 85, 105);
-  font-weight: 850;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -2105,7 +2105,7 @@
   background: rgba(15, 23, 42, 0.05);
   border: 1px solid rgba(15, 23, 42, 0.12);
   color: rgb(15, 23, 42);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.35;
   white-space: normal;
   word-break: break-word;
@@ -2459,7 +2459,7 @@
 .notification-tap-notice-copy strong {
   color: #0f172a;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.005em;
   line-height: 1.3;
 }

@@ -151,7 +151,7 @@ export function GoBusStopPanel({ stopCode, fallbackName = null, routeColor, onCl
             data-station-section="stop-departures"
             data-availability={data.availability}
           >
-            <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-black text-slate-900 dark:text-white">
+            <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-bold text-slate-900 dark:text-white">
               <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
               <Bus size={20} className="shrink-0" aria-hidden="true" />
               <span>Departures</span>
