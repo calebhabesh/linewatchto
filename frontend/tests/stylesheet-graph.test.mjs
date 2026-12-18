@@ -1130,7 +1130,9 @@ describe("stylesheet-graph helper", () => {
     clearStylesheetCache();
     const files = getAppStylesheetGraphFiles();
     assert.ok(files.some(f => f.endsWith("station-picker-popover.css")), "station-picker-popover.css must be in graph files");
-    const content = readStylesheet(new URL("../src/styles/station/station-picker-popover.css", import.meta.url));
+    // The popover loads with My Commutes; its keyframes and shell rules stay global.
+    const content = readStylesheet(new URL("../src/styles/station/station-picker-popover.css", import.meta.url))
+      + readStylesheet(new URL("../src/styles/station/station-picker-popover-shared.css", import.meta.url));
     assert.match(content, /\.site-dropdown-trigger/);
     assert.match(content, /\.site-dropdown-menu/);
     assert.match(content, /\.site-dropdown-option/);

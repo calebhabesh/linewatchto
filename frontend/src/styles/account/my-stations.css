@@ -93,22 +93,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.my-stations-search {
-  border-color: transparent;
-  box-shadow:
-    var(--rim-bright),
-    var(--mobile-card-shadow);
-  height: 34px;
-  min-height: 34px;
-}
-
-.dark .my-stations-search {
-  border-color: transparent;
-  box-shadow:
-    var(--rim-faint),
-    var(--mobile-card-shadow);
-}
-
 .my-stations-add,
 .my-stations-done {
   align-items: center;
@@ -163,34 +147,8 @@
   justify-content: center;
 }
 
-@keyframes my-stations-mode-swap {
-  from {
-    opacity: 0;
-    transform: translateY(5px) scale(0.9);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .my-stations-search.picker-nudge {
   animation: my-stations-search-nudge 1200ms ease-in-out 1;
-}
-
-@keyframes my-stations-search-nudge {
-  0%, 100% {
-    border-color: transparent;
-    box-shadow: var(--mobile-card-shadow);
-  }
-
-  50% {
-    border-color: rgba(56, 189, 248, 0.9);
-    box-shadow:
-      0 0 0 3px rgba(56, 189, 248, 0.24),
-      0 0 14px rgba(56, 189, 248, 0.26);
-  }
 }
 
 .my-stations-add:hover {
@@ -250,17 +208,6 @@
   color: rgb(100, 116, 139);
   font-size: 11px;
   margin-left: auto;
-}
-
-.my-stations-row {
-  align-items: stretch;
-  background-color: rgb(255, 255, 255);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  display: flex;
-  flex: 0 0 auto;
-  min-height: 68px;
-  overflow: hidden;
 }
 
 .dark .my-stations-row {
@@ -602,25 +549,6 @@
 
 .dark .saved-station-board .saved-station-board-status .saved-commute-impact-summary-heading strong {
   color: #ffffff;
-}
-
-.saved-station-board .saved-station-board-status:hover .saved-commute-impact-summary-action {
-  background: rgba(100, 116, 139, 0.18);
-  border-color: rgba(148, 163, 184, 0.45);
-  transform: translateY(-1px);
-}
-
-.saved-station-board .saved-station-board-status:active .saved-commute-impact-summary-action {
-  transform: translateY(0) scale(0.97);
-}
-
-/* Open, the rows say what the chips did: their row folds away, as in My Commutes. */
-.saved-station-disruption-disclosure.is-open .saved-commute-impact-summary-chips-row {
-  grid-template-rows: 0fr;
-  margin-top: 0;
-  opacity: 0;
-  transition-delay: 0ms, 0ms, 0ms, var(--disclosure-duration);
-  visibility: hidden;
 }
 
 .saved-station-disruption-disclosure.is-open .saved-commute-impact-summary-action-collapsed {
@@ -1892,51 +1820,6 @@
   color: rgb(125, 211, 252);
 }
 
-.saved-station-global-notice {
-  align-items: center;
-  background: rgba(15, 23, 42, 0.96);
-  border: 1px solid rgba(125, 211, 252, 0.28);
-  border-radius: 8px;
-  bottom: calc(var(--mobile-bottom-nav-occupied-height, 72px) + 12px);
-  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.32);
-  color: rgb(224, 242, 254);
-  display: flex;
-  font-size: 12px;
-  font-weight: 700;
-  gap: 8px;
-  left: 50%;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  padding: 10px 12px;
-  position: fixed;
-  transform: translateX(-50%);
-  z-index: 90;
-  animation: linewatch-toast-lifecycle 3000ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.saved-station-global-notice svg {
-  color: rgb(56, 189, 248);
-  flex: 0 0 auto;
-}
-
-.saved-station-notice-action {
-  background: rgb(3, 105, 161);
-  border: 1px solid rgba(186, 230, 253, 0.42);
-  border-radius: 6px;
-  color: #ffffff;
-  flex: 0 0 auto;
-  font: inherit;
-  padding: 4px 7px;
-  text-decoration: none;
-}
-
-.saved-station-notice-action:hover,
-.saved-station-notice-action:focus-visible {
-  background: rgb(2, 132, 199);
-  outline: 2px solid rgb(186, 230, 253);
-  outline-offset: 2px;
-}
-
 /* ==========================================================================
    High Contrast, Motion Paused & Responsive Media Queries
    ========================================================================== */
@@ -1945,20 +1828,6 @@
 .high-contrast .my-stations-picker-action,
 .high-contrast .my-stations-bookmark {
   border-color: currentColor;
-}
-
-.motion-paused .my-stations-panel,
-.motion-paused .my-stations-mode-action-content,
-.motion-paused .my-stations-search.picker-nudge,
-.motion-paused .saved-station-board-skeleton-bar {
-  animation: none;
-  transition: none;
-}
-
-@media (min-width: 768px) {
-  .saved-station-global-notice {
-    bottom: 24px;
-  }
 }
 
 @media (max-width: 767px) {
@@ -2007,235 +1876,4 @@
   .my-stations-add-wide {
     display: inline;
   }
-}
-
-/* ==========================================================================
-   Account Network Filter Tabs & Network Badges
-   ========================================================================== */
-
-/* Account-owned stations and commutes stay visible across both map modes. */
-.account-network-filter {
-  width: 100%;
-  box-sizing: border-box;
-  align-items: center;
-  background: rgb(241 245 249 / 0.85);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  box-shadow:
-    var(--rim-bright),
-    var(--mobile-card-shadow);
-  display: grid;
-  gap: 3px;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  padding: 3px;
-  position: relative;
-  user-select: none;
-}
-
-.dark .account-network-filter {
-  background: rgb(15 23 42 / 0.75);
-  box-shadow:
-    var(--rim-faint),
-    var(--mobile-card-shadow);
-}
-
-.account-network-glider {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  border-radius: 6px;
-  pointer-events: none;
-  z-index: 0;
-  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 200ms ease, border-color 200ms ease;
-  background: white;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 0.14);
-}
-
-.dark .account-network-glider {
-  background: rgb(30 41 59);
-  border: none;
-  box-shadow: var(--shadow-resting-deep);
-}
-
-/* 3-option grid positions (All | TTC | GO & UP) */
-.account-network-filter[data-options-count="3"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.account-network-filter[data-options-count="3"] .account-network-glider {
-  width: calc((100% - 6px - 6px) / 3);
-}
-
-.account-network-filter[data-options-count="3"][data-network="all"] .account-network-glider {
-  transform: translateX(0);
-}
-
-.account-network-filter[data-options-count="3"][data-network="ttc"] .account-network-glider {
-  transform: translateX(calc(100% + 3px));
-}
-
-.account-network-filter[data-options-count="3"][data-network="regional"] .account-network-glider {
-  transform: translateX(calc(200% + 6px));
-}
-
-/* 3-option grid positions, networks first (TTC | GO & UP | Both): the My Commutes route editor */
-.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="ttc"] .account-network-glider {
-  transform: translateX(0);
-}
-
-.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="regional"] .account-network-glider {
-  transform: translateX(calc(100% + 3px));
-}
-
-.account-network-filter[data-options-count="3"][data-order="networks-first"][data-network="cross"] .account-network-glider {
-  transform: translateX(calc(200% + 6px));
-}
-
-/* 2-option grid positions (TTC | GO & UP) */
-.account-network-filter[data-options-count="2"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.account-network-filter[data-options-count="2"] .account-network-glider {
-  width: calc((100% - 6px - 3px) / 2);
-}
-
-.account-network-filter[data-options-count="2"][data-network="ttc"] .account-network-glider {
-  transform: translateX(0);
-}
-
-.account-network-filter[data-options-count="2"][data-network="regional"] .account-network-glider {
-  transform: translateX(calc(100% + 3px));
-}
-
-/* Consolidated Network Glider States */
-.account-network-filter[data-network="ttc"] .account-network-glider {
-  background: rgba(225, 29, 72, 0.12);
-  border: 1px solid rgba(225, 29, 72, 0.35);
-}
-
-.dark .account-network-filter[data-network="ttc"] .account-network-glider {
-  background: rgba(244, 63, 94, 0.2);
-  border-color: rgba(244, 63, 94, 0.45);
-}
-
-.account-network-filter[data-network="regional"] .account-network-glider {
-  background: rgba(5, 150, 105, 0.12);
-  border: 1px solid rgba(5, 150, 105, 0.35);
-}
-
-.dark .account-network-filter[data-network="regional"] .account-network-glider {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(16, 185, 129, 0.45);
-}
-
-/* Both networks: the route's own blue, between the TTC red and GO green. */
-.account-network-filter[data-network="cross"] .account-network-glider {
-  background: rgba(2, 132, 199, 0.12);
-  border: 1px solid rgba(2, 132, 199, 0.35);
-}
-
-.dark .account-network-filter[data-network="cross"] .account-network-glider {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.42);
-}
-
-.account-network-filter button {
-  position: relative;
-  z-index: 1;
-  background: transparent;
-  box-shadow: none;
-  border: none;
-  border-radius: 6px;
-  color: rgb(100 116 139);
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 34px;
-  padding: 6px 10px;
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), color 180ms ease;
-  cursor: pointer;
-}
-
-.account-network-filter button:active {
-  transform: scale(0.94);
-}
-
-.dark .account-network-filter button {
-  color: rgb(148 163 184);
-}
-
-.account-network-filter button[aria-pressed="true"] {
-  color: rgb(15 23 42);
-  font-weight: 700;
-}
-
-.dark .account-network-filter button[aria-pressed="true"] {
-  color: white;
-}
-
-.account-network-filter button[aria-pressed="true"][data-network="ttc"] {
-  color: #da291c;
-}
-
-.dark .account-network-filter button[aria-pressed="true"][data-network="ttc"] {
-  color: #fb7185;
-}
-
-.account-network-filter button[aria-pressed="true"][data-network="regional"] {
-  color: #047857;
-}
-
-.dark .account-network-filter button[aria-pressed="true"][data-network="regional"] {
-  color: #34d399;
-}
-
-.account-network-filter button[aria-pressed="true"][data-network="cross"] {
-  color: #0369a1;
-}
-
-.dark .account-network-filter button[aria-pressed="true"][data-network="cross"] {
-  color: #7dd3fc;
-}
-
-.account-network-badge {
-  align-items: center;
-  border-radius: 4px;
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 11px;
-  padding: 4px 7px;
-  text-transform: uppercase;
-  vertical-align: middle;
-  white-space: nowrap;
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease;
-}
-
-button:active .account-network-badge,
-.account-network-badge:active {
-  transform: scale(0.94);
-}
-
-.account-network-badge.ttc {
-  background: #da291c;
-  color: #ffffff;
-}
-
-.account-network-badge.regional {
-  background: #00853f;
-  color: #ffffff;
-}
-
-.dark .account-network-badge.ttc {
-  background: #d92626;
-  color: #ffffff;
-}
-
-.dark .account-network-badge.regional {
-  background: #059669;
-  color: #ffffff;
 }

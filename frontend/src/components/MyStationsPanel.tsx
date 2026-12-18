@@ -63,6 +63,7 @@ import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "..
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { AccountPromptActions } from "./AccountPromptActions";
 import { dashboardDisruptionFacts } from "../app/disruption-row-facts";
+import "./saved-panel-styles";
 
 type Props = {
   accountState?: AccountState;

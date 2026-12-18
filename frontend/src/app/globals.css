@@ -27,10 +27,10 @@
 @import "../styles/station/station-accessibility.css";
 @import "../styles/station/surface-connections.css";
 @import "../styles/account/account-dialogs.css";
-@import "../styles/account/my-stations.css";
-@import "../styles/account/saved-commutes.css";
-@import "../styles/account/commute-alerts.css";
-@import "../styles/account/saved-commute-rules.css";
+@import "../styles/account/my-stations-shared.css";
+@import "../styles/account/saved-commutes-shared.css";
+@import "../styles/account/commute-alerts-shared.css";
+@import "../styles/account/saved-commute-rules-shared.css";
 @import "../styles/account/notification-settings.css";
 @import "../styles/panels/alerts.css";
 @import "../styles/panels/surface-notices.css";
@@ -50,6 +50,6 @@
 @import "../styles/foundation/high-contrast.css";
 @import "../styles/shell/subway-closed.css";
 @import "../styles/shell/map-mode-control.css";
-@import "../styles/station/station-picker-popover.css";
+@import "../styles/station/station-picker-popover-shared.css";
 @import "../styles/shell/current-service.css";
 /* Turbopack cache bust: dropshadow, grid layout & network filter width */

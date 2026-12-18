@@ -62,7 +62,7 @@ unused export, defect, or publication issue has been found.
 | [Alert History for every mode](18-alert-history-all-modes.md) | Streetcar, bus and GO Bus notices and GO/UP service notices recorded beside rail alerts with 31-day retention; a remembered All / trains / surface selector; GTFS-RT outage and GO/UP advisory fixes (owner request, 2026-11-30) |
 | [My Stations redesign](19-my-stations-redesign.md) | Compact station boards with a fixed grid of arrival tiles in place of a full arrivals panel per saved station; a 44px-row Add Station picker; offline, empty and no-match states (owner decision, 2026-11-30) |
 | [GO/UP alert authority](20-go-up-alert-authority.md) | Stored kind tells planned from unplanned work, reliability counts what riders saw, an event lasts while any feed copy is listed, and a model reading never narrows a place the words don't bound; production history repaired (owner request, 2026-12-16) |
-| [Code health](21-code-health.md) | Shell duplication and Back navigation, a small design system to stop CSS growth, source-text tests, the nightly sweep and the release gate (proposed, 2026-12-16) |
+| [Code health](21-code-health.md) | Shell duplication and Back navigation, a small design system to stop CSS growth, source-text tests, the nightly sweep, the release gate and panel CSS loaded with its panel (proposed, 2026-12-16). Complete (2026-12-18) |
 
 Root and scoped `AGENTS.md` remain authoritative. Read
 [domain invariants](../domain-invariants.md) for the affected behavior and

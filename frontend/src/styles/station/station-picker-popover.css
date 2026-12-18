@@ -108,21 +108,6 @@
   color: #000000;
 }
 
-/* ============================================================
-   Section 2: Popover Base Shell & Desktop Defaults
-   ============================================================ */
-
-@keyframes commute-popover-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .commute-station-popover {
   animation: commute-popover-enter 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
@@ -601,16 +586,6 @@
    ============================================================ */
 
 @media (max-width: 767px) {
-  @keyframes commute-popover-enter-mobile {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 20px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
 
   .commute-station-popover {
     position: fixed !important;
@@ -674,17 +649,6 @@
     animation: mobile-mini-search-lines-slide-back 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
-  @keyframes mobile-mini-search-lines-slide-back {
-    from {
-      opacity: 0;
-      transform: translate3d(-10px, 0, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
-
   .commute-station-stations-column {
     border-left: 0;
     flex: 1;
@@ -698,17 +662,6 @@
 
   .commute-station-popover[data-expanded="true"] .commute-station-stations-column {
     animation: mobile-mini-search-expansion-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes mobile-mini-search-expansion-slide-in {
-    from {
-      opacity: 0;
-      transform: translate3d(12px, 0, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
   }
 
   .commute-station-popover:not([data-expanded="true"]) .commute-station-stations-column {
@@ -749,34 +702,10 @@
     padding: 0 !important;
   }
 
-  .mobile-view-content-wrapper[data-active-view="commutes"],
-  .mobile-view-content-wrapper[data-active-view="commutes"] .commute-panel,
-  .mobile-view-content-wrapper[data-active-view="status"],
-  .mobile-view-content-wrapper[data-active-view="status"] .panel {
-    height: auto !important;
-  }
-
-  .floating-panel-shell[data-floating-panel="mobile-panel"]:has([data-active-view="commutes"]) .floating-panel-scroll {
-    height: auto !important;
-  }
-
-  .floating-panel-shell[data-floating-panel="mobile-panel"]:has([data-active-view="status"]) .floating-panel-scroll {
-    height: auto !important;
-    padding-bottom: 12px !important;
-  }
-
   .mobile-view-content-wrapper[data-active-view="commutes"] .commute-grid {
     margin-top: 0 !important;
     padding-top: 12px !important;
     padding-bottom: 12px !important;
-  }
-
-  .mobile-view-content-wrapper[data-active-view="status"] .mobile-status-content-scroll {
-    padding-bottom: 0 !important;
-  }
-
-  .mobile-view-content-wrapper[data-active-view="status"] .mobile-status-sheet {
-    padding-bottom: 0 !important;
   }
 }
 

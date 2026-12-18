@@ -1,0 +1,52 @@
+/**
+ * The global part of saved-commutes.css, which loads with My Commutes and My Stations (src/components/saved-panel-styles.ts).
+ * It holds what must be there before the panel opens: keyframes, classes the shell or
+ * other panels also draw, and rules that a later global stylesheet overrides (a panel
+ * stylesheet loads after all of them, so it would win those ties).
+ */
+
+.commute-card.danger,
+.commute-card.planned {
+  border-left-color: var(--danger);
+}
+
+.commute-card.warning {
+  border-left-color: var(--warning);
+}
+
+.commute-card.ok {
+  border-left-color: var(--ok);
+}
+
+.commute-card.filtered {
+  border-left-color: var(--quiet);
+}
+.commute-card.neutral {
+  border-left-color: var(--quiet);
+}
+
+@keyframes commuteOriginSwapIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes commuteDestSwapIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   Consolidated Responsive & Motion Overrides
+   ========================================================================== */

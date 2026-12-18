@@ -135,10 +135,10 @@ export const CANONICAL_IMPORT_MANIFEST = [
   '@import "../styles/station/station-accessibility.css";',
   '@import "../styles/station/surface-connections.css";',
   '@import "../styles/account/account-dialogs.css";',
-  '@import "../styles/account/my-stations.css";',
-  '@import "../styles/account/saved-commutes.css";',
-  '@import "../styles/account/commute-alerts.css";',
-  '@import "../styles/account/saved-commute-rules.css";',
+  '@import "../styles/account/my-stations-shared.css";',
+  '@import "../styles/account/saved-commutes-shared.css";',
+  '@import "../styles/account/commute-alerts-shared.css";',
+  '@import "../styles/account/saved-commute-rules-shared.css";',
   '@import "../styles/account/notification-settings.css";',
   '@import "../styles/panels/alerts.css";',
   '@import "../styles/panels/surface-notices.css";',
@@ -158,7 +158,7 @@ export const CANONICAL_IMPORT_MANIFEST = [
   '@import "../styles/foundation/high-contrast.css";',
   '@import "../styles/shell/subway-closed.css";',
   '@import "../styles/shell/map-mode-control.css";',
-  '@import "../styles/station/station-picker-popover.css";',
+  '@import "../styles/station/station-picker-popover-shared.css";',
   '@import "../styles/shell/current-service.css";',
 ];
 
@@ -358,15 +358,15 @@ describe("CSS architecture guardrails", () => {
         [],
         `Orphaned stylesheet files found in src/styles/ that are neither imported in entry manifest nor registered in PANEL_STYLESHEETS: ${unimportedFiles.join(", ")}`,
       );
-      assert.equal(allStyleFiles.length, 55, "Expected exactly 55 modular stylesheets in src/styles/");
+      assert.equal(allStyleFiles.length, 60, "Expected exactly 60 modular stylesheets in src/styles/");
     });
 
-    it("verifies that the resolved stylesheet graph contains exactly 56 unique files without cycles", () => {
+    it("verifies that the resolved stylesheet graph contains exactly 61 unique files without cycles", () => {
       clearStylesheetCache();
       const files = getAppStylesheetGraphFiles();
 
-      assert.equal(files.length, 56, "Graph must contain 56 files (entry manifest + 55 modular stylesheets, panel stylesheets in their cascade places)");
-      assert.equal(new Set(files).size, 56, "Graph files must all be distinct");
+      assert.equal(files.length, 61, "Graph must contain 61 files (entry manifest + 60 modular stylesheets, panel stylesheets in their cascade places)");
+      assert.equal(new Set(files).size, 61, "Graph files must all be distinct");
       assert.ok(files[0].endsWith(".css") && files[0].includes("globals"), "Entry file must be globals entrypoint");
     });
   });
@@ -386,7 +386,7 @@ describe("CSS architecture guardrails", () => {
       for (const { loadedBy } of new Map(PANEL_STYLESHEETS.map(entry => [entry.loadedBy, entry])).values()) {
         assert.ok(loadsOnDemand(loadedBy), `${loadedBy} is part of the first load, so its stylesheets belong in globals.css`);
       }
-      assert.deepEqual(panelNames("components/ReliabilityPanel.tsx"), ["ReliabilityPanel"]);
+      assert.deepEqual(panelNames("components/saved-panel-styles.ts"), ["MyStationsPanel", "SavedCommutesPanel"]);
     });
 
     it("style only what their panels draw", () => {
