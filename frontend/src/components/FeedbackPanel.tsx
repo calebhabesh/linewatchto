@@ -11,6 +11,7 @@ import {
   submitFeedback,
   type SubmitFeedbackInput,
 } from "../app/feedback-data";
+import "../styles/panels/feedback.css";
 
 type Props = {
   dataSource: string;

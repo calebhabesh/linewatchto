@@ -42,14 +42,6 @@
   width: 100%;
 }
 
-/* Alert-type and section icons on the analytics pages and in the submenu. */
-/* Centred on its row, so the text beside it can share one baseline. */
-.analytics-icon { align-self: center; display: inline-flex; flex: none; }
-.analytics-icon[data-class="service-stopped"] { color: var(--analytics-stopped, var(--reliability-stopped)); }
-.analytics-icon[data-class="delay"] { color: var(--analytics-delay, var(--reliability-delay)); }
-.analytics-icon[data-class="slow-zone"] { color: var(--analytics-slow, var(--reliability-slow)); }
-.analytics-icon[data-class="planned"] { color: var(--analytics-planned, var(--reliability-planned)); }
-
 /* ==========================================================================
    Reliability Submenu
    ========================================================================== */

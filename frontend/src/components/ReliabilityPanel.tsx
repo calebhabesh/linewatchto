@@ -33,6 +33,7 @@ import { PanelHeader } from "./PanelHeader";
 import { ReliabilityCard } from "./ReliabilityCard";
 import { ReliabilityInsights } from "./ReliabilityInsights";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
+import "../styles/panels/reliability.css";
 
 interface ReliabilityProps {
   onBack?: () => void;

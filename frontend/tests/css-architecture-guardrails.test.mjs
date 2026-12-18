@@ -12,9 +12,18 @@ import {
   getAppStylesheetGraphFiles,
   getImportDirectives,
   readAppStylesheetGraph,
+  resolveStylesheetGraph,
   readStylesheet,
   stripCssComments,
 } from "./helpers/stylesheet-graph.mjs";
+import {
+  loadsOnDemand,
+  PANEL_STYLESHEETS,
+  panelCascadeTies,
+  panelNames,
+  panelRulesDrawnElsewhere,
+  stylesheetImportsByModule,
+} from "./helpers/panel-stylesheets.mjs";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = resolve(TEST_DIR, "..");
@@ -94,7 +103,8 @@ function insideAtRule(node, name) {
 }
 
 /**
- * Canonical 53-entry import manifest for the entry stylesheet in documented cascade order.
+ * Canonical import manifest for the entry stylesheet in documented cascade order. Panel
+ * stylesheets (PANEL_STYLESHEETS) are not in it: they load with their panels.
  */
 export const CANONICAL_IMPORT_MANIFEST = [
   '@import "tailwindcss" source("../");',
@@ -131,11 +141,9 @@ export const CANONICAL_IMPORT_MANIFEST = [
   '@import "../styles/account/saved-commute-rules.css";',
   '@import "../styles/account/notification-settings.css";',
   '@import "../styles/panels/alerts.css";',
-  '@import "../styles/panels/accessibility-outages.css";',
   '@import "../styles/panels/surface-notices.css";',
-  '@import "../styles/panels/reliability.css";',
+  '@import "../styles/panels/reliability-shared.css";',
   '@import "../styles/panels/alert-history.css";',
-  '@import "../styles/panels/feedback.css";',
   '@import "../styles/panels/info-modals.css";',
   '@import "../styles/utilities/scroll.css";',
   '@import "../styles/utilities/motion.css";',
@@ -328,11 +336,11 @@ describe("CSS architecture guardrails", () => {
       );
     });
 
-    it("verifies that all stylesheets in src/styles/ are registered in entry manifest (no orphaned files)", () => {
+    it("verifies that all stylesheets in src/styles/ are registered in entry manifest or PANEL_STYLESHEETS (no orphaned files)", () => {
       const allStyleFiles = findCssFilesInDirectory(STYLES_DIR).map(f => resolve(f));
       const directives = getImportDirectives(ENTRY_STYLESHEET_PATH);
 
-      const importedTargets = new Set();
+      const importedTargets = new Set(PANEL_STYLESHEETS.map(({ file }) => join(STYLES_DIR, file)));
       for (const directive of directives) {
         if (directive.includes("tailwindcss")) continue;
         const match = directive.match(/@import\s+["'](.*?)["'];/);
@@ -348,18 +356,49 @@ describe("CSS architecture guardrails", () => {
       assert.deepEqual(
         unimportedFiles,
         [],
-        `Orphaned stylesheet files found in src/styles/ that are not imported in entry manifest: ${unimportedFiles.join(", ")}`,
+        `Orphaned stylesheet files found in src/styles/ that are neither imported in entry manifest nor registered in PANEL_STYLESHEETS: ${unimportedFiles.join(", ")}`,
       );
-      assert.equal(allStyleFiles.length, 54, "Expected exactly 54 modular stylesheets in src/styles/");
+      assert.equal(allStyleFiles.length, 55, "Expected exactly 55 modular stylesheets in src/styles/");
     });
 
-    it("verifies that the resolved stylesheet graph contains exactly 55 unique files without cycles", () => {
+    it("verifies that the resolved stylesheet graph contains exactly 56 unique files without cycles", () => {
       clearStylesheetCache();
       const files = getAppStylesheetGraphFiles();
 
-      assert.equal(files.length, 55, "Graph must contain 55 files (entry manifest + 54 modular stylesheets)");
-      assert.equal(new Set(files).size, 55, "Graph files must all be distinct");
+      assert.equal(files.length, 56, "Graph must contain 56 files (entry manifest + 55 modular stylesheets, panel stylesheets in their cascade places)");
+      assert.equal(new Set(files).size, 56, "Graph files must all be distinct");
       assert.ok(files[0].endsWith(".css") && files[0].includes("globals"), "Entry file must be globals entrypoint");
+    });
+  });
+
+  describe("panel stylesheets (plan 21, H8)", () => {
+    it("are left out of the entry manifest and imported, in order, only by their loader", () => {
+      const globalFiles = resolveStylesheetGraph(ENTRY_STYLESHEET_PATH, { panels: false }).files;
+      for (const { file } of PANEL_STYLESHEETS) {
+        assert.ok(!globalFiles.includes(join(STYLES_DIR, file)), `${file} must load with its panel, not from globals.css`);
+      }
+      const expected = new Map();
+      for (const { file, loadedBy } of PANEL_STYLESHEETS) expected.set(loadedBy, [...(expected.get(loadedBy) ?? []), file]);
+      assert.deepEqual(Object.fromEntries(stylesheetImportsByModule()), Object.fromEntries(expected));
+    });
+
+    it("load only from modules that a panel loads on demand", () => {
+      for (const { loadedBy } of new Map(PANEL_STYLESHEETS.map(entry => [entry.loadedBy, entry])).values()) {
+        assert.ok(loadsOnDemand(loadedBy), `${loadedBy} is part of the first load, so its stylesheets belong in globals.css`);
+      }
+      assert.deepEqual(panelNames("components/ReliabilityPanel.tsx"), ["ReliabilityPanel"]);
+    });
+
+    it("style only what their panels draw", () => {
+      // Each selector names a class that only the loading panels' components draw, so nothing
+      // shows it before the stylesheet arrives. Move a rule the shell needs to the *-shared.css file.
+      assert.deepEqual(panelRulesDrawnElsewhere(), []);
+    });
+
+    it("cannot win a tie that a global rule after their place used to win", () => {
+      // The browser adds panel stylesheets after all global ones. A rule that a later global
+      // rule overrides at equal specificity belongs in the global *-shared.css file.
+      assert.deepEqual(panelCascadeTies(), []);
     });
   });
 

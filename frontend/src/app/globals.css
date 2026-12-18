@@ -33,11 +33,9 @@
 @import "../styles/account/saved-commute-rules.css";
 @import "../styles/account/notification-settings.css";
 @import "../styles/panels/alerts.css";
-@import "../styles/panels/accessibility-outages.css";
 @import "../styles/panels/surface-notices.css";
-@import "../styles/panels/reliability.css";
+@import "../styles/panels/reliability-shared.css";
 @import "../styles/panels/alert-history.css";
-@import "../styles/panels/feedback.css";
 @import "../styles/panels/info-modals.css";
 @import "../styles/utilities/scroll.css";
 @import "../styles/utilities/motion.css";
