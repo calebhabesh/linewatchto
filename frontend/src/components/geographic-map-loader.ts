@@ -4,6 +4,7 @@ import { loadGeographicCatalog } from "../app/geographic-catalog-loader";
 import { loadStreetcarCatalog } from "../app/geographic-surface-catalog";
 import { prefetchGeographicBasemap } from "../app/geographic-style-loader";
 import type { NetworkId } from "../app/regional-data";
+import { warmWebGL2Context } from "./webgl-context-warmup";
 
 let enginePrewarmPromise: Promise<void> | null = null;
 
@@ -14,7 +15,8 @@ export const PreloadableGeographicMap = preloadablePanel<GeographicNetworkMapPro
 
 /**
  * Loads the Map View chunk and pre-warms MapLibre's Web Worker pool.
- * Strictly first-party: zero WebGL2 context and zero third-party OpenFreeMap requests.
+ * Strictly first-party: no third-party OpenFreeMap requests, and no WebGL
+ * context on the main thread (warmGeographicFirstPartyAssets warms one in a worker).
  */
 export function prewarmGeographicMapEngine(): Promise<void> {
   if (enginePrewarmPromise) return enginePrewarmPromise;
@@ -30,11 +32,15 @@ export function prewarmGeographicMapEngine(): Promise<void> {
 }
 
 /**
- * First-party idle warm: preloads the Map View JS chunk + worker pool and the
- * active network's first-party geographic catalogs. Makes zero external requests.
+ * First-party warm: preloads the Map View JS chunk + worker pool and the
+ * active network's first-party geographic catalogs, and (unless `webgl` is
+ * false) pays the page's first WebGL2 context in a worker
+ * (webgl-context-warmup.ts), so MapLibre's own context costs milliseconds on
+ * the press instead of about 250. Makes zero external requests.
  */
-export function warmGeographicFirstPartyAssets(network: NetworkId): void {
+export function warmGeographicFirstPartyAssets(network: NetworkId, { webgl = true }: { webgl?: boolean } = {}): void {
   void prewarmGeographicMapEngine();
+  if (webgl) void warmWebGL2Context();
   void loadGeographicCatalog(network).catch(() => undefined);
   if (network === "ttc") {
     void loadStreetcarCatalog().catch(() => undefined);
@@ -43,7 +49,7 @@ export function warmGeographicFirstPartyAssets(network: NetworkId): void {
 
 /**
  * Intent-triggered warm (hover, pointerdown, focus on a Map View trigger):
- * warms first-party assets AND prefetches OpenFreeMap style + TileJSON +
+ * warms first-party assets (the worker WebGL2 context included, on phones too) AND prefetches OpenFreeMap style + TileJSON +
  * sprites + glyphs + initial viewport tiles into cache.
  */
 export function warmGeographicViewIntent({

@@ -390,7 +390,9 @@ export function ensureMapLibreWorkerUrl(): void {
 
 /**
  * Pre-warms MapLibre's Web Worker pool ahead of first open.
- * Strictly first-party (zero WebGL context, zero external requests).
+ * Strictly first-party (no WebGL context on the main thread, zero external
+ * requests); the page's first WebGL2 context is warmed in a worker
+ * (webgl-context-warmup.ts).
  */
 export function prewarmMapLibreWorkerPool(): void {
   if (workerPoolPrewarmed || typeof window === "undefined") return;
