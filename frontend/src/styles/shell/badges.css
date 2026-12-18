@@ -64,7 +64,7 @@
   font-size: var(--overlapping-count-font-size);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 /* Navigation counts keep a constant numeral size: one viewBox unit renders as
@@ -144,7 +144,7 @@
   color: #08090d;
   display: inline-grid;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 700;
   height: 28px;
   justify-items: center;
   min-width: 28px;
@@ -180,7 +180,7 @@ img.transit-line-badge {
   display: inline-flex;
   flex: 0 0 var(--transit-line-badge-size);
   font-size: calc(var(--transit-line-badge-size) * 0.46);
-  font-weight: 900;
+  font-weight: 700;
   height: var(--transit-line-badge-size);
   justify-content: center;
   width: var(--transit-line-badge-size);
@@ -189,7 +189,7 @@ img.transit-line-badge {
 .status-pill {
   border-radius: 999px;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: 700;
   padding: 6px 9px;
   white-space: nowrap;
 }
@@ -563,49 +563,49 @@ img.transit-line-badge {
   background: rgba(239, 68, 68, 0.38);
   border: 1px solid rgba(239, 68, 68, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(239, 68, 68, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-delays .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(234, 179, 8, 0.38);
   border: 1px solid rgba(254, 236, 65, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(234, 179, 8, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-rsz .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(245, 158, 11, 0.38);
   border: 1px solid rgba(245, 158, 11, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(245, 158, 11, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-closures .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(59, 130, 246, 0.38);
   border: 1px solid rgba(59, 130, 246, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(59, 130, 246, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-trip-changes .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(245, 158, 11, 0.38);
   border: 1px solid rgba(245, 158, 11, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(245, 158, 11, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-accessibility .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(168, 85, 247, 0.38);
   border: 1px solid rgba(168, 85, 247, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(168, 85, 247, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-surface .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(16, 185, 129, 0.38);
   border: 1px solid rgba(16, 185, 129, 0.9);
   color: #ffffff;
-  font-weight: 950;
+  font-weight: 700;
   text-shadow: 0 0 4px rgba(16, 185, 129, 0.7);
 }
 
@@ -637,7 +637,7 @@ img.transit-line-badge {
   font-feature-settings: "tnum";
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   height: 28px;
   justify-content: center;
   letter-spacing: -0.01em;
@@ -823,7 +823,7 @@ img.transit-line-badge {
   font-feature-settings: "tnum";
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   height: 23px;
   justify-content: center;
   letter-spacing: -0.01em;

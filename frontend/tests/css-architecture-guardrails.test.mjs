@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import postcss from "postcss";
 import {
   analyzeCssAst,
   clearStylesheetCache,
@@ -51,6 +52,20 @@ const CSS_GROWTH_CEILINGS = {
   AUTHORED_DISTINCT_BORDER_RADII: 38,
   AUTHORED_THEME_ONLY_RULES: 1314,
 };
+
+/**
+ * The scales the owner approved on 2026-12-17. A value off its scale fails; each `allows`
+ * names the rules that keep one, and why.
+ */
+const SCALES = {
+  // Switzer has no weight above 700. "Live" is set in Inter, which does.
+  weight: { prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },
+};
+
+function insideAtRule(node, name) {
+  for (let parent = node.parent; parent; parent = parent.parent) if (parent.type === "atrule" && name.test(parent.name)) return true;
+  return false;
+}
 
 /**
  * Canonical 53-entry import manifest for the entry stylesheet in documented cascade order.
@@ -486,6 +501,23 @@ describe("CSS architecture guardrails", () => {
       assert.match(css, /border-radius:\s*999px/);
       const strays = css.match(/(?:transition|animation|--)[\w-]*\s*:[^;{}]*(?<![\w.#-])\d*\.?\d+s\b[^;{}]*|[^;{}]*\b9999px[^;{}]*/g) ?? [];
       assert.deepEqual(strays.map(stray => stray.trim()), []);
+    });
+
+    it("keeps every size on its approved scale (plan 21, H5b)", () => {
+      const seen = {};
+      const strays = [];
+      for (const file of getAppStylesheetGraphFiles()) {
+        postcss.parse(readStylesheet(file)).walkDecls(declaration => {
+          if (insideAtRule(declaration, /keyframes|font-face/)) return;
+          for (const [scale, { prop, allows }] of Object.entries(SCALES)) {
+            if (!prop.test(declaration.prop)) continue;
+            seen[scale] = (seen[scale] ?? 0) + 1;
+            if (!allows(declaration)) strays.push(`${relative(FRONTEND_DIR, file)}: ${declaration.parent.selector} { ${declaration} }`);
+          }
+        });
+      }
+      for (const scale of Object.keys(SCALES)) assert.ok(seen[scale] > 100, `${scale} checked ${seen[scale] ?? 0} declarations`);
+      assert.deepEqual(strays, []);
     });
 
     it("enforces that total authored CSS raw colours, distinct sizes, and theme-only rules across all src/ files do not exceed H3 ceilings", () => {

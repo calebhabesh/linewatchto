@@ -217,7 +217,7 @@ export function SourceDiagnosticsBody({
   );
 
   const partialBadge = error ? (
-    <span className="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded font-black uppercase tracking-wider border border-amber-500/20 shrink-0">
+    <span className="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider border border-amber-500/20 shrink-0">
       Partial
     </span>
   ) : null;
@@ -265,8 +265,8 @@ export function SourceDiagnosticsBody({
         <>
           <section className="source-status-card rounded-lg bg-slate-50 p-3 dark:bg-white/5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Dashboard Feed</h3>
-              <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${fresh
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Dashboard Feed</h3>
+              <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${fresh
                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                 : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}
               >
@@ -562,7 +562,7 @@ function FeedAvailabilitySummary({
       data-feed-availability
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id="feed-availability-heading" className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+        <h3 id="feed-availability-heading" className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
           {availability.periodDays}-day feed availability
         </h3>
         <strong className="shrink-0 text-sm text-slate-900 dark:text-white">{percentage}</strong>
@@ -727,7 +727,7 @@ function formatApiEndpointGroup(
 function TtcCoverage({ health }: { health: TtcIngestionHealth }) {
   return (
     <section className="source-status-card rounded-lg bg-slate-50 p-3 dark:bg-white/5">
-      <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Processing Summary</h3>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Processing Summary</h3>
       <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
         <Metric label="Records Received" value={health.recordsFetched} />
         <Metric label="Records Retained" value={health.recordsStaged} />
@@ -747,7 +747,7 @@ function RegionalCoverage({
 }) {
   return (
     <section className="source-status-card rounded-lg bg-slate-50 p-3 dark:bg-white/5" data-regional-data-coverage>
-      <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Collection Coverage</h3>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Collection Coverage</h3>
       <div className="mt-2 flex flex-col gap-1.5">
         {health.collections.map((collection) => (
           <div key={collection.sourceSystem} className="source-status-inset grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded bg-white/70 px-2.5 py-2 text-[11px] dark:bg-black/10">

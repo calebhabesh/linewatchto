@@ -63,7 +63,7 @@
 .surface-notice-map-strip-more {
   flex-shrink: 0;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   margin-left: -4px;
 }
 
@@ -88,7 +88,7 @@
   display: inline-flex;
   flex-shrink: 0;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 4px;
   min-height: 44px;
   padding: 0 14px 0 10px;
@@ -174,7 +174,7 @@
   flex-shrink: 0;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
   height: 19px;
   line-height: 11px;
   min-width: 23px;
@@ -661,7 +661,7 @@
 
 .geographic-stretch-caption__copy strong {
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.2;
 }
@@ -707,7 +707,7 @@
   color: var(--text);
   display: flex;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   gap: 8px;
   line-height: 1.25;
   margin: 0;

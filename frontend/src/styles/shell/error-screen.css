@@ -152,7 +152,7 @@
   color: #f8fafc;
   display: inline-flex;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   gap: 10px;
   margin-bottom: 22px;
 }
@@ -167,7 +167,7 @@
 .linewatch-error-eyebrow {
   color: #facc15;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1.2;
   margin: 0 0 8px;
@@ -209,7 +209,7 @@
   color: #111827;
   display: inline-flex;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   justify-content: center;
   min-height: 44px;
   min-width: 148px;

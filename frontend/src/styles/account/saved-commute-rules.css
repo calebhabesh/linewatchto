@@ -246,7 +246,7 @@
   color: rgb(15, 23, 42);
   display: inline-flex;
   font-size: 0.75rem;
-  font-weight: 900;
+  font-weight: 700;
   gap: 0.4rem;
   justify-content: center;
   min-height: 38px;
@@ -308,7 +308,7 @@
   display: inline-flex;
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-size: 0.72rem;
-  font-weight: 850;
+  font-weight: 700;
   gap: 0.4rem;
   justify-content: center;
   letter-spacing: 0.025em;
@@ -364,7 +364,7 @@
   color: #dc2626;
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-size: 0.72rem;
-  font-weight: 850;
+  font-weight: 700;
   letter-spacing: 0.025em;
   text-transform: uppercase;
 }
@@ -380,7 +380,7 @@
   display: inline-flex;
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-size: 0.68rem;
-  font-weight: 850;
+  font-weight: 700;
   justify-content: center;
   letter-spacing: 0.025em;
   min-height: 28px;
@@ -445,7 +445,7 @@
 .commute-station-label {
   color: rgb(71, 85, 105);
   font-size: 0.62rem;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -471,7 +471,7 @@
   color: rgb(15, 23, 42);
   display: flex;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 700;
   justify-content: space-between;
   min-height: 40px;
   min-width: 0;
@@ -570,7 +570,7 @@
   color: rgb(15, 23, 42);
   display: flex;
   font-size: 0.74rem;
-  font-weight: 800;
+  font-weight: 700;
   justify-content: space-between;
   gap: 0.85rem;
   min-height: 38px;
@@ -626,7 +626,7 @@
   border-radius: 999px;
   display: inline-flex;
   font-size: 0.68rem;
-  font-weight: 950;
+  font-weight: 700;
   height: 20px;
   width: 20px;
   min-width: 20px;
@@ -688,7 +688,7 @@
   cursor: pointer;
   display: flex;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: 700;
   gap: 0.6rem;
   justify-content: flex-start;
   margin: 0.25rem 0;
@@ -731,7 +731,7 @@
 .saved-commute-notification-summary strong {
   color: rgb(15, 23, 42);
   font-size: 0.76rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -753,7 +753,7 @@
   color: rgb(15, 23, 42);
   flex: 0 0 auto;
   font-size: 0.68rem;
-  font-weight: 900;
+  font-weight: 700;
   padding: 0.38rem 0.5rem;
 }
 
@@ -807,7 +807,7 @@
 .saved-commute-notification-section-heading strong {
   color: rgb(15, 23, 42);
   font-size: 0.78rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -865,7 +865,7 @@
   color: rgb(71, 85, 105);
   display: flex;
   font-size: 0.73rem;
-  font-weight: 750;
+  font-weight: 700;
   gap: 0.35rem;
   justify-content: flex-end;
   min-height: 30px;
@@ -920,7 +920,7 @@
   color: rgb(71, 85, 105);
   display: block;
   font-size: 0.64rem;
-  font-weight: 950;
+  font-weight: 700;
   letter-spacing: 0;
   margin: 0;
   text-transform: uppercase;
@@ -967,7 +967,7 @@
 .saved-commute-route-label {
   color: rgb(51, 65, 85);
   font-size: 0.84rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.25;
 }
 
@@ -994,7 +994,7 @@
   border-radius: 8px;
   display: inline-flex;
   font-size: 0.68rem;
-  font-weight: 900;
+  font-weight: 700;
   justify-content: center;
   min-height: 30px;
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease, box-shadow 180ms ease;
@@ -1061,7 +1061,7 @@
 .saved-commute-custom-schedule > strong {
   color: rgb(71, 85, 105);
   font-size: 0.64rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -1080,7 +1080,7 @@
 .saved-commute-time-window label span {
   color: rgb(71, 85, 105);
   font-size: 0.64rem;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -1115,7 +1115,7 @@
   color: rgb(51, 65, 85);
   display: flex;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 700;
   gap: 0.38rem;
   justify-content: space-between;
   min-height: 36px;
@@ -1310,7 +1310,7 @@
 /* Between the icons and their count, as between the days and times above. The spacing is tight
    enough for "All Alert Types" to stay on the icons' line in a phone's card. */
 .saved-commute-rule-summary-types-dot {
-  font-weight: 800;
+  font-weight: 700;
   margin-inline: -1px;
 }
 
@@ -1386,7 +1386,7 @@
 .saved-commute-rule-summary strong {
   color: rgb(15, 23, 42);
   font-size: 0.84rem;
-  font-weight: 950;
+  font-weight: 700;
   margin-top: 0;
   line-height: 1.1;
 }
@@ -1396,7 +1396,7 @@
   color: rgb(71, 85, 105);
   font-size: 0.66rem;
   font-style: normal;
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.25;
 }
 
@@ -1770,7 +1770,7 @@
   color: rgb(29, 78, 216);
   display: flex;
   font-size: 0.75rem;
-  font-weight: 900;
+  font-weight: 700;
   justify-content: space-between;
   letter-spacing: 0.05em;
   margin-bottom: 0;

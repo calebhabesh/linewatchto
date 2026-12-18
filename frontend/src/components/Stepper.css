@@ -45,7 +45,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  font-weight: 750;
+  font-weight: 700;
   font-size: 0.75rem;
   transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
   user-select: none;

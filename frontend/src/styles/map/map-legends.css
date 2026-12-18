@@ -190,7 +190,7 @@
   border: var(--desktop-legend-outline-width) solid transparent;
   border-radius: 999px;
   font-family: var(--font-subway), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
   height: 44px;
   width: 44px;
@@ -208,7 +208,7 @@
   display: flex;
   font-size: 20px;
   font-variant-numeric: lining-nums tabular-nums;
-  font-weight: 900;
+  font-weight: 700;
   height: 100%;
   justify-content: center;
   line-height: 1;
@@ -473,7 +473,7 @@
       linear-gradient(var(--mobile-legend-ring-color), var(--mobile-legend-ring-color)) border-box;
     border: var(--mobile-legend-outline-width) solid transparent;
     font-family: var(--font-subway), ui-sans-serif, system-ui, sans-serif;
-    font-weight: 900;
+    font-weight: 700;
     line-height: 1;
   }
 
@@ -571,7 +571,7 @@
   .mobile-legend-line-name {
     font-family: var(--font-subway), ui-sans-serif, system-ui, sans-serif;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: -0.015em;
     line-height: 1.1;
     margin-left: 1px;
@@ -673,7 +673,7 @@
   background: #16a34a;
   color: #fff;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 13px; /* odd like the 23px box, so the digits centre */
   font-variant-numeric: tabular-nums;
 }

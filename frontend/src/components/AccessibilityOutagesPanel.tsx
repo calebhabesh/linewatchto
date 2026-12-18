@@ -59,7 +59,7 @@ export function AccessibilityOutagesPanel({
   const lineBadge = (line: { lineId: string; lineNumber: string; lineName: string; color: string }) => regional ? (
     <span
       aria-hidden="true"
-      className="inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded px-1 text-[9px] font-black text-white"
+      className="inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded px-1 text-[9px] font-bold text-white"
       style={{ backgroundColor: line.color }}
     >
       {line.lineNumber}

@@ -12,7 +12,7 @@ export function ArrivalDelayBadge({ delayMinutes, isDue = false, isCompact = fal
   return (
     <span
       className={[
-        "absolute left-1.5 top-1 inline-flex max-w-[calc(100%-2.25rem)] items-center gap-0.5 whitespace-nowrap font-black leading-none",
+        "absolute left-1.5 top-1 inline-flex max-w-[calc(100%-2.25rem)] items-center gap-0.5 whitespace-nowrap font-bold leading-none",
         isCompact ? "text-[8px] sm:text-[9px]" : "text-[9px]",
         isDue ? "text-red-100" : "text-red-600 dark:text-red-400",
       ].join(" ")}

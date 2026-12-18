@@ -355,7 +355,7 @@ export function LineLegend({
             }}
           >
             <span
-              className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[4px] text-[18px] font-extrabold leading-none text-white opacity-95"
+              className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[4px] text-[18px] font-bold leading-none text-white opacity-95"
               style={{ backgroundColor: LINE_COLORS[line.id] ?? "#64748b" }}
               aria-hidden="true"
             >

@@ -21,7 +21,7 @@ export function StationSubmenuNavButtons({ items, onJumpToSection, className }: 
 
   return (
     <div className={`flex w-full min-w-0 max-w-full flex-col gap-1.5 md:gap-2 shrink-0 ${className ?? "mt-1 md:mt-3.5"}`} data-station-submenu-nav>
-      <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
         Jump To
       </span>
       <nav

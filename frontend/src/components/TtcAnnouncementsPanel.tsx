@@ -110,7 +110,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props
               return (
                 <article key={announcement.id} data-new={newUpdateIds.has(announcement.id) ? "true" : undefined} className="rounded-xl border border-transparent bg-slate-50 p-3 dark:border-transparent dark:bg-[#12151c] shadow-sm">
                   <div className="mb-2 flex items-start justify-between gap-3">
-                    <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-[2px] text-[10px] font-black uppercase leading-[15px] tracking-wide text-sky-700 dark:text-sky-300">
+                    <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-[2px] text-[10px] font-bold uppercase leading-[15px] tracking-wide text-sky-700 dark:text-sky-300">
                       {announcement.scope === "site-wide" ? "System-wide" : announcement.scope === "update" ? "TTC Update" : "General"}
                     </span>
                     {newUpdateIds.has(announcement.id) ? (
@@ -125,7 +125,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props
                       </span>
                     ) : null}
                   </div>
-                  <h3 className="text-sm font-black leading-snug text-slate-900 dark:text-white">{announcement.title}</h3>
+                  <h3 className="text-sm font-bold leading-snug text-slate-900 dark:text-white">{announcement.title}</h3>
                   {announcement.description ? <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300">{announcement.description}</p> : null}
                   {announcement.startAt ? (
                     <p className="mt-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">

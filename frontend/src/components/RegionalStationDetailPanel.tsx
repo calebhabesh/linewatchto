@@ -743,7 +743,7 @@ export function RegionalStationDetailPanel({
                 <div className="station-subsection-header flex items-center gap-2.5">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                   <ConciergeBell size={14} className="mx-[3px] shrink-0 text-slate-700 dark:text-white" aria-hidden="true" />
-                  <h4 className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  <h4 className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                     Services and Amenities
                   </h4>
                 </div>
@@ -780,7 +780,7 @@ export function RegionalStationDetailPanel({
                           Elevators
                         </span>
                         {hasElevatorOutage && (
-                          <span className="w-fit rounded bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                          <span className="w-fit rounded bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                             Outage
                           </span>
                         )}
@@ -862,7 +862,7 @@ export function RegionalStationDetailPanel({
                 className="w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="arrivals"
               >
-                <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-black text-slate-900 dark:text-white">
+                <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-bold text-slate-900 dark:text-white">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                   <Train size={20} className="shrink-0" />
                   <span>Train Arrivals</span>
@@ -937,12 +937,12 @@ export function RegionalStationDetailPanel({
                                     size={32}
                                     className="shrink-0 relative z-10"
                                   />
-                                  <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                                  <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                                     {section.lineName ?? section.lineNumber}
                                   </span>
                                   {isPinned && (
                                     <span
-                                      className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
+                                      className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
                                       data-pinned-badge
                                     >
                                       Starred
@@ -1010,7 +1010,7 @@ export function RegionalStationDetailPanel({
                                           }}
                                         />
                                         <div className="flex min-w-0 flex-col leading-tight">
-                                          <strong className="min-w-0 break-words font-black text-slate-900 dark:text-white">
+                                          <strong className="min-w-0 break-words font-bold text-slate-900 dark:text-white">
                                             {group.directionLabel}
                                           </strong>
                                           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1029,7 +1029,7 @@ export function RegionalStationDetailPanel({
                                         {visiblePlatforms.map((platform) => (
                                           <div key={platform.key} data-regional-arrival-platform={platform.key}>
                                             <div className="mb-2 flex items-center justify-between gap-2">
-                                              <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                                 {platform.label}
                                               </h4>
                                               <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
@@ -1110,8 +1110,8 @@ export function RegionalStationDetailPanel({
                                                       <RegionalArrivalDelayBadge arrival={arrival} now={arrivalTick} isDue={due} />
                                                     ) : null}
                                                     <strong className={isCountdown
-                                                      ? "whitespace-nowrap text-base font-black leading-none tracking-tight tabular-nums"
-                                                      : "text-base font-black leading-none tracking-tight"}
+                                                      ? "whitespace-nowrap text-base font-bold leading-none tracking-tight tabular-nums"
+                                                      : "text-base font-bold leading-none tracking-tight"}
                                                     >
                                                       {tripChange ? regionalTripChangeLabel(tripChange.kind) : timeDisplay.primary}
                                                     </strong>
@@ -1138,7 +1138,7 @@ export function RegionalStationDetailPanel({
                                                       </span>
                                                     </span>
                                                     {tripChange ? (
-                                                      <span className="mt-1 text-[9px] font-black uppercase tracking-wider opacity-85">
+                                                      <span className="mt-1 text-[9px] font-bold uppercase tracking-wider opacity-85">
                                                         {tripChange.kind === "cancellation" || tripChange.kind === "skipped-stop" ? (
                                                           <>
                                                             Scheduled <span className="text-xs font-semibold tracking-normal line-through decoration-[1px] opacity-75">{scheduledClockTime || timeDisplay.secondary}</span>
@@ -1167,7 +1167,7 @@ export function RegionalStationDetailPanel({
                                                     {coachCountLabel ? (
                                                       <span
                                                         data-regional-arrival-coach-count
-                                                        className="absolute bottom-1.5 right-1.5 whitespace-nowrap text-[9px] font-extrabold leading-none tracking-tight opacity-75"
+                                                        className="absolute bottom-1.5 right-1.5 whitespace-nowrap text-[9px] font-bold leading-none tracking-tight opacity-75"
                                                       >
                                                         {coachCountLabel}
                                                       </span>
@@ -1251,7 +1251,7 @@ export function RegionalStationDetailPanel({
                 aria-label="Station service impacts"
                 open={impacts.length > 0}
               >
-                <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white">
+                <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
                   <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                     <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                     <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" />
@@ -1321,7 +1321,7 @@ export function RegionalStationDetailPanel({
                   aria-label="Upcoming GO train changes"
                   open={tripChanges.changes.length > 0}
                 >
-                  <summary className="station-trip-changes-summary station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white">
+                  <summary className="station-trip-changes-summary station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
                     <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                       <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                       <AlertTriangle size={20} className="shrink-0 text-amber-500" />
@@ -1360,7 +1360,7 @@ export function RegionalStationDetailPanel({
               >
                 <summary
                   onClick={handleNoticesSummaryClick}
-                  className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white"
+                  className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
                 >
                   <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                     <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
@@ -1419,7 +1419,7 @@ export function RegionalStationDetailPanel({
                                 })}
                               </div>
                               <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${noticeCategoryBadgeColor(notice.category)}`}
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${noticeCategoryBadgeColor(notice.category)}`}
                               >
                                 {noticeCategoryLabel(notice.category)}
                               </span>
@@ -1473,7 +1473,7 @@ export function RegionalStationDetailPanel({
                 data-station-section="accessibility"
                 aria-label="Regional accessibility outages"
               >
-                <summary className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white">
+                <summary className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
                   <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                     <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                     <Image
@@ -1514,7 +1514,7 @@ export function RegionalStationDetailPanel({
                                 className="h-[22px] w-[22px] shrink-0"
                               />
                               <div className="min-w-0">
-                                <p className="text-sm font-black text-slate-900 dark:text-white">{outage.title}</p>
+                                <p className="text-sm font-bold text-slate-900 dark:text-white">{outage.title}</p>
                                 {outage.description ? (
                                   <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                                     {outage.description}

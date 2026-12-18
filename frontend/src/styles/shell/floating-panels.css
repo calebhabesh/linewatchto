@@ -128,7 +128,7 @@
   display: flex;
   align-items: center;
   font-size: 22px;
-  font-weight: 750;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
   margin: 0;
@@ -193,7 +193,7 @@
   box-sizing: border-box;
   display: inline-flex;
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 700;
   height: 26px;
   line-height: 1;
   max-width: none;

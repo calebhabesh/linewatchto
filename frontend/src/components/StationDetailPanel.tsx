@@ -730,7 +730,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                 <div className="station-subsection-header flex items-center gap-2.5">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                   <ConciergeBell size={14} className="mx-[3px] shrink-0 text-slate-700 dark:text-white" aria-hidden="true" />
-                  <h4 className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  <h4 className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                     Services and Amenities
                   </h4>
                 </div>
@@ -767,7 +767,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                           Elevators
                         </span>
                         {hasElevatorOutage && (
-                          <span className="w-fit rounded bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                          <span className="w-fit rounded bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                             Outage
                           </span>
                         )}
@@ -911,7 +911,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                 data-station-section="arrivals"
               >
                 {/* Schedule May Be Disrupted */}
-                <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-black text-slate-900 dark:text-white">
+                <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-bold text-slate-900 dark:text-white">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                   <Train size={20} className="shrink-0" />
                   <span>{arrivalHeading}</span>
@@ -983,12 +983,12 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                   size={32}
                                   className="shrink-0 relative z-10"
                                 />
-                                <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                                <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                                   {section.lineName ? `Line ${section.lineNumber} - ${section.lineName}` : `Line ${section.lineNumber}`}
                                 </span>
                                 {isPinned && (
                                   <span
-                                    className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
+                                    className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
                                     data-pinned-badge
                                   >
                                     Starred
@@ -1056,7 +1056,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                           const destinationPart = `To ${match[2]}`;
                                           return (
                                             <div className="flex flex-col min-w-0 leading-tight">
-                                              <strong className="min-w-0 break-words font-black text-slate-900 dark:text-white">
+                                              <strong className="min-w-0 break-words font-bold text-slate-900 dark:text-white">
                                                 {directionPart}
                                               </strong>
                                               <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1070,7 +1070,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                         }
                                         return (
                                           <div className="flex flex-col min-w-0 leading-tight">
-                                            <strong className="min-w-0 break-words font-black text-slate-900 dark:text-white">
+                                            <strong className="min-w-0 break-words font-bold text-slate-900 dark:text-white">
                                               {group.directionLabel}
                                             </strong>
                                             {group.isTerminating && (
@@ -1101,8 +1101,8 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                           const due = isArrivalDue(arrival, arrivalTick);
                                           const clockTime = formatArrivalClockTime(arrival.predictedAt);
                                           const arrivalLabelClassName = detailedCountdown && !due
-                                            ? "whitespace-nowrap text-base sm:text-lg font-black leading-none tracking-tight tabular-nums"
-                                            : "text-base sm:text-lg font-black leading-none";
+                                            ? "whitespace-nowrap text-base sm:text-lg font-bold leading-none tracking-tight tabular-nums"
+                                            : "text-base sm:text-lg font-bold leading-none";
                                           const arrivalTileClassName = [
                                             "station-arrival-tile relative flex min-h-[58px] sm:min-h-[62px] flex-col items-center justify-center rounded-md border px-1.5 pt-3 pb-1.5 text-center transition-colors",
                                             due
@@ -1161,7 +1161,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                 >
                   <summary
                     onClick={handleNoticesSummaryClick}
-                    className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white"
+                    className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
                   >
                     <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                       <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
@@ -1190,7 +1190,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                             className="station-notice-card flex flex-col gap-2.5 rounded-md border border-black/10 bg-white/80 p-3 text-sm shadow-sm dark:border-white/10 dark:bg-[var(--panel)]/80"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                                 {stationNoticeCategoryLabel(notice.category)}
                               </span>
                               {(effectiveStart || effectiveEnd) && (
@@ -1232,7 +1232,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	            open={distinctImpacts.length > 0}
 	            className="station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
 	          >
-	            <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white">
+	            <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
 	              <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
 	                <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
 	                <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" />
@@ -1321,7 +1321,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	          <details ref={accessibilityDetailsRef} data-station-section="accessibility" className="station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
             <summary
               onClick={handleSummaryClick}
-              className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-black text-slate-900 dark:text-white"
+              className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
             >
               <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
                 <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
@@ -1355,7 +1355,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                           height={36}
                           className="rounded"
                         />
-                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] font-black text-white ring-1 ring-slate-50 dark:ring-[#0a0c10]">
+                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] font-bold text-white ring-1 ring-slate-50 dark:ring-[#0a0c10]">
                           {elevatorOutagesCount}
                         </span>
                       </div>
@@ -1369,7 +1369,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                           height={36}
                           className="rounded"
                         />
-                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] font-black text-white ring-1 ring-slate-50 dark:ring-[#0a0c10]">
+                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] font-bold text-white ring-1 ring-slate-50 dark:ring-[#0a0c10]">
                           {escalatorOutagesCount}
                         </span>
                       </div>
@@ -1392,7 +1392,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               height={32}
                               className="rounded"
                             />
-                            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-black text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
+                            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-bold text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
                               <X size={9} strokeWidth={4} aria-hidden="true" />
                             </span>
                           </div>
@@ -1406,7 +1406,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                               height={32}
                               className="rounded"
                             />
-                            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-black text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
+                            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-600 text-[7px] font-bold text-white ring-1 ring-amber-50 dark:ring-[#0a0c10]">
                               <X size={9} strokeWidth={4} aria-hidden="true" />
                             </span>
                           </div>

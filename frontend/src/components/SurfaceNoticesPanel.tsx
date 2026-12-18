@@ -359,7 +359,7 @@ export function SurfaceNoticesPanel({
   };
 
   const renderCategoryBadge = (category: string, className = "") => (
-    <span className={`${className} inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${getCategoryBadgeColor(category)}`}>
+    <span className={`${className} inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${getCategoryBadgeColor(category)}`}>
       <SurfaceCategoryIcon category={category} size={11} className="shrink-0" />
       {surfaceNoticeCategoryLabel(category)}
     </span>
@@ -429,7 +429,7 @@ export function SurfaceNoticesPanel({
           {icon}
         </span>
         <div className="min-w-0">
-          <dt className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400">
+          <dt className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
             {label}
           </dt>
           <dd className="text-xs font-semibold leading-snug text-slate-800 dark:text-slate-100">
@@ -737,7 +737,7 @@ export function SurfaceNoticesPanel({
                     <div className="regional-notice-heading px-3.5 pt-3 pb-2">
                       {/* First, so it can float beside the rows that follow when the card has no View. */}
                       {renderCategoryBadge(group.category, "regional-notice-category")}
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         {group.routeType === "GO Bus" ? "GO Bus routes tagged by source" : group.notices[0].scheduleAnnouncement ? "Schedule Announcement" : "Station / Lines Affected"}
                       </p>
                       {(group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement) || group.routeIds.length ? (
@@ -758,14 +758,14 @@ export function SurfaceNoticesPanel({
                   ) : (
                   <div className="flex items-start justify-between gap-2 px-3.5 pt-3 pb-2">
                     <div className="min-w-0 flex flex-col gap-1">
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Routes Affected
                       </p>
                       <div className="min-w-0 flex flex-wrap items-center gap-1.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {group.routeIds.map(renderRouteBadge)}
                         </div>
-                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                           {group.routeType}
                         </span>
                       </div>

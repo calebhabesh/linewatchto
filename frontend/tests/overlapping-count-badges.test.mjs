@@ -32,7 +32,7 @@ describe("overlapping count badge sizing", () => {
       /\.overlapping-count-badge\s*\{(?=[^}]*-webkit-text-size-adjust:\s*none;)(?=[^}]*font-size:\s*0\s*!important;)(?=[^}]*overflow:\s*hidden;)(?=[^}]*text-size-adjust:\s*none;)[^}]*\}/s,
     );
     assert.match(css, /\.overlapping-count-badge__svg\s*\{(?=[^}]*height:\s*100%;)(?=[^}]*overflow:\s*hidden;)(?=[^}]*width:\s*auto;)[^}]*\}/s);
-    assert.match(css, /\.overlapping-count-badge__text\s*\{(?=[^}]*font-size:\s*var\(--overlapping-count-font-size\);)(?=[^}]*font-weight:\s*900;)[^}]*\}/s);
+    assert.match(css, /\.overlapping-count-badge__text\s*\{(?=[^}]*font-size:\s*var\(--overlapping-count-font-size\);)(?=[^}]*font-weight:\s*700;)[^}]*\}/s);
   });
 
   it("centers the visible digits rather than their tabular advance box", () => {

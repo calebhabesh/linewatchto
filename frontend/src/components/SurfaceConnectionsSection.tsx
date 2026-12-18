@@ -77,7 +77,7 @@ export function SurfaceBayHeader({
         <span className="surface-bay-sign-word">Bay</span>
         <span className="surface-bay-sign-number">{bay}</span>
       </span>
-      <span className="min-w-0 truncate text-sm font-black text-slate-900 dark:text-white">Bus Bay {bay}</span>
+      <span className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white">Bus Bay {bay}</span>
       {stopCode ? (
         onOpenStop ? (
           <button
@@ -156,7 +156,7 @@ export function SurfaceRouteCard({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-black shadow-sm ${
+            className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-bold shadow-sm ${
               networkId === "regional" ? "bg-emerald-700 text-white" : ""
             }`}
             style={networkId === "regional" ? undefined : ttcRouteBadgeStyle(group.route)}
@@ -165,12 +165,12 @@ export function SurfaceRouteCard({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
-              <strong className="block truncate text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+              <strong className="block truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 {details.displayRouteName}
               </strong>
               {isPinned && (
                 <span
-                  className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
+                  className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
                   data-pinned-badge
                 >
                   Starred
@@ -220,8 +220,8 @@ export function SurfaceRouteCard({
             const tomorrow = showDay
               && torontoCalendarDayOffset(Date.parse(arrival.predictedAt || arrival.scheduledAt || ""), tick) === 1;
             const arrivalLabelClassName = isCountdown
-              ? "whitespace-nowrap text-base sm:text-lg font-black leading-none tracking-tight tabular-nums"
-              : "text-base sm:text-lg font-black leading-none";
+              ? "whitespace-nowrap text-base sm:text-lg font-bold leading-none tracking-tight tabular-nums"
+              : "text-base sm:text-lg font-bold leading-none";
             const arrivalTileClassName = [
               "surface-departure-tile relative flex min-h-[62px] sm:min-h-[66px] flex-col items-center justify-center rounded-md border px-1.5 pt-4 pb-1.5 text-center transition-colors",
               due
@@ -266,7 +266,7 @@ export function SurfaceRouteCard({
                   </span>
                 )}
                 {tomorrow ? (
-                  <span className="mt-0.5 text-[10px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                     Tomorrow
                   </span>
                 ) : null}
@@ -380,7 +380,7 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
           <div className="station-subsection-header flex items-center gap-2.5 min-w-0">
             <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
             <Bus size={20} className="shrink-0 text-slate-700 dark:text-slate-300" aria-hidden="true" />
-            <span className="text-lg font-black text-slate-900 dark:text-white truncate">Surface Connections</span>
+            <span className="text-lg font-bold text-slate-900 dark:text-white truncate">Surface Connections</span>
             {!loading && (
               <CountPill tone="neutral" count={allGroups.length} />
             )}

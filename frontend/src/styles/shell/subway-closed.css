@@ -36,7 +36,7 @@
 .subway-closing-soon-copy strong {
   color: #facc15;
   font-size: 0.78rem;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1.1;
   text-transform: uppercase;
@@ -71,7 +71,7 @@
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 0.72rem;
-  font-weight: 850;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
   line-height: 1;
@@ -322,7 +322,7 @@
 .subway-closed-copy h1 {
   color: #ffffff;
   font-size: 2.65rem;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1.1;
   margin: 0;
@@ -400,7 +400,7 @@
 .subway-closed-resume-countdown {
   color: #ffffff;
   font-size: 1.75rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.15;
 }
 
@@ -433,7 +433,7 @@
 .subway-closed-schedule-label {
   color: #FACC15;
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   line-height: 1.25;
@@ -515,7 +515,7 @@
   color: #0f172a;
   display: inline-flex;
   font-size: 1.05rem;
-  font-weight: 850;
+  font-weight: 700;
   gap: 10px;
   min-height: 46px;
   padding: 0 28px;

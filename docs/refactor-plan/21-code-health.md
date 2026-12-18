@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76) done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -264,6 +264,13 @@ This changes nothing on screen, and the rest is not worth doing without it.
      `9999px`, which draw the same on anything under 1,998px on its short side. The
      guardrails test rejects the old spellings. Radii: `35 → 34` graph, `39 → 38`
      authored.
+   - **The scales (H5b, approved by the owner 2026-12-17 from before and after
+     images):** each list is its own PR, and a `SCALES` check in the guardrails test
+     rejects any value that isn't on its list. The maps and the transit guides keep
+     their own sizes, spacing, corners and shadows.
+     - **Weights:** 400, 500, 600 and 700. Switzer has nothing heavier, so the 458
+       heavier weights already drew as 700 and nothing changes on screen. "Live" stays
+       at 850 because it is set in Inter. This one covers the maps too.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.

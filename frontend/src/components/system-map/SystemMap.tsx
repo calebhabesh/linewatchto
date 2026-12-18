@@ -1121,7 +1121,7 @@ function SystemMapControls({
   mapView?: MapViewPreference;
   onMapViewChange?: (view: MapViewPreference) => void;
 }) {
-  const labelClassName = "text-[10px] font-black uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors";
+  const labelClassName = "text-[10px] font-bold uppercase tracking-widest group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors";
   return (
     <SharedMapControlRail
       network={network}

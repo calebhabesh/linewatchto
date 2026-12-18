@@ -148,10 +148,10 @@ describe("alert history timeline UI", () => {
     assert.match(timelineSource, /incident\.events\.length === 1 \? "event" : "events"/);
     assert.match(timelineSource, /alert-history-details-chevron/);
     assert.match(cssSource, /\.alert-history-details\[open\] \.alert-history-details-chevron/);
-    assert.match(cssSource, /\.alert-history-primary-time\s*\{[^}]*font-weight:\s*750;/s);
+    assert.match(cssSource, /\.alert-history-primary-time\s*\{[^}]*font-weight:\s*700;/s);
     assert.match(cssSource, /\.alert-history-duration\s*>\s*strong\s*\{[^}]*font-size:\s*0\.82rem;/s);
     assert.match(timelineSource, /className=\{`impact-timestamp/);
-    assert.match(cssSource, /\.impact-timestamp\s*\{[^}]*font-variant-numeric:\s*tabular-nums;[^}]*font-weight:\s*850;/s);
+    assert.match(cssSource, /\.impact-timestamp\s*\{[^}]*font-variant-numeric:\s*tabular-nums;[^}]*font-weight:\s*700;/s);
   });
 
   it("keeps the timestamp on the line axis and places badges below the line name", () => {
@@ -165,7 +165,7 @@ describe("alert history timeline UI", () => {
 
   it("gives the line identity and primary timestamp clear header emphasis", () => {
     assert.match(timelineSource, /primary \? <Clock3 size=\{13\}/);
-    assert.match(cssSource, /\.alert-history-line-name\s*\{[^}]*font-size:\s*0\.94rem;[^}]*font-weight:\s*900;[^}]*line-height:\s*1\.25;/s);
+    assert.match(cssSource, /\.alert-history-line-name\s*\{[^}]*font-size:\s*0\.94rem;[^}]*font-weight:\s*700;[^}]*line-height:\s*1\.25;/s);
     assert.match(cssSource, /\.alert-history-line-badge\s*\{[^}]*flex:\s*0 0 auto;/s);
     assert.match(cssSource, /\.alert-history-primary-time\s*\{[^}]*align-self:\s*center;[^}]*font-size:\s*0\.8rem;[^}]*line-height:\s*1;[^}]*margin-left:\s*auto;/s);
     assert.match(cssSource, /\.alert-history-primary-time svg\s*\{[^}]*height:\s*0\.8125rem;[^}]*width:\s*0\.8125rem;/s);
