@@ -74,7 +74,7 @@ import { RegionalTripChangesList } from "./RegionalTripChangesList";
 import { regionalStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
-import { OverlappingCountBadge } from "./OverlappingCountBadge";
+import { IconCountChip } from "./IconCountChip";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
 import { jumpToStationImpactsSection } from "./station-impacts-jump";
@@ -182,7 +182,7 @@ function StationAccessOutageBadge({
         height={30}
         aria-hidden="true"
       />
-      <OverlappingCountBadge className="station-access-outage-count" count={count} />
+      <IconCountChip tone="outage" count={count} />
     </span>
   );
 }

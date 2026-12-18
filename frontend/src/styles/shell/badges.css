@@ -91,6 +91,48 @@
   margin-top: -1px;
 }
 
+/* The count on the corner of a station's outage or impact icon (IconCountChip). Regular
+   sits on a 30px icon, compact on a 22px one. */
+.icon-count-chip {
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgb(248, 250, 252);
+  color: white;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 3px;
+  position: absolute;
+  right: -7px;
+  top: -6px;
+}
+
+.dark .icon-count-chip {
+  box-shadow: 0 0 0 1px rgb(10, 12, 16);
+}
+
+.icon-count-chip[data-tone="outage"] {
+  background: rgb(220, 38, 38);
+}
+
+.icon-count-chip[data-tone="impact"] {
+  background: #ea580c;
+}
+
+.icon-count-chip[data-size="compact"] {
+  height: 15px;
+  min-width: 15px;
+  right: -6px;
+}
+
+/* The 9px digit SVG would center on a half pixel in the 16px circle, as in the
+   navigation badges above. */
+.icon-count-chip[data-size="regular"][data-single-digit="true"] {
+  --overlapping-count-nudge-x: 0.5px;
+}
+
+.icon-count-chip[data-size="regular"][data-single-digit="true"] .overlapping-count-badge__svg {
+  margin-left: -1px;
+}
+
 .desktop-menu-count-badge {
   --overlapping-count-font-size: 11px;
   height: 28px;

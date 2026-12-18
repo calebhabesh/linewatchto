@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill done (PR #65) |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65) and icon count chip done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -273,6 +273,43 @@ This changes nothing on screen, and the rest is not worth doing without it.
      screenshots matched exactly across TTC and GO/UP, light, dark and high
      contrast, desktop and phone. Ceilings: `3,832 → 3,792` / `1,308 → 1,303`
      graph; `3,884 → 3,844` / `1,332 → 1,327` authored.
+   - **Icon count chip (H5c, 2026-12-17, zero visual change):** the count on the
+     corner of a station's outage or impact icon is one
+     [IconCountChip](../../frontend/src/components/IconCountChip.tsx), drawn by
+     `OverlappingCountBadge`: the Access Outages and Schedule May Be Disrupted
+     banners (TTC and GO/UP stations, and surface stops), and the outage icons in
+     TTC search results and the My Stations picker. One `.icon-count-chip` rule set
+     in `badges.css`, with a `data-tone` (`outage` red, `impact` orange) and a
+     `data-size` for the 30px and 22px icons, replaces
+     `.station-access-outage-count`, `.station-search-outage-count` and
+     `.station-disruption-count`. The old rules loaded before
+     `.overlapping-count-badge`, which already overrode their digit size, display
+     and line height; those declarations are gone.
+     Boxes and computed styles (rest, hover and focus) of 216 chips matched
+     `main` across light, dark and high contrast at 360px and 1440px, except the
+     wrapper's `font-weight`, which paints nothing. Of 156 screenshots, 152 were
+     identical; the other four differ the same way between two runs of `main`.
+     Ceilings: `3,792 → 3,788` / `1,303 → 1,302` graph; `3,844 → 3,840` /
+     `1,327 → 1,326` authored.
+   - **Counts left out of the icon count chip.** None sits on an icon's corner;
+     they run in a line of text, and differ in more than colour:
+     - `.my-stations-count` is an extra class on two `.desktop-menu-count-badge`
+       pills, which My Commutes' header uses without it. That pill is the next count
+       to share: about 20 uses across the More sheet, station panels, accessibility
+       outages and account headers, with its colours set by class. Fold
+       `.my-stations-count` and its `floating-panels.css` and `mobile-sheets.css`
+       overrides into it then.
+     - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),
+       `.station-search-amenity-chip-count` (height from its padding),
+       `.regional-notices-tab-count` (19px) and `.surface-route-filter-count` (16px
+       line) are neutral counts beside a label, each with its own height, weight and
+       ink. Sharing one moves pixels, so it waits for the scales (step 2).
+     - `.current-service-active-count` is a red gradient pill with a separate zero
+       state, and a 25px outlined one in section headers.
+     - `.surface-search-stop-count` shares its rules with the stop code plate beside
+       it: a bordered 5px-radius plate, not a chip.
+     - `.overlap-chooser-header-count` and `.overlap-chooser-filter-count` are the
+       overlap badge's red bubble, kept as they are by owner decision.
 4. **Themes:** as each screen moves to tokens, delete the dark and high-contrast
    rules it no longer needs.
 

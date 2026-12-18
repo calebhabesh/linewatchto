@@ -5,9 +5,12 @@ import { countBadgeInkOffset } from "./overlapping-count-ink";
 type OverlappingCountBadgeProps = {
   className: string;
   count: number;
+  /** Variants of the badge's class, for its rules to read. */
+  tone?: string;
+  size?: string;
 };
 
-export function OverlappingCountBadge({ className, count }: OverlappingCountBadgeProps) {
+export function OverlappingCountBadge({ className, count, tone, size }: OverlappingCountBadgeProps) {
   const label = String(count);
   const viewBoxWidth = Math.max(9, label.length * 7 + 2);
   const isSingleDigit = label.length <= 1;
@@ -18,6 +21,8 @@ export function OverlappingCountBadge({ className, count }: OverlappingCountBadg
       className={`overlapping-count-badge ${className}`}
       data-count-digits={label.length}
       data-single-digit={isSingleDigit ? "true" : "false"}
+      data-tone={tone}
+      data-size={size}
       style={
         {
           "--overlapping-count-viewbox-width": viewBoxWidth,

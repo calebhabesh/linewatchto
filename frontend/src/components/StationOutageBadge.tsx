@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { OverlappingCountBadge } from "./OverlappingCountBadge";
+import { IconCountChip } from "./IconCountChip";
 
 const OUTAGE_ICON_SRC = {
   elevator: "/assets/linewatch/outages/elevator.svg",
@@ -25,7 +25,7 @@ export function StationOutageBadge({
         height={22}
         aria-hidden="true"
       />
-      <OverlappingCountBadge className="station-search-outage-count" count={count} />
+      <IconCountChip tone="outage" size="compact" count={count} />
     </span>
   );
 }
