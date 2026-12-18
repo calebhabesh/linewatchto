@@ -19,6 +19,34 @@ describe("style invalidation guardrails", () => {
     assert.deepEqual(offenders, []);
   });
 
+  it("never ends a rule below a :has() on a bare element", () => {
+    // Chromium keeps one invalidation set for every :has(): one rule such as
+    // `.card:not(:has(> .action)) .row > *` made each element added anywhere
+    // in the app restyle the whole page (9 ms on desktop, December 2026).
+    const split = (text, isBreak) => {
+      const parts = [""];
+      let depth = 0;
+      for (const char of text) {
+        if (char === "(" || char === "[") depth += 1;
+        if (char === ")" || char === "]") depth -= 1;
+        if (depth === 0 && isBreak(char)) parts.push("");
+        else parts[parts.length - 1] += char;
+      }
+      return parts.map((part) => part.trim()).filter(Boolean);
+    };
+    const endsBare = (selector) => {
+      const compounds = split(selector, (char) => /[\s>+~]/.test(char));
+      const subject = compounds.pop() ?? "";
+      return compounds.some((compound) => compound.includes(":has(")) && /^[*:]/.test(subject) && !/[.#[]/.test(subject);
+    };
+    assert.equal(endsBare(".card:not(:has(> .action)) .row > *"), true);
+    assert.equal(endsBare(".card:has(> .action) > :is(.where, .title)"), false);
+    const offenders = [...css.matchAll(/([^{};]+)\{/g)]
+      .flatMap((match) => split(match[1], (char) => char === ","))
+      .filter(endsBare);
+    assert.deepEqual(offenders, []);
+  });
+
   it("changes the inherited cursor on the map only for fine pointers", () => {
     // A touch press set `cursor` on the viewport and restyled every element under it.
     const source = readFileSync(new URL("../src/styles/map/base-map.css", import.meta.url), "utf8");
