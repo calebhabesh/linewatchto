@@ -27,6 +27,7 @@ import {
   type SurfaceArrivalSnapshot,
 } from "../app/surface-arrivals";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
+import { CountPill } from "./CountPill";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
 import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
 import { ArrivalSourceBadge } from "./ArrivalSourceBadge";
@@ -381,13 +382,7 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
             <Bus size={20} className="shrink-0 text-slate-700 dark:text-slate-300" aria-hidden="true" />
             <span className="text-lg font-black text-slate-900 dark:text-white truncate">Surface Connections</span>
             {!loading && (
-              <span
-                className={`desktop-menu-count-badge desktop-menu-count-slate flex h-6 ${
-                  allGroups.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-              >
-                {allGroups.length}
-              </span>
+              <CountPill tone="neutral" count={allGroups.length} />
             )}
           </div>
           <ChevronDown

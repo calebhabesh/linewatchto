@@ -3,13 +3,13 @@
 import { useMemo, useState } from "react";
 import { impactDirectionLabel } from "../app/entire-line";
 import { useDashboardData } from "../app/DataContext";
-import { ArrowRight, Bus } from "lucide-react";
+import { Bus } from "lucide-react";
 import { plannedAdvisoryEffect, serviceEffectLabel } from "../app/alert-categories";
 import { NightlyBadge, PlannedEffectBadge } from "./PlannedEffectBadge";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactSelection } from "../app/linewatch-data";
 import { skipNextImpactCardGlow, useScrollSelectedImpactCard } from "../hooks/useScrollSelectedImpactCard";
-import { MetadataGrid, CardSource, ImpactCardShell, formatClosureScheduleValue, replacementServiceRows } from "./ImpactCardFields";
+import { ActiveNowButton, MetadataGrid, CardSource, ImpactCardShell, formatClosureScheduleValue, replacementServiceRows } from "./ImpactCardFields";
 import { getOverlappingImpactRefs, OverlappingImpactRefs } from "./ImpactOverlapRefs";
 import { filterAndSortImpacts, type ImpactListSort } from "../app/impact-list-controls";
 import { ImpactListToolbar } from "./ImpactListToolbar";
@@ -207,21 +207,15 @@ export function PlannedClosuresPanel({
                   badges={(
                     <>
                       {currentImpact ? (
-                        <button
-                          type="button"
-                          className={`planned-closure-status-button ${currentKind === "delay" ? "is-delay" : ""}`}
+                        <ActiveNowButton
+                          kind={currentKind}
                           onClick={() => {
                             const currentSelection = { kind: currentKind, id: currentImpact.id } as const;
                             skipNextImpactCardGlow(currentSelection);
                             // Same as "From Planned Advisory": swap to the current impact's list in place.
                             onSelectRelatedImpact(currentSelection);
                           }}
-                          aria-label="View current impact"
-                        >
-                          <ImpactTypeIcon kind={currentKind} size={13} />
-                          <span>Active Now</span>
-                          <ArrowRight size={13} aria-hidden="true" />
-                        </button>
+                        />
                       ) : (
                         <span className={`planned-closure-status-inactive ${closure.activeNow ? "is-inactive" : "is-upcoming"}`}>
                           <PlannedAdvisoryStatus closure={closure} />

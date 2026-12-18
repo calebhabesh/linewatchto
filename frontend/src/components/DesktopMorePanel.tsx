@@ -18,7 +18,9 @@ import {
   Sparkles,
   UserPlus,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AccountState } from "../app/auth-data";
 import { lineWatchAppVersionLabel } from "../app/app-build";
 import type { NetworkId } from "../app/regional-data";
@@ -86,87 +88,41 @@ export function DesktopMorePanel({
           <span className="desktop-status-section-bar bg-logo-blue" aria-hidden="true" />
           <h3 className="desktop-more-section-title">Account</h3>
         </div>
-        <div className="desktop-more-account-card">
-          <div className="desktop-more-account-info">
-            <div className="desktop-more-account-avatar">
-              <UserRound size={20} className="text-slate-500 dark:text-slate-400" aria-hidden="true" />
-            </div>
-            <div className="desktop-more-account-details">
-              {accountState.authenticated && accountState.user ? (
-                <>
-                  <strong className="desktop-more-account-name">
-                    {accountState.user.displayName || accountState.user.email}
-                  </strong>
-                  <span className="desktop-more-account-sub">
-                    {accountState.user.displayName ? accountState.user.email : "Signed In"}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <strong className="desktop-more-account-name">Guest Rider</strong>
-                  <span className="desktop-more-account-sub">Sign in to sync saved stations & commutes</span>
-                </>
-              )}
-            </div>
+        <div className="desktop-more-account-info">
+          <div className="desktop-more-account-avatar">
+            <UserRound size={20} className="text-slate-500 dark:text-slate-400" aria-hidden="true" />
           </div>
-
-          <div className="desktop-more-card desktop-more-account-actions">
-            {accountState.authenticated ? (
-              <button
-                type="button"
-                className="desktop-more-nav-item"
-                onClick={onSignOut}
-                disabled={accountBusy}
-              >
-                <div className="desktop-more-nav-item-main">
-                  <LogOut size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-                  <span>Sign Out</span>
-                </div>
-                <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-              </button>
+          <div className="desktop-more-account-details">
+            {accountState.authenticated && accountState.user ? (
+              <>
+                <strong className="desktop-more-account-name">
+                  {accountState.user.displayName || accountState.user.email}
+                </strong>
+                <span className="desktop-more-account-sub">
+                  {accountState.user.displayName ? accountState.user.email : "Signed In"}
+                </span>
+              </>
             ) : (
               <>
-                <button
-                  type="button"
-                  className="desktop-more-nav-item"
-                  onClick={onRequestSignIn}
-                  disabled={accountBusy}
-                >
-                  <div className="desktop-more-nav-item-main">
-                    <LogIn size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-                    <span>Sign In</span>
-                  </div>
-                  <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="desktop-more-nav-item"
-                  onClick={onRequestCreateAccount}
-                  disabled={accountBusy}
-                >
-                  <div className="desktop-more-nav-item-main">
-                    <UserPlus size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-                    <span>Register</span>
-                  </div>
-                  <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="desktop-more-nav-item"
-                  onClick={onDemoAccount}
-                  disabled={accountBusy}
-                >
-                  <div className="desktop-more-nav-item-main">
-                    <UserRound size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-                    <span>Demo Account</span>
-                  </div>
-                  <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-                </button>
+                <strong className="desktop-more-account-name">Guest Rider</strong>
+                <span className="desktop-more-account-sub">Sign in to sync saved stations & commutes</span>
               </>
             )}
           </div>
-          {accountActionError ? <p role="alert" className="desktop-more-account-error px-1 text-xs font-semibold text-red-600 dark:text-red-300">{accountActionError}</p> : null}
         </div>
+
+        <div className="desktop-more-card">
+          {accountState.authenticated ? (
+            <MoreLinkRow Icon={LogOut} onClick={onSignOut} disabled={accountBusy}>Sign Out</MoreLinkRow>
+          ) : (
+            <>
+              <MoreLinkRow Icon={LogIn} onClick={onRequestSignIn} disabled={accountBusy}>Sign In</MoreLinkRow>
+              <MoreLinkRow Icon={UserPlus} onClick={onRequestCreateAccount} disabled={accountBusy}>Register</MoreLinkRow>
+              <MoreLinkRow Icon={UserRound} onClick={onDemoAccount} disabled={accountBusy}>Demo Account</MoreLinkRow>
+            </>
+          )}
+        </div>
+        {accountActionError ? <p role="alert" className="desktop-more-account-error px-1 text-xs font-semibold text-red-600 dark:text-red-300">{accountActionError}</p> : null}
       </section>
 
       {/* Preferences & Appearance */}
@@ -176,54 +132,38 @@ export function DesktopMorePanel({
           <h3 className="desktop-more-section-title">Appearance</h3>
         </div>
         <div className="desktop-more-card">
-          <div className="desktop-more-setting-row">
-            <div className="desktop-more-setting-label">
-              <Moon size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Dark Mode</span>
-            </div>
+          <MoreSettingRow Icon={Moon} label="Dark Mode">
             <SquishSwitch
               checked={isDark}
               ariaLabel="Toggle dark mode"
               trackOnColor="#9333ea"
               onChange={onToggleTheme}
             />
-          </div>
+          </MoreSettingRow>
 
-          <div className="desktop-more-setting-row">
-            <div className="desktop-more-setting-label">
-              <Contrast size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>High Contrast</span>
-            </div>
+          <MoreSettingRow Icon={Contrast} label="High Contrast">
             <SquishSwitch
               checked={highContrast}
               ariaLabel="Toggle high contrast mode"
               onChange={onToggleHighContrast}
             />
-          </div>
+          </MoreSettingRow>
 
-          <div className="desktop-more-setting-row">
-            <div className="desktop-more-setting-label">
-              <Pause size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Reduced Motion</span>
-            </div>
+          <MoreSettingRow Icon={Pause} label="Reduced Motion">
             <SquishSwitch
               checked={reducedMotion}
               ariaLabel="Toggle reduced motion"
               onChange={onToggleReducedMotion}
             />
-          </div>
+          </MoreSettingRow>
 
-          <div className="desktop-more-setting-row">
-            <div className="desktop-more-setting-label">
-              <Sparkles size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Dot Background</span>
-            </div>
+          <MoreSettingRow Icon={Sparkles} label="Dot Background">
             <SquishSwitch
               checked={dotBackgroundEnabled}
               ariaLabel="Toggle dot background"
               onChange={onToggleDotBackground}
             />
-          </div>
+          </MoreSettingRow>
         </div>
       </section>
 
@@ -269,14 +209,8 @@ export function DesktopMorePanel({
           <span className="desktop-status-section-bar bg-logo-blue" aria-hidden="true" />
           <h3 className="desktop-more-section-title">Notifications</h3>
         </div>
-        <div className="desktop-more-card desktop-more-links-card">
-          <button type="button" className="desktop-more-nav-item" onClick={onOpenNotifications}>
-            <div className="desktop-more-nav-item-main">
-              <Bell size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Notifications</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </button>
+        <div className="desktop-more-card">
+          <MoreLinkRow Icon={Bell} onClick={onOpenNotifications}>Notifications</MoreLinkRow>
         </div>
       </section>
 
@@ -286,56 +220,15 @@ export function DesktopMorePanel({
           <span className="desktop-status-section-bar bg-logo-blue" aria-hidden="true" />
           <h3 className="desktop-more-section-title">About</h3>
         </div>
-        <div className="desktop-more-card desktop-more-links-card">
+        <div className="desktop-more-card">
           {supportUrl ? (
-            <a
-              href={supportUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="desktop-more-nav-item"
-            >
-              <div className="desktop-more-nav-item-main">
-                <HeartHandshake size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-                <span>Support</span>
-              </div>
-              <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-            </a>
+            <MoreLinkRow Icon={HeartHandshake} href={supportUrl} external>Support</MoreLinkRow>
           ) : null}
-          <button type="button" className="desktop-more-nav-item" onClick={onOpenPrivacyAcknowledgements}>
-            <div className="desktop-more-nav-item-main">
-              <ShieldCheck size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Privacy & Acknowledgements</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </button>
-          <button type="button" className="desktop-more-nav-item" onClick={onOpenReleaseNotes}>
-            <div className="desktop-more-nav-item-main">
-              <FileText size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Release Notes</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </button>
-          <button type="button" className="desktop-more-nav-item" onClick={onShareApp}>
-            <div className="desktop-more-nav-item-main">
-              <Share2 size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>{shareStatusLabel ?? "Share LineWatchTO"}</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </button>
-          <button type="button" className="desktop-more-nav-item" onClick={onOpenGuide}>
-            <div className="desktop-more-nav-item-main">
-              <Info size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Site Guide</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </button>
-          <a href="/explore" className="desktop-more-nav-item">
-            <div className="desktop-more-nav-item-main">
-              <BookOpen size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Transit Guides</span>
-            </div>
-            <ChevronRight size={16} className="desktop-more-nav-item-chevron" aria-hidden="true" />
-          </a>
+          <MoreLinkRow Icon={ShieldCheck} onClick={onOpenPrivacyAcknowledgements}>Privacy & Acknowledgements</MoreLinkRow>
+          <MoreLinkRow Icon={FileText} onClick={onOpenReleaseNotes}>Release Notes</MoreLinkRow>
+          <MoreLinkRow Icon={Share2} onClick={onShareApp}>{shareStatusLabel ?? "Share LineWatchTO"}</MoreLinkRow>
+          <MoreLinkRow Icon={Info} onClick={onOpenGuide}>Site Guide</MoreLinkRow>
+          <MoreLinkRow Icon={BookOpen} href="/explore">Transit Guides</MoreLinkRow>
         </div>
       </section>
 
@@ -344,6 +237,47 @@ export function DesktopMorePanel({
           LineWatchTO {lineWatchAppVersionLabel}
         </span>
       </div>
+    </div>
+  );
+}
+
+/** A row that opens something: a button, or an anchor when it has an href. */
+function MoreLinkRow({ Icon, children, href, external = false, onClick, disabled }: {
+  Icon: LucideIcon;
+  children: ReactNode;
+  href?: string;
+  external?: boolean;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  const content = (
+    <>
+      <MoreRowLabel Icon={Icon}>{children}</MoreRowLabel>
+      <ChevronRight size={16} className="desktop-more-row-chevron" aria-hidden="true" />
+    </>
+  );
+  return href ? (
+    <a href={href} className="desktop-more-row is-link" {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>{content}</a>
+  ) : (
+    <button type="button" className="desktop-more-row is-link" onClick={onClick} disabled={disabled}>{content}</button>
+  );
+}
+
+/** A row that holds its own control. */
+function MoreSettingRow({ Icon, label, children }: { Icon: LucideIcon; label: string; children: ReactNode }) {
+  return (
+    <div className="desktop-more-row">
+      <MoreRowLabel Icon={Icon}>{label}</MoreRowLabel>
+      {children}
+    </div>
+  );
+}
+
+function MoreRowLabel({ Icon, children }: { Icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="desktop-more-row-label">
+      <Icon size={18} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
     </div>
   );
 }

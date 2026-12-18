@@ -339,8 +339,6 @@ describe("stylesheet-graph helper", () => {
     assert.match(dashboardShellContent, /\.alert-card/);
     assert.match(dashboardShellContent, /\.closure-card/);
     assert.match(dashboardShellContent, /\.commute-card/);
-    assert.match(dashboardShellContent, /\.line-list/);
-    assert.match(dashboardShellContent, /\.line-row/);
     assert.match(dashboardShellContent, /\.commute-panel/);
     assert.match(dashboardShellContent, /@media \(max-width: 1180px\)/);
     assert.match(dashboardShellContent, /@media \(max-width: 900px\)/);
@@ -597,7 +595,6 @@ describe("stylesheet-graph helper", () => {
     assert.ok(files.some(f => f.endsWith("my-stations.css")), "my-stations.css must be in graph files");
     const content = readStylesheet(new URL("../src/styles/account/my-stations.css", import.meta.url));
     assert.match(content, /\.my-stations-panel/);
-    assert.match(content, /\.my-stations-count/);
     assert.match(content, /\.my-stations-body/);
     assert.match(content, /\.my-stations-controls/);
     assert.match(content, /\.my-stations-search/);
@@ -830,8 +827,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.rsz-resolution-breakdown/);
     assert.match(content, /\.rsz-timing-breakdown/);
     assert.match(content, /\.impact-timestamp/);
-    assert.match(content, /\.related-planned-closure-button/);
-    assert.match(content, /\.planned-closure-status-button/);
+    assert.match(content, /\.impact-link-button/);
     assert.match(content, /\.closure-window-value/);
     assert.match(content, /\.impact-list-toolbar/);
     assert.match(content, /\.line-impact-category-filters/);
@@ -1047,7 +1043,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.status-pill/);
     assert.match(content, /\.mobile-line-status-impacts/);
     assert.match(content, /\.mobile-status-actions/);
-    assert.match(content, /\.desktop-menu-count-badge/);
+    assert.match(content, /\.count-pill/);
   });
 
   it("resolves the extracted map/map-legends.css in the application stylesheet graph", () => {

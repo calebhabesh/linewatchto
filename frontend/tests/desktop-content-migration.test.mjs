@@ -46,7 +46,7 @@ describe("desktop content and navigation migration (Session 2)", () => {
 
   describe("desktop more panel", () => {
     it("renders account card with sign-in, create account, and demo actions", () => {
-      assert.match(morePanelSource, /desktop-more-account-card/);
+      assert.match(morePanelSource, /desktop-more-account-info/);
       assert.match(morePanelSource, /onRequestSignIn/);
       assert.match(morePanelSource, /onRequestCreateAccount/);
       assert.match(morePanelSource, /onDemoAccount/);
@@ -102,7 +102,7 @@ describe("desktop content and navigation migration (Session 2)", () => {
       assert.match(globalCss, /\.desktop-status-overview/);
       assert.match(globalCss, /\.desktop-status-header-row/);
       assert.match(globalCss, /\.desktop-more-panel/);
-      assert.match(globalCss, /\.desktop-more-account-card/);
+      assert.match(globalCss, /\.desktop-more-account-info/);
     });
   });
 });

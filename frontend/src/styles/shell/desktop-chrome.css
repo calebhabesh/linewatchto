@@ -2194,30 +2194,8 @@
   gap: 8px;
 }
 
-.dark .desktop-more-card {
-  background: transparent;
-}
-
 .high-contrast .desktop-more-card {
   border: 1px solid currentColor;
-}
-
-.desktop-more-account-card {
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0;
-}
-
-.dark .desktop-more-account-card {
-  background: transparent;
-}
-
-.high-contrast .desktop-more-account-card {
-  border: none;
 }
 
 .desktop-more-account-info {
@@ -2280,11 +2258,6 @@
   font-weight: 500;
 }
 
-.desktop-more-account-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .desktop-more-section-caption {
   align-items: center;
   color: var(--muted);
@@ -2304,7 +2277,7 @@
   margin: 0 0 2px 0;
 }
 
-.desktop-more-setting-row {
+.desktop-more-row {
   align-items: center;
   background: var(--surface-card-opaque);
   border: none;
@@ -2313,7 +2286,10 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.75),
     var(--mobile-card-shadow);
+  color: var(--text);
   display: flex;
+  font-size: 15px;
+  font-weight: 500;
   justify-content: space-between;
   min-height: 48px;
   padding: 0 14px;
@@ -2321,31 +2297,44 @@
   width: 100%;
 }
 
-.desktop-more-setting-row:hover {
+.desktop-more-row:hover {
   background: #e2e8f0;
 }
 
-.dark .desktop-more-setting-row:hover {
+.dark .desktop-more-row:hover {
   background: #334155;
 }
 
-.dark .desktop-more-setting-row {
+.dark .desktop-more-row {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     var(--mobile-card-shadow);
 }
 
-.desktop-more-setting-row:active {
+.desktop-more-row:active {
   transform: scale(0.995);
 }
 
-.desktop-more-setting-label {
+.desktop-more-row.is-link {
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+}
+
+.desktop-more-row.is-link:focus-visible {
+  outline: 2px solid var(--logo-blue, #2563eb);
+  outline-offset: -2px;
+}
+
+.desktop-more-row-label {
   align-items: center;
   display: flex;
   gap: 12px;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--text);
+}
+
+.desktop-more-row-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .desktop-more-section--default-map .desktop-more-default-map-options {
@@ -2392,75 +2381,12 @@
   outline-offset: -2px;
 }
 
-.desktop-more-nav-item {
-  align-items: center;
-  background: var(--surface-card-opaque);
-  border: none;
-  border-radius: 8px;
-  box-sizing: border-box;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    var(--mobile-card-shadow);
-  color: var(--text);
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  min-height: 48px;
-  padding: 0 14px;
-  text-align: left;
-  text-decoration: none;
-  transition: background-color 140ms ease, transform 120ms ease;
-  width: 100%;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.desktop-more-nav-item:hover {
-  background: #e2e8f0;
-}
-
-.dark .desktop-more-nav-item:hover {
-  background: #334155;
-}
-
-.dark .desktop-more-nav-item {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    var(--mobile-card-shadow);
-}
-
-.desktop-more-nav-item:active {
-  transform: scale(0.995);
-}
-
-.desktop-more-nav-item:focus-visible {
-  outline: 2px solid var(--logo-blue, #2563eb);
-  outline-offset: -2px;
-}
-
-.high-contrast .desktop-more-nav-item {
-  background: #000000;
-  border: 1px solid currentColor;
-  box-shadow: none;
-}
-
 .high-contrast .desktop-more-account-info,
-.high-contrast .desktop-more-setting-row,
+.high-contrast .desktop-more-row,
 .high-contrast .desktop-more-section--default-map .desktop-more-default-map-options {
   background: #000000;
   border: 1px solid currentColor;
   box-shadow: none;
-}
-
-.desktop-more-nav-item-main {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-}
-
-.desktop-more-nav-item-chevron {
-  color: var(--muted);
-  flex-shrink: 0;
 }
 
 .desktop-more-footer {

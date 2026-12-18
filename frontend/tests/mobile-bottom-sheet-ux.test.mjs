@@ -434,7 +434,7 @@ describe("mobile bottom sheet UX", () => {
   });
 
   it("extends contemporary tactile container styling to count badges and floating panels", () => {
-    assert.match(globalCss, /\.desktop-menu-count-badge\s*\{[\s\S]*?box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.15\);/);
+    assert.match(globalCss, /\.count-pill\s*\{[^}]*box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.15\);/);
     assert.match(globalCss, /@media \(min-width:\s*768px\)\s*\{[\s\S]*?\.dark \.floating-panel-scroll\s*\{[\s\S]*?inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/);
   });
 });

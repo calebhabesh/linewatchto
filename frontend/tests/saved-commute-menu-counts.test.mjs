@@ -136,8 +136,8 @@ describe("saved commute menu counts", () => {
     assert.match(shellSource, /commuteClearCount=\{commuteClearCount\}/);
     assert.match(shellSource, /commuteAffectedCount=\{commuteAffectedCount\}/);
     assert.match(mobileMoreSource, /mobile-commute-status-badges/);
-    assert.match(mobileMoreSource, /aria-label=\{`\$\{commuteClearCount\} clear commutes`\}/);
-    assert.match(mobileMoreSource, /aria-label=\{`\$\{commuteAffectedCount\} affected commutes`\}/);
+    assert.match(mobileMoreSource, /<CountPill tone="clear" [^>]*label=\{`\$\{commuteClearCount\} clear commutes`\}/);
+    assert.match(mobileMoreSource, /<CountPill tone="affected" [^>]*label=\{`\$\{commuteAffectedCount\} affected commutes`\}/);
   });
 
   it("counts one affected-now route when either monitored commute leg is affected", async () => {
@@ -163,18 +163,16 @@ describe("saved commute menu counts", () => {
 
   it("renders clear and affected status count badges in the My Commutes panel header", () => {
     assert.match(savedCommutesSource, /header-commute-status-badges/);
-    assert.match(savedCommutesSource, /desktop-menu-count-commutes-clear/);
-    assert.match(savedCommutesSource, /desktop-menu-count-commutes-affected/);
-    assert.match(savedCommutesSource, /aria-label=\{`\$\{allCommuteClearCount\} clear commutes`\}/);
-    assert.match(savedCommutesSource, /aria-label=\{`\$\{allCommuteAffectedCount\} affected commutes`\}/);
+    assert.match(savedCommutesSource, /<CountPill tone="clear" count=\{allCommuteClearCount\} label=\{`\$\{allCommuteClearCount\} clear commutes`\} \/>/);
+    assert.match(savedCommutesSource, /<CountPill tone="affected" count=\{allCommuteAffectedCount\} label=\{`\$\{allCommuteAffectedCount\} affected commutes`\} \/>/);
   });
 
   it("passes the desktop station status counts through to the mobile More menu badges", () => {
     assert.match(shellSource, /savedStationClearCount=\{savedStationsClearCount\}/);
     assert.match(shellSource, /savedStationAffectedCount=\{savedStationsAffectedCount\}/);
     assert.match(mobileMoreSource, /mobile-station-status-badges/);
-    assert.match(mobileMoreSource, /aria-label=\{`\$\{savedStationClearCount \?\? savedStationCount\} clear stations`\}/);
-    assert.match(mobileMoreSource, /aria-label=\{`\$\{savedStationAffectedCount \?\? 0\} affected stations`\}/);
+    assert.match(mobileMoreSource, /<CountPill tone="clear" [^>]*label=\{`\$\{savedStationClearCount \?\? savedStationCount\} clear stations`\}/);
+    assert.match(mobileMoreSource, /<CountPill tone="affected" [^>]*label=\{`\$\{savedStationAffectedCount \?\? 0\} affected stations`\}/);
   });
 
   it("summarizes station statuses correctly into clear and affected counts", async () => {
@@ -198,9 +196,7 @@ describe("saved commute menu counts", () => {
 
   it("renders clear and affected status count badges in the My Stations panel header", () => {
     assert.match(myStationsSource, /header-station-status-badges/);
-    assert.match(myStationsSource, /desktop-menu-count-stations-clear/);
-    assert.match(myStationsSource, /desktop-menu-count-stations-affected/);
-    assert.match(myStationsSource, /aria-label=\{`\$\{allSavedStationsClearCount\} clear stations`\}/);
-    assert.match(myStationsSource, /aria-label=\{`\$\{allSavedStationsAffectedCount\} affected stations`\}/);
+    assert.match(myStationsSource, /<CountPill tone="clear" count=\{allSavedStationsClearCount\} label=\{`\$\{allSavedStationsClearCount\} clear stations`\} \/>/);
+    assert.match(myStationsSource, /<CountPill tone="affected" count=\{allSavedStationsAffectedCount\} label=\{`\$\{allSavedStationsAffectedCount\} affected stations`\} \/>/);
   });
 });

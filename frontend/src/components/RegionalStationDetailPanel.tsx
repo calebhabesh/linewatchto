@@ -57,6 +57,7 @@ import {
   regionalTripChangeLabel,
   type RegionalTripChangeResponse,
 } from "../app/regional-trip-changes";
+import { CountPill } from "./CountPill";
 import { StationDetailHeader } from "./StationDetailHeader";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
@@ -1255,15 +1256,7 @@ export function RegionalStationDetailPanel({
                     <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                     <AlertCircle size={20} className="shrink-0 text-orange-500 dark:text-orange-400" />
                     <span className="truncate">Station Impacts</span>
-                    <span
-                      className={`desktop-menu-count-badge ${
-                        impacts.length > 0 ? "desktop-menu-count-rsz" : "desktop-menu-count-slate"
-                      } flex h-6 ${
-                        impacts.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                    >
-                      {impacts.length}
-                    </span>
+                    <CountPill tone={impacts.length > 0 ? "impact" : "neutral"} count={impacts.length} />
                   </div>
                   <ChevronDown
                     size={18}
@@ -1334,15 +1327,7 @@ export function RegionalStationDetailPanel({
                       <AlertTriangle size={20} className="shrink-0 text-amber-500" />
                       <span className="truncate">Upcoming Trip Changes</span>
                       {!tripChangesLoading && (
-                        <span
-                          className={`desktop-menu-count-badge ${
-                            tripChanges.changes.length > 0 ? "desktop-menu-count-trip-changes" : "desktop-menu-count-slate"
-                          } flex h-6 ${
-                            tripChanges.changes.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                          } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                        >
-                          {tripChanges.changes.length}
-                        </span>
+                        <CountPill tone={tripChanges.changes.length > 0 ? "affected" : "neutral"} count={tripChanges.changes.length} />
                       )}
                     </div>
                     <ChevronDown
@@ -1381,15 +1366,7 @@ export function RegionalStationDetailPanel({
                     <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
                     <FileText size={20} className="shrink-0 text-slate-700 dark:text-slate-300" />
                     <span className="min-w-0 truncate">Notices</span>
-                    <span
-                      className={`desktop-menu-count-badge ${
-                        linkedNotices.length > 0 ? "desktop-menu-count-closures" : "desktop-menu-count-slate"
-                      } flex h-6 ${
-                        linkedNotices.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                    >
-                      {linkedNotices.length}
-                    </span>
+                    <CountPill tone={linkedNotices.length > 0 ? "notice" : "neutral"} count={linkedNotices.length} />
                   </div>
                   <ChevronDown
                     size={18}
@@ -1508,15 +1485,7 @@ export function RegionalStationDetailPanel({
                       className="h-[20px] w-[20px] shrink-0"
                     />
                     <span className="min-w-0 truncate">Accessibility Outages</span>
-                    <span
-                      className={`desktop-menu-count-badge ${
-                        accessibilityOutages.length > 0 ? "desktop-menu-count-accessibility" : "desktop-menu-count-slate"
-                      } flex h-6 ${
-                        accessibilityOutages.length < 10 ? "w-6" : "min-w-[24px] px-1.5"
-                      } shrink-0 items-center justify-center rounded-full text-[11px] font-bold`}
-                    >
-                      {accessibilityOutages.length}
-                    </span>
+                    <CountPill tone={accessibilityOutages.length > 0 ? "access" : "neutral"} count={accessibilityOutages.length} />
                   </div>
                   <ChevronDown
                     size={18}

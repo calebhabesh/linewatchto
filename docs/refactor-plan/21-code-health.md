@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65) and icon count chip done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76) done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -297,14 +297,55 @@ This changes nothing on screen, and the rest is not worth doing without it.
      identical; the other four differ the same way between two runs of `main`.
      Ceilings: `3,792 → 3,788` / `1,303 → 1,302` graph; `3,844 → 3,840` /
      `1,327 → 1,326` authored.
+   - **Count pill (H5c, 2026-12-17):** the count beside a section heading, panel title
+     or menu row is one [CountPill](../../frontend/src/components/CountPill.tsx): 23 uses
+     across the More sheet, TTC, GO/UP and surface stop panels, Accessibility Outages and
+     the My Commutes and My Stations headers. One `.count-pill` rule set in `badges.css`
+     with a `data-tone` per colour replaces `.desktop-menu-count-badge` and its
+     `.desktop-menu-count-*` colours, and `.my-stations-count` with its overrides in
+     `my-stations.css`, `floating-panels.css` and `mobile-sheets.css`. The unused `alerts`,
+     `surface`, `announcements` and `stations` colours are gone. My Stations' Station
+     Alerts count keeps only `.saved-commute-impact-total`, the commute alert boxes' count.
+     Screenshots, boxes and computed styles of 1,080 pill states (TTC and GO/UP, three
+     themes, 360px and 1440px, zero, one and two digits) matched `main`, except that a
+     two-digit count in My Stations' header is up to 0.75px wider, as in My Commutes', and
+     a phone Accessibility Outages digit moves by less than 1px in the dark theme.
+     Ceilings: `3,788 → 3,769` / `1,302 → 1,296` graph; `3,840 → 3,821` /
+     `1,326 → 1,320` authored; `!important` `414 → 412`.
+   - **For the scales (step 2):** the pill inherits its line height, 21px to 21.8px by
+     place, so its digit sits up to 1px higher in station headings than in
+     panel headers; and Accessibility Outages' one-digit pills are 29.75px by 28px. A fixed
+     20px line height and a 28px circle fix both, and move pixels.
+   - **Buttons (H5c, 2026-12-17, zero visual change):** most of the 394 buttons have no
+     near-copy, so only those that do are shared:
+     - [PanelIconButton](../../frontend/src/components/PanelIconButton.tsx)
+       (`.panel-icon-button`) is the 44px close, back and refresh button in panel, sheet and
+       map card headers. It replaces four class names that already shared a rule, and the
+       copies of that rule in `mobile-sheets.css` and `responsive-density.css`.
+     - `ImpactLinkButton` (`.impact-link-button`, `data-tone`) is From Planned Advisory and
+       Active Now, on impact cards and in the mobile inspector.
+     - `.saved-commute-confirm-button` (`data-tone`) is Delete and Cancel in the delete
+       commute box.
+     Boxes, computed styles and screenshots at rest, hovered, pressed and focused matched
+     `main` across three themes, 360px and 1440px. Ceilings: `3,769 → 3,768` graph;
+     `3,821 → 3,820` authored.
+     Left: `.station-detail-close-button` (its dark rule has no hover colour),
+     `.account-dialog-close` (36px, with its own hover ink) and `.overlap-chooser-close`
+     (a 36px circle) differ in more than size; the rest of the X buttons are one of a kind.
+   - **Cards, panel headers and rows (H5c, 2026-12-17, zero visual change):** the desktop
+     More panel's setting rows and link rows are one `.desktop-more-row`, drawn by
+     `MoreSettingRow` and `MoreLinkRow` in
+     [DesktopMorePanel](../../frontend/src/components/DesktopMorePanel.tsx), which replace
+     fifteen copies of the markup. Its account card was a plain stack like the section
+     around it, so it is gone. Boxes and screenshots of every row at rest, hovered, pressed
+     and focused matched `main` in three themes.
+     Panel headers need nothing more: the list panels use `PanelHeader`, and the station,
+     stop and route panels use `StationDetailHeader`. `LineStatusPanel`, the only other
+     header, was imported nowhere and is deleted with its `.line-list` and `.line-row` rules.
+     Ceilings: `3,768 → 3,763` / `1,296 → 1,290` graph; `3,820 → 3,815` /
+     `1,320 → 1,314` authored.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
-     - `.my-stations-count` is an extra class on two `.desktop-menu-count-badge`
-       pills, which My Commutes' header uses without it. That pill is the next count
-       to share: about 20 uses across the More sheet, station panels, accessibility
-       outages and account headers, with its colours set by class. Fold
-       `.my-stations-count` and its `floating-panels.css` and `mobile-sheets.css`
-       overrides into it then.
      - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),
        `.station-search-amenity-chip-count` (height from its padding),
        `.regional-notices-tab-count` (19px) and `.surface-route-filter-count` (16px

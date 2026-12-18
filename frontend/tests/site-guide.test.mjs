@@ -34,7 +34,7 @@ describe("site guide dropdown", () => {
   it("lets the desktop More action open the site guide dialog", () => {
     const guideSource = readFileSync(guideComponentUrl, "utf8");
 
-    assert.match(desktopMoreSource, /onClick=\{onOpenGuide\}[\s\S]*?<span>Site Guide<\/span>/);
+    assert.match(desktopMoreSource, /<MoreLinkRow Icon=\{Info\} onClick=\{onOpenGuide\}>Site Guide<\/MoreLinkRow>/);
     assert.match(shellSource, /onOpenGuide=\{\(\) => setGuideOpen\(true\)\}/);
     assert.match(guideSource, /open\?: boolean/);
     assert.match(guideSource, /hideTrigger\?: boolean/);
