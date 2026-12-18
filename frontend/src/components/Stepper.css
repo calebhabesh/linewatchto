@@ -46,7 +46,7 @@
   justify-content: center;
   border-radius: 999px;
   font-weight: 700;
-  font-size: 0.75rem;
+  font-size: 13px;
   transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
   user-select: none;
 }
@@ -79,7 +79,7 @@
 }
 
 .step-number {
-  font-size: 0.72rem;
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -145,7 +145,7 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  font-size: 0.85rem;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -170,7 +170,7 @@
   padding: 0.5rem 1.25rem;
   cursor: pointer;
   border: 0;
-  font-size: 0.85rem;
+  font-size: 14px;
 }
 
 .next-button:hover {

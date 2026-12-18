@@ -530,7 +530,7 @@ test("CurrentServicePanel pull up sheet has an opaque mobile-style container and
   assert.match(panelSource, /className="current-service-notice-text"/);
 
   // Alert item body text for subway/light rail and streetcar/bus alerts
-  assert.match(stylesSource, /\.current-service-impact-timing\s*\{[^}]*font-size:\s*10\.5px;/s);
+  assert.match(stylesSource, /\.current-service-impact-timing\s*\{[^}]*font-size:\s*11px;/s);
   assert.match(stylesSource, /\.current-service-impact-location\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(stylesSource, /\.current-service-notice-text[^}]*\{[^}]*font-size:\s*12px;/s);
 });
@@ -586,7 +586,7 @@ test("sub-badges and surface routes use flex alignment with safe wrapping", () =
 
   // Text ladder: Current Service 22px > section 20px > incident type 18px > stations 17px
   assert.match(desktopChromeStyles, /\.desktop-status-title\s*\{[^}]*font-size:\s*22px;/s);
-  assert.match(desktopChromeStyles, /\.desktop-status-section-title[^{]*\{[^}]*font-size:\s*15\.5px;/s);
+  assert.match(desktopChromeStyles, /\.desktop-status-section-title[^{]*\{[^}]*font-size:\s*16px;/s);
 
   // Location leads; supporting direction and timing remain readable
   assert.match(desktopChromeStyles, /\.desktop-status-incident-title\s*\{[^}]*font-size:\s*18px;/s);

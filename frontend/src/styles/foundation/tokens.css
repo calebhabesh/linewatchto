@@ -4,6 +4,12 @@
   --font-subway: "Tex Gyre Heros", "TeX Gyre Heros", "Toronto Subway", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-wordmark: "Chillax", var(--font-wordmark-family), Arial, Helvetica, sans-serif;
   --color-logo-blue: #81c9ff;
+  /* Text scale (plan 21, H5b): whole pixels, as the stylesheets use. */
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-base: 17px;
+  --text-lg: 19px;
+  --text-xl: 21px;
 }
 
 /* Wire Tailwind v4 colour utilities to theme-scoped custom properties (themes.css). */

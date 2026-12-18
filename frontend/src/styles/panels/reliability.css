@@ -201,7 +201,7 @@
   border-radius: 8px;
   color: var(--reliability-muted);
   display: flex;
-  font-size: 11.5px;
+  font-size: 12px;
   gap: 8px;
   line-height: 1.45;
   padding: 9px 11px;
@@ -346,7 +346,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 }
 
 .reliability-class-label { align-items: baseline; column-gap: 4px; display: flex; flex-wrap: wrap; font-size: 11px; font-weight: 700; line-height: 1.2; }
-.reliability-class-label small { color: var(--reliability-muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.reliability-class-label small { color: var(--reliability-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .reliability-classes strong { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; }
 
 .reliability-track {
@@ -396,11 +396,11 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 }
 
 .reliability-stats > div:first-child { border-left: 0; padding-left: 0; }
-.reliability-stats dt { align-items: flex-start; display: flex; gap: 5px; color: var(--reliability-muted); font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+.reliability-stats dt { align-items: flex-start; display: flex; gap: 5px; color: var(--reliability-muted); font-size: 11px; font-weight: 700; line-height: 1.25; }
 .reliability-stats dt > .analytics-icon { align-self: flex-start; }
 .reliability-stats dd { margin-top: auto; padding-top: 5px; }
 .reliability-stats dd strong { display: block; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.25; }
-.reliability-stats dd small { color: var(--reliability-muted); display: block; font-size: 10.5px; line-height: 1.3; }
+.reliability-stats dd small { color: var(--reliability-muted); display: block; font-size: 11px; line-height: 1.3; }
 .reliability-stats dd strong small { font-size: 11px; font-weight: 600; white-space: nowrap; }
 .reliability-kpis dd strong { font-size: 18px; line-height: 1.15; }
 .reliability-kpis dd > small { min-height: 2.6em; }
@@ -445,7 +445,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-chart-axis {
   color: var(--reliability-muted);
   display: flex;
-  font-size: 10.5px;
+  font-size: 11px;
   justify-content: space-between;
 }
 
@@ -478,7 +478,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 
 .reliability-trend-peak {
   color: var(--reliability-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   left: 0;
   line-height: 1;
   position: absolute;
@@ -558,7 +558,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 .reliability-cancellations :is(th, td) { line-height: 1; padding: 8px 0; text-align: right; vertical-align: baseline; white-space: nowrap; width: 68px; }
 .reliability-cancellations :is(th, td):first-child { text-align: left; width: auto; }
 .reliability-cancellations :is(th, td):last-child { width: 48px; }
-.reliability-cancellations thead :is(th, td) { color: var(--reliability-muted); font-size: 10.5px; font-weight: 700; padding-block: 4px 6px; }
+.reliability-cancellations thead :is(th, td) { color: var(--reliability-muted); font-size: 11px; font-weight: 700; padding-block: 4px 6px; }
 .reliability-cancellations tbody th { font-weight: 700; }
 .reliability-cancellations tbody th > span { align-items: baseline; display: flex; gap: 9px; }
 .reliability-cancellations tbody th > span > :first-child { align-self: center; margin-block: -4px; }
@@ -584,8 +584,8 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
 }
 
 .reliability-official-row > :first-child { align-self: center; justify-self: center; }
-.reliability-official-row > strong { font-size: 12.5px; font-weight: 700; }
-.reliability-official-row > span:not(.reliability-track) { color: var(--reliability-muted); font-size: 10.5px; }
+.reliability-official-row > strong { font-size: 13px; font-weight: 700; }
+.reliability-official-row > span:not(.reliability-track) { color: var(--reliability-muted); font-size: 11px; }
 .reliability-official-row > b { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; min-width: 38px; text-align: right; }
 .reliability-official-row .reliability-track { grid-column: 2 / -1; }
 
@@ -601,7 +601,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   width: 3px;
 }
 
-.reliability-method { color: var(--reliability-muted); font-size: 11.5px; line-height: 1.5; }
+.reliability-method { color: var(--reliability-muted); font-size: 12px; line-height: 1.5; }
 
 .reliability-method summary {
   align-items: center;

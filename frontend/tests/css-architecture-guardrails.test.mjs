@@ -42,12 +42,12 @@ const BASELINE_CEILINGS = {
  */
 const CSS_GROWTH_CEILINGS = {
   GRAPH_RAW_COLOR_DECLARATIONS: 3763,
-  GRAPH_DISTINCT_FONT_SIZES: 98,
+  GRAPH_DISTINCT_FONT_SIZES: 56,
   GRAPH_DISTINCT_PADDINGS: 275,
   GRAPH_DISTINCT_BORDER_RADII: 34,
   GRAPH_THEME_ONLY_RULES: 1290,
   AUTHORED_RAW_COLOR_DECLARATIONS: 3815,
-  AUTHORED_DISTINCT_FONT_SIZES: 107,
+  AUTHORED_DISTINCT_FONT_SIZES: 75,
   AUTHORED_DISTINCT_PADDINGS: 293,
   AUTHORED_DISTINCT_BORDER_RADII: 38,
   AUTHORED_THEME_ONLY_RULES: 1314,
@@ -55,11 +55,13 @@ const CSS_GROWTH_CEILINGS = {
 
 /**
  * The scales the owner approved on 2026-12-17. A value off its scale fails; each `allows`
- * names the rules that keep one, and why.
+ * names the rules that keep one, and why. Map styles keep their own sizes, drawn to the map's scale.
  */
 const SCALES = {
+  // Whole pixels. Badge text under 10px, fluid sizes and sizes relative to their parent stay.
+  text: { prop: /^font-size$/, allows: ({ value }) => /^(\d(\.\d+)?|1\d|2[0-2]|24|26|29|30|45)px$/.test(value) || /^(0|inherit|[\d.]+em|[\d.]+%|(var|calc|clamp)\(.*\))$/.test(value) },
   // Switzer has no weight above 700. "Live" is set in Inter, which does.
-  weight: { prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },
+  weight: { maps: true, prop: /^font-weight$/, allows: ({ value, parent }) => /^(400|500|600|700|inherit)$/.test(value) || /\.mobile-service-sheet-recessed-text$/.test(parent.selector) },
 };
 
 function insideAtRule(node, name) {
@@ -509,8 +511,8 @@ describe("CSS architecture guardrails", () => {
       for (const file of getAppStylesheetGraphFiles()) {
         postcss.parse(readStylesheet(file)).walkDecls(declaration => {
           if (insideAtRule(declaration, /keyframes|font-face/)) return;
-          for (const [scale, { prop, allows }] of Object.entries(SCALES)) {
-            if (!prop.test(declaration.prop)) continue;
+          for (const [scale, { prop, allows, maps }] of Object.entries(SCALES)) {
+            if (!prop.test(declaration.prop) || (!maps && file.includes("/styles/map/"))) continue;
             seen[scale] = (seen[scale] ?? 0) + 1;
             if (!allows(declaration)) strays.push(`${relative(FRONTEND_DIR, file)}: ${declaration.parent.selector} { ${declaration} }`);
           }

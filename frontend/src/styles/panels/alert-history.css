@@ -256,7 +256,7 @@
   background: transparent;
   border: 0;
   color: inherit;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   min-width: 0;
   outline: 0;
@@ -275,7 +275,7 @@
 
 .alert-history-control-prefix {
   color: rgb(100, 116, 139);
-  font-size: 0.58rem;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -289,7 +289,7 @@
   color: rgb(15, 23, 42);
   cursor: pointer;
   display: flex;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   justify-content: space-between;
   min-width: 0;
@@ -347,7 +347,7 @@
 
 .alert-history-sort-group-header {
   color: rgb(100, 116, 139);
-  font-size: 0.58rem;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -374,7 +374,7 @@
   cursor: pointer;
   display: flex;
   font-family: var(--font-sans), sans-serif;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   outline: 0;
   padding: 0.45rem 0.75rem;
@@ -516,7 +516,7 @@
   }
 
   .alert-history-line-filter-trigger {
-    font-size: 0.72rem;
+    font-size: 12px;
   }
 }
 
@@ -525,7 +525,7 @@
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 6px 0.6rem;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 19px; /* whole-px box, so the caps centre */
   background: #ffffff;
@@ -589,7 +589,7 @@
   box-shadow: var(--mobile-card-shadow);
   color: inherit;
   display: block;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 700;
   margin: 0.75rem auto 0;
   min-height: 2.5rem;
@@ -687,7 +687,7 @@
 .alert-history-line-name.unknown {
   background: rgba(15, 23, 42, 0.05);
   color: rgb(100, 116, 139);
-  font-size: 0.7rem;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -697,7 +697,7 @@
 }
 
 .alert-history-line-name {
-  font-size: 0.94rem;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.25;
   min-width: 0;
@@ -715,7 +715,7 @@
   border-radius: 999px;
   color: rgb(100, 116, 139);
   display: inline-flex;
-  font-size: 0.67rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.25rem;
   min-height: 1.5rem;
@@ -771,7 +771,7 @@
   border-radius: 999px;
   color: rgb(71, 85, 105);
   display: inline-flex;
-  font-size: 0.67rem;
+  font-size: 11px;
   font-weight: 700;
   gap: 0.25rem;
   min-height: 1.5rem;
@@ -849,7 +849,7 @@
   color: rgb(51, 65, 85);
   display: inline-flex;
   flex-shrink: 0;
-  font-size: 0.8rem;
+  font-size: 14px;
   font-weight: 700;
   gap: 0.28rem;
   justify-self: end;
@@ -879,7 +879,7 @@
 .alert-history-title {
   color: rgb(15, 23, 42);
   display: block;
-  font-size: 0.82rem;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.25;
   min-width: 0;
@@ -906,14 +906,14 @@
 
 .alert-history-fact > span {
   color: rgb(100, 116, 139);
-  font-size: 0.58rem;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .alert-history-fact > strong {
   color: rgb(30, 41, 59);
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.25;
   min-width: 0;
@@ -928,7 +928,7 @@
 }
 
 .alert-history-fact-location > strong {
-  font-size: 0.8rem;
+  font-size: 14px;
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
@@ -967,7 +967,7 @@
   align-items: center;
   color: rgb(4, 120, 87);
   display: flex;
-  font-size: 0.82rem;
+  font-size: 14px;
   font-weight: 700;
   gap: 0.25rem;
 }
@@ -981,7 +981,7 @@
   border-top: 1px solid var(--divider-color);
   border-image: var(--divider-seam) 1;
   color: rgb(100, 116, 139);
-  font-size: 0.72rem;
+  font-size: 12px;
   /* .alert-history-content's 0.42rem gap is part of the seam's room above. */
   margin-top: calc(var(--divider-gap) - 0.42rem);
   padding-top: var(--divider-gap);
@@ -1002,7 +1002,7 @@
 .alert-history-details-heading {
   align-items: center;
   display: inline-flex;
-  font-size: 0.69rem;
+  font-size: 12px;
   font-weight: 700;
   gap: 0.3rem;
   letter-spacing: 0.01em;
@@ -1016,7 +1016,7 @@
 
 .alert-history-details-count {
   color: rgb(100, 116, 139);
-  font-size: 0.64rem;
+  font-size: 11px;
   font-weight: 700;
   margin-left: auto;
   white-space: nowrap;
@@ -1202,11 +1202,11 @@
   }
 
   .alert-history-primary-time {
-    font-size: 0.74rem;
+    font-size: 13px;
   }
 
   .alert-history-line-name {
-    font-size: 0.86rem;
+    font-size: 15px;
   }
 }
 
@@ -1217,12 +1217,12 @@
   gap: 0.4rem;
   padding: 2.5rem 1rem;
   color: rgb(100, 116, 139);
-  font-size: 0.8rem;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .alert-history-empty {
-  font-size: 0.82rem;
+  font-size: 14px;
   padding: 2.5rem 1rem;
   text-align: center;
   color: rgb(100, 116, 139);
@@ -1241,7 +1241,7 @@
 /* Preserve source narratives, including long tokens, at narrow mobile widths. */
 .alert-history-description {
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 14px;
   line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
@@ -1303,7 +1303,7 @@
 
 .alert-history-notice-routes-more {
   color: rgb(100, 116, 139);
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1313,7 +1313,7 @@
 
 .alert-history-start-note {
   color: rgb(71, 85, 105);
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0;

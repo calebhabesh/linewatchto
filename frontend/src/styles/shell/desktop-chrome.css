@@ -97,7 +97,7 @@
   border: none;
   border-radius: 9px;
   color: #94a3b8;
-  font-size: 0.85rem;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1;
@@ -741,7 +741,7 @@
 }
 
 .network-selector--compact-vertical .network-btn-text {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
@@ -1127,7 +1127,7 @@
 .desktop-sidebar-wordmark {
   display: block;
   font-family: "Chillax", var(--font-wordmark), Arial, Helvetica, sans-serif;
-  font-size: 1.7rem;
+  font-size: 29px;
   font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1;
@@ -1469,7 +1469,7 @@
   color: var(--text, #0f172a);
   display: flex;
   flex-direction: row;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 700;
   gap: 6px;
   letter-spacing: 0.01em;
@@ -1597,7 +1597,7 @@
   display: inline-flex;
   flex-shrink: 0;
   font-feature-settings: "tnum";
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   height: 20px;
@@ -2019,7 +2019,7 @@
 .desktop-status-remaining-status {
   align-items: center;
   display: inline-flex;
-  font-size: 13.5px;
+  font-size: 14px;
   gap: 8px;
   line-height: 1.3;
 }
