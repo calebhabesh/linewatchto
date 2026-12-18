@@ -26,7 +26,7 @@
   min-height: 44px;
   min-width: 44px;
   padding: 0;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
   width: 44px;
 }
 
@@ -189,7 +189,7 @@
 .panel-header-metadata .card-source {
   align-items: center;
   border: none;
-  border-radius: 9999px;
+  border-radius: 999px;
   box-sizing: border-box;
   display: inline-flex;
   font-size: 12px;

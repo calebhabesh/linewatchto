@@ -169,7 +169,7 @@
 /* Count beside each list's name: 11px digits on an 11px line in a 19px pill. */
 .regional-notices-tab-count {
   background: rgb(148 163 184 / 0.2);
-  border-radius: 9999px;
+  border-radius: 999px;
   box-sizing: border-box;
   flex-shrink: 0;
   font-size: 11px;
@@ -442,7 +442,7 @@
 /* The opened notice's frame flash, in its own edge colour (station-impact-card-highlight-pulse). */
 .surface-notice-selection-glow {
   --highlight-color: var(--notice-edge);
-  animation: station-impact-card-highlight-pulse 1.6s ease-in-out 1 forwards;
+  animation: station-impact-card-highlight-pulse 1600ms ease-in-out 1 forwards;
 }
 
 .motion-paused .surface-notice-selection-glow {
@@ -613,7 +613,7 @@
   background: rgba(255, 255, 255, 0.88);
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.70) 0%,
+    rgba(255, 255, 255, 0.7) 0%,
     rgba(255, 255, 255, 0.25) 55%,
     rgba(15, 23, 42, 0.04) 100%
   );
@@ -715,7 +715,7 @@
 .surface-notice-route-group + .surface-notice-section-heading { margin-top: 8px; }
 .surface-notice-section-heading > span {
   background: var(--color-logo-blue, #0082c9);
-  border-radius: 9999px;
+  border-radius: 999px;
   height: 16px;
   width: 4px;
 }

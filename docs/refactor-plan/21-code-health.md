@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72), count pill, buttons and More rows done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76) done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -258,6 +258,12 @@ This changes nothing on screen, and the rest is not worth doing without it.
 2. **Scales:** choose a short list of font sizes, weights, spacing, radii,
    shadows and durations. Merging near-identical values moves some things by a
    pixel, so show the owner before and after.
+   - **One spelling per value (H5b, 2026-12-17, zero visual change):** durations are
+     written in ms, pill corners as `999px`, and numbers without trailing zeros. The
+     built CSS is byte-identical to `main`'s except for 43 pill corners that were
+     `9999px`, which draw the same on anything under 1,998px on its short side. The
+     guardrails test rejects the old spellings. Radii: `35 → 34` graph, `39 → 38`
+     authored.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.

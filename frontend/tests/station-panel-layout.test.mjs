@@ -90,7 +90,7 @@ describe("station detail panel layout", () => {
     assert.match(globalCss, /\.station-impact-card-highlight-soft,\s*\.notification-target-highlight,\s*\.surface-notice-selection-glow\s*\{\s*outline:\s*2px solid transparent;\s*outline-offset:\s*-2px;/);
     assert.match(globalCss, /@keyframes station-impact-card-highlight-pulse\s*\{[^@]*outline-color:[^@]*\}\s*\}/);
     assert.doesNotMatch(globalCss, /@keyframes station-impact-card-highlight-pulse\s*\{[^@]*box-shadow/);
-    assert.match(globalCss, /\.station-impact-card-highlight-soft\s*\{[^}]*animation:\s*station-impact-card-highlight-pulse 1\.6s ease-in-out 1 both;/s);
+    assert.match(globalCss, /\.station-impact-card-highlight-soft\s*\{[^}]*animation:\s*station-impact-card-highlight-pulse 1600ms ease-in-out 1 both;/s);
     assert.doesNotMatch(globalCss, /\.station-impact-card::after/);
     assert.match(panelSource, /data-station-impact-tone=\{impactTone\}/);
     assert.match(globalCss, /--highlight-color:\s*rgba\(239,\s*68,\s*68/);

@@ -106,7 +106,7 @@
    the rider is looking at and stops when they close it (map-renderer-parity.md
    rule 6). Where motion is off it stands still at --selection-rest-opacity. */
 .map-selection-attention {
-  --selection-intro-delay: 0s;
+  --selection-intro-delay: 0ms;
   --selection-intro-name: none;
   --selection-breathe-name: none;
   animation-name: var(--selection-intro-name), var(--selection-breathe-name);

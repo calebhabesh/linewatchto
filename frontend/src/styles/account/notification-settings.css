@@ -482,7 +482,7 @@
 
 .push-diagnostics-chevron {
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform 150ms ease;
 }
 
 .push-diagnostics-details[open] .push-diagnostics-chevron {
@@ -690,7 +690,7 @@
   font-weight: 900;
   height: 28px;
   padding: 0 10px;
-  transition: all 0.2s ease;
+  transition: all 200ms ease;
   white-space: nowrap;
 }
 

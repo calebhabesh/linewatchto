@@ -34,8 +34,8 @@ describe("map selection flash", () => {
     // one breathe cycle (there and back): a 0s delay after a 1.2s intro
     // jumped the breathe from its trough to its peak.
     const themes = source("../src/styles/foundation/themes.css");
-    assert.match(themes, /--selection-breathe-duration: 1\.2s;/);
-    assert.match(themes, /--selection-intro-duration: 2s;/);
+    assert.match(themes, /--selection-breathe-duration: 1200ms;/);
+    assert.match(themes, /--selection-intro-duration: 2000ms;/);
     assert.match(introSource, /export const MAP_SELECTION_INTRO_MS = 2000;/);
     const css = source("../src/styles/map/map-selection.css");
     assert.match(css, /\.map-selection-attention\.selection-intro-complete \{[^}]*animation-delay: calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\) - 2 \* var\(--selection-breathe-duration\)\);/);

@@ -247,7 +247,7 @@ img.transit-line-badge {
 /* Category backgrounds & visionOS tactile styling for System Status action buttons */
 .mobile-status-actions button {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 2px 8px rgba(15, 23, 42, 0.08);
 }
 .mobile-status-actions button.mobile-status-btn-alerts {
@@ -307,7 +307,7 @@ img.transit-line-badge {
 /* Subdued / calm resting state when count is zero (Muted Category VisionOS Slate) */
 .mobile-status-actions button[data-count="zero"] {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 1px 3px rgba(15, 23, 42, 0.05);
 }
 .mobile-status-actions button.mobile-status-btn-alerts[data-count="zero"] {
@@ -561,52 +561,52 @@ img.transit-line-badge {
 
 .dark .mobile-status-actions button.mobile-status-btn-alerts .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(239, 68, 68, 0.38);
-  border: 1px solid rgba(239, 68, 68, 0.90);
+  border: 1px solid rgba(239, 68, 68, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(239, 68, 68, 0.70);
+  text-shadow: 0 0 4px rgba(239, 68, 68, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-delays .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(234, 179, 8, 0.38);
-  border: 1px solid rgba(254, 236, 65, 0.90);
+  border: 1px solid rgba(254, 236, 65, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(234, 179, 8, 0.70);
+  text-shadow: 0 0 4px rgba(234, 179, 8, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-rsz .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(245, 158, 11, 0.38);
-  border: 1px solid rgba(245, 158, 11, 0.90);
+  border: 1px solid rgba(245, 158, 11, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(245, 158, 11, 0.70);
+  text-shadow: 0 0 4px rgba(245, 158, 11, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-closures .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(59, 130, 246, 0.38);
-  border: 1px solid rgba(59, 130, 246, 0.90);
+  border: 1px solid rgba(59, 130, 246, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(59, 130, 246, 0.70);
+  text-shadow: 0 0 4px rgba(59, 130, 246, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-trip-changes .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(245, 158, 11, 0.38);
-  border: 1px solid rgba(245, 158, 11, 0.90);
+  border: 1px solid rgba(245, 158, 11, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(245, 158, 11, 0.70);
+  text-shadow: 0 0 4px rgba(245, 158, 11, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-accessibility .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(168, 85, 247, 0.38);
-  border: 1px solid rgba(168, 85, 247, 0.90);
+  border: 1px solid rgba(168, 85, 247, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(168, 85, 247, 0.70);
+  text-shadow: 0 0 4px rgba(168, 85, 247, 0.7);
 }
 .dark .mobile-status-actions button.mobile-status-btn-surface .mobile-status-btn-circle[data-count="positive"] {
   background: rgba(16, 185, 129, 0.38);
-  border: 1px solid rgba(16, 185, 129, 0.90);
+  border: 1px solid rgba(16, 185, 129, 0.9);
   color: #ffffff;
   font-weight: 950;
-  text-shadow: 0 0 4px rgba(16, 185, 129, 0.70);
+  text-shadow: 0 0 4px rgba(16, 185, 129, 0.7);
 }
 
 .mobile-status-actions button[data-count="zero"] .mobile-status-btn-circle {
@@ -680,7 +680,7 @@ img.transit-line-badge {
 }
 
 .dark .count-pill[data-tone="neutral"] {
-  background: rgba(148, 163, 184, 0.20);
+  background: rgba(148, 163, 184, 0.2);
   color: #cbd5e1;
 }
 
@@ -815,7 +815,7 @@ img.transit-line-badge {
 .toolbar-status-badge {
   align-items: center;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: 999px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   box-sizing: border-box;
   display: inline-flex;
@@ -850,7 +850,7 @@ img.transit-line-badge {
 }
 
 .dark .toolbar-status-badge--total {
-  background: rgba(148, 163, 184, 0.20);
+  background: rgba(148, 163, 184, 0.2);
   color: #cbd5e1;
 }
 

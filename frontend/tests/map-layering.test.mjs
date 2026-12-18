@@ -476,7 +476,7 @@ describe("asset-backed map layering", () => {
     assert.match(interactiveMapSource, /className=\{`station-selection-flash map-selection-attention\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.doesNotMatch(ttcMapRendererSource, /isSelectionFastFlashing|isStationFastFlashing/);
     assert.match(globalCss, /\.map-selection-attention\s*\{[^}]*animation-name:\s*var\(--selection-intro-name\),\s*var\(--selection-breathe-name\);[^}]*animation-delay:\s*var\(--selection-intro-delay\),\s*calc\(var\(--selection-intro-delay\) \+ var\(--selection-intro-duration\)\);[^}]*animation-iteration-count:\s*1,\s*infinite;[^}]*animation-direction:\s*normal,\s*alternate;/s);
-    assert.match(globalCss, /--selection-breathe-duration:\s*1\.2s/);
+    assert.match(globalCss, /--selection-breathe-duration:\s*1200ms/);
     assert.match(globalCss, /@keyframes map-selection-path-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
     assert.match(globalCss, /@keyframes map-selection-station-intro[\s\S]*12\.5%[\s\S]*37\.5%[\s\S]*62\.5%[\s\S]*87\.5%/);
     assert.match(globalCss, /@keyframes map-selection-path-breathe/);

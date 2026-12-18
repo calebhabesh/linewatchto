@@ -11,7 +11,7 @@
   border: none;
   border-radius: 12px;
   box-shadow: var(--mobile-chrome-shadow);
-  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  transition: border-color 350ms ease, box-shadow 350ms ease;
   position: relative;
   z-index: 26;
   overflow: hidden;
@@ -596,7 +596,7 @@
   align-items: center;
   background: linear-gradient(rgba(var(--rail-badge-rgb), 0.16), rgba(var(--rail-badge-rgb), 0.16)), #ffffff;
   border: 1px solid rgba(var(--rail-badge-rgb), 0.55);
-  border-radius: 9999px;
+  border-radius: 999px;
   box-shadow: 0 0 0 1.5px var(--rail-badge-base), 0 1px 3px rgba(0, 0, 0, 0.2);
   box-sizing: border-box;
   color: var(--rail-badge-ink);
@@ -650,7 +650,7 @@
 .desktop-rail-unread-dot {
   --rail-unread-base: #f8fafc;
   background: #0284c7;
-  border-radius: 9999px;
+  border-radius: 999px;
   box-shadow: 0 0 0 2px var(--rail-unread-base);
   height: 8px;
   left: 16px;
@@ -1455,7 +1455,7 @@
 
 .desktop-status-section-bar {
   background: var(--logo-blue, var(--color-logo-blue, #81c9ff));
-  border-radius: 9999px;
+  border-radius: 999px;
   box-shadow: 0 0 6px rgba(56, 189, 248, 0.65);
   display: inline-block;
   flex-shrink: 0;
@@ -1501,7 +1501,7 @@
 }
 
 .desktop-status-category-capsule {
-  border-radius: 9999px;
+  border-radius: 999px;
   box-sizing: border-box;
   width: 100%;
 }
@@ -1591,7 +1591,7 @@
 .desktop-status-info-badge {
   align-items: center;
   background: rgba(100, 116, 139, 0.14);
-  border-radius: 9999px;
+  border-radius: 999px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   color: #334155;
   display: inline-flex;
@@ -1608,7 +1608,7 @@
 }
 
 .dark .desktop-status-info-badge {
-  background: rgba(148, 163, 184, 0.20);
+  background: rgba(148, 163, 184, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: #cbd5e1;
 }
@@ -1620,7 +1620,7 @@
 }
 
 .dark .desktop-status-info-badge[data-count="positive"] {
-  background: rgba(148, 163, 184, 0.20);
+  background: rgba(148, 163, 184, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: #cbd5e1;
 }
@@ -1811,7 +1811,7 @@
   top: 2px;
   bottom: 2px;
   width: 3px;
-  border-radius: 9999px;
+  border-radius: 999px;
   background: var(--border-strong, rgba(15, 23, 42, 0.16));
   pointer-events: none;
 }

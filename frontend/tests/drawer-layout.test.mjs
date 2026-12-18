@@ -140,7 +140,7 @@ describe("floating menu layout", () => {
     assert.match(shellSource, /type ActiveView = "map" \| "search" \| "status" \| "line-impacts" \| "alerts" \| "delays" \| "reduced-speed-zones" \| "closures" \| "commutes" \| "notifications" \| "analytics" \| "more"/);
     assert.match(globalCss, /@keyframes menu-border-pulse/);
     // Two pulses on load, then still (never without end).
-    assert.match(globalCss, /animation:\s*menu-border-pulse 2\.8s cubic-bezier\(0\.4, 0, 0\.2, 1\) 2;/);
+    assert.match(globalCss, /animation:\s*menu-border-pulse 2800ms cubic-bezier\(0\.4, 0, 0\.2, 1\) 2;/);
     assert.match(shellSource, /Floating Submenus/);
     assert.match(shellSource, /activeView === "alerts"/);
     assert.match(shellSource, /activeView === "delays"/);

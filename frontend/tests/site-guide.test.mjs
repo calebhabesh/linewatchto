@@ -230,7 +230,7 @@ describe("site guide dropdown", () => {
     assert.doesNotMatch(guideSource, /site-guide-trigger[^"]*menu-attention-beam/);
     assert.match(guideSource, /data-menu-attention=\{/);
     assert.match(guideSource, /width=\{24\}\s+height=\{24\}\s+className="site-guide-trigger-icon"/);
-    assert.match(globalCss, /\.site-guide-trigger:not\(\[data-menu-attention="false"\]\) \.site-guide-trigger-icon\s*\{[^}]*animation:\s*menu-border-pulse 2\.8s cubic-bezier/);
+    assert.match(globalCss, /\.site-guide-trigger:not\(\[data-menu-attention="false"\]\) \.site-guide-trigger-icon\s*\{[^}]*animation:\s*menu-border-pulse 2800ms cubic-bezier/);
     assert.doesNotMatch(globalCss, /smooth-breath/);
     assert.doesNotMatch(globalCss, /animation:\s*smooth-breath/);
   });

@@ -148,7 +148,7 @@ describe("desktop navigation destinations", () => {
     assert.match(desktopChromeCss, /\.desktop-status-info-badge\s*\{[^}]*background:\s*rgba\(100,\s*116,\s*139,\s*0\.14\);/s);
     assert.match(desktopChromeCss, /\.desktop-status-info-badge\s*\{[^}]*box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.85\);/s);
     assert.match(desktopChromeCss, /\.desktop-status-info-badge\s*\{[^}]*color:\s*#334155;/s);
-    assert.match(desktopChromeCss, /\.dark \.desktop-status-info-badge\s*\{[^}]*background:\s*rgba\(148,\s*163,\s*184,\s*0\.20\);/s);
+    assert.match(desktopChromeCss, /\.dark \.desktop-status-info-badge\s*\{[^}]*background:\s*rgba\(148,\s*163,\s*184,\s*0\.2\);/s);
     assert.match(desktopChromeCss, /\.dark \.desktop-status-info-badge\s*\{[^}]*box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.15\);/s);
     assert.match(desktopChromeCss, /\.dark \.desktop-status-info-badge\s*\{[^}]*color:\s*#cbd5e1;/s);
 

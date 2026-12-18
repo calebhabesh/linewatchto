@@ -1,8 +1,8 @@
 .linewatch-shell {
   color-scheme: light;
-  --selection-breathe-duration: 1.2s;
+  --selection-breathe-duration: 1200ms;
   /* MAP_SELECTION_INTRO_MS; no longer than one breathe cycle (there and back). */
-  --selection-intro-duration: 2s;
+  --selection-intro-duration: 2000ms;
   /* A commute's alert is revealed, holds for a beat, then flashes. The flash delay runs from
      the start of the reveal; at most 400ms (two breathes less the intro), or breathing jumps. */
   --commute-alert-raise-duration: 260ms;
@@ -165,7 +165,7 @@
   --map-canvas-bg: #0e1622;
   --map-control-bg: #34363a;
   --map-control-border: rgba(255, 255, 255, 0.12);
-  --map-control-shadow: 0 3px 8px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(148, 163, 184, 0.10);
+  --map-control-shadow: 0 3px 8px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(148, 163, 184, 0.1);
   --map-control-text: #f7f8fb;
   --map-control-text-muted: #aab1bd;
   /* Mobile theme-specific chrome styles (Dark mode) */
@@ -178,8 +178,8 @@
   --mobile-chrome-btn-bg: rgba(255, 255, 255, 0.08);
   --mobile-chrome-btn-border: rgba(255, 255, 255, 0.12);
   --mobile-chrome-btn-active-bg: rgba(255, 255, 255, 0.16);
-  --mobile-chrome-nav-active-bg: rgba(56, 189, 248, 0.10);
-  --mobile-chrome-nav-active-border: rgba(129, 201, 255, 0.50);
+  --mobile-chrome-nav-active-bg: rgba(56, 189, 248, 0.1);
+  --mobile-chrome-nav-active-border: rgba(129, 201, 255, 0.5);
   --mobile-scroll-indicator-thumb: #6e7789;
   --mobile-scroll-indicator-thumb-hover: #aeb8ca;
   --mobile-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);

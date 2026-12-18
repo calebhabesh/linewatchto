@@ -231,7 +231,7 @@
   fill: #2563eb;
   stroke-width: 2.2;
   flex-shrink: 0;
-  transition: transform 0.2s ease, fill 0.15s ease;
+  transition: transform 200ms ease, fill 150ms ease;
 }
 
 .map-control-recenter-container .map-control-button:hover svg,
@@ -299,13 +299,13 @@
     color: #0f172a;
     border: none;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    border-radius: 9999px;
+    border-radius: 999px;
     width: 48px;
     height: 48px;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s ease, background-color 0.2s ease;
+    transition: transform 200ms ease, background-color 200ms ease;
   }
   .map-control-rail .map-control-button svg {
     color: #0f172a;

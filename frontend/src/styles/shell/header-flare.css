@@ -26,9 +26,9 @@
   z-index: 3;
   box-shadow:
     0 0 6px rgba(56, 189, 248, 0.75),
-    0 0 12px rgba(0, 130, 201, 0.40),
+    0 0 12px rgba(0, 130, 201, 0.4),
     inset 0 0 2px rgba(255, 255, 255, 0.85);
-  filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.60));
+  filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.6));
 }
 
 /* 2. Uniform Diffuse Light Strip across Header Text */
@@ -45,15 +45,15 @@
   transform: translateY(-50%);
   width: calc(100% + 12px);
   height: 36px;
-  border-radius: 9999px;
+  border-radius: 999px;
   pointer-events: none;
   z-index: 0;
   opacity: 1;
   filter: blur(3.5px);
   background:
-    radial-gradient(ellipse 260px 80% at 4px 50%, rgba(56, 189, 248, 0.40) 0%, rgba(0, 130, 201, 0.20) 45%, transparent 88%),
-    radial-gradient(ellipse 460px 95% at 4px 50%, rgba(56, 189, 248, 0.22) 0%, rgba(0, 130, 201, 0.10) 50%, transparent 95%),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.20) 0%, rgba(0, 130, 201, 0.10) 35%, transparent 75%);
+    radial-gradient(ellipse 260px 80% at 4px 50%, rgba(56, 189, 248, 0.4) 0%, rgba(0, 130, 201, 0.2) 45%, transparent 88%),
+    radial-gradient(ellipse 460px 95% at 4px 50%, rgba(56, 189, 248, 0.22) 0%, rgba(0, 130, 201, 0.1) 50%, transparent 95%),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.2) 0%, rgba(0, 130, 201, 0.1) 35%, transparent 75%);
   mask-image: linear-gradient(90deg, #000 0%, #000 68%, transparent 95%);
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 68%, transparent 95%);
 }
@@ -104,7 +104,7 @@
 :root:not(.dark) .mobile-service-sheet .current-service-section-heading > .current-service-section-bar,
 :root:not(.dark) .desktop-more-section-header > .desktop-status-section-bar {
   box-shadow:
-    0 0 4px rgba(0, 102, 184, 0.50),
+    0 0 4px rgba(0, 102, 184, 0.5),
     0 0 8px rgba(0, 130, 201, 0.25),
     inset 0 0 2px rgba(255, 255, 255, 0.9);
   filter: drop-shadow(0 0 2px rgba(0, 102, 184, 0.35));
@@ -116,7 +116,7 @@
 .station-detail-panel .station-subsection-header::before,
 .station-detail-panel .station-connections-title::before {
   background:
-    radial-gradient(ellipse 280px 80% at 4px 50%, rgba(56, 189, 248, 0.58) 0%, rgba(0, 130, 201, 0.30) 45%, transparent 88%),
+    radial-gradient(ellipse 280px 80% at 4px 50%, rgba(56, 189, 248, 0.58) 0%, rgba(0, 130, 201, 0.3) 45%, transparent 88%),
     radial-gradient(ellipse 480px 95% at 4px 50%, rgba(56, 189, 248, 0.32) 0%, rgba(0, 130, 201, 0.15) 50%, transparent 95%),
     linear-gradient(90deg, rgba(56, 189, 248, 0.28) 0%, rgba(0, 130, 201, 0.14) 35%, transparent 75%);
 }
@@ -125,10 +125,10 @@
 :root:not(.dark) [data-station-section] .station-connections-title::before,
 :root:not(.dark) .station-detail-panel .station-subsection-header::before,
 :root:not(.dark) .station-detail-panel .station-connections-title::before {
-  opacity: 0.80;
+  opacity: 0.8;
   filter: blur(4px);
   background:
-    radial-gradient(ellipse 280px 75% at 4px 50%, rgba(0, 130, 201, 0.10) 0%, rgba(0, 102, 184, 0.05) 45%, transparent 85%),
+    radial-gradient(ellipse 280px 75% at 4px 50%, rgba(0, 130, 201, 0.1) 0%, rgba(0, 102, 184, 0.05) 45%, transparent 85%),
     radial-gradient(ellipse 480px 85% at 4px 50%, rgba(0, 130, 201, 0.06) 0%, rgba(0, 102, 184, 0.02) 50%, transparent 95%),
     linear-gradient(90deg, rgba(0, 130, 201, 0.06) 0%, rgba(0, 102, 184, 0.02) 35%, transparent 75%);
 }

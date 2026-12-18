@@ -96,7 +96,7 @@
   height: 34px;
   justify-content: space-between;
   padding: 0.35rem 0.5rem;
-  transition: background-color 0.2s, border-color 0.2s;
+  transition: background-color 200ms, border-color 200ms;
   width: 100%;
 }
 
@@ -170,7 +170,7 @@
   justify-content: space-between;
   padding: 0.5rem 0.75rem;
   text-align: left;
-  transition: background-color 0.2s, color 0.2s;
+  transition: background-color 200ms, color 200ms;
   width: 100%;
 }
 
@@ -252,7 +252,7 @@
   min-height: 38px;
   padding: 0.5rem 0.75rem;
   text-transform: uppercase;
-  transition: all 0.2s ease;
+  transition: all 200ms ease;
 }
 
 .saved-commute-primary-button:hover:not(:disabled) {
@@ -478,7 +478,7 @@
   padding: 0.5rem 0.625rem;
   text-align: left;
   width: 100%;
-  transition: all 0.2s ease;
+  transition: all 200ms ease;
 }
 
 .commute-station-trigger:hover {
@@ -577,7 +577,7 @@
   min-width: 0;
   padding: 0.55rem 0.65rem;
   text-align: left;
-  transition: all 0.2s ease;
+  transition: all 200ms ease;
   width: 100%;
 }
 
@@ -623,7 +623,7 @@
 
 .commute-station-line-badge {
   align-items: center;
-  border-radius: 9999px;
+  border-radius: 999px;
   display: inline-flex;
   font-size: 0.68rem;
   font-weight: 950;
@@ -834,7 +834,7 @@
     var(--mobile-card-shadow);
   min-width: 0;
   overflow: hidden;
-  transition: background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  transition: background-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
 }
 
 .saved-commute-schedule[data-enabled="false"] {
@@ -997,7 +997,7 @@
   font-weight: 900;
   justify-content: center;
   min-height: 30px;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease, box-shadow 180ms ease;
 }
 
 .saved-commute-day-button,
@@ -1121,7 +1121,7 @@
   min-height: 36px;
   min-width: 0;
   padding: 0.45rem 0.55rem;
-  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 120ms ease;
 }
 
 .saved-commute-notification-checks label:active {
@@ -1414,7 +1414,7 @@
   line-height: 17px;
   min-height: 31px;
   padding: 6px 0.48rem;
-  transition: all 0.15s ease;
+  transition: all 150ms ease;
 }
 
 .saved-commute-rule-summary button:active:not(:disabled),
@@ -1649,7 +1649,7 @@
 }
 
 .saved-commute-loading-icon {
-  animation: saved-commute-spin 0.85s linear infinite;
+  animation: saved-commute-spin 850ms linear infinite;
 }
 
 @keyframes saved-commute-spin {
@@ -1776,7 +1776,7 @@
   margin-bottom: 0;
   margin-top: 0.25rem;
   padding: 0.6rem 0.625rem;
-  transition: all 0.18s ease;
+  transition: all 180ms ease;
   width: 100%;
 }
 

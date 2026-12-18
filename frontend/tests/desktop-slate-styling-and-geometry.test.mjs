@@ -46,8 +46,8 @@ describe("desktop slate styling and card geometry cleanup (Step 2)", () => {
       assert.match(globalCss, /\.desktop-rail-toggle\s*\{[^}]*border-radius:\s*8px/);
       assert.match(globalCss, /\.desktop-rail-item\s*\{[^}]*border-radius:\s*8px/);
 
-      // Category capsules have border-radius: 9999px
-      assert.match(globalCss, /\.desktop-status-category-capsule\s*\{[^}]*border-radius:\s*9999px/);
+      // Category capsules have border-radius: 999px
+      assert.match(globalCss, /\.desktop-status-category-capsule\s*\{[^}]*border-radius:\s*999px/);
 
       // Line badge buttons have border-radius: 4px
       assert.match(globalCss, /\.desktop-status-line-badge-btn\s*\{[^}]*border-radius:\s*4px/);

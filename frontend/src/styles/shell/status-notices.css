@@ -71,7 +71,7 @@
   margin-left: 5px;
   margin-bottom: 1px;
   color: rgba(253, 230, 138, 0.55);
-  animation: notice-spinner-rotate 3.8s linear infinite;
+  animation: notice-spinner-rotate 3800ms linear infinite;
   flex-shrink: 0;
 }
 
@@ -80,11 +80,11 @@
   background: rgba(255, 255, 255, 0.88);
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.70) 0%,
+    rgba(255, 255, 255, 0.7) 0%,
     rgba(255, 255, 255, 0.25) 55%,
     rgba(15, 23, 42, 0.04) 100%
   );
-  border-color: rgba(217, 119, 6, 0.40);
+  border-color: rgba(217, 119, 6, 0.4);
   box-shadow:
     inset 0 0 6px rgba(234, 179, 8, 0.15),
     0 4px 18px rgba(0, 0, 0, 0.14),
@@ -117,7 +117,7 @@
 }
 
 .linewatch-shell:not(.dark) .dashboard-availability-notice[data-state="unavailable"] {
-  border-color: rgba(220, 38, 38, 0.40);
+  border-color: rgba(220, 38, 38, 0.4);
   box-shadow:
     inset 0 0 6px rgba(239, 68, 68, 0.15),
     0 4px 18px rgba(0, 0, 0, 0.14),
@@ -357,7 +357,7 @@
   height: 100%;
   width: 100%;
   background: linear-gradient(90deg, #fed105, #e8721b);
-  animation: app-update-banner-pulse 1s linear infinite;
+  animation: app-update-banner-pulse 1000ms linear infinite;
   transform-origin: left;
 }
 
@@ -625,11 +625,11 @@ div.desktop-operating-notice:active {
   background: rgba(255, 255, 255, 0.88);
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.70) 0%,
+    rgba(255, 255, 255, 0.7) 0%,
     rgba(255, 255, 255, 0.25) 55%,
     rgba(15, 23, 42, 0.04) 100%
   );
-  border: 1px solid rgba(217, 119, 6, 0.40);
+  border: 1px solid rgba(217, 119, 6, 0.4);
   box-shadow:
     inset 0 0 6px rgba(234, 179, 8, 0.15),
     0 3px 8px rgba(0, 0, 0, 0.12),
@@ -683,7 +683,7 @@ div.desktop-operating-notice:active {
   color: rgba(253, 230, 138, 0.7);
   width: 12px;
   height: 12px;
-  animation: notice-spinner-rotate 3.8s linear infinite;
+  animation: notice-spinner-rotate 3800ms linear infinite;
   display: inline-block;
   flex-shrink: 0;
   margin: 0 0 0 auto;
