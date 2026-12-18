@@ -10,6 +10,7 @@ import { AccessibilityOutageResponse } from "../app/accessibility-outage-data";
 import { formatImpactTimestamp } from "../app/impact-time";
 import { suppliedAlertCause } from "../app/alert-cause";
 import { regionalLineLabel, type NetworkId } from "../app/regional-data";
+import "../styles/panels/accessibility-outages.css";
 
 interface Props {
   accessibilityOutageResult: AccessibilityOutageResponse | null;

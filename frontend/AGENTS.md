@@ -2,7 +2,7 @@
 
 ## Find the owner
 
-- `src/app/globals.css` is the CSS import manifest. Edit the owning file in `src/styles/{foundation,shell,map,station,account,panels,utilities}/`; preserve import order and inspect theme/responsive overrides of the selector. Avoid appending override piles to the manifest.
+- `src/app/globals.css` is the CSS import manifest. Edit the owning file in `src/styles/{foundation,shell,map,station,account,panels,utilities}/`; preserve import order and inspect theme/responsive overrides of the selector. Avoid appending override piles to the manifest. Some panels load their own stylesheets (`PANEL_STYLESHEETS` in `scripts/stylesheet-graph.mjs`); a rule the shell also draws, or that a later global file overrides, belongs in that file's `*-shared.css` (`tests/css-architecture-guardrails.test.mjs` names any that move).
 - `src/app/linewatch-data.ts` is the fixture/API-shape seam; preserve complete source-labeled fallback. Follow existing adapters and Server/Client Component boundaries.
 - `src/app/dashboard-contract.ts` defines core dashboard contracts and types; `src/app/DataContext.tsx` distributes state to React components.
 - `src/components/NetworkMap.tsx` renders the System Maps (one engine, `src/components/system-map/SystemMap.tsx`, with a definition per map in `system-map/system-map-registry.tsx`) and `GeographicNetworkMap.tsx`. Before changing map assets, geometry, IDs, or overlay anchoring, read [the map asset contract](../docs/map-asset-contract.md); each map's manifest is `src/app/map-manifests.ts`.

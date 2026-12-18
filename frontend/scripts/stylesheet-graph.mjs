@@ -4,6 +4,30 @@ import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 
 const DEFAULT_ENTRY_URL = new URL("../src/app/globals.css", import.meta.url);
+const STYLES_URL = new URL("../src/styles/", import.meta.url);
+
+/**
+ * Stylesheets that load with their panel instead of from globals.css (plan 21, H8), so the
+ * first download leaves out what only those panels draw. `loadedBy` (under src/) imports
+ * them, in this order. The browser adds a panel's stylesheet after every global one, so
+ * its rules must not tie with a global rule that used to follow them; `before` is the
+ * globals.css entry each one sat in front of, and the app graph lists it there.
+ * tests/css-architecture-guardrails.test.mjs checks all of this.
+ */
+export const PANEL_STYLESHEETS = [
+  { file: "panels/accessibility-outages.css", before: "panels/surface-notices.css", loadedBy: "components/AccessibilityOutagesPanel.tsx" },
+  { file: "panels/reliability.css", before: "panels/reliability-shared.css", loadedBy: "components/ReliabilityPanel.tsx" },
+  { file: "panels/feedback.css", before: "panels/info-modals.css", loadedBy: "components/FeedbackPanel.tsx" },
+];
+
+function panelStylesheetsByAnchor() {
+  const byAnchor = new Map();
+  for (const { file, before } of PANEL_STYLESHEETS) {
+    const anchor = fileURLToPath(new URL(before, STYLES_URL));
+    byAnchor.set(anchor, [...(byAnchor.get(anchor) ?? []), fileURLToPath(new URL(file, STYLES_URL))]);
+  }
+  return byAnchor;
+}
 
 const COLOR_BEARING_PROPERTIES = new Set([
   "color",
@@ -433,8 +457,13 @@ export function buildStylesheetGraph(
         }
       }
 
+      let panels = "";
+      for (const panelPath of graphState.panelsBefore?.get(candidatePath) ?? []) {
+        const panel = buildStylesheetGraph(panelPath, new Set(visitedBranch), collectedFiles, graphState);
+        panels += panel.endsWith("\n") ? panel : `${panel}\n`;
+      }
       const inlined = buildStylesheetGraph(candidatePath, new Set(visitedBranch), collectedFiles, graphState);
-      return inlined.endsWith("\n") ? inlined : `${inlined}\n`;
+      return panels + (inlined.endsWith("\n") ? inlined : `${inlined}\n`);
     }
 
     if (isExplicitRelative) {
@@ -453,16 +482,19 @@ export function buildStylesheetGraph(
 
 /**
  * Resolves the complete stylesheet graph starting from an entrypoint, returning
- * both concatenated content and graph metadata.
+ * both concatenated content and graph metadata. The app's entry also lists the panel
+ * stylesheets in their cascade places, unless `options.panels` is false.
  */
 export function resolveStylesheetGraph(entryPathOrUrl = DEFAULT_ENTRY_URL, options = {}) {
   const entryAbsolutePath = toAbsolutePath(entryPathOrUrl);
   const collectedFiles = [];
+  const isAppEntry = entryAbsolutePath === fileURLToPath(DEFAULT_ENTRY_URL);
   const graphState = {
     allVisited: new Set(),
     vendorImports: [],
     repeatedImports: [],
     dedupeRepeated: options.dedupeRepeated !== false,
+    panelsBefore: isAppEntry && options.panels !== false ? panelStylesheetsByAnchor() : null,
   };
 
   const content = buildStylesheetGraph(
