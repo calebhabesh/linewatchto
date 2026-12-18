@@ -7,7 +7,6 @@ import {
   mapViewSwitchShown,
   mapViewSwitchState,
   markMapViewSwitchPressed,
-  shouldDelayMapViewToggle,
   subscribeMapViewSwitch,
 } from "../src/app/map-view-handoff.ts";
 
@@ -101,33 +100,7 @@ describe("map view toggle switch state", () => {
   }));
 });
 
-describe("map view toggle delay and crossfade timing", () => {
-  it("switches immediately when entering Map View or without a desktop layer-deck exit handler", () => {
-    assert.equal(
-      shouldDelayMapViewToggle({ nextView: "geographic", hasTransitionStart: false, reducedMotion: false }),
-      false,
-    );
-    assert.equal(
-      shouldDelayMapViewToggle({ nextView: "geographic", hasTransitionStart: true, reducedMotion: false }),
-      false,
-    );
-    assert.equal(
-      shouldDelayMapViewToggle({ nextView: "diagram", hasTransitionStart: false, reducedMotion: false }),
-      false,
-    );
-    assert.equal(
-      shouldDelayMapViewToggle({ nextView: "diagram", hasTransitionStart: true, reducedMotion: true }),
-      false,
-    );
-  });
-
-  it("keeps the desktop exit delay only when leaving Map View with motion enabled", () => {
-    assert.equal(
-      shouldDelayMapViewToggle({ nextView: "diagram", hasTransitionStart: true, reducedMotion: false }),
-      true,
-    );
-  });
-
+describe("map view crossfade timing", () => {
   it("uses a tight crossfade duration", () => {
     assert.ok(typeof MAP_VIEW_CROSSFADE.duration === "number");
     assert.ok(MAP_VIEW_CROSSFADE.duration >= 120 && MAP_VIEW_CROSSFADE.duration <= 160);

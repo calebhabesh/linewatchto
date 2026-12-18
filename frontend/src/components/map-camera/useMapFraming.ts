@@ -95,6 +95,9 @@ export function useDesktopMapInsets(
     // placement (observeDesktopControlRail) moves it by its style.
     const placementObserver = new MutationObserver(() => measure());
     const measure = () => {
+      // A parked System Map (NetworkMap) is out of layout: its insets stay as
+      // they were for when it is shown again.
+      if (viewport.closest('[data-map-view-parked="true"]')) return;
       const rail = railRef.current?.isConnected
         ? railRef.current
         : activeDesktopControlRail(viewport.closest(".linewatch-shell"));
@@ -393,7 +396,10 @@ export function useMapFraming({
       if (lastFocusedTargetKeyRef.current === null) return;
       lastFocusedTargetKeyRef.current = null;
       lastFocusLayoutKeyRef.current = layoutKey;
-      if (preserveCameraOnSelectionClear) {
+      // A selection closed on the other view while this one was parked
+      // (NetworkMap) wakes it where it was: each view keeps its own camera,
+      // and a flight would show through the crossfade.
+      if (preserveCameraOnSelectionClear || viewSwitching) {
         // The selection's framing was programmatic, so the camera still reads
         // as untouched; without this the next toolbar, legend or window
         // resize refit it and snapped the rider back to the whole map.
@@ -442,6 +448,7 @@ export function useMapFraming({
     preserveCameraOnSelectionClear,
     ready,
     viewportOrientation,
+    viewSwitching,
   ]);
 
   // A layout reset (panels opening or closing) recentres a map with nothing selected.

@@ -14,12 +14,14 @@ const RailContext = createContext<RailContextValue | null>(null);
 
 /**
  * How a System Map ⇄ Map View switch (NetworkMap) treats the System Map's toolbar:
- * "held" on screen but out of use while the System Map waits to be replaced,
- * "hidden" while the System Map is prepared or the Map View fades in over it. A
- * hidden toolbar does not place itself, so it never contends with the Map View's
+ * "held" on screen but out of use (all but its view toggle) while the System Map
+ * waits to be replaced, "hidden" while the System Map is prepared or the Map View
+ * fades in over it, "parked" with the System Map while the Map View shows (out of
+ * layout, and skipped by inset measures, as `[data-map-view-parked]`). A hidden or
+ * parked toolbar does not place itself, so it never contends with the Map View's
  * for the right-hand buttons' captions.
  */
-export type SharedMapControlRailState = "shown" | "held" | "hidden";
+export type SharedMapControlRailState = "shown" | "held" | "hidden" | "parked";
 
 /** Reconcile both maps' controls in one place so hover, focus and the toggle survive a swap. */
 export function SharedMapControlRailProvider({ network, railState = "shown", children }: {
@@ -52,7 +54,7 @@ export function SharedMapControlRailProvider({ network, railState = "shown", chi
   // Observe the rail element, not each render's rail: every map render
   // publishes a new rail node, and re-subscribing read layout mid-commit.
   const observedRailRef = useRef<{ element: HTMLElement | null; stop: () => void } | null>(null);
-  const placed = railState !== "hidden";
+  const placed = railState === "shown" || railState === "held";
   const placedRail = placed ? activeRail : null;
   // Stops in the cleanup, before the Map View's toolbar places itself in the same commit.
   useLayoutEffect(() => {
@@ -82,8 +84,10 @@ export function SharedMapControlRailProvider({ network, railState = "shown", chi
   return (
     <RailContext.Provider value={context}>
       {children}
-      <span ref={anchorRef} style={{ display: "contents", visibility: railState === "hidden" ? "hidden" : undefined }}
-        inert={railState === "hidden"} onClickCapture={holdCameraControl} onChangeCapture={holdCameraControl}>{activeRail}</span>
+      <span ref={anchorRef}
+        style={{ display: railState === "parked" ? "none" : "contents", visibility: railState === "hidden" ? "hidden" : undefined }}
+        data-map-view-parked={railState === "parked" ? "true" : undefined}
+        inert={railState === "hidden" || railState === "parked"} onClickCapture={holdCameraControl} onChangeCapture={holdCameraControl}>{activeRail}</span>
     </RailContext.Provider>
   );
 }

@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LoaderCircle, Map } from "lucide-react";
 import {
   idleMapViewSwitchState,
   markMapViewSwitchPressed,
   mapViewSwitchState,
-  shouldDelayMapViewToggle,
   subscribeMapViewSwitch,
 } from "../app/map-view-handoff";
 import type { NetworkId } from "../app/regional-data";
 import type { MapViewPreference } from "../app/visual-preferences";
 import { warmGeographicViewIntent } from "./geographic-map-loader";
-
-const MAP_VIEW_SELECTOR_ANIMATION_MS = 160;
 
 function EarthViewIcon() {
   return (
@@ -64,14 +61,11 @@ export function MapViewSelector({
   className = "",
   disabled = false,
   ariaLabel,
-  onTransitionStart,
   network,
   isDark,
 }: {
   view: MapViewPreference;
   onChange: (view: MapViewPreference) => void;
-  /** Called as the toggle starts its glide, before `onChange`, so a view can begin its exit. */
-  onTransitionStart?: (view: MapViewPreference) => void;
   compactVertical?: boolean;
   className?: string;
   disabled?: boolean;
@@ -79,9 +73,6 @@ export function MapViewSelector({
   network?: NetworkId;
   isDark?: boolean;
 }) {
-  const [pendingView, setPendingView] = useState<MapViewPreference | null>(null);
-  const [lastPropView, setLastPropView] = useState<MapViewPreference>(view);
-  const transitionTimerRef = useRef<number | null>(null);
   const changeFrameRef = useRef<{ frame: number | null; timer: number | null }>({ frame: null, timer: null });
   const onChangeRef = useRef(onChange);
   useLayoutEffect(() => { onChangeRef.current = onChange; });
@@ -89,25 +80,10 @@ export function MapViewSelector({
   const { switching, waiting } = useSyncExternalStore(subscribeMapViewSwitch, mapViewSwitchState, idleMapViewSwitchState);
   // The view the toggle offers stays as it was pressed until the maps change.
   const [shownView, setShownView] = useState<MapViewPreference>(view);
-
-  if (lastPropView !== view) {
-    setLastPropView(view);
-    setPendingView(null);
-  }
   if (!switching && shownView !== view) setShownView(view);
 
-  // A deferred change still lands if the toggle unmounts meanwhile: the press was made.
-  useEffect(() => {
-    return () => {
-      if (transitionTimerRef.current !== null) {
-        window.clearTimeout(transitionTimerRef.current);
-      }
-    };
-  }, []);
-
-  const isTransitioning = pendingView !== null && pendingView !== view;
-  const displayedView = isTransitioning ? pendingView : switching ? shownView : view;
-  const nextView: MapViewPreference = (isTransitioning ? pendingView : view) === "diagram" ? "geographic" : "diagram";
+  const displayedView = switching ? shownView : view;
+  const nextView: MapViewPreference = view === "diagram" ? "geographic" : "diagram";
 
   const warmNextView = () => {
     if (nextView === "geographic" && !disabled) {
@@ -131,27 +107,12 @@ export function MapViewSelector({
     });
   };
 
+  // The switch starts at the press: nothing waits for the toggle or the layer
+  // deck (which fades with the maps' crossfade, NetworkMap).
   const requestToggle = () => {
-    if (isTransitioning || disabled) return;
-
+    if (disabled) return;
     markMapViewSwitchPressed();
-    const reducedMotion = typeof window !== "undefined"
-      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!shouldDelayMapViewToggle({
-      nextView,
-      hasTransitionStart: Boolean(onTransitionStart),
-      reducedMotion,
-    })) {
-      changeAfterPaint(nextView);
-      return;
-    }
-
-    setPendingView(nextView);
-    onTransitionStart?.(nextView);
-    transitionTimerRef.current = window.setTimeout(() => {
-      transitionTimerRef.current = null;
-      onChange(nextView);
-    }, MAP_VIEW_SELECTOR_ANIMATION_MS);
+    changeAfterPaint(nextView);
   };
 
   const targetTitle =
@@ -169,13 +130,12 @@ export function MapViewSelector({
         onPointerEnter={warmNextView}
         onPointerDown={warmNextView}
         onFocus={warmNextView}
-        disabled={disabled || isTransitioning}
+        disabled={disabled}
         className={`map-view-toggle-btn map-view-toggle-btn--compact panel group${className ? ` ${className}` : ""}`}
         title={targetTitle}
         aria-label={buttonAriaLabel}
         data-view={displayedView}
-        data-transitioning={isTransitioning ? "true" : undefined}
-        data-switching={switching || isTransitioning ? "true" : undefined}
+        data-switching={switching ? "true" : undefined}
         aria-busy={switching || undefined}
       >
         {displayedView === "diagram" ? (
@@ -204,13 +164,12 @@ export function MapViewSelector({
       onPointerEnter={warmNextView}
       onPointerDown={warmNextView}
       onFocus={warmNextView}
-      disabled={disabled || isTransitioning}
+      disabled={disabled}
       className={`map-control-button map-view-toggle-btn group${className ? ` ${className}` : ""}`}
       title={targetTitle}
       aria-label={buttonAriaLabel}
       data-view={displayedView}
-      data-transitioning={isTransitioning ? "true" : undefined}
-      data-switching={switching || isTransitioning ? "true" : undefined}
+      data-switching={switching ? "true" : undefined}
       aria-busy={switching || undefined}
     >
       {displayedView === "diagram" ? (

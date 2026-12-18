@@ -2591,11 +2591,12 @@ export function GeographicNetworkMap({
     };
   }, [dormant, loadStatus, viewHandoff, styleRevision]);
 
-  // The inverse, as the rider leaves the Map View for the System Map, or
-  // switches network: the switches fade out right to left, then the deck
-  // rolls back up into the toolbar. Resolves when it has finished (at once
-  // without motion). It fits in the view toggle's 160 ms glide, so leaving
-  // for the System Map waits for it by a frame at most (handleMapViewChange).
+  // The inverse, as the rider switches network: the switches fade out right
+  // to left, then the deck rolls back up into the toolbar. Resolves when it
+  // has finished (at once without motion). Leaving for the System Map plays
+  // none of it: the deck fades with the maps' crossfade instead (NetworkMap),
+  // since a roll-up's clip under the toolbar's drop shadow is drawn on the
+  // main thread, and stalled part-way while the System Map was rebuilt.
   const playLayerDeckExit = useCallback((): Promise<void> => {
     if (layerDeckExitRef.current) return layerDeckExitRef.current;
     const deck = layerDeckRef.current;
@@ -2625,19 +2626,11 @@ export function GeographicNetworkMap({
     }, 1200));
     return done;
   }, [reducedMotion]);
-  const handleMapViewTransitionStart = useCallback((next: MapViewPreference) => {
-    if (next !== "geographic") void playLayerDeckExit();
-  }, [playLayerDeckExit]);
-  // Leaving for the System Map waits for the roll-up (begun with the toggle's
-  // glide) to finish: preparing the System Map holds the main thread, and the
-  // deck's clip under the toolbar's drop shadow is drawn there, so a roll-up
-  // still going stalled part-way and then snapped shut. This map stays on
-  // screen while the System Map is prepared behind it, and fades out over it
-  // (NetworkMap).
+  // Leaving for the System Map starts at the press: this map stays on screen
+  // until the System Map (parked from before, or prepared behind it) is
+  // ready, then fades out over it (NetworkMap).
   const handleMapViewChange = useCallback((next: MapViewPreference) => {
-    const exit = next !== "geographic" ? layerDeckExitRef.current : null;
-    if (exit) void exit.then(() => onMapViewChange?.(next));
-    else onMapViewChange?.(next);
+    onMapViewChange?.(next);
   }, [onMapViewChange]);
   const handleNetworkChange = useCallback((next: NetworkId) => {
     // Each network has its own deck: the old one rolls up alongside the
@@ -2928,7 +2921,6 @@ export function GeographicNetworkMap({
             <MapViewSelector
               view={mapView ?? "geographic"}
               onChange={handleMapViewChange}
-              onTransitionStart={handleMapViewTransitionStart}
               network={network}
               isDark={isDark}
             />

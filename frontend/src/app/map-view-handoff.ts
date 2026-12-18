@@ -13,8 +13,6 @@
  * toggle; a switch to a parked view never does.
  */
 
-import type { MapViewPreference } from "./visual-preferences.ts";
-
 /** The maps' crossfade; the toolbar's move during a switch uses the same timing. */
 export const MAP_VIEW_CROSSFADE: KeyframeAnimationOptions = {
   duration: 140,
@@ -41,23 +39,6 @@ export const MAP_VIEW_SWITCH_VEIL = {
 export const MAP_VIEW_SWITCH_WAIT_INDICATOR_MS = 400;
 /** A press that starts no switch within this long (nothing to switch to) stops showing as switching. */
 const MAP_VIEW_SWITCH_PRESS_TIMEOUT_MS = 600;
-
-/**
- * Only delay leaving Map View when an exit animation (the desktop layer deck
- * roll-up via `onTransitionStart`) needs time to finish. Switching
- * System Map → Map View and mobile switches run immediately.
- */
-export function shouldDelayMapViewToggle({
-  nextView,
-  hasTransitionStart,
-  reducedMotion,
-}: {
-  nextView: MapViewPreference;
-  hasTransitionStart: boolean;
-  reducedMotion: boolean;
-}): boolean {
-  return nextView === "diagram" && hasTransitionStart && !reducedMotion;
-}
 
 /** What the view toggles show: a switch under way, and whether it has waited long enough for the spinner. */
 export type MapViewSwitchState = { switching: boolean; waiting: boolean };
