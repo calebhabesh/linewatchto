@@ -208,7 +208,7 @@ export function SourceDiagnosticsBody({
       type="button"
       onClick={() => void refreshStatus()}
       disabled={loading}
-      className={panelMode ? "panel-header-btn panel-header-refresh disabled:opacity-50 disabled:cursor-default" : "p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 text-slate-600 dark:text-slate-300"}
+      className={panelMode ? "panel-icon-button disabled:opacity-50 disabled:cursor-default" : "p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 text-slate-600 dark:text-slate-300"}
       title="Refresh source status"
       aria-label="Refresh source status"
     >
@@ -372,7 +372,7 @@ export function SourceDiagnosticsBody({
 
 export function SourceStatusRefreshButton({
   network,
-  className = "panel-header-btn panel-header-refresh",
+  className = "panel-icon-button",
   iconSize = 17,
 }: {
   network?: NetworkId;

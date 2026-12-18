@@ -122,8 +122,7 @@
   line-height: 1.1;
 }
 
-.overlap-chooser-close,
-.overlap-chooser-close-btn {
+.overlap-chooser-close {
   align-items: center;
   background: rgba(15, 23, 42, 0.08);
   border: none;
@@ -137,32 +136,26 @@
   width: 36px;
 }
 
-.dark .overlap-chooser-close,
-.dark .overlap-chooser-close-btn {
+.dark .overlap-chooser-close {
   background: rgba(255, 255, 255, 0.10);
   color: #f8fafc;
 }
 
 .overlap-chooser-close:hover,
-.overlap-chooser-close:focus-visible,
-.overlap-chooser-close-btn:hover,
-.overlap-chooser-close-btn:focus-visible {
+.overlap-chooser-close:focus-visible {
   background: rgba(15, 23, 42, 0.14);
   outline: none;
   filter: brightness(1.15);
 }
 
 .dark .overlap-chooser-close:hover,
-.dark .overlap-chooser-close:focus-visible,
-.dark .overlap-chooser-close-btn:hover,
-.dark .overlap-chooser-close-btn:focus-visible {
+.dark .overlap-chooser-close:focus-visible {
   background: rgba(255, 255, 255, 0.18);
   outline: none;
   filter: brightness(1.2);
 }
 
-.overlap-chooser-close:active,
-.overlap-chooser-close-btn:active {
+.overlap-chooser-close:active {
   transform: scale(0.92);
 }
 
@@ -561,8 +554,7 @@
     font-size: 18px;
   }
 
-  .overlap-chooser-close,
-  .overlap-chooser-close-btn {
+  .overlap-chooser-close {
     flex-basis: 36px;
     height: 36px;
     width: 36px;

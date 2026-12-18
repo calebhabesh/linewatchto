@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72) and count pill done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5c line advisory pill (PR #65), icon count chip (PR #72), count pill and buttons done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -310,6 +310,22 @@ This changes nothing on screen, and the rest is not worth doing without it.
      place, so its digit sits up to 1px higher in station headings than in
      panel headers; and Accessibility Outages' one-digit pills are 29.75px by 28px. A fixed
      20px line height and a 28px circle fix both, and move pixels.
+   - **Buttons (H5c, 2026-12-17, zero visual change):** most of the 394 buttons have no
+     near-copy, so only those that do are shared:
+     - [PanelIconButton](../../frontend/src/components/PanelIconButton.tsx)
+       (`.panel-icon-button`) is the 44px close, back and refresh button in panel, sheet and
+       map card headers. It replaces four class names that already shared a rule, and the
+       copies of that rule in `mobile-sheets.css` and `responsive-density.css`.
+     - `ImpactLinkButton` (`.impact-link-button`, `data-tone`) is From Planned Advisory and
+       Active Now, on impact cards and in the mobile inspector.
+     - `.saved-commute-confirm-button` (`data-tone`) is Delete and Cancel in the delete
+       commute box.
+     Boxes, computed styles and screenshots at rest, hovered, pressed and focused matched
+     `main` across three themes, 360px and 1440px. Ceilings: `3,769 → 3,768` graph;
+     `3,821 → 3,820` authored.
+     Left: `.station-detail-close-button` (its dark rule has no hover colour),
+     `.account-dialog-close` (36px, with its own hover ink) and `.overlap-chooser-close`
+     (a 36px circle) differ in more than size; the rest of the X buttons are one of a kind.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
      - `.saved-station-board-count` (20px), `.station-submenu-count-badge` (18px),

@@ -829,8 +829,7 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.rsz-resolution-breakdown/);
     assert.match(content, /\.rsz-timing-breakdown/);
     assert.match(content, /\.impact-timestamp/);
-    assert.match(content, /\.related-planned-closure-button/);
-    assert.match(content, /\.planned-closure-status-button/);
+    assert.match(content, /\.impact-link-button/);
     assert.match(content, /\.closure-window-value/);
     assert.match(content, /\.impact-list-toolbar/);
     assert.match(content, /\.line-impact-category-filters/);

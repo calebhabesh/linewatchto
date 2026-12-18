@@ -266,7 +266,8 @@ export function SavedCommuteRouteDraftEditor({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  className="saved-commute-delete-confirm-btn"
+                  className="saved-commute-confirm-button"
+                  data-tone="danger"
                   onClick={() => onConfirmDelete(editingCommuteId)}
                   aria-label={`Confirm delete commute ${newLabel}`}
                 >
@@ -274,7 +275,8 @@ export function SavedCommuteRouteDraftEditor({
                 </button>
                 <button
                   type="button"
-                  className="saved-commute-delete-cancel-btn"
+                  className="saved-commute-confirm-button"
+                  data-tone="neutral"
                   onClick={onCancelDelete}
                   aria-label="Cancel delete commute"
                 >
