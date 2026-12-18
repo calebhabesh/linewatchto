@@ -540,7 +540,7 @@
   background: rgba(100, 116, 139, 0.14);
   border: none;
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   color: #334155;
   display: inline-flex;
   flex: 0 0 auto;
@@ -561,7 +561,7 @@
 
 .dark .saved-commute-impact-total {
   background: rgba(148, 163, 184, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   color: #cbd5e1;
 }
 
@@ -670,7 +670,7 @@
   align-self: flex-start;
   background: rgba(100, 116, 139, 0.1);
   border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text);
   display: inline-flex;
   font-size: 11px;
@@ -995,7 +995,7 @@
 .dark .saved-commute-map-action {
   background: rgba(59, 130, 246, 0.2);
   border-color: rgba(96, 165, 250, 0.58);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--shadow-raised-deep);
   color: #bfdbfe;
 }
 
@@ -1045,7 +1045,7 @@
   align-items: center;
   background: rgba(15, 23, 42, 0.06);
   border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 9px;
+  border-radius: 8px;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1064,7 +1064,7 @@
   bottom: 4px;
   left: 4px;
   width: calc((100% - 12px) / 2);
-  border-radius: 7px;
+  border-radius: 8px;
   pointer-events: none;
   z-index: 0;
   border: 1px solid rgba(255, 255, 255, 0.15);
@@ -1093,7 +1093,7 @@
 .commute-single-leg-banner {
   align-items: center;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 7px;
+  border-radius: 8px;
   box-sizing: border-box;
   color: #ffffff;
   display: inline-flex;
@@ -1129,21 +1129,21 @@
 .commute-single-leg-banner[data-selected-state="clear"] {
   background: linear-gradient(135deg, #15803d 0%, #166534 100%);
   border-color: #14532d;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--shadow-resting), var(--rim-soft);
 }
 
 .commute-leg-toggle[data-selected-state="danger"] .commute-leg-glider,
 .commute-single-leg-banner[data-selected-state="danger"] {
   background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
   border-color: #991b1b;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--shadow-resting), var(--rim-soft);
 }
 
 .commute-leg-toggle[data-selected-state="warning"] .commute-leg-glider,
 .commute-single-leg-banner[data-selected-state="warning"] {
   background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
   border-color: #9a3412;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--shadow-resting), var(--rim-soft);
 }
 .commute-leg-toggle[data-selected-state="filtered"] .commute-leg-glider,
 .commute-single-leg-banner[data-selected-state="filtered"],
@@ -1153,7 +1153,7 @@
 .commute-single-leg-banner[data-selected-state="unavailable"] {
   background: linear-gradient(135deg, #64748b 0%, #475569 100%);
   border-color: #334155;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--shadow-resting), var(--rim-soft);
 }
 
 /* An alert on now that may still be on for the next trip: amber, and in dark an outline rather than
@@ -1162,7 +1162,7 @@
 .commute-single-leg-banner[data-selected-state="maybe"] {
   background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
   border-color: #78350f;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0.5px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--shadow-resting), var(--rim-soft);
 }
 
 /* Dark mode state gradients and shadows */
@@ -1170,21 +1170,21 @@
 .dark .commute-single-leg-banner[data-selected-state="clear"] {
   background: linear-gradient(135deg, rgba(22, 163, 74, 0.42) 0%, rgba(21, 128, 61, 0.52) 100%);
   border: 1px solid rgba(74, 222, 128, 0.35);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-resting-deep), var(--rim-faint);
 }
 
 .dark .commute-leg-toggle[data-selected-state="danger"] .commute-leg-glider,
 .dark .commute-single-leg-banner[data-selected-state="danger"] {
   background: linear-gradient(135deg, rgba(220, 38, 38, 0.5) 0%, rgba(185, 28, 28, 0.6) 100%);
   border: 1px solid rgba(248, 113, 113, 0.45);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-resting-deep), var(--rim-faint);
 }
 
 .dark .commute-leg-toggle[data-selected-state="warning"] .commute-leg-glider,
 .dark .commute-single-leg-banner[data-selected-state="warning"] {
   background: linear-gradient(135deg, rgba(234, 88, 12, 0.45) 0%, rgba(194, 65, 12, 0.55) 100%);
   border: 1px solid rgba(251, 146, 60, 0.4);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-resting-deep), var(--rim-faint);
 }
 .dark .commute-leg-toggle[data-selected-state="filtered"] .commute-leg-glider,
 .dark .commute-single-leg-banner[data-selected-state="filtered"],
@@ -1194,7 +1194,7 @@
 .dark .commute-single-leg-banner[data-selected-state="unavailable"] {
   background: linear-gradient(135deg, rgba(71, 85, 105, 0.5) 0%, rgba(51, 65, 85, 0.6) 100%);
   border: 1px solid rgba(148, 163, 184, 0.25);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-resting-deep), var(--rim-faint);
 }
 
 .dark .commute-leg-toggle[data-selected-state="maybe"] .commute-leg-glider,
@@ -1246,7 +1246,7 @@
   min-width: 0;
   max-width: 100%;
   width: 100%;
-  border-radius: 7px;
+  border-radius: 8px;
   color: rgb(71, 85, 105);
   display: flex;
   align-items: center;
@@ -2275,7 +2275,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-resting-light);
 }
 
 .saved-commute-add-btn:hover {
@@ -2306,8 +2306,8 @@
   border: 1px solid transparent;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 1px 2px rgba(0, 0, 0, 0.12);
+    var(--rim-soft),
+    var(--shadow-resting);
   color: white;
   display: inline-flex;
   font-size: 12px;
@@ -2329,8 +2329,8 @@
 .my-commutes-add:hover {
   background: rgb(4, 120, 87);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 1px 2px rgba(0, 0, 0, 0.12);
+    var(--rim-soft),
+    var(--shadow-resting);
   transform: none;
 }
 
@@ -2371,7 +2371,7 @@
   border: 1px solid transparent;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    var(--rim-bright),
     var(--mobile-card-shadow);
   font-size: 13px;
   font-weight: 700;
@@ -2393,7 +2393,7 @@
   background-color: #0f172a;
   border-color: transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--rim-faint),
     var(--mobile-card-shadow);
   color: rgb(148, 163, 184);
 }

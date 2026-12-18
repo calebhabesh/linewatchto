@@ -261,7 +261,7 @@
 
 .regional-notice-also-posted .notice-route-badge.route-code-badge {
   --route-badge-size: 19px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
   line-height: 11px;
   padding: 0 4px;
@@ -508,7 +508,7 @@
    type pill and View button on the card's right. */
 .notice-route-badge.route-code-badge {
   --route-badge-size: 34px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 14px;
 }
 
@@ -516,13 +516,13 @@
    Alert History's 20px line badge so it never outweighs the control around it. */
 .alert-history-line-filter .notice-route-badge.route-code-badge {
   --route-badge-size: 20px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
   padding: 0 4px;
 }
 .alert-history-line-filter-options .notice-route-badge.route-code-badge {
   --route-badge-size: 24px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
   padding: 0 4px;
 }
@@ -619,8 +619,8 @@
   );
   border-color: rgba(15, 23, 42, 0.1);
   box-shadow:
-    0 4px 18px rgba(0, 0, 0, 0.14),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.85),
+    var(--shadow-floating-light),
+    var(--rim-bright),
     inset 0 -1px 2px 0 rgba(0, 0, 0, 0.08);
   color: #0f172a;
 }

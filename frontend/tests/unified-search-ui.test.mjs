@@ -116,7 +116,7 @@ describe("unified search alert group headings", () => {
   it("applies borderless tactile container styling across all search and mini-search containers", () => {
     // Station search elements are borderless with tactile specular highlights
     assert.match(globalCss, /\.station-search-station\s*\{[\s\S]*?border:\s*none\s*!important;/);
-    assert.match(globalCss, /\.station-search-station\s*\{[\s\S]*?box-shadow:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.85\)/);
+    assert.match(globalCss, /\.station-search-station\s*\{[\s\S]*?box-shadow:\s*var\(--rim-bright\)/);
     assert.match(globalCss, /\.dark \.station-search-station\s*\{[\s\S]*?border:\s*none\s*!important;/);
     assert.match(globalCss, /\.dark \.station-search-station\s*\{[\s\S]*?background:\s*#161a23\s*!important;/);
 

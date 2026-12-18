@@ -247,8 +247,8 @@ img.transit-line-badge {
 /* Category backgrounds & visionOS tactile styling for System Status action buttons */
 .mobile-status-actions button {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 8px rgba(15, 23, 42, 0.08);
+    var(--rim-bright),
+    var(--shadow-raised-light);
 }
 .mobile-status-actions button.mobile-status-btn-alerts {
   background: #fee2e2;
@@ -274,8 +274,8 @@ img.transit-line-badge {
 
 .dark .mobile-status-actions button {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 3px 10px rgba(0, 0, 0, 0.38);
+    var(--rim-soft),
+    var(--shadow-raised-deep);
 }
 .dark .mobile-status-actions button .mobile-status-btn-text {
   color: #ffffff;
@@ -307,8 +307,8 @@ img.transit-line-badge {
 /* Subdued / calm resting state when count is zero (Muted Category VisionOS Slate) */
 .mobile-status-actions button[data-count="zero"] {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 3px rgba(15, 23, 42, 0.05);
+    var(--rim-bright),
+    var(--shadow-resting-light);
 }
 .mobile-status-actions button.mobile-status-btn-alerts[data-count="zero"] {
   background-color: color-mix(in srgb, #f1f3f5 86%, #fee2e2);
@@ -338,8 +338,8 @@ img.transit-line-badge {
 
 .dark .mobile-status-actions button[data-count="zero"] {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 2px 5px rgba(0, 0, 0, 0.25);
+    var(--rim-faint),
+    var(--shadow-raised-deep);
 }
 .dark .mobile-status-actions button.mobile-status-btn-alerts[data-count="zero"] {
   background: linear-gradient(180deg, #2b1517 0%, #1e0e10 100%);
@@ -428,35 +428,35 @@ img.transit-line-badge {
 
   .dark .mobile-status-actions button.mobile-status-btn-alerts:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #6b2222 0%, #521919 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-delays:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #634b12 0%, #4d3a0b 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-rsz:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #693714 0%, #52280b 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-closures:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #24467d 0%, #172d54 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-trip-changes:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #693714 0%, #52280b 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-accessibility:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #5a2483 0%, #421a61 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-surface:not([data-count="zero"]):hover {
     background: linear-gradient(180deg, #1a5c41 0%, #10412d 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--rim-strong), var(--shadow-floating-deep);
   }
 
   .dark .mobile-status-actions button[data-count="zero"]:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.32);
+    box-shadow: var(--rim-soft), var(--shadow-raised-deep);
   }
   .dark .mobile-status-actions button.mobile-status-btn-alerts[data-count="zero"]:hover {
     background: linear-gradient(180deg, #331a1c 0%, #251214 100%);
@@ -631,7 +631,7 @@ img.transit-line-badge {
 .count-pill {
   align-items: center;
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   display: flex;
   flex-shrink: 0;
   font-feature-settings: "tnum";
@@ -734,7 +734,7 @@ img.transit-line-badge {
 .panel-header-metadata .closure-count-badge,
 .panel-header-metadata .accessibility-count-badge,
 .panel-header-metadata .surface-notices-count-badge {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   font-feature-settings: "tnum";
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -771,7 +771,7 @@ img.transit-line-badge {
 .dark .panel-header-metadata .closure-count-badge,
 .dark .panel-header-metadata .accessibility-count-badge,
 .dark .panel-header-metadata .surface-notices-count-badge {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
 }
 
 .dark .panel-header-metadata .alert-count-badge {
@@ -816,7 +816,7 @@ img.transit-line-badge {
   align-items: center;
   border: 1px solid transparent;
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   box-sizing: border-box;
   display: inline-flex;
   flex: 0 0 auto;
@@ -841,7 +841,7 @@ img.transit-line-badge {
 }
 
 .dark .toolbar-status-badge {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
 }
 
 .toolbar-status-badge--total {

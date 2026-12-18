@@ -85,7 +85,7 @@
 .default-map-mode-options {
   background: rgba(226, 232, 240, 0.7);
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   box-shadow: var(--mobile-card-shadow);
   display: inline-grid;
   grid-template-columns: repeat(2, 1fr);
@@ -99,8 +99,8 @@
 .default-map-mode-glider {
   background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
   border: none;
-  border-radius: 5px;
-  box-shadow: 0 1px 4px rgba(239, 68, 68, 0.4), inset 0 1px 0.5px rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(239, 68, 68, 0.4), var(--rim-strong);
   inset: 2px auto 2px 2px;
   pointer-events: none;
   position: absolute;
@@ -114,7 +114,7 @@
 
 .default-map-mode-options[data-network="regional"] .default-map-mode-glider {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.4), inset 0 1px 0.5px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.4), var(--rim-strong);
   transform: translateX(100%);
 }
 
@@ -132,7 +132,7 @@
 
 .default-map-mode-btn {
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   color: #64748b;
   font-size: 12px;
   font-weight: 700;

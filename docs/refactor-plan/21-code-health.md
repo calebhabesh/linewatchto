@@ -19,7 +19,7 @@ visible change. There is no line-count target.
 | H2 | Remove the shell's duplicated panels and map | – | Done 2026-12-17 (PR #60) |
 | H3 | Stop the CSS growing: metrics and ceilings | – | Done 2026-12-17 (PR #61) |
 | H4 | One owner for Back navigation | H2 | Done 2026-12-17 (PR #62) |
-| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
+| H5 | Design tokens, then shared components | H3 | H5a done 2026-12-17 (PR #64); H5b one spelling (PR #76), weights, text sizes, spacing, corners and shadows done; H5c line advisory pill (PR #65), icon count chip (PR #72), count pill (PR #73), More rows (PR #74) and buttons (PR #75) done |
 | H6 | Extract the shell's layout | H4 | Done 2026-12-17 (PRs #66, #67, H6d) |
 | H7 | Split `GeographicNetworkMap` | H6 | Done 2026-12-17 (PRs #69, #70, H7c) |
 | H8 | Load panel CSS with its panel | H5 | – |
@@ -278,6 +278,12 @@ This changes nothing on screen, and the rest is not worth doing without it.
        which place glyphs and badges, and one-off offsets over 20px stay, and so do the
        commute alert boxes and the phone status badges. Distinct paddings: `275 → 218`
        graph, `293 → 235` authored.
+     - **Corners and shadows:** corners are 4, 6, 8, 12 and 16px or fully round; bars
+       and markers keep 1 to 2.5px, and sheets 22px and up. Neutral shadows are 11
+       tokens in `tokens.css`: `--rim-*` for the lighter top edge, then
+       `--shadow-resting*`, `--shadow-raised-*` and `--shadow-floating-*`. Coloured
+       glows keep their own. Radii: `34 → 29` graph, `38 → 32` authored. Raw colours:
+       `3,763 → 3,567` graph, `3,815 → 3,618` authored.
 3. **Components,** one at a time, replacing every use before starting the next:
    status pill and count chip, button and icon button, card, panel header, list
    row.

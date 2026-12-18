@@ -23,7 +23,7 @@
   background: rgba(241, 245, 249, 0.85);
   border: none !important;
   border-radius: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--rim-bright), var(--shadow-resting-light);
   color: #334155;
   cursor: pointer;
   display: inline-flex;
@@ -48,18 +48,18 @@
 
 .dark .impact-card-map-btn {
   background: rgba(30, 41, 59, 0.75);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--rim-soft), var(--shadow-raised-deep);
   color: #e2e8f0;
 }
 
 .impact-card-map-btn:hover {
   background: rgba(226, 232, 240, 0.95);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 5px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--rim-bright), var(--shadow-raised-light);
 }
 
 .dark .impact-card-map-btn:hover {
   background: rgba(51, 65, 85, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--rim-soft), var(--shadow-raised-deep);
 }
 
 .impact-card-map-btn:active {
@@ -681,7 +681,7 @@
   background: #fef3c7;
   border: none;
   border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--rim-bright);
   color: #78350f;
   cursor: pointer;
   display: inline-flex;
@@ -699,7 +699,7 @@
 
 .dark .affected-commute-link {
   background: linear-gradient(180deg, #592e10 0%, #442109 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: var(--rim-soft);
   color: #ffffff;
 }
 
@@ -1251,7 +1251,7 @@
   justify-content: center;
   border-radius: 999px;
   background: rgba(100, 116, 139, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--rim-bright);
   padding-inline: 6px;
   color: #334155;
   font-size: 11px;
@@ -1264,20 +1264,20 @@
 
 .dark .line-impact-category-filters button strong {
   background: rgba(148, 163, 184, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   color: #cbd5e1;
 }
 
 .line-impact-category-filters button[aria-pressed="true"] strong {
   background: rgba(37, 99, 235, 0.2);
   color: rgb(29, 78, 216);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: var(--rim-strong);
 }
 
 .dark .line-impact-category-filters button[aria-pressed="true"] strong {
   background: rgba(59, 130, 246, 0.3);
   color: rgb(191, 219, 254);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: var(--rim-soft);
 }
 
 @media (min-width: 768px) {
@@ -1422,7 +1422,7 @@
   align-items: center;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.86);
   box-shadow: var(--mobile-card-shadow);
   padding: 0 8px;
@@ -1485,7 +1485,7 @@
   align-items: center;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.72);
   box-shadow: var(--mobile-card-shadow);
 }
@@ -1660,7 +1660,7 @@
   row-gap: 5px;
   border: 1px solid rgba(15, 23, 42, 0.12);
   border-left-width: 2px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgb(248, 250, 252);
   padding: 10px 10px;
   color: rgb(30, 41, 59);
@@ -1895,7 +1895,7 @@
   outline: none;
   border-radius: 6px;
   background: rgba(241, 245, 249, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--rim-bright), var(--shadow-resting-light);
   color: #334155;
   transition: background-color 150ms ease, box-shadow 150ms ease;
 }
@@ -1917,7 +1917,7 @@
 
 .dark .compact-impact-list-item__map-action {
   background: rgba(30, 41, 59, 0.75);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--rim-soft), var(--shadow-raised-deep);
   color: #e2e8f0;
 }
 
@@ -1927,12 +1927,12 @@
 
 .compact-impact-list-item:hover .compact-impact-list-item__map-action {
   background: rgba(226, 232, 240, 0.95);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 5px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--rim-bright), var(--shadow-raised-light);
 }
 
 .dark .compact-impact-list-item:hover .compact-impact-list-item__map-action {
   background: rgba(51, 65, 85, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--rim-soft), var(--shadow-raised-deep);
 }
 
 .high-contrast .compact-impact-list-item__map-action {
@@ -2101,7 +2101,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1.5px 7px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: rgba(15, 23, 42, 0.05);
   border: 1px solid rgba(15, 23, 42, 0.12);
   color: rgb(15, 23, 42);
@@ -2365,7 +2365,7 @@
   min-height: 34px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #e2e5e9;
   color: #475569;
   cursor: pointer;

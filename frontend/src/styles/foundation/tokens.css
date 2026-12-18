@@ -10,6 +10,11 @@
   --text-base: 17px;
   --text-lg: 19px;
   --text-xl: 21px;
+  --radius: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
 /* Wire Tailwind v4 colour utilities to theme-scoped custom properties (themes.css). */
@@ -58,6 +63,20 @@
   --logo-blue: var(--color-logo-blue, #81c9ff);
   --station-selection-accent: var(--color-logo-blue);
   --station-selection-accent-rgb: 129 201 255;
+  /* Neutral shadows (plan 21, H5b). A rim is the highlight along a surface's top edge: faint on dark
+     cards, soft and strong on coloured fills, bright on light cards. */
+  --rim-faint: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --rim-strong: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --rim-bright: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  /* Light on light surfaces, deep on dark ones. */
+  --shadow-resting-light: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-resting: 0 1px 3px rgba(0, 0, 0, 0.14);
+  --shadow-resting-deep: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-raised-light: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-raised-deep: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-floating-light: 0 4px 14px rgba(0, 0, 0, 0.14);
+  --shadow-floating-deep: 0 4px 14px rgba(0, 0, 0, 0.45);
   /* Keyboard focus ring for My Stations and My Commutes controls (sky 500, legible on both themes). */
   --focus-ring: #0ea5e9;
   /* Clear room on each side of a section seam (utilities/dividers.css), taken from My Commutes'

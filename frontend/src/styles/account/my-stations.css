@@ -96,7 +96,7 @@
 .my-stations-search {
   border-color: transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    var(--rim-bright),
     var(--mobile-card-shadow);
   height: 34px;
   min-height: 34px;
@@ -105,7 +105,7 @@
 .dark .my-stations-search {
   border-color: transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--rim-faint),
     var(--mobile-card-shadow);
 }
 
@@ -116,8 +116,8 @@
   border: 1px solid transparent;
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 1px 2px rgba(0, 0, 0, 0.12);
+    var(--rim-soft),
+    var(--shadow-resting);
   color: white;
   display: inline-flex;
   font-size: 12px;
@@ -545,7 +545,7 @@
 }
 
 .saved-station-board .saved-station-board-status .saved-commute-impact-total {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  box-shadow: var(--rim-soft);
   font-size: 11px;
   height: 20px;
   min-width: 20px;
@@ -1245,7 +1245,7 @@
 
 .saved-station-board-skeleton-bar {
   background: rgba(100, 116, 139, 0.16);
-  border-radius: 5px;
+  border-radius: 6px;
   flex: 0 1 auto;
   height: 12px;
 }
@@ -1327,7 +1327,7 @@
 .saved-station-board-count {
   align-items: center;
   background: rgba(100, 116, 139, 0.16);
-  border-radius: 10px;
+  border-radius: 12px;
   color: rgb(71, 85, 105);
   display: inline-flex;
   font-size: 11px;
@@ -1426,7 +1426,7 @@
    around the button. */
 .saved-station-board-star-button {
   align-items: center;
-  border-radius: 5px;
+  border-radius: 6px;
   color: rgb(148, 163, 184);
   cursor: pointer;
   display: inline-flex;
@@ -2040,9 +2040,9 @@
   align-items: center;
   background: rgb(241 245 249 / 0.85);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    var(--rim-bright),
     var(--mobile-card-shadow);
   display: grid;
   gap: 3px;
@@ -2056,7 +2056,7 @@
 .dark .account-network-filter {
   background: rgb(15 23 42 / 0.75);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--rim-faint),
     var(--mobile-card-shadow);
 }
 
@@ -2076,7 +2076,7 @@
 .dark .account-network-glider {
   background: rgb(30 41 59);
   border: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-resting-deep);
 }
 
 /* 3-option grid positions (All | TTC | GO & UP) */

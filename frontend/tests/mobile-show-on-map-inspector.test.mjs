@@ -101,11 +101,11 @@ describe("mobile Show on Map inspector", () => {
     );
     assert.match(
       globalCss,
-      /\.mobile-impact-inspector-action\.secondary\s*\{[^}]*box-shadow:[^}]*inset 0 1px 0 rgba\(255, 255, 255, 0\.85\)/s,
+      /\.mobile-impact-inspector-action\.secondary\s*\{[^}]*box-shadow:[^}]*var\(--rim-bright\)/s,
     );
     assert.match(
       globalCss,
-      /\.dark \.mobile-impact-inspector-action\.secondary\s*\{[^}]*background:\s*#161a23;[^}]*box-shadow:[^}]*inset 0 1px 0 rgba\(255, 255, 255, 0\.08\)/s,
+      /\.dark \.mobile-impact-inspector-action\.secondary\s*\{[^}]*background:\s*#161a23;[^}]*box-shadow:[^}]*var\(--rim-faint\)/s,
     );
     assert.match(
       globalCss,
