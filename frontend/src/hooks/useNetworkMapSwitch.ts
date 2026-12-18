@@ -129,6 +129,10 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
   // browser is idle (with no active gesture and a non-metered connection),
   // preload the Map View chunk, prewarm MapLibre's worker pool, and cache the
   // active network's first-party catalogs. Zero third-party OpenFreeMap traffic.
+  // On desktop it also warms the page's first WebGL2 context in a worker.
+  // Phones (mobile performance mode) leave that to a press, focus or hover on
+  // a way into the Map View: most phone visits never open it, and a GPU
+  // context on every page load costs a phone battery and memory for nothing.
   useEffect(() => {
     if (!initialMapReady || mapView !== "diagram") return;
     if (!connectionAllowsBulkDownload()) return;
@@ -145,7 +149,7 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
       if (document.visibilityState === "hidden") return;
       if (surface?.querySelector('[data-map-gesture-active="true"]')) return;
       warmed = true;
-      warmGeographicFirstPartyAssets(selectedNetwork);
+      warmGeographicFirstPartyAssets(selectedNetwork, { webgl: !mobilePerformanceMode });
     };
 
     const scheduleWarm = () => {
@@ -176,7 +180,7 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
       }
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [initialMapReady, mapView, selectedNetwork]);
+  }, [initialMapReady, mapView, mobilePerformanceMode, selectedNetwork]);
 
   const switchNetwork = (network: NetworkId, request: NetworkSwitchRequest) => {
     if (network === networkTransitionTargetRef.current) return;
