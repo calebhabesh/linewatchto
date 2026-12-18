@@ -202,7 +202,7 @@ describe("mobile rotated map mode", () => {
     assert.match(rotatedSelectionSource, /rotated-map-selection-card-with-action/);
     assert.match(rotatedSelectionSource, /rotated-map-selection-card-main/);
     assert.match(rotatedSelectionSource, /rotated-map-selection-action-column/);
-    assert.match(rotatedSelectionSource, /rotated-map-selection-card-close/);
+    assert.match(rotatedSelectionSource, /<PanelIconButton className="rotated-map-selection-card-close"/);
     assert.match(rotatedSelectionSource, /MoreDetailsIcon/);
     assert.match(rotatedSelectionSource, /PhoneRotateLandscapeIcon size=\{18\}/);
     assert.match(rotatedSelectionSource, /rotated-map-selection-portrait-cue/);
@@ -223,15 +223,15 @@ describe("mobile rotated map mode", () => {
     assert.match(globalCss, /\.rotated-map-selection-portrait-cue\s*\{[\s\S]*width: 28px;/);
     assert.match(
       globalCss,
-      /\.mobile-sheet-icon-button,\s*\.mobile-impact-inspector-icon-button,\s*\.rotated-map-selection-icon-button,\s*\.panel-header-btn\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*8px;/s,
+      /\n\.panel-icon-button\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*8px;/s,
     );
     assert.match(
       globalCss,
-      /\.dark \.mobile-sheet-icon-button,\s*\.dark \.mobile-impact-inspector-icon-button,\s*\.dark \.rotated-map-selection-icon-button,\s*\.dark \.panel-header-btn\s*\{[^}]*background:\s*#161a23;/s,
+      /\.dark \.panel-icon-button\s*\{[^}]*background:\s*#161a23;/s,
     );
     assert.doesNotMatch(
       globalCss,
-      /\.rotated-map-selection-icon-button\s*\{[^}]*border:\s*1px solid/s,
+      /\n\.panel-icon-button\s*\{[^}]*border:\s*1px solid/s,
     );
   });
 

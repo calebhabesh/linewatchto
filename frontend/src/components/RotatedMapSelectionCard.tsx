@@ -6,6 +6,7 @@ import type { DashboardData } from "../app/DataContext";
 import { useDashboardData } from "../app/DataContext";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import type { StationSummary } from "../app/station-data";
+import { PanelIconButton } from "./PanelIconButton";
 import { getSelectedImpactDetails } from "./MobileImpactInspector";
 import { STATION_LINE_DEFINITIONS } from "../app/station-data";
 import { REGIONAL_ROUTE_DEFINITIONS } from "../app/regional-data";
@@ -222,9 +223,9 @@ export function RotatedMapSelectionCard({
               <span className="rotated-map-selection-card-kicker">{toTitleCase("Selected Service Impact")}</span>
               <h2>{toTitleCase(details.title)}</h2>
             </div>
-            <button type="button" className="rotated-map-selection-icon-button rotated-map-selection-card-close" aria-label="Clear selected map item" onClick={onClearSelection}>
+            <PanelIconButton className="rotated-map-selection-card-close" label="Clear selected map item" onClick={onClearSelection}>
               <X size={17} aria-hidden="true" />
-            </button>
+            </PanelIconButton>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -267,9 +268,9 @@ export function RotatedMapSelectionCard({
               </span>
               <h2>{toTitleCase(station.name)}</h2>
             </div>
-            <button type="button" className="rotated-map-selection-icon-button rotated-map-selection-card-close" aria-label="Clear selected map item" onClick={onClearSelection}>
+            <PanelIconButton className="rotated-map-selection-card-close" label="Clear selected map item" onClick={onClearSelection}>
               <X size={17} aria-hidden="true" />
-            </button>
+            </PanelIconButton>
           </div>
 
           <div className="rotated-map-selection-card-meta flex-wrap gap-2">

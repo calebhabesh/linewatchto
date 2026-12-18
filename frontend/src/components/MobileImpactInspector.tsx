@@ -1,13 +1,14 @@
 "use client";
 
 import { serviceEffectLabel } from "../app/alert-categories";
+import { PanelIconButton } from "./PanelIconButton";
 import { NightlyBadge, PlannedEffectBadge } from "./PlannedEffectBadge";
 import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
 import { PlannedAdvisorySchedule } from "./PlannedAdvisorySchedule";
 import { plannedAdvisorySchedule, type PlannedScheduleView } from "../app/planned-advisory-schedule";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Bus, ChevronDown, ChevronUp, Construction, ExternalLink, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bus, ChevronDown, ChevronUp, Construction, ExternalLink, X } from "lucide-react";
 import type { DashboardData } from "../app/DataContext";
 import { impactDirectionLabel } from "../app/entire-line";
 import { useDashboardData } from "../app/DataContext";
@@ -16,10 +17,9 @@ import type { AccountCommutePathPreview } from "../app/commute-data";
 import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { PlannedAdvisoryStatus } from "./PlannedAdvisoryStatus";
-import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { relatedPlannedClosureId } from "../app/related-planned-closure";
 import { AffectedCommuteLinks } from "./AffectedCommutes";
-import { CardSource, ImpactRouteHeader, LineBadge, MetadataGrid, RelatedPlannedClosureButton, CommutePathPreviewCardBanner, formatClosureScheduleValue, plannedAdvisoryWindowRows, replacementServiceRows } from "./ImpactCardFields";
+import { ActiveNowButton, CardSource, ImpactRouteHeader, LineBadge, MetadataGrid, RelatedPlannedClosureButton, CommutePathPreviewCardBanner, formatClosureScheduleValue, plannedAdvisoryWindowRows, replacementServiceRows } from "./ImpactCardFields";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
 import { DirectionalZoneCount } from "./DirectionalZoneCount";
 import { reducedSpeedZoneResolutionEntries } from "../app/reduced-speed-zone-resolution";
@@ -340,16 +340,7 @@ export function getSelectedImpactDetails(
       },
     ],
     statusAction: currentImpact && onSelectImpact ? (
-          <button
-            type="button"
-            className={`planned-closure-status-button ${currentKind === "delay" ? "is-delay" : ""}`}
-            onClick={() => onSelectImpact({ kind: currentKind, id: currentImpact.id })}
-            aria-label="View current impact"
-          >
-            <ImpactTypeIcon kind={currentKind} size={13} />
-            <span>Active Now</span>
-            <ArrowRight size={13} aria-hidden="true" />
-          </button>
+          <ActiveNowButton kind={currentKind} onClick={() => onSelectImpact({ kind: currentKind, id: currentImpact.id })} />
         ) : (
           <span className="planned-closure-status-inactive">
             <PlannedAdvisoryStatus closure={closure} />
@@ -466,13 +457,13 @@ export function MobileImpactInspector({
         </div>
         <div className="mobile-impact-inspector-header-actions" role="group" aria-label="Impact navigation">
           {onBack ? (
-            <button type="button" onClick={onBack} className="mobile-impact-inspector-icon-button" aria-label={backLabel}>
+            <PanelIconButton onClick={onBack} label={backLabel}>
               <ArrowLeft size={20} aria-hidden="true" />
-            </button>
+            </PanelIconButton>
           ) : null}
-          <button type="button" onClick={requestClose} className="mobile-impact-inspector-icon-button" aria-label="Close Details">
+          <PanelIconButton onClick={requestClose} label="Close Details">
             <X size={20} aria-hidden="true" />
-          </button>
+          </PanelIconButton>
         </div>
       </div>
 

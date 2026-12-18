@@ -11,6 +11,7 @@ import type { IncidentRiderDetails } from "../app/linewatch-data";
 import { formatStationSpanText, joinSections, parseStationSections, stationSpanAccessibleText } from "../app/station-span";
 import { StationSectionJoiner, StationSpanConnector } from "./IncidentStationSpan";
 import { ImpactTimestamp } from "./ImpactTimestamp";
+import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { CommutePreviewChipText } from "./CommuteRouteLabel";
@@ -141,18 +142,41 @@ export function RelatedPlannedClosureButton({
   onSelectImpact: (selection: ImpactSelection) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="related-planned-closure-button"
+    <ImpactLinkButton
+      tone="planned"
+      label="View related planned advisory details"
       onClick={() => {
         const selection = { kind: "planned-closure", id: closureId } as const;
         skipNextImpactCardGlow(selection);
         onSelectImpact(selection);
       }}
-      aria-label="View related planned advisory details"
     >
       <PlannedClosureIcon size={13} aria-hidden="true" />
       <span>From Planned Advisory</span>
+    </ImpactLinkButton>
+  );
+}
+
+/** On a planned advisory: opens the suspension or delay it has in effect. */
+export function ActiveNowButton({ kind, onClick }: { kind: "suspension" | "delay"; onClick: () => void }) {
+  return (
+    <ImpactLinkButton tone={kind} label="View current impact" onClick={onClick}>
+      <ImpactTypeIcon kind={kind} size={13} />
+      <span>Active Now</span>
+    </ImpactLinkButton>
+  );
+}
+
+/** A filled button between a planned advisory's card and its current impact's (alerts.css). */
+function ImpactLinkButton({ tone, label, onClick, children }: {
+  tone: "planned" | "suspension" | "delay";
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="impact-link-button" data-tone={tone} onClick={onClick} aria-label={label}>
+      {children}
       <ArrowRight size={13} aria-hidden="true" />
     </button>
   );

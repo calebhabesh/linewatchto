@@ -8,10 +8,8 @@
   box-shadow: var(--shadow);
 }
 
-.mobile-sheet-icon-button,
-.mobile-impact-inspector-icon-button,
-.rotated-map-selection-icon-button,
-.panel-header-btn {
+/* Close, back and refresh in panel, sheet and map card headers (PanelIconButton). */
+.panel-icon-button {
   align-items: center;
   border: none;
   border-radius: 8px;
@@ -32,10 +30,7 @@
   width: 44px;
 }
 
-.dark .mobile-sheet-icon-button,
-.dark .mobile-impact-inspector-icon-button,
-.dark .rotated-map-selection-icon-button,
-.dark .panel-header-btn {
+.dark .panel-icon-button {
   background: #161a23;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
@@ -43,43 +38,25 @@
   color: rgb(226, 232, 240);
 }
 
-.mobile-sheet-icon-button:hover,
-.mobile-impact-inspector-icon-button:hover,
-.rotated-map-selection-icon-button:hover,
-.panel-header-btn:hover {
+.panel-icon-button:hover {
   background: rgba(239, 246, 255, 0.95);
 }
 
-.dark .mobile-sheet-icon-button:hover,
-.dark .mobile-impact-inspector-icon-button:hover,
-.dark .rotated-map-selection-icon-button:hover,
-.dark .panel-header-btn:hover {
+.dark .panel-icon-button:hover {
   background: rgba(30, 58, 138, 0.35);
 }
 
-.mobile-sheet-icon-button:focus-visible,
-.mobile-impact-inspector-icon-button:focus-visible,
-.rotated-map-selection-icon-button:focus-visible,
-.panel-header-btn:focus-visible {
+.panel-icon-button:focus-visible {
   outline: 2px solid var(--color-logo-blue, #81c9ff);
   outline-offset: 2px;
 }
 
-.mobile-sheet-icon-button:active,
-.mobile-impact-inspector-icon-button:active,
-.rotated-map-selection-icon-button:active,
-.panel-header-btn:active {
+.panel-icon-button:active {
   transform: scale(0.96);
 }
 
-.high-contrast .mobile-sheet-icon-button,
-.high-contrast .mobile-impact-inspector-icon-button,
-.high-contrast .rotated-map-selection-icon-button,
-.high-contrast .panel-header-btn,
-.linewatch-shell.high-contrast .mobile-sheet-icon-button,
-.linewatch-shell.high-contrast .mobile-impact-inspector-icon-button,
-.linewatch-shell.high-contrast .rotated-map-selection-icon-button,
-.linewatch-shell.high-contrast .panel-header-btn {
+.high-contrast .panel-icon-button,
+.linewatch-shell.high-contrast .panel-icon-button {
   background: #000000;
   border: 1px solid #ffffff;
   box-shadow: none;
@@ -206,7 +183,6 @@
 .panel-header-metadata .accessibility-count-badge,
 .panel-header-metadata .surface-notices-count-badge,
 .panel-header-metadata .line-impact-total-badge,
-.panel-header-metadata .my-stations-count,
 .panel-header-metadata .status-pill,
 .panel-header-metadata .panel-header-badge,
 .panel-header-metadata .surface-notices-source-tag,
@@ -223,28 +199,6 @@
   max-width: none;
   padding: 0 10px;
   white-space: nowrap;
-}
-
-.panel-header-actions .my-stations-count {
-  align-items: center;
-  border: none;
-  border-radius: 9999px;
-  box-sizing: border-box;
-  display: inline-flex;
-  font-size: 14px;
-  font-weight: 800;
-  height: 28px;
-  justify-content: center;
-  line-height: 1;
-  min-width: 28px;
-  padding: 0 6px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.panel-header-actions .my-stations-count[data-single-digit="true"] {
-  padding: 0;
-  width: 28px;
 }
 
 .panel-header-metadata .surface-notices-source-tag,

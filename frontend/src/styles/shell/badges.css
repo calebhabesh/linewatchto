@@ -5,7 +5,7 @@
    - Mobile line status impact buttons
    - Mobile system status action buttons
    - Mobile status count circles & positive/zero states
-   - Desktop menu count badges & jewel pills
+   - Count pills
    - Hover, active, dark mode, and high-contrast styling
    ============================================================ */
 
@@ -131,21 +131,6 @@
 
 .icon-count-chip[data-size="regular"][data-single-digit="true"] .overlapping-count-badge__svg {
   margin-left: -1px;
-}
-
-.desktop-menu-count-badge {
-  --overlapping-count-font-size: 11px;
-  height: 28px;
-  min-width: 28px;
-  font-size: 14px;
-  font-weight: 800;
-  flex-shrink: 0;
-}
-
-.desktop-menu-count-badge[data-single-digit="true"] {
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  width: 28px;
 }
 
 /* ------------------------------------------------------------
@@ -640,115 +625,96 @@ img.transit-line-badge {
 }
 
 /* ------------------------------------------------------------
-   5. Desktop Menu Count Badges & Jewel Pills
+   5. Count Pills
    ------------------------------------------------------------ */
-/* Contemporary jewel pill styling for desktop menu count badges */
-.desktop-menu-count-badge {
+/* The count beside a section heading, panel title or menu row (CountPill). */
+.count-pill {
+  align-items: center;
+  border-radius: 999px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-shrink: 0;
   font-feature-settings: "tnum";
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  height: 28px;
+  justify-content: center;
   letter-spacing: -0.01em;
+  min-width: 28px;
 }
 
-.desktop-menu-count-badge.desktop-menu-count-slate {
+.count-pill[data-tone="neutral"] {
   background: rgba(100, 116, 139, 0.14);
   color: #334155;
 }
-.desktop-menu-count-badge.desktop-menu-count-alerts {
-  background: rgba(239, 68, 68, 0.14);
-  color: #b91c1c;
-}
-.desktop-menu-count-badge.desktop-menu-count-delays {
-  background: rgba(234, 179, 8, 0.18);
-  color: #854d0e;
-}
-.desktop-menu-count-badge.desktop-menu-count-rsz {
+
+.count-pill[data-tone="impact"] {
   background: rgba(245, 158, 11, 0.18);
   color: var(--impact-rsz-ink);
 }
-.desktop-menu-count-badge.desktop-menu-count-closures {
+
+.count-pill[data-tone="notice"] {
   background: rgba(59, 130, 246, 0.14);
   color: #1d4ed8;
 }
-.desktop-menu-count-badge.desktop-menu-count-trip-changes {
-  background: rgba(245, 158, 11, 0.18);
-  color: var(--trip-change-ink);
-}
-.desktop-menu-count-badge.desktop-menu-count-accessibility {
+
+.count-pill[data-tone="access"] {
   background: rgba(168, 85, 247, 0.14);
   color: #7e22ce;
 }
-.desktop-menu-count-badge.desktop-menu-count-surface {
+
+.count-pill[data-tone="delay"] {
+  background: rgba(234, 179, 8, 0.18);
+  color: #854d0e;
+}
+
+.count-pill[data-tone="clear"] {
   background: rgba(16, 185, 129, 0.14);
   color: #047857;
 }
-.desktop-menu-count-badge.desktop-menu-count-announcements,
-.desktop-menu-count-badge.desktop-menu-count-stations {
-  background: rgba(14, 165, 233, 0.14);
-  color: #0369a1;
-}
-.desktop-menu-count-badge.desktop-menu-count-commutes-clear,
-.desktop-menu-count-badge.desktop-menu-count-stations-clear {
-  background: rgba(16, 185, 129, 0.14);
-  color: #047857;
-}
-.desktop-menu-count-badge.desktop-menu-count-commutes-affected,
-.desktop-menu-count-badge.desktop-menu-count-stations-affected {
+
+.count-pill[data-tone="affected"] {
   background: rgba(245, 158, 11, 0.18);
   color: var(--trip-change-ink);
 }
 
-.dark .desktop-menu-count-badge.desktop-menu-count-slate {
+.dark .count-pill[data-tone="neutral"] {
   background: rgba(148, 163, 184, 0.20);
   color: #cbd5e1;
 }
 
-.dark .desktop-menu-count-badge.desktop-menu-count-alerts {
-  background: rgba(239, 68, 68, 0.28);
-  color: #fca5a5;
-}
-.dark .desktop-menu-count-badge.desktop-menu-count-delays {
-  background: rgba(234, 179, 8, 0.28);
-  color: #fef08a;
-}
-.dark .desktop-menu-count-badge.desktop-menu-count-rsz {
+.dark .count-pill[data-tone="impact"] {
   background: rgba(245, 158, 11, 0.28);
   color: var(--impact-rsz);
 }
-.dark .desktop-menu-count-badge.desktop-menu-count-closures {
+
+.dark .count-pill[data-tone="notice"] {
   background: rgba(59, 130, 246, 0.28);
   color: #bfdbfe;
 }
-.dark .desktop-menu-count-badge.desktop-menu-count-trip-changes {
-  background: rgba(245, 158, 11, 0.28);
-  color: var(--trip-change);
-}
-.dark .desktop-menu-count-badge.desktop-menu-count-accessibility {
+
+.dark .count-pill[data-tone="access"] {
   background: rgba(168, 85, 247, 0.28);
   color: #e9d5ff;
 }
-.dark .desktop-menu-count-badge.desktop-menu-count-surface {
-  background: rgba(16, 185, 129, 0.28);
-  color: #a7f3d0;
+
+.dark .count-pill[data-tone="delay"] {
+  background: rgba(234, 179, 8, 0.28);
+  color: #fef08a;
 }
-.dark .desktop-menu-count-badge.desktop-menu-count-announcements,
-.dark .desktop-menu-count-badge.desktop-menu-count-stations {
-  background: rgba(14, 165, 233, 0.28);
-  color: #7dd3fc;
-}
-.dark .desktop-menu-count-badge.desktop-menu-count-commutes-clear,
-.dark .desktop-menu-count-badge.desktop-menu-count-stations-clear {
+
+.dark .count-pill[data-tone="clear"] {
   background: rgba(16, 185, 129, 0.28);
   color: #6ee7b7;
 }
-.dark .desktop-menu-count-badge.desktop-menu-count-commutes-affected,
-.dark .desktop-menu-count-badge.desktop-menu-count-stations-affected {
+
+.dark .count-pill[data-tone="affected"] {
   background: rgba(245, 158, 11, 0.28);
   color: var(--trip-change);
 }
 
-.high-contrast .desktop-menu-count-badge,
-.linewatch-shell.high-contrast .desktop-menu-count-badge,
+.high-contrast .count-pill,
 .high-contrast .panel-header-metadata .alert-count-badge,
 .high-contrast .panel-header-metadata .delay-count-badge,
 .high-contrast .panel-header-metadata .rsz-count-badge,
@@ -756,9 +722,7 @@ img.transit-line-badge {
 .high-contrast .panel-header-metadata .accessibility-count-badge,
 .high-contrast .panel-header-metadata .surface-notices-count-badge,
 .high-contrast .saved-commute-impact-total,
-.linewatch-shell.high-contrast .saved-commute-impact-total,
-.high-contrast .my-stations-count,
-.linewatch-shell.high-contrast .my-stations-count {
+.linewatch-shell.high-contrast .saved-commute-impact-total {
   box-shadow: none !important;
   border: 1px solid #ffffff !important;
 }

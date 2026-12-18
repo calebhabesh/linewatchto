@@ -77,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(schedule).toContainText(/Nights\s*Sep\s28.*Oct\s1/);
       await expect(schedule).toContainText(/Each Night\s*11\sPM.*2\sAM the next morning/);
       await expect(planned.locator(".impact-overlap-refs")).toHaveCount(0);
-      await expect(planned.getByRole("button", { name: "View current impact" })).toHaveClass(/is-delay/);
+      await expect(planned.getByRole("button", { name: "View current impact" })).toHaveAttribute("data-tone", "delay");
       await expect(planned.getByRole("button", { name: "View current impact" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `/tmp/linewatch-limited-planned-${theme}-${mapView}-${isMobile ? "mobile" : "desktop"}.png` });

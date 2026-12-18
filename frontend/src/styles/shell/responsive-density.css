@@ -598,16 +598,6 @@
     width: 6px;
   }
 
-  .mobile-sheet-icon-button,
-  .mobile-impact-inspector-icon-button,
-  .panel-header-btn {
-    border-radius: 8px;
-    height: 44px;
-    min-height: 44px;
-    min-width: 44px;
-    width: 44px;
-  }
-
   .station-header-line-badge {
     --transit-line-badge-size: 28px;
     width: 28px;
