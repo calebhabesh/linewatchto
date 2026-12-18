@@ -7,8 +7,10 @@ import type { MapViewPreference } from "../app/visual-preferences";
  * on top, so the edge is a mask on it in both directions, above a still System
  * Map; neither map moves, scales or dims.
  *
- * The edge is a registered custom property, so it can animate: without
- * `CSS.registerProperty` the switch fades instead (MAP_VIEW_CROSSFADE).
+ * The edge is a registered custom property, so it can animate: motion.css
+ * declares it (`@property`), since registering it from script at the first
+ * sweep restyled the whole page mid-switch. A browser without `@property`
+ * fades instead (MAP_VIEW_CROSSFADE).
  */
 export const MAP_VIEW_SWEEP_EDGE = "--map-view-sweep-edge";
 
@@ -18,18 +20,8 @@ export const MAP_VIEW_SWEEP = {
   timing: { duration: 380, easing: "cubic-bezier(0.35, 0, 0.35, 1)" } satisfies KeyframeAnimationOptions,
 };
 
-let edgeRegistered = false;
 export function canSweepMapView(): boolean {
-  if (edgeRegistered) return true;
-  if (typeof CSS === "undefined" || typeof CSS.registerProperty !== "function") return false;
-  try {
-    CSS.registerProperty({ name: MAP_VIEW_SWEEP_EDGE, syntax: "<length>", inherits: false, initialValue: "0px" });
-  } catch (error) {
-    // Already registered (a hot reload of this module).
-    if (!(error instanceof DOMException && error.name === "InvalidModificationError")) return false;
-  }
-  edgeRegistered = true;
-  return true;
+  return typeof window !== "undefined" && "CSSPropertyRule" in window;
 }
 
 /**

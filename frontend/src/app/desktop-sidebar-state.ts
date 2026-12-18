@@ -275,8 +275,6 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
   const container = rail.offsetParent instanceof HTMLElement ? rail.offsetParent : rail.parentElement;
   if (!container) return () => {};
   const shell = rail.closest<HTMLElement>(".linewatch-shell");
-  // The map workspace learns the toolbar's centre, so the preview chip lines up under it.
-  const workspace = rail.closest<HTMLElement>(".desktop-map-workspace");
   let frame: number | null = null;
   // The last placement written, the container width it was made for, and the move in flight.
   let placed: DesktopControlRailPlacement | null = null;
@@ -300,7 +298,6 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
       placed = null;
       const cluster = shell?.querySelector<HTMLElement>(".map-utility-cluster");
       if (cluster) delete cluster.dataset.compact;
-      workspace?.style.removeProperty("--desktop-rail-center");
       return;
     }
     // Where the toolbar is drawn now, part-way through a move or not.
@@ -379,10 +376,6 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     rail.style.setProperty("--desktop-rail-left", `${placement.left}px`);
     rail.style.setProperty("--desktop-rail-top", `${placement.top}px`);
     rail.style.setProperty("--desktop-rail-translate", "0 0");
-    if (workspace) {
-      const center = containerRect.left + placement.left + rail.offsetWidth / 2 - workspace.getBoundingClientRect().left;
-      workspace.style.setProperty("--desktop-rail-center", `${Math.round(center)}px`);
-    }
     // A new place glides there from where the toolbar is drawn, with a transform animation the
     // compositor runs, so a busy main thread (the sidebar rendering, a map loading) can't drop
     // its frames. It starts once per change: an unchanged placement leaves a move in flight
@@ -438,7 +431,6 @@ export function observeDesktopControlRail(rail: HTMLElement | null): () => void 
     classObserver.disconnect();
     switchObserver.disconnect();
     window.removeEventListener("resize", schedule);
-    workspace?.style.removeProperty("--desktop-rail-center");
   };
 }
 

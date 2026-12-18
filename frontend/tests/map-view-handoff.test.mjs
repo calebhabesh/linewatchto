@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
 import {
   holdMapViewSwitch,
@@ -111,8 +112,11 @@ describe("map view sweep", () => {
     assert.deepEqual(at(250).map(stop => stop.offset), stops.map(stop => stop.offset + 250));
   });
 
-  it("is not offered where a registered property cannot be", () => {
+  it("is not offered where its edge cannot animate", () => {
     assert.equal(canSweepMapView(), false);
+    // Declared in the stylesheet, not registered from script: that restyled the page at the first sweep.
+    const motion = readFileSync(new URL("../src/styles/utilities/motion.css", import.meta.url), "utf8");
+    assert.match(motion, /@property --map-view-sweep-edge \{\s*syntax: "<length>";\s*inherits: false;/);
   });
 });
 

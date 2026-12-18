@@ -735,7 +735,9 @@ export function SurfaceNoticesPanel({
                   <small>{groups.length}</small>
                 </h3>
               ) : null}
-              {groups.map((group) => (
+              {groups.map((group) => {
+                const regionalMapAction = regional ? renderMapAction(group.notices[0]) : null;
+                return (
                 <section
                   key={group.key}
                   ref={group.notices.some(notice => notice.id === initialNoticeId) ? selectedNoticeRef : undefined}
@@ -745,7 +747,7 @@ export function SurfaceNoticesPanel({
                   {regional ? (
                     // As in Alert History: View sits beside the station and lines, top-aligned with
                     // them, under the category badge (each GO/UP card holds one notice).
-                    <div className="regional-notice-heading px-3.5 pt-3 pb-2">
+                    <div className={`regional-notice-heading px-3.5 pt-3 pb-2${regionalMapAction ? "" : " regional-notice-heading--no-view"}`}>
                       {/* First, so it can float beside the rows that follow when the card has no View. */}
                       {renderCategoryBadge(group.category, "regional-notice-category")}
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -761,7 +763,7 @@ export function SurfaceNoticesPanel({
                           {group.routeIds.length ? renderRegionalRoutes(group.routeIds, Boolean(group.notices[0].scheduleAnnouncement)) : null}
                         </div>
                       ) : null}
-                      {renderMapAction(group.notices[0])}
+                      {regionalMapAction}
                       <p className="regional-notice-title text-sm font-bold leading-snug text-slate-900 dark:text-white">
                         {group.notices[0].title}
                       </p>
@@ -837,7 +839,8 @@ export function SurfaceNoticesPanel({
                     })}
                   </div>
                 </section>
-              ))}
+                );
+              })}
               </React.Fragment>
               ))}
             </div>

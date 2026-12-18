@@ -293,32 +293,34 @@
 }
 
 /* No View (a train notice has nothing to frame): the station, lines and title take the card's width.
-   The badge floats, so a row level with it wraps before it and the rows below run full width. */
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) {
+   The badge floats, so a row level with it wraps before it and the rows below run full width.
+   The card says so with a class: `:not(:has(> …))` ahead of a `> *` restyled the whole page
+   on every element the app added anywhere (style-invalidation-guardrails.test.mjs). */
+.regional-notice-heading.regional-notice-heading--no-view {
   display: flow-root;
 }
 
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-category {
+.regional-notice-heading.regional-notice-heading--no-view > .regional-notice-category {
   float: right;
   margin: 0 0 8px 8px;
 }
 
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > :is(.regional-notice-where, .regional-notice-title) {
+.regional-notice-heading.regional-notice-heading--no-view > :is(.regional-notice-where, .regional-notice-title) {
   margin-top: 4px;
 }
 
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where {
+.regional-notice-heading.regional-notice-heading--no-view > .regional-notice-where {
   display: block;
 }
 
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where ~ .regional-notice-title,
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) > .regional-notice-where > * + * {
+.regional-notice-heading.regional-notice-heading--no-view > .regional-notice-where ~ .regional-notice-title,
+.regional-notice-heading.regional-notice-heading--no-view > .regional-notice-where > * + * {
   margin-top: 8px;
 }
 
 /* A flex row cannot wrap around a float, so the lines are inline here, at the same 4px / 20px gaps.
    Each line's dot sits in its left margin; the clip hides the dot of a line that starts a row. */
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) .regional-notice-routes {
+.regional-notice-heading.regional-notice-heading--no-view .regional-notice-routes {
   display: block;
   margin-bottom: -4px;
   margin-left: -20px;
@@ -327,7 +329,7 @@
   line-height: 0;
 }
 
-.regional-notice-heading:not(:has(> .surface-notice-map-action)) .regional-notice-routes > * {
+.regional-notice-heading.regional-notice-heading--no-view .regional-notice-routes > * {
   display: inline-flex;
   max-width: calc(100% - 20px);
   margin-bottom: 4px;

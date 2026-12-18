@@ -20,6 +20,13 @@
   animation-play-state: paused !important;
 }
 
+/* How far a view switch's edge has swept over the maps (map-view-sweep.ts). */
+@property --map-view-sweep-edge {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A System Map ⇄ Map View switch (NetworkMap): the new view is prepared out of
    sight while the old one stays, then a soft edge sweeps over the two. The Map
    View is the one masked, above the System Map, whose own chrome is kept below it meanwhile. */
