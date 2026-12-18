@@ -18,6 +18,16 @@ export const OPENFREEMAP_STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
 } as const;
 
+/**
+ * Each basemap style's own background layer colour (read from the styles,
+ * December 2026): the Map View's ground, which a switch into it tints the
+ * System Map towards (NetworkMap's veil).
+ */
+export const OPENFREEMAP_GROUND = {
+  light: "rgb(242, 243, 240)",
+  dark: "rgb(12, 12, 12)",
+} as const;
+
 export const GEOGRAPHIC_LOAD_TIMEOUT_MS = 12000;
 
 const TTC_CATALOG_URL = "/assets/linewatch/geographic/ttc-catalog.json";

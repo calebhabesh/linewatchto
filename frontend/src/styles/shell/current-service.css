@@ -2130,6 +2130,11 @@
   .linewatch-shell :is(.mobile-legend-pill, .mobile-train-toggle, .mobile-map-view-toggle, .mobile-map-recenter-btn, .mobile-map-zoom-capsule, .site-guide-trigger:not(.mobile-app-chip-guide), .rotate-map-btn) {
     background-image: none;
   }
+  /* A System Map ⇄ Map View switch under way (map-view-handoff.ts): tinted, as the desktop toggle's hover. */
+  .linewatch-shell .mobile-map-view-toggle[data-switching="true"] {
+    background-image: linear-gradient(var(--map-view-toggle-active-bg), var(--map-view-toggle-active-bg));
+    color: var(--map-view-toggle-active-text);
+  }
   .high-contrast :is(.mobile-legend-pill, .site-guide-trigger:not(.mobile-app-chip-guide), .mobile-train-toggle, .mobile-map-view-toggle, .mobile-map-recenter-btn, .mobile-map-zoom-capsule, .network-selector--compact-vertical, .rotate-map-btn),
   .linewatch-shell.high-contrast :is(.mobile-legend-pill, .site-guide-trigger:not(.mobile-app-chip-guide), .mobile-train-toggle, .mobile-map-view-toggle, .mobile-map-recenter-btn, .mobile-map-zoom-capsule, .network-selector--compact-vertical, .rotate-map-btn) {
     border: 1px solid #ffffff;

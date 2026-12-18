@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithRef, type ReactNode, type SyntheticEvent } from "react";
 import { observeDesktopControlRail } from "../app/desktop-sidebar-state";
+import { inertAllBut } from "../app/map-view-handoff";
 import type { NetworkId } from "../app/regional-data";
 import { NetworkSwitchContext } from "./NetworkSelector";
 
@@ -71,11 +72,18 @@ export function SharedMapControlRailProvider({ network, railState = "shown", chi
     observedRailRef.current?.stop();
     observedRailRef.current = null;
   }, []);
+  // Held, the toolbar is out of use but for its view toggle, which keeps the
+  // rider's focus and shows the switch under way.
+  const held = railState === "held";
+  useLayoutEffect(() => {
+    const anchor = held ? anchorRef.current : null;
+    return anchor ? inertAllBut(anchor, anchor.querySelector(".map-view-toggle-btn")) : undefined;
+  }, [held]);
   return (
     <RailContext.Provider value={context}>
       {children}
       <span ref={anchorRef} style={{ display: "contents", visibility: railState === "hidden" ? "hidden" : undefined }}
-        inert={railState !== "shown"} onClickCapture={holdCameraControl} onChangeCapture={holdCameraControl}>{activeRail}</span>
+        inert={railState === "hidden"} onClickCapture={holdCameraControl} onChangeCapture={holdCameraControl}>{activeRail}</span>
     </RailContext.Provider>
   );
 }

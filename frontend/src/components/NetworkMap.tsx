@@ -2,7 +2,8 @@ import type { SurfaceMapSelection } from "../app/surface-map-selection";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataProvider, type DashboardData } from "../app/DataContext";
 import { mapViewFocusKey } from "../app/map-view-focus";
-import { holdMapViewSwitch, MAP_VIEW_CROSSFADE } from "../app/map-view-handoff";
+import { holdMapViewSwitch, inertAllBut, MAP_VIEW_CROSSFADE, MAP_VIEW_SWITCH_VEIL } from "../app/map-view-handoff";
+import { OPENFREEMAP_GROUND } from "../app/geographic-config";
 import { isRepeatMapSelection } from "../app/map-repeat-selection";
 import type { GeographicNetworkMapProps } from "./GeographicNetworkMap";
 import type { MapFadeController } from "../app/map-surface-transition";
@@ -59,7 +60,13 @@ const FrozenWhileHidden = memo(
  * place, and it goes on pulsing without another fast flash. One made with the
  * switch, or during it, is flown to and flashes as usual.
  */
-type MapViewHandoff = { from: MapViewPreference; to: MapViewPreference; revealed: boolean };
+type MapViewHandoff = {
+  from: MapViewPreference;
+  to: MapViewPreference;
+  revealed: boolean;
+  /** The new view was parked from an earlier visit, so it shows within a few frames. */
+  parked: boolean;
+};
 
 /** The longest the old view waits for the new one to draw before the switch shows it anyway. */
 const MAP_VIEW_HANDOFF_MAX_HOLD_MS = 2500;
@@ -157,7 +164,10 @@ export function NetworkMap({
     const switched = shown.view !== view;
     setShown({ view, focusKey, inherited: switched && drawn && focusKey !== null && shown.focusKey === focusKey });
     // Asked back to the view still on screen: the one being prepared is dropped.
-    if (switched) setHandoff(!drawn || handoff?.from === view ? null : { from: shown.view, to: view, revealed: false });
+    if (switched) {
+      const parked = view === "geographic" && geographicStatus === "ready";
+      setHandoff(!drawn || handoff?.from === view ? null : { from: shown.view, to: view, revealed: false, parked });
+    }
   }
   const inheritsSelection = shown.inherited && shown.view === view && shown.focusKey === focusKey;
   const handleMapReady = useCallback(() => {
@@ -180,7 +190,15 @@ export function NetworkMap({
   const holdingFor = handoff && !handoff.revealed ? handoff.to : null;
   // Chrome that changes with the view waits too, and changes as the maps crossfade.
   const holding = holdingFor !== null;
-  useLayoutEffect(() => (holding ? holdMapViewSwitch() : undefined), [holding]);
+  const holdingParked = Boolean(handoff?.parked);
+  useLayoutEffect(() => (holding ? holdMapViewSwitch({ parked: holdingParked }) : undefined), [holding, holdingParked]);
+  // A Map View held on screen is out of use, all but its view toggle, which
+  // keeps the rider's focus and shows the switch (an inert ancestor would blur it).
+  const geographicHeld = handoff?.from === "geographic" && !handoff.revealed;
+  useLayoutEffect(() => {
+    const layer = geographicHeld ? geographicLayerRef.current : null;
+    return layer ? inertAllBut(layer, layer.querySelector(".desktop-map-control-rail .map-view-toggle-btn")) : undefined;
+  }, [geographicHeld]);
   useEffect(() => {
     if (!holdingFor) return;
     const cap = window.setTimeout(revealIncomingView, MAP_VIEW_HANDOFF_MAX_HOLD_MS);
@@ -200,12 +218,39 @@ export function NetworkMap({
     };
   }, [holdingFor, network, revealIncomingView]);
 
+  // From the start of a switch to a view that is not parked, a veil in the new
+  // view's ground colour fades part of the way in over the old one: over the
+  // System Map going to the Map View (under the Map View, which fades in over
+  // it), over the Map View's map but under its toolbar going back (fading out
+  // with it). The veil's opacity is all that animates; with reduced motion
+  // there is no veil, and a parked view shows within frames, in one motion.
+  const veil = handoff && !handoff.parked && !reducedMotion ? handoff.to : null;
+  const veilRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const element = veilRef.current;
+    if (!veil || !element || typeof element.animate !== "function"
+      || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = element.animate(
+      [{ opacity: 0 }, { opacity: MAP_VIEW_SWITCH_VEIL.opacity }],
+      { ...MAP_VIEW_SWITCH_VEIL.timing, fill: "forwards" },
+    );
+    return () => animation.cancel();
+  }, [veil]);
+
   // Then the two crossfade and the old one unmounts. The Map View is the opaque
   // one, so it always does the fading, in or out, above a still System Map. Its
   // toolbar is left out: the two toolbars share a place and swap at once.
   const fading = handoff?.revealed ? handoff : null;
   useLayoutEffect(() => {
     if (!fading) return;
+    // The toolbars swap now: a rider who switched from the keyboard keeps focus on the toggle.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.matches(".desktop-map-control-rail .map-view-toggle-btn")) {
+      const geographicLayer = geographicLayerRef.current;
+      const incoming = [...document.querySelectorAll<HTMLElement>(".desktop-map-control-rail .map-view-toggle-btn")]
+        .find(toggle => toggle !== focused && (fading.to === "geographic") === Boolean(geographicLayer?.contains(toggle)));
+      incoming?.focus({ preventScroll: true });
+    }
     const finish = () => setHandoff(current => current === fading ? null : current);
     // With reduced motion the views swap without a fade, but not in the frame the
     // held chrome is released: the System Map reframes for the toolbar's place on
@@ -218,6 +263,12 @@ export function NetworkMap({
     const frames = fading.to === "geographic" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
     const faded = geographicLayerRef.current?.querySelectorAll(".geographic-network-map > :not(.map-control-rail)") ?? [];
     const animations = [...faded].map(element => element.animate(frames, { ...MAP_VIEW_CROSSFADE, fill: "both" }));
+    // Leaving the Map View, its veil goes with it, from wherever it has reached.
+    const veilElement = fading.to === "diagram" ? veilRef.current : null;
+    if (veilElement) {
+      const from = Number(getComputedStyle(veilElement).opacity);
+      animations.push(veilElement.animate([{ opacity: from }, { opacity: 0 }], { ...MAP_VIEW_CROSSFADE, fill: "both" }));
+    }
     void Promise.all(animations.map(animation => animation.finished)).then(finish, () => undefined);
     return () => animations.forEach(animation => animation.cancel());
   }, [fading, reducedMotion]);
@@ -258,8 +309,9 @@ export function NetworkMap({
       "data-map-view-handoff": role,
       "data-map-view-parked": parked ? "true" : undefined,
       "data-map-view-fading": !parked && handoff?.revealed ? "true" : undefined,
-      "aria-hidden": parked || role ? true : undefined,
-      inert: parked || Boolean(role),
+      // A Map View held on screen leaves its toggle in use (inertAllBut, above).
+      "aria-hidden": parked || (role && !(layerView === "geographic" && role === "leaving" && !handoff?.revealed)) ? true : undefined,
+      inert: parked || (Boolean(role) && !(layerView === "geographic" && role === "leaving" && !handoff?.revealed)),
     };
   };
   // The System Map's toolbar sits outside its layer (SharedMapControlRailProvider):
@@ -278,6 +330,10 @@ export function NetworkMap({
               props={diagramRole === "leaving" ? { ...props, mapView: "diagram" } : { ...props, inheritsSelection, viewSwitching: Boolean(handoff) }} />
           </FrozenWhileHidden>
         </div>
+      ) : null}
+      {veil === "geographic" ? (
+        <div ref={veilRef} className="map-view-switch-veil" data-map-view-veil="geographic" aria-hidden="true"
+          style={{ backgroundColor: props.isDark ? OPENFREEMAP_GROUND.dark : OPENFREEMAP_GROUND.light }} />
       ) : null}
       {geographicMounted ? (
         <div ref={geographicLayerRef} {...layerAttributes("geographic", isGeographicParked)}>
@@ -332,6 +388,9 @@ export function NetworkMap({
               onLayersCustomizedChange={onLayersCustomizedChange}
             />
           </FrozenWhileHidden>
+          {veil === "diagram" ? (
+            <div ref={veilRef} className="map-view-switch-veil" data-map-view-veil="diagram" aria-hidden="true" />
+          ) : null}
         </div>
       ) : null}
       {/* One route banner over both views and networks, as the toolbar is: a switch keeps it
