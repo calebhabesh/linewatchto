@@ -16,7 +16,7 @@ import { stripCssComments } from "./helpers/stylesheet-graph.mjs";
 const LOADING_SPINNERS = new Map([
   ["saved-station-spin", "while a station save is in flight"],
   ["saved-commute-spin", "while saved commutes load"],
-  ["notice-spinner-rotate", "while a dashboard refresh or resume sync is in flight"],
+  ["notice-spinner-rotate", "while a dashboard refresh or resume sync is in flight, or a System Map ⇄ Map View switch still waits for its new view 400 ms after the press"],
   ["app-update-spin", "while an update is applying, until the reload"],
   ["app-update-banner-pulse", "while an update is applying, until the reload"],
 ]);

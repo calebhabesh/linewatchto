@@ -389,18 +389,14 @@
   transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
 }
 
+/* A switch under way (map-view-handoff.ts) keeps the toggle in its hover
+   look from the press until the maps change, on the toolbar that is held
+   (the phone's toggle: current-service.css). */
 .map-control-rail .map-view-toggle-btn:hover,
-.map-control-rail .map-view-toggle-btn:focus-visible {
-  background: rgba(37, 99, 235, 0.12);
-  color: #2563eb;
-}
-
-.dark .map-control-rail .map-view-toggle-btn:hover,
-.dark .map-control-rail .map-view-toggle-btn:focus-visible,
-.high-contrast .map-control-rail .map-view-toggle-btn:hover,
-.high-contrast .map-control-rail .map-view-toggle-btn:focus-visible {
-  background: rgba(96, 165, 250, 0.18);
-  color: #93c5fd;
+.map-control-rail .map-view-toggle-btn:focus-visible,
+.map-control-rail .map-view-toggle-btn[data-switching="true"] {
+  background: var(--map-view-toggle-active-bg);
+  color: var(--map-view-toggle-active-text);
 }
 
 .map-control-rail .map-view-toggle-btn:active {
@@ -415,7 +411,17 @@
   transform: scale(1.08);
 }
 
+/* The view icon's stand-in while a switch waits for its new view, from
+   400 ms after the press (MAP_VIEW_SWITCH_WAIT_INDICATOR_MS); it exists only while waiting, so it never turns at
+   rest (rule 6). Reduced motion leaves it still. The shell's spinner turn
+   (status-notices.css), at a loading pace. */
+.map-view-toggle-icon--waiting {
+  animation: notice-spinner-rotate 900ms linear infinite;
+}
+
 .map-view-toggle-btn {
+  --map-view-toggle-active-bg: rgba(37, 99, 235, 0.12);
+  --map-view-toggle-active-text: #2563eb;
   --map-view-ocean: #2189dc;
   --map-view-ocean-edge: #1263a7;
   --map-view-land: #79b957;
@@ -425,6 +431,11 @@
   --map-view-route-yellow: #d99a09;
   --map-view-route-green: #21834b;
   --map-view-route-purple: #8951c3;
+}
+
+:is(.dark, .high-contrast) .map-view-toggle-btn {
+  --map-view-toggle-active-bg: rgba(96, 165, 250, 0.18);
+  --map-view-toggle-active-text: #93c5fd;
 }
 
 .dark .map-view-toggle-btn {

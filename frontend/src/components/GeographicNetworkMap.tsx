@@ -1083,6 +1083,7 @@ export function GeographicNetworkMap({
     });
   }, [activateImpactTarget, handleMapPress, selectionFlight]);
 
+  const mountedForSwitchRef = useRef(viewHandoff === "entering");
   // Main Map lifecycle: owns creation, initial catalog acquisition, listeners, and cleanup.
   // Network switches update transit layers without recreating the base map or camera.
   useEffect(() => {
@@ -1342,10 +1343,27 @@ export function GeographicNetworkMap({
       }
     }
 
-    init();
+    // A switch from the System Map lets the press and the switch's first
+    // frame paint before MapLibre's constructor holds the main thread.
+    let deferredFrame: number | null = null;
+    let deferredTimer: number | null = null;
+    if (mountedForSwitchRef.current) {
+      mountedForSwitchRef.current = false;
+      deferredFrame = window.requestAnimationFrame(() => {
+        deferredFrame = null;
+        deferredTimer = window.setTimeout(() => {
+          deferredTimer = null;
+          if (!cancelled) init();
+        }, 0);
+      });
+    } else {
+      init();
+    }
 
     return () => {
       cancelled = true;
+      if (deferredFrame !== null) window.cancelAnimationFrame(deferredFrame);
+      if (deferredTimer !== null) window.clearTimeout(deferredTimer);
       clearLoadTimeout();
       stopRenderWatch?.();
       stopPrefetch?.();
