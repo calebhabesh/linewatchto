@@ -62,7 +62,7 @@ test("compact mobile overview headings and close buttons stay inside their scrol
         const scroll = element.getBoundingClientRect();
         const heading = element.querySelector(".mobile-sheet-heading")!.getBoundingClientRect();
         const title = element.querySelector(".mobile-sheet-heading h2")!.getBoundingClientRect();
-        const close = element.querySelector(".mobile-sheet-icon-button")!.getBoundingClientRect();
+        const close = element.querySelector(".panel-icon-button")!.getBoundingClientRect();
         return {
           scrollLeft: scroll.left,
           scrollRight: scroll.right,

@@ -9,6 +9,7 @@ import { BACKGROUND_PREFERENCE_LABEL } from "../app/background-preference";
 import { lineWatchAppVersionLabel } from "../app/app-build";
 import type { NetworkId } from "../app/regional-data";
 import { resetLineWatchLocalAppState } from "../app/local-app-reset";
+import { PanelIconButton } from "./PanelIconButton";
 import { LogsDropdown } from "./LogsDropdown";
 import { PushDeliveryDiagnosticsPanel } from "./PushDeliveryDiagnosticsPanel";
 import { DefaultMapModeControl } from "./DefaultMapModeControl";
@@ -145,9 +146,9 @@ export function MobileMoreSheet({
               <h2>More</h2>
             </div>
           </div>
-          <button type="button" className="mobile-sheet-icon-button" onClick={onClose} aria-label="Close more options">
+          <PanelIconButton onClick={onClose} label="Close more options">
             <X size={20} />
-          </button>
+          </PanelIconButton>
         </div>
 
         {canShowPwaInstallHelp ? (

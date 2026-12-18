@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronLeft, X } from "lucide-react";
+import { PanelIconButton } from "./PanelIconButton";
 
 interface PanelHeaderProps {
   title: ReactNode;
@@ -46,14 +47,9 @@ export function PanelHeader({
       <div className="panel-header-primary">
         <div className={`panel-header-title-group ${titleGroupClassName}`.trim()}>
           {onBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              className="panel-header-btn panel-header-back"
-              aria-label={backLabel}
-            >
+            <PanelIconButton onClick={onBack} label={backLabel}>
               <ChevronLeft size={20} aria-hidden="true" />
-            </button>
+            </PanelIconButton>
           ) : null}
           <div className="panel-header-title-wrap">
             {icon ? (
@@ -70,14 +66,9 @@ export function PanelHeader({
         <div className="panel-header-actions">
           {actions}
           {onClose ? (
-            <button
-              type="button"
-              onClick={onClose}
-              className="panel-header-btn panel-header-close"
-              aria-label={closeLabel}
-            >
+            <PanelIconButton onClick={onClose} className="panel-header-close" label={closeLabel}>
               <X size={20} aria-hidden="true" />
-            </button>
+            </PanelIconButton>
           ) : null}
         </div>
       </div>

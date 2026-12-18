@@ -1489,7 +1489,6 @@
   }
 
   /* Back and Close buttons for panels (not a segmented control's options, which keep their own size) */
-  .floating-panel-shell .panel-header-btn,
   .floating-panel-shell .panel-heading button:where(:not(.account-network-filter button)) {
     align-items: center;
     border: none;
@@ -1511,7 +1510,6 @@
     width: 44px;
   }
 
-  .dark .floating-panel-shell .panel-header-btn,
   .dark .floating-panel-shell .panel-heading button:where(:not(.account-network-filter button)) {
     background: #161a23;
     box-shadow:
@@ -1520,17 +1518,14 @@
     color: rgb(226, 232, 240);
   }
 
-  .floating-panel-shell .panel-header-btn:hover,
   .floating-panel-shell .panel-heading button:where(:not(.account-network-filter button)):hover {
     background: rgba(239, 246, 255, 0.95);
   }
 
-  .dark .floating-panel-shell .panel-header-btn:hover,
   .dark .floating-panel-shell .panel-heading button:where(:not(.account-network-filter button)):hover {
     background: rgba(30, 58, 138, 0.35);
   }
 
-  .floating-panel-shell .panel-header-btn svg,
   .floating-panel-shell .panel-heading button:where(:not(.account-network-filter button)) svg {
     height: 20px;
     width: 20px;
@@ -1705,10 +1700,6 @@
     line-height: 1.18;
     margin: 0;
     overflow-wrap: anywhere;
-  }
-
-  .mobile-impact-inspector-icon-button {
-    flex: 0 0 auto;
   }
 
   .mobile-impact-inspector-scroll {

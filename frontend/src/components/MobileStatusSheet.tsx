@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { AlertTriangle, ChevronRight, CircleCheck, Construction, Info, Megaphone, X, Bus, TrainFront } from "lucide-react";
+import { PanelIconButton } from "./PanelIconButton";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { useDashboardData } from "../app/DataContext";
 import { DelayIcon } from "./DelayIcon";
@@ -44,9 +45,9 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
             </p>
             <h2 className="mobile-status-sheet-title">System Status</h2>
           </div>
-          <button type="button" className="mobile-sheet-icon-button" onClick={onClose} aria-label="Close status">
+          <PanelIconButton onClick={onClose} label="Close status">
             <X size={20} />
-          </button>
+          </PanelIconButton>
         </div>
 
         <div className="mobile-status-section">

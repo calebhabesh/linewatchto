@@ -291,6 +291,22 @@ This changes nothing on screen, and the rest is not worth doing without it.
      identical; the other four differ the same way between two runs of `main`.
      Ceilings: `3,792 → 3,788` / `1,303 → 1,302` graph; `3,844 → 3,840` /
      `1,327 → 1,326` authored.
+   - **Buttons (H5c, 2026-12-17, zero visual change):** most of the 394 buttons have no
+     near-copy, so only those that do are shared:
+     - [PanelIconButton](../../frontend/src/components/PanelIconButton.tsx)
+       (`.panel-icon-button`) is the 44px close, back and refresh button in panel, sheet and
+       map card headers. It replaces four class names that already shared a rule, and the
+       copies of that rule in `mobile-sheets.css` and `responsive-density.css`.
+     - `ImpactLinkButton` (`.impact-link-button`, `data-tone`) is From Planned Advisory and
+       Active Now, on impact cards and in the mobile inspector.
+     - `.saved-commute-confirm-button` (`data-tone`) is Delete and Cancel in the delete
+       commute box.
+     Boxes, computed styles and screenshots at rest, hovered, pressed and focused matched
+     `main` across three themes, 360px and 1440px. Ceilings: `3,788 → 3,787` graph;
+     `3,840 → 3,839` authored.
+     Left: `.station-detail-close-button` (its dark rule has no hover colour),
+     `.account-dialog-close` (36px, with its own hover ink) and `.overlap-chooser-close`
+     (a 36px circle) differ in more than size; the rest of the X buttons are one of a kind.
    - **Counts left out of the icon count chip.** None sits on an icon's corner;
      they run in a line of text, and differ in more than colour:
      - `.my-stations-count` is an extra class on two `.desktop-menu-count-badge`

@@ -254,22 +254,22 @@ describe("floating menu layout", () => {
     assert.match(impactCardFieldsSource, /From Planned Advisory/);
     assert.match(activeAlertsSource, /leadingRows=\{plannedAdvisoryWindowRows\(closureId, plannedClosures\)\}/);
     assert.match(impactCardFieldsSource, /label === PLANNED_WINDOW_LABEL \? "is-planned-closure-row"/);
-    assert.match(globalCss, /\.related-planned-closure-button\s*\{[^}]*background:\s*#2563eb;[^}]*border-radius:\s*6px;[^}]*color:\s*#ffffff;[^}]*font-size:\s*11px;[^}]*min-height:\s*24px/s);
-    assert.match(globalCss, /\.planned-closure-status-button\s*\{[^}]*border-radius:\s*6px;[^}]*font-size:\s*11px;[^}]*min-height:\s*24px/s);
+    assert.match(globalCss, /\.impact-link-button\s*\{[^}]*border-radius:\s*6px;[^}]*color:\s*#ffffff;[^}]*font-size:\s*11px;[^}]*min-height:\s*24px/s);
+    assert.match(globalCss, /\.impact-link-button\[data-tone="planned"\]\s*\{[^}]*background:\s*#2563eb;/s);
     // The shared chooser labels a suspension or delay by its category, as the cards do.
     assert.match(overlapChooserSource, /if \(kind === "suspension" \|\| kind === "delay"\) return details\?\.categoryLabel \?\? impactKindLabel\(kind\);/);
     assert.match(plannedClosuresSource, /alert\.relatedPlannedClosureId === closure\.id/);
     assert.match(plannedClosuresSource, /closure\.activeNow && alert\.id === closure\.id/);
     assert.doesNotMatch(plannedClosuresSource, /label: "Status"/);
     assert.match(plannedClosuresSource, /kind: currentKind, id: currentImpact\.id/);
-    assert.match(plannedClosuresSource, /<span>Active Now<\/span>/);
+    assert.match(plannedClosuresSource, /<ActiveNowButton\s+kind=\{currentKind\}/);
+    assert.match(impactCardFieldsSource, /<ImpactLinkButton tone=\{kind\}[\s\S]*?<span>Active Now<\/span>/);
     assert.match(plannedClosuresSource, /<PlannedAdvisoryStatus closure=\{closure\}/);
-    assert.match(globalCss, /\.planned-closure-status-button/);
-    assert.match(globalCss, /\.planned-closure-status-button\s*\{[^}]*background:\s*#dc2626;[^}]*color:\s*#ffffff/s);
-    assert.match(globalCss, /\.planned-closure-status-button\.is-delay\s*\{[^}]*background:\s*#facc15;[^}]*color:\s*#422006/s);
+    assert.match(globalCss, /\.impact-link-button\[data-tone="suspension"\]\s*\{[^}]*background:\s*#dc2626;/s);
+    assert.match(globalCss, /\.impact-link-button\[data-tone="delay"\]\s*\{[^}]*background:\s*#facc15;[^}]*color:\s*#422006/s);
     // Type icons take the filled button's text color; the delay "!" cut-out takes the fill.
-    assert.match(globalCss, /\.planned-closure-status-button svg\.impact-type-icon,\s*\.planned-closure-status-button\.is-delay svg\.impact-type-icon\s*\{[^}]*color:\s*currentColor/s);
-    assert.match(globalCss, /\.planned-closure-status-button\.is-delay svg \.delay-badge-exclamation\s*\{[^}]*stroke:\s*#facc15/s);
+    assert.match(globalCss, /\.impact-link-button\[data-tone\] svg\.impact-type-icon\s*\{[^}]*color:\s*currentColor/s);
+    assert.match(globalCss, /\.impact-link-button\[data-tone="delay"\] svg \.delay-badge-exclamation\s*\{[^}]*stroke:\s*#facc15/s);
     // Delay cards and list rows show the same Shuttle badge as suspensions.
     assert.match(delaysPanelSource, /\{delay\.shuttle \? \(\s*<span className="impact-card-service-badge shuttle">/);
     assert.match(delaysPanelSource, /status=\{delay\.shuttle \? <><Bus size=\{11\} \/> Shuttle<\/> : null\}/);

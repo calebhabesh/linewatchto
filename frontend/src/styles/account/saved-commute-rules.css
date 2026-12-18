@@ -4,7 +4,7 @@
  * Covers saved commute route creation and editing form (.saved-commute-form,
  * .saved-commute-primary-button, .saved-commute-edit-danger-zone, .saved-commute-edit-delete-button,
  * .saved-commute-delete-confirm-box, .saved-commute-delete-confirm-prompt,
- * .saved-commute-delete-confirm-btn, .saved-commute-delete-cancel-btn),
+ * .saved-commute-confirm-button),
  * sort controls and list actions (.saved-commute-sort-control, .saved-commute-sort-trigger,
  * .saved-commute-sort-options, .saved-commute-sort-option, .saved-commute-list-actions),
  * station picker popover and browse hierarchy (.commute-station-picker, .commute-station-label,
@@ -373,12 +373,10 @@
   color: #f87171;
 }
 
-.saved-commute-delete-confirm-btn {
+.saved-commute-confirm-button {
   align-items: center;
-  background: #dc2626;
-  border: 1px solid #b91c1c;
+  border: 1px solid transparent;
   border-radius: 6px;
-  color: #ffffff;
   display: inline-flex;
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-size: 0.68rem;
@@ -391,41 +389,35 @@
   transition: all 150ms ease;
 }
 
-.saved-commute-delete-confirm-btn:hover:not(:disabled) {
+.saved-commute-confirm-button[data-tone="danger"] {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.saved-commute-confirm-button[data-tone="danger"]:hover:not(:disabled) {
   background: #b91c1c;
   border-color: #991b1b;
 }
 
-.saved-commute-delete-cancel-btn {
-  align-items: center;
+.saved-commute-confirm-button[data-tone="neutral"] {
   background: #e2e8f0;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-color: #cbd5e1;
   color: #0f172a;
-  display: inline-flex;
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-  font-size: 0.68rem;
-  font-weight: 850;
-  justify-content: center;
-  letter-spacing: 0.025em;
-  min-height: 28px;
-  padding: 0.25rem 0.65rem;
-  text-transform: uppercase;
-  transition: all 150ms ease;
 }
 
-.saved-commute-delete-cancel-btn:hover:not(:disabled) {
+.saved-commute-confirm-button[data-tone="neutral"]:hover:not(:disabled) {
   background: #cbd5e1;
   border-color: #94a3b8;
 }
 
-.dark .saved-commute-delete-cancel-btn {
+.dark .saved-commute-confirm-button[data-tone="neutral"] {
   background: #1e293b;
   border-color: #334155;
   color: #f8fafc;
 }
 
-.dark .saved-commute-delete-cancel-btn:hover:not(:disabled) {
+.dark .saved-commute-confirm-button[data-tone="neutral"]:hover:not(:disabled) {
   background: #334155;
   border-color: #475569;
 }

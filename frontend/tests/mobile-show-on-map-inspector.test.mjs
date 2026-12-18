@@ -77,18 +77,18 @@ describe("mobile Show on Map inspector", () => {
   });
 
   it("uses the app-standard elevated icon button styling for the mobile inspector close button", () => {
-    assert.match(inspectorSource, /className="mobile-impact-inspector-icon-button"/);
+    assert.match(inspectorSource, /<PanelIconButton onClick=\{requestClose\} label="Close Details">/);
     assert.match(
       globalCss,
-      /\.mobile-sheet-icon-button,\s*\.mobile-impact-inspector-icon-button,\s*\.rotated-map-selection-icon-button,\s*\.panel-header-btn\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*8px;/s,
+      /\n\.panel-icon-button\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*8px;/s,
     );
     assert.match(
       globalCss,
-      /\.dark \.mobile-sheet-icon-button,\s*\.dark \.mobile-impact-inspector-icon-button,\s*\.dark \.rotated-map-selection-icon-button,\s*\.dark \.panel-header-btn\s*\{[^}]*background:\s*#161a23;/s,
+      /\.dark \.panel-icon-button\s*\{[^}]*background:\s*#161a23;/s,
     );
     assert.doesNotMatch(
       globalCss,
-      /\.mobile-impact-inspector-icon-button\s*\{[^}]*border:\s*1px solid/s,
+      /\n\.panel-icon-button\s*\{[^}]*border:\s*1px solid/s,
     );
   });
 

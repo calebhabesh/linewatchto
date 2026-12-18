@@ -5,7 +5,7 @@
  * - Circle "View on Map" buttons and dual-tone jump icons (.impact-card-map-btn, .jump-to-location-icon, .jump-to-corners, .jump-to-pin)
  * - Alert and planned closure card shells, active, danger, and warning borders (.alert-card, .closure-card, .preview-button)
  * - Impact card route bounds, direction, metadata grids, RSZ timing & resolution breakdowns (.impact-card-heading, .impact-route, .impact-metadata-grid, .rsz-zone-count-label-*, .rsz-resolution-breakdown, .rsz-timing-breakdown, .impact-timestamp)
- * - Related planned closure action buttons, status pills, and closure window date/time formatting (.related-planned-closure-button, .planned-closure-metadata, .closure-window-*, .planned-closure-status-*)
+ * - Related planned closure action buttons, status pills, and closure window date/time formatting (.impact-link-button, .planned-closure-metadata, .closure-window-*, .planned-closure-status-*)
  * - Impact list toolbar, category filters, line impact panel stacks, search inputs, selects, view toggles, and compact list items (.impact-list-toolbar, .line-impact-category-filters, .line-impact-total-badge, .line-impact-panel-stack, .embedded-impact-panel, .impact-list-search, .impact-list-selects, .impact-list-view-toggle, .compact-impact-list-item, .compact-impact-location, .compact-impact-location__station, .compact-impact-location__arrow)
  * - Station impact highlight pulse animations (@keyframes station-impact-card-highlight-pulse, .station-impact-card-highlight, .station-impact-card-highlight-soft)
  * - RSZ, delay, suspension, and planned closure status tones, badges, card borders, and legend buttons (.rsz-tone, .rsz-count-badge, .delay-tone, .delay-count-badge, .rsz-card-border, .delay-card-border, .suspension-card-border, .planned-closure-card-border, .legend-rsz-button, .legend-delay-button)
@@ -592,10 +592,9 @@
 
 /* In-card navigation actions are filled; passive badges (Shuttle, Nightly,
    type, status) stay tinted so the two never read as the same control. */
-.related-planned-closure-button {
+.impact-link-button {
   align-items: center;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  border: 1px solid transparent;
   border-radius: 6px;
   color: #ffffff;
   cursor: pointer;
@@ -611,14 +610,66 @@
   white-space: nowrap;
 }
 
-.related-planned-closure-button:hover {
+.impact-link-button:active {
+  transform: scale(0.96);
+}
+
+.impact-link-button:focus-visible {
+  outline: 2px solid var(--color-logo-blue);
+  outline-offset: 2px;
+}
+
+.impact-link-button[data-tone="planned"] {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.impact-link-button[data-tone="planned"]:hover {
   background: #1d4ed8;
   border-color: #1d4ed8;
 }
 
-.related-planned-closure-button:focus-visible {
-  outline: 2px solid var(--color-logo-blue);
-  outline-offset: 2px;
+.impact-link-button[data-tone="suspension"] {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.impact-link-button[data-tone="suspension"]:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.impact-link-button[data-tone="suspension"]:focus-visible {
+  outline-color: #ef4444;
+}
+
+.impact-link-button[data-tone="delay"] {
+  background: #facc15;
+  border-color: #facc15;
+  color: #422006;
+}
+
+.impact-link-button[data-tone="delay"]:hover {
+  background: #eab308;
+  border-color: #eab308;
+}
+
+.impact-link-button[data-tone="delay"]:focus-visible {
+  outline-color: var(--badge-pill-text-delays);
+}
+
+/* Type icons carry their own impact color, which vanishes on the matching
+   fill; inside these buttons they follow the button text instead. */
+.impact-link-button[data-tone] svg.impact-type-icon {
+  color: currentColor;
+}
+
+.impact-link-button[data-tone="delay"] svg .delay-badge-exclamation {
+  stroke: #facc15;
+}
+
+.impact-link-button[data-tone="delay"] svg .delay-badge-exclamation-dot {
+  fill: #facc15;
 }
 
 /* A saved commute the impact lies on (AffectedCommuteLinks): the station
@@ -1110,70 +1161,6 @@
   gap: 5px;
   min-height: 24px;
   padding: 0 8px;
-}
-
-.planned-closure-status-button {
-  align-items: center;
-  border-radius: 6px;
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 750;
-  gap: 5px;
-  line-height: 1;
-  min-height: 24px;
-  padding: 4px 8px;
-  white-space: nowrap;
-  background: #dc2626;
-  border: 1px solid #dc2626;
-  color: #ffffff;
-  cursor: pointer;
-  transition: transform 100ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-
-.planned-closure-status-button:hover {
-  background: #b91c1c;
-  border-color: #b91c1c;
-}
-
-.planned-closure-status-button.is-delay {
-  background: #facc15;
-  border-color: #facc15;
-  color: #422006;
-}
-
-/* Type icons carry their own impact color, which vanishes on the matching
-   fill; inside these buttons they follow the button text instead. */
-.planned-closure-status-button svg.impact-type-icon,
-.planned-closure-status-button.is-delay svg.impact-type-icon {
-  color: currentColor;
-}
-
-.planned-closure-status-button.is-delay svg .delay-badge-exclamation {
-  stroke: #facc15;
-}
-
-.planned-closure-status-button.is-delay svg .delay-badge-exclamation-dot {
-  fill: #facc15;
-}
-
-.planned-closure-status-button.is-delay:hover {
-  background: #eab308;
-  border-color: #eab308;
-}
-
-.related-planned-closure-button:active,
-.planned-closure-status-button:active {
-  transform: scale(0.96);
-}
-
-.planned-closure-status-button:focus-visible {
-  outline: 2px solid #ef4444;
-  outline-offset: 2px;
-}
-
-.planned-closure-status-button.is-delay:focus-visible {
-  outline-color: var(--badge-pill-text-delays);
 }
 
 .planned-closure-status-inactive {
