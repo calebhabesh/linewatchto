@@ -59,8 +59,34 @@ public class SurfaceServiceNoticeResponses {
         String url,
         String source,
         boolean scheduleAnnouncement,
-        String alertClass
-    ) {}
+        String alertClass,
+        boolean effectUnstated
+    ) {
+        public NoticeDetail(
+            String id,
+            String category,
+            String routeType,
+            List<String> routeIds,
+            String title,
+            String description,
+            String location,
+            List<String> stopIds,
+            List<StopDetail> stops,
+            String direction,
+            String cause,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            OffsetDateTime updatedAt,
+            String url,
+            String source,
+            boolean scheduleAnnouncement,
+            String alertClass
+        ) {
+            this(id, category, routeType, routeIds, title, description, location, stopIds, stops,
+                direction, cause, startAt, endAt, updatedAt, url, source, scheduleAnnouncement,
+                alertClass, false);
+        }
+    }
 
     public record StopDetail(
         String stopId,

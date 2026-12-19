@@ -39,7 +39,7 @@ class RegionalAlertScenarioCatalogTest {
     static Stream<Arguments> scenarios() {
         return Stream.of(
             Arguments.of("all-alert-types.json", 10, 2),
-            Arguments.of("go-corridor-overlap.json", 3, 0),
+            Arguments.of("go-corridor-overlap.json", 2, 0),
             Arguments.of("go-station-and-accessibility.json", 1, 3),
             Arguments.of("up-service-alerts.json", 2, 0)
         );
@@ -76,9 +76,8 @@ class RegionalAlertScenarioCatalogTest {
         );
         assertThat(alerts).extracting(RegionalNormalizedAlert::impactKind)
             // Weekend construction is planned work; "UP Express service suspended" is an incident.
-            .contains("advisory", "delay", "planned-closure", "suspension");
-        assertThat(alerts).filteredOn(alert -> "advisory".equals(alert.impactKind()))
-            .allSatisfy(alert -> assertThat(alert.affectedSegmentIds()).isEmpty());
+            .contains("delay", "planned-closure", "suspension")
+            .doesNotContain("advisory");
         assertThat(alerts).anySatisfy(alert -> {
             assertThat(alert.stationIds()).hasSize(1);
             assertThat(alert.affectedSegmentIds()).isEmpty();
@@ -89,7 +88,7 @@ class RegionalAlertScenarioCatalogTest {
         });
         assertThat(alerts).filteredOn(alert -> alert.lineId().equals("regional-br"))
             .extracting(RegionalNormalizedAlert::impactKind)
-            .contains("advisory");
+            .contains("delay");
     }
 
     @Test
@@ -117,12 +116,12 @@ class RegionalAlertScenarioCatalogTest {
         ).dashboard();
 
         assertThat(dashboard.activeAlerts()).hasSize(1);
-        assertThat(dashboard.delays()).hasSize(5);
+        assertThat(dashboard.delays()).hasSize(7);
         assertThat(dashboard.plannedClosures()).hasSize(2);
-        // A trip-direction station delay (arrow) and a directionless one.
+        // Station-only delays (trip-direction and directionless).
         assertThat(dashboard.map().stationNodeImpacts())
             .extracting(impact -> impact.stationId())
-            .containsExactlyInAnyOrder("weston", "mount-dennis");
+            .containsExactlyInAnyOrder("georgetown", "weston", "mount-dennis");
         assertThat(dashboard.delays())
             .extracting(delay -> delay.displayDirection())
             .contains("Towards Union Station", "Towards Durham College Oshawa");
@@ -130,11 +129,7 @@ class RegionalAlertScenarioCatalogTest {
             .anySatisfy(segment -> assertThat(segment.impacts())
                 .extracting(impact -> impact.kind())
                 .contains("suspension"));
-        // The advisory reaches its line as a counted other advisory, never as the line's status.
-        assertThat(dashboard.status().lines()).anySatisfy(line -> {
-            assertThat(line.status()).isEqualTo("normal");
-            assertThat(line.advisories()).isNotEmpty();
-        });
+        assertThat(dashboard.status().lines()).allSatisfy(line -> assertThat(line.advisories()).isEmpty());
     }
 
     @Test

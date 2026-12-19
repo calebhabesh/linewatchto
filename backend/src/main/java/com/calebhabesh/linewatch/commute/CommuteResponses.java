@@ -206,7 +206,7 @@ public final class CommuteResponses {
 
     /**
      * A GO/UP line's notice a rider of it would want to know of, that is no alert: {@code kind}
-     * {@code possible-impact} (its place or dates could not be read) or {@code schedule-announcement}.
+     * {@code schedule-announcement}.
      */
     public record LineNoticeResponse(
         String kind, String id, List<String> lineIds, String title,
@@ -301,8 +301,28 @@ public final class CommuteResponses {
         @com.fasterxml.jackson.annotation.JsonIgnore LiveTiming liveTiming,
         // How something in effect now stands against the leg's trips (SavedCommuteTripReach); null for
         // upcoming work, and where no saved commute's trip times were judged.
-        String tripReach
+        String tripReach,
+        // Exact location on the line was not stated (a GO/UP closure or delay naming no place, or residual
+        // delays): it may affect the trip, never known to, and is never pushed.
+        boolean locationUnknown
     ) {
+        public MatchedImpactResponse(
+            String id, String kind, String status, String severity, String title, String lineId,
+            String lineNumber, String location, String displayDirection, String description, String source,
+            List<String> matchedSegmentIds, List<String> matchedStationIds, OffsetDateTime startedAt,
+            OffsetDateTime updatedAt, String window, String timingStatus, OffsetDateTime eventStartAt,
+            String closureHours, String closureDates, boolean ignoredByRule, String notificationTitle,
+            String notificationCause, boolean notificationShuttle, OffsetDateTime notificationServiceEndAt,
+            String serviceEffect, String relatedPlannedClosureId, String displayLocation,
+            ServiceWindows serviceWindows, boolean outsideTripTimes, LiveTiming liveTiming, String tripReach
+        ) {
+            this(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description,
+                source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus,
+                eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause,
+                notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId,
+                displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach, false);
+        }
+
         /** In effect now and reaching the leg's trips, or not judged against any. */
         public boolean reachesTripNow() {
             return "current".equals(status) && (tripReach == null || "trip".equals(tripReach));
@@ -313,12 +333,16 @@ public final class CommuteResponses {
             return "current".equals(status) && !reachesTripNow();
         }
 
+        public MatchedImpactResponse withLocationUnknown(boolean value) {
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach, value);
+        }
+
         public MatchedImpactResponse withLiveTiming(LiveTiming value) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, value, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, value, tripReach, locationUnknown);
         }
 
         public MatchedImpactResponse withTripReach(String value) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, value);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, value, locationUnknown);
         }
 
         public MatchedImpactResponse(
@@ -330,20 +354,20 @@ public final class CommuteResponses {
             String notificationCause, boolean notificationShuttle, OffsetDateTime notificationServiceEndAt,
             String serviceEffect, String relatedPlannedClosureId, String displayLocation
         ) {
-            this(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, null, false, null, null);
+            this(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, null, false, null, null, false);
         }
 
         public MatchedImpactResponse withServiceWindows(ServiceWindows windows) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, windows, outsideTripTimes, liveTiming, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, windows, outsideTripTimes, liveTiming, tripReach, locationUnknown);
         }
 
         /** The occurrence a commute push is about: the first window meeting the leg's trip times. */
         public MatchedImpactResponse withEventStartAt(OffsetDateTime value) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, value, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, value, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach, locationUnknown);
         }
 
         public MatchedImpactResponse withOutsideTripTimes(boolean value) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, value, liveTiming, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, value, liveTiming, tripReach, locationUnknown);
         }
 
         public MatchedImpactResponse(
@@ -359,7 +383,7 @@ public final class CommuteResponses {
         }
 
         public MatchedImpactResponse withDisplayLocation(String value) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, value, serviceWindows, outsideTripTimes, liveTiming, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, value, serviceWindows, outsideTripTimes, liveTiming, tripReach, locationUnknown);
         }
 
         public MatchedImpactResponse(
@@ -393,7 +417,7 @@ public final class CommuteResponses {
         }
 
         public MatchedImpactResponse withServiceEffect(String effect, String plannedId) {
-            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, effect, plannedId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach);
+            return new MatchedImpactResponse(id, kind, status, severity, title, lineId, lineNumber, location, displayDirection, description, source, matchedSegmentIds, matchedStationIds, startedAt, updatedAt, window, timingStatus, eventStartAt, closureHours, closureDates, ignoredByRule, notificationTitle, notificationCause, notificationShuttle, notificationServiceEndAt, effect, plannedId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach, locationUnknown);
         }
 
         public MatchedImpactResponse(
@@ -584,7 +608,7 @@ public final class CommuteResponses {
                 notificationTitle,
                 notificationCause,
                 notificationShuttle,
-                notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach
+                notificationServiceEndAt, serviceEffect, relatedPlannedClosureId, displayLocation, serviceWindows, outsideTripTimes, liveTiming, tripReach, locationUnknown
             );
         }
     }

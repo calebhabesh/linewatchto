@@ -537,3 +537,30 @@ describe("surfaceStopImpactGroups", () => {
     assert.deepEqual(surfaceStopImpactGroups([notices[0], plain]).map((group) => group.direction), ["Southbound", null]);
   });
 });
+
+it("sorts effect-unstated notices to the top of Service Notices in importance and newest-first order", () => {
+  const unstated = {
+    ...baseNotice,
+    id: "unstated",
+    category: "notice",
+    routeType: "GO / UP",
+    routeIds: ["MI"],
+    effectUnstated: true,
+    updatedAt: "2026-06-08T10:00:00Z",
+  };
+  const noService = {
+    ...baseNotice,
+    id: "no-service",
+    category: "no-service",
+    routeType: "GO / UP",
+    routeIds: ["MI"],
+    updatedAt: "2026-06-12T10:00:00Z",
+  };
+  assert.ok(compareSurfaceNotices(unstated, noService, "importance") < 0);
+  assert.ok(compareSurfaceNotices(noService, unstated, "importance") > 0);
+  assert.ok(compareSurfaceNotices(unstated, noService, "recent") < 0);
+  // Other notices keep their own order: newest first, whatever their category.
+  const older = { ...noService, id: "older", category: "notice", updatedAt: "2026-06-01T10:00:00Z" };
+  assert.ok(compareSurfaceNotices(noService, older, "recent") < 0);
+  assert.ok(compareSurfaceNotices(older, { ...noService, updatedAt: "2026-05-01T10:00:00Z" }, "recent") < 0);
+});

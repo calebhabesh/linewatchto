@@ -183,7 +183,7 @@ public class RegionalIngestionHealthController {
         List<MetrolinxAlertNormalizer.PossibleDuplicate> possibleDuplicates,
         /** Events from the latest poll shown on other lines than Metrolinx tagged them with; for review. */
         List<MetrolinxAlertNormalizer.LineAttributionNote> lineAttribution,
-        /** Events shown only as possible impacts because their words state no plain effect; for review. */
+        /** Events listed only at the top of Service Notices because their words state no plain effect; for review. */
         List<MetrolinxAlertNormalizer.UnconfirmedEffect> unconfirmedEffects,
         /** Current closures read as incidents, and day-of copies linked to announced planned work; for review. */
         List<RegionalPlannedWorkLinks.ReviewNote> plannedWork,

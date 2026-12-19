@@ -146,8 +146,8 @@ public class MetrolinxAlertNormalizer {
     public record PossibleDuplicate(String firstEventId, String secondEventId, List<String> lineIds, String serviceEffect) {}
 
     /**
-     * A current event shown only as a possible impact because its words state no plain effect: {@code effect} is
-     * what its category or a reading claims ("unknown" when only its words hint), and {@code evidence} which of
+     * A current event listed at the top of Service Notices because its words state no plain effect: {@code effect}
+     * is what its category or a reading claims ("unknown" when only its words hint), and {@code evidence} which of
      * them does. A new Metrolinx wording shows up here before {@link RegionalRailImpact} knows it.
      */
     public record UnconfirmedEffect(String eventId, String title, String effect, String evidence) {}
@@ -178,7 +178,6 @@ public class MetrolinxAlertNormalizer {
         List<RegionalNormalizedAlert> alerts = new ArrayList<>();
         Map<String, LineAttributionNote> unconfirmed = new LinkedHashMap<>();
         for (RegionalAlertClassification classification : classifications) {
-            Map<String, List<LineAdvisory>> advisoriesByLine = new LinkedHashMap<>();
             List<RegionalAlertClassification.Impact> impacts = classification.impacts().isEmpty()
                 ? List.of(new RegionalAlertClassification.Impact("main", classification.serviceEffect(),
                     classification.scope(), classification.spanStationIds(), classification.activePeriodStart(),
@@ -186,39 +185,25 @@ public class MetrolinxAlertNormalizer {
                 : classification.impacts();
             for (RegionalAlertClassification.Impact impact : impacts) {
                 boolean ended = impact.endExclusive() != null && !impact.endExclusive().isAfter(OffsetDateTime.now(clock));
-                if (dashboardImpactKind(impact) == null) continue;
+                String impactKind = dashboardImpactKind(impact);
+                if (impactKind == null || ended) continue;
                 for (String lineId : classification.lineIds()) {
                     RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(lineId).orElse(null);
                     if (route == null) continue;
-                    RegionalAlertClassification.Impact lineImpact = impact;
                     // Backstop for line attribution: a notice that describes other lines never closes or
-                    // delays this one; it stays visible as an advisory that says so.
-                    String reason = "advisory".equals(dashboardImpactKind(impact)) ? null
-                        : RegionalLineAttribution.unconfirmed(classification.title(), classification.description(), lineId);
-                    if (reason != null) lineImpact = impact.withUncertainty(reason);
-                    if (reason != null && !ended) {
+                    // delays this one.
+                    String reason = RegionalLineAttribution.unconfirmed(classification.title(), classification.description(), lineId);
+                    if (reason != null) {
                         unconfirmed.putIfAbsent(classification.canonicalEventId() + "/" + lineId,
                             note(classification, List.of(lineId), LineAttributionNote.UNCONFIRMED_LINE));
+                        continue;
                     }
-                    String impactKind = dashboardImpactKind(lineImpact);
-                    List<String> scopedStations = scopedStations(classification, lineImpact, route);
-                    if ("segment-span".equals(lineImpact.scope()) && !RegionalSpans.valid(scopedStations)) continue;
-                    if ("listed-stations".equals(lineImpact.scope()) && scopedStations.isEmpty()) continue;
-                    if ("advisory".equals(impactKind)) {
-                        advisoriesByLine.computeIfAbsent(lineId, ignored -> new ArrayList<>())
-                            .add(new LineAdvisory(lineImpact, scopedStations, ended));
-                    } else if (!ended) {
-                        alerts.add(normalized(classification, lineImpact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
-                    }
+                    List<String> scopedStations = scopedStations(classification, impact, route);
+                    if ("segment-span".equals(impact.scope()) && !RegionalSpans.valid(scopedStations)) continue;
+                    if ("listed-stations".equals(impact.scope()) && scopedStations.isEmpty()) continue;
+                    alerts.add(normalized(classification, impact, route, impactKind, scopedStations, feed.sourceUpdatedAt()));
                 }
             }
-            advisoriesByLine.forEach((lineId, advisories) -> {
-                LineAdvisory advisory = oneAdvisory(advisories);
-                if (advisory != null) {
-                    alerts.add(normalized(classification, advisory.impact(), RegionalNetworkCatalog.route(lineId).orElseThrow(),
-                        "advisory", advisory.stationIds(), feed.sourceUpdatedAt()));
-                }
-            });
         }
         unconfirmedLineNotes = List.copyOf(unconfirmed.values());
         unconfirmedEffects = classifications.stream().flatMap(event -> event.impacts().stream()
@@ -229,42 +214,11 @@ public class MetrolinxAlertNormalizer {
         warnedUnconfirmedLines.retainAll(unconfirmed.keySet());
         unconfirmed.forEach((key, note) -> {
             if (warnedUnconfirmedLines.add(key)) {
-                log.warn("Metrolinx event {} is tagged {} but describes other lines; shown there as an advisory only",
+                log.warn("Metrolinx event {} is tagged {} but describes other lines; not drawn on that line",
                     note.eventId(), note.lineIds());
             }
         });
         return List.copyOf(alerts);
-    }
-
-    private record LineAdvisory(RegionalAlertClassification.Impact impact, List<String> stationIds, boolean ended) {}
-
-    /**
-     * One advisory per notice and line. An advisory repeats the notice's whole text, so one for each
-     * date the text names reads as the same notice several times: the New Year's notices put four on
-     * each line in Alert History. The one that stays spans the dates still to come, or has none when
-     * part of the notice is undated, and keeps the place if the parts name one. Its ID depends on
-     * every part, past ones too, so it does not change as the dates pass.
-     */
-    private static LineAdvisory oneAdvisory(List<LineAdvisory> advisories) {
-        List<LineAdvisory> current = advisories.stream().filter(advisory -> !advisory.ended()).toList();
-        if (current.isEmpty()) return null;
-        if (advisories.size() == 1) return current.getFirst();
-        RegionalAlertClassification.Impact first = current.getFirst().impact();
-        List<LineAdvisory> placed = current.stream().filter(advisory -> !"unknown".equals(advisory.impact().scope())).toList();
-        LineAdvisory place = !placed.isEmpty() && placed.stream().allMatch(advisory ->
-            Objects.equals(advisory.impact().scope(), placed.getFirst().impact().scope())
-                && advisory.stationIds().equals(placed.getFirst().stationIds())) ? placed.getFirst() : null;
-        boolean dated = current.stream().allMatch(advisory ->
-            advisory.impact().start() != null && advisory.impact().endExclusive() != null);
-        String uncertainty = current.stream().map(advisory -> advisory.impact().uncertainty())
-            .filter(value -> value != null && !value.isBlank()).distinct()
-            .collect(java.util.stream.Collectors.joining(". "));
-        return new LineAdvisory(new RegionalAlertClassification.Impact("advisory", first.serviceEffect(),
-            place == null ? "unknown" : place.impact().scope(), place == null ? List.of() : place.impact().stationIds(),
-            dated ? current.stream().map(advisory -> advisory.impact().start()).min(OffsetDateTime::compareTo).orElseThrow() : null,
-            dated ? current.stream().map(advisory -> advisory.impact().endExclusive()).max(OffsetDateTime::compareTo).orElseThrow() : null,
-            dated ? first.basis() : "unknown", first.evidence(), uncertainty.isEmpty() ? null : uncertainty),
-            place == null ? List.of() : place.stationIds(), false);
     }
 
     /**
@@ -637,8 +591,8 @@ public class MetrolinxAlertNormalizer {
         List<String> notServed = stated != RegionalRailImpact.Stated.SKIPPED ? List.of()
             : RegionalReadingEvidence.stationsNotServed(title, description, lineIds, structuredStations);
         if (stated == RegionalRailImpact.Stated.SKIPPED && notServed.isEmpty()) stated = RegionalRailImpact.Stated.POSSIBLE;
-        // Words that only hint at an impact, or a category claiming one the words do not state, show as a
-        // possible impact: a new wording must not disappear, nor a wrong category be drawn.
+        // Words that only hint at an impact, or a category claiming one the words do not state, lead Service
+        // Notices as effect-unstated: a new wording must not disappear, nor a wrong category be drawn.
         String filedEffect = serviceEffect;
         boolean unconfirmed = stated == RegionalRailImpact.Stated.POSSIBLE
             || stated == RegionalRailImpact.Stated.UNSTATED && RegionalRailImpact.severity(serviceEffect) > 0;
@@ -672,6 +626,15 @@ public class MetrolinxAlertNormalizer {
             notServed = List.of();
             unconfirmed = false;
         }
+        String cause = classifiedCause(searchable, ordered);
+        // A live incident without a GTFS-RT active period starts when Metrolinx posted it, so it
+        // appears immediately as a delay or suspension instead of waiting for a second feed.
+        boolean liveIncident = liveIncident(serviceEffect, textOverridesSourcePeriod || !bodyDates.isEmpty(),
+            publishedAt, title, description, cause);
+        if (startsAt == null && publishedAt != null && liveIncident) {
+            startsAt = publishedAt;
+            activePeriodBasis = "source-published";
+        }
         // A delay or closure of one timed trip ends with that trip. Metrolinx leaves such notices in
         // the feed with a rolling end ("Final - Train moving ..." stayed up 25 hours after the train
         // arrived), so the trip's own end bounds the window unless the notice states its dates.
@@ -687,7 +650,6 @@ public class MetrolinxAlertNormalizer {
             ? (containsAny(searchable, PLANNED_PHRASES) ? "planned" : "unknown")
             : (startsAt.isAfter(OffsetDateTime.now(clock)) ? "planned"
                 : endsAt != null && !endsAt.isAfter(OffsetDateTime.now(clock)) ? "ended" : "current");
-        String cause = classifiedCause(searchable, ordered);
         String replacementService = stationFacility ? null : replacementService(searchable);
         Integer maximumDelayMinutes = maximumDelay(searchable);
         List<String> disruptedSpan = disruptedSpanStations(description, lineIds);
@@ -704,7 +666,9 @@ public class MetrolinxAlertNormalizer {
         // running clause's ends are unclear the classifier claims no place, and a model reading decides.
         List<String> outsideRunning = "no-service".equals(serviceEffect) && running.clean()
             && disruptedSpan.isEmpty() ? running.closed() : List.of();
-        List<String> spanStations = scheduleAnnouncement || stationFacility || "trip-cancellation".equals(serviceEffect)
+        // Leftover delays after a fix carry no map overlay: stations in the notice name reopened tracks.
+        List<String> spanStations = scheduleAnnouncement || stationFacility
+            || "trip-cancellation".equals(serviceEffect) || "service-recovering".equals(serviceEffect)
             || !notServed.isEmpty() ? List.of()
             : !disruptedSpan.isEmpty() ? disruptedSpan
                 : !outsideRunning.isEmpty() ? outsideRunning
@@ -712,6 +676,7 @@ public class MetrolinxAlertNormalizer {
                     : spanStations(searchable, lineIds, !oneTripDelay);
         String scope = scheduleAnnouncement ? "corridor"
             : stationFacility ? (structuredStations.isEmpty() ? "unknown" : "listed-stations")
+            : "service-recovering".equals(serviceEffect) ? "unknown"
             : !notServed.isEmpty() ? "listed-stations"
             : scope(searchable, serviceEffect, lineIds, structuredStations, spanStations);
         if ("no-service".equals(serviceEffect) && continuingServiceClause
@@ -734,6 +699,8 @@ public class MetrolinxAlertNormalizer {
         if (textOverridesSourcePeriod) {
             addSources(fieldSources, "serviceDateRange", ordered,
                 value -> value.title().equals(title) || riderDescription(title, value).equals(description));
+        } else if ("source-published".equals(activePeriodBasis)) {
+            addSources(fieldSources, "activePeriod", ordered, value -> value.publishedAt() != null);
         } else {
             addSources(fieldSources, "activePeriod", ordered,
                 value -> value.startsAt() != null || value.endsAt() != null);
@@ -757,7 +724,7 @@ public class MetrolinxAlertNormalizer {
 
         List<RegionalAlertClassification.Impact> impacts = impacts(
             title, description, serviceEffect, scope, spanStations, notServed.isEmpty() ? structuredStations : notServed,
-            startsAt, endsAt, activePeriodBasis, titleDates, bodyDates, ordered, publishedAt
+            startsAt, endsAt, activePeriodBasis, titleDates, bodyDates, ordered, publishedAt, liveIncident
         );
         if (tripEnd != null) impacts = endingBy(impacts, tripEnd);
         if (unconfirmed) {
@@ -1091,13 +1058,24 @@ public class MetrolinxAlertNormalizer {
         return mentioned;
     }
 
+    /** Whether a notice describes a live rail incident that starts when posted if no feed window is present. */
+    static boolean liveIncident(
+        String serviceEffect, boolean hasTextDates, OffsetDateTime publishedAt,
+        String title, String description, String cause
+    ) {
+        if (!Set.of("no-service", "delay", "service-recovering").contains(serviceEffect)) return false;
+        if (hasTextDates) return false;
+        if (RegionalPlannedWork.planned(publishedAt, null, title, description, cause)) return false;
+        return RegionalNoticeStart.statedAfter(title, description, publishedAt) == null;
+    }
+
     private List<RegionalAlertClassification.Impact> impacts(
         String title, String description, String serviceEffect, String scope,
         List<String> spanStations, List<String> structuredStations,
         OffsetDateTime startsAt, OffsetDateTime endsAt, String basis,
         List<RegionalAlertTextDateParser.DateRange> titleDates,
         List<RegionalAlertTextDateParser.DateRange> bodyDates,
-        List<Evidence> evidence, OffsetDateTime publishedAt
+        List<Evidence> evidence, OffsetDateTime publishedAt, boolean liveIncident
     ) {
         List<RegionalAlertClassification.Impact> result = new ArrayList<>();
         List<RegionalAlertTextDateParser.DateRange> windows = new ArrayList<>();
@@ -1111,7 +1089,7 @@ public class MetrolinxAlertNormalizer {
                 .sorted(Comparator.comparing(RegionalAlertTextDateParser.DateRange::start))
                 .forEach(windows::add);
         }
-        if (windows.isEmpty() && bodyDates.isEmpty() && startsAt != null && endsAt != null) {
+        if (windows.isEmpty() && bodyDates.isEmpty() && startsAt != null && endsAt != null && endsAt.isAfter(startsAt)) {
             windows.add(new RegionalAlertTextDateParser.DateRange(startsAt, endsAt, 0, 0));
         }
         List<String> stations = "segment-span".equals(scope) ? spanStations : structuredStations;
@@ -1122,7 +1100,13 @@ public class MetrolinxAlertNormalizer {
                 window.endExclusive(), basis, "explicit service window", null
             ));
         }
-        if (windows.isEmpty() && bodyDates.isEmpty() && (startsAt != null || endsAt != null)
+        if (windows.isEmpty() && bodyDates.isEmpty() && startsAt != null && endsAt == null && liveIncident) {
+            result.add(new RegionalAlertClassification.Impact(
+                "window-" + index++, serviceEffect, scope, stations, startsAt,
+                null, basis, "live incident window", null
+            ));
+        }
+        if (result.isEmpty() && bodyDates.isEmpty() && (startsAt != null || endsAt != null)
             && ("no-service".equals(serviceEffect) || "delay".equals(serviceEffect))) {
             result.add(new RegionalAlertClassification.Impact("partial-window", serviceEffect,
                 scope, stations, startsAt, endsAt, basis, "partial source period",
@@ -1204,20 +1188,17 @@ public class MetrolinxAlertNormalizer {
         // Provenance is decided here, once, and stored as the kind: every other feature reads the kind.
         String kind = "suspension".equals(impactKind) && RegionalPlannedWork.planned(
             classification.publishedAt(), impact.start(), title, description, cause) ? "planned-closure" : impactKind;
+        boolean residualDelays = "service-recovering".equals(impact.serviceEffect());
+        boolean locationUnknown = residualDelays || "unknown".equals(impact.scope());
         return new RegionalNormalizedAlert(
             "regional-" + safeId(classification.canonicalEventId()) + "-" + route.number().toLowerCase(Locale.CANADA)
                 + ("window-0".equals(impact.id()) ? "" : "-" + impact.id()),
             primary.sourceSystem(), primary.sourceId(), route.id(), kind,
-            title,
-            "advisory".equals(impactKind)
-                ? firstNonBlank(impact.uncertainty(), "service-recovering".equals(impact.serviceEffect())
-                    ? "Residual delays possible" : "Service timing or scope unverified")
-                    + ". " + description
-                : description,
-            cause,
+            title, description, cause,
             impact.start(), impact.endExclusive(), sourceUpdatedAt,
-            "segment-span".equals(impact.scope()) ? List.copyOf(new LinkedHashSet<>(stationIds)) : stationIds,
-            "advisory".equals(impactKind) || "unknown".equals(impact.scope()) ? List.of()
+            locationUnknown ? List.of()
+                : "segment-span".equals(impact.scope()) ? List.copyOf(new LinkedHashSet<>(stationIds)) : stationIds,
+            locationUnknown ? List.of()
                 // No service at a line's end, whoever placed it, also closes the track to the first station still
                 // served. The alert keeps naming only the closed stations: that station has trains.
                 : stationOnly(classification, impact, stationIds) ? "no-service".equals(impact.serviceEffect())
@@ -1226,7 +1207,8 @@ public class MetrolinxAlertNormalizer {
                 : RegionalNetworkCatalog.segmentIds(route.id(), stationIds),
             impact.basis(),
             classification.primaryRawPayload(), classification.replacementService(),
-            classification.maximumDelayMinutes(), classification.publishedAt()
+            classification.maximumDelayMinutes(), classification.publishedAt(),
+            "planned-closure".equals(kind), residualDelays, locationUnknown
         );
     }
 
@@ -1297,10 +1279,12 @@ public class MetrolinxAlertNormalizer {
         if ("service-adjustment".equals(impact.serviceEffect())
             || "trip-cancellation".equals(impact.serviceEffect())
             || "service-resumed".equals(impact.serviceEffect())) return null;
-        // Residual effects are possible but unverified: caution without an overlay, commute impact, or push.
-        if ("service-recovering".equals(impact.serviceEffect())) return "advisory";
-        if (impact.uncertainty() != null || "unknown".equals(impact.scope())) return "advisory";
-        // An incident until normalization finds it is planned work (RegionalPlannedWork).
+        if (impact.uncertainty() != null) return null;
+        // Leftover delays after a fix show as Residual Delays, with no map overlay and no push.
+        if ("service-recovering".equals(impact.serviceEffect())) return "delay";
+        // An incident until normalization finds it is planned work (RegionalPlannedWork). A closure or delay
+        // naming no place still sets its line's status: it reads "Exact location not given", with no map
+        // overlay and no push (normalized: locationUnknown), and never claims the whole corridor.
         if ("no-service".equals(impact.serviceEffect())) return "suspension";
         if ("delay".equals(impact.serviceEffect())) return "delay";
         return null;

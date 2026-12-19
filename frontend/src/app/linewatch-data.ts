@@ -84,15 +84,11 @@ export type LineStatus = {
   statusLabel: string;
   summary: string;
   updatedAgo: string;
-  /**
-   * GO/UP advisories on the line: notices whose timing, scope or effect is not verified. They claim
-   * no impact, so the line lists them as other advisories and its panel shows them, as TTC lists and
-   * shows Reduced Speed Zones. Absent from TTC, fixtures and snapshots saved before it was sent.
-   */
+  /** Retained for older API snapshots; no longer rendered after retiring Possible Impacts. */
   advisories?: LineAdvisory[];
 };
 
-/** A GO/UP advisory as its line lists it (`LineStatus.advisories`). */
+/** Legacy GO/UP advisory shape from earlier snapshots. */
 export type LineAdvisory = {
   id: string;
   title: string;
@@ -133,7 +129,7 @@ export type Station = {
 };
 
 export type IncidentRiderDetails = {
-  serviceEffect?: "suspension" | "delay" | "limited-service" | null;
+  serviceEffect?: "suspension" | "delay" | "limited-service" | "residual-delays" | null;
   /** Provider publication time, independent of feed refresh / updatedAt. */
   publishedAt?: string | null;
   replacementService?: "go-bus" | "bus" | null;

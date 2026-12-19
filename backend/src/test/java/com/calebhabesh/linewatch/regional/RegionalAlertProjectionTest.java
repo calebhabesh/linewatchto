@@ -27,24 +27,21 @@ class RegionalAlertProjectionTest {
 
     /** Decision 6: an incident announced before it starts is never an upcoming Planned Closure. */
     @Test
-    void anIncidentClosureIsAnAdvisoryUntilItStarts() {
+    void anIncidentClosureIsHiddenUntilItStarts() {
         RegionalNormalizedAlert incident = closure("suspension", START);
         assertThat(incident.plannedWork()).isFalse();
 
-        RegionalNormalizedAlert before = RegionalAlertProjection.at(incident, START.minusMinutes(30).toInstant());
-        assertThat(before.impactKind()).isEqualTo("advisory");
-        assertThat(before.activePeriodStart()).isEqualTo(START);
-        assertThat(before.affectedSegmentIds()).isEmpty();
-        assertThat(before.plannedWork()).isFalse();
+        assertThat(RegionalAlertProjection.at(incident, START.minusMinutes(30).toInstant())).isNull();
         assertThat(RegionalAlertProjection.at(incident, START.plusMinutes(1).toInstant())).isSameAs(incident);
     }
 
     @Test
-    void aDelayIsHiddenUntilItStartsAndAnythingWithoutAStartIsAnAdvisory() {
+    void aDelayIsHiddenUntilItStartsAndAdvisoriesOrUndatedAlertsAreHidden() {
         assertThat(RegionalAlertProjection.at(closure("delay", START), START.minusMinutes(1).toInstant())).isNull();
         Instant now = START.toInstant();
-        assertThat(RegionalAlertProjection.at(closure("suspension", null), now).impactKind()).isEqualTo("advisory");
-        assertThat(RegionalAlertProjection.at(closure("planned-closure", null), now).impactKind()).isEqualTo("advisory");
+        assertThat(RegionalAlertProjection.at(closure("advisory", START), now)).isNull();
+        assertThat(RegionalAlertProjection.at(closure("suspension", null), now)).isNull();
+        assertThat(RegionalAlertProjection.at(closure("planned-closure", null), now)).isNull();
     }
 
     private static RegionalNormalizedAlert closure(String kind, OffsetDateTime start) {

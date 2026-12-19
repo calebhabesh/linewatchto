@@ -59,7 +59,7 @@ import {
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { SavedStationBoardMessage, SavedStationBoardRows, SavedStationBoardSkeleton } from "./SavedStationBoardRows";
 import { SavedStationSurfaceConnections } from "./SavedStationSurfaceConnections";
-import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel } from "../app/alert-categories";
+import { PLANNED_CLOSURE_IN_EFFECT, plannedClosuresInEffectCountLabel, serviceEffectLabel } from "../app/alert-categories";
 import { DisruptionRowFacts } from "./DisruptionRowFacts";
 import { AccountPromptActions } from "./AccountPromptActions";
 import { dashboardDisruptionFacts } from "../app/disruption-row-facts";
@@ -269,7 +269,10 @@ function SavedStationDisruptionRows({
           <span className="saved-commute-impact-icon" aria-hidden="true"><DisruptionIcon kind={kind} size={14} /></span>
           <div className="saved-commute-impact-copy">
             <div className="saved-commute-impact-details">
-              <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{dashboard.delays.find(item => item.id === (selection?.id ?? impactId))?.serviceEffect === "limited-service" ? "Limited Service" : disruptionKindLabel(kind)}</span></strong></div>
+              <div className="saved-commute-impact-heading"><strong><span className="saved-commute-impact-kind-label">{(() => {
+                const delay = dashboard.delays.find((item) => item.id === (selection?.id ?? impactId));
+                return delay?.serviceEffect ? serviceEffectLabel(delay) : disruptionKindLabel(kind);
+              })()}</span></strong></div>
               <span><IncidentStationSpan location={stationImpactContext(selection?.id ?? impactId, saved.station.name, dashboard)} /></span>
               <DisruptionRowFacts facts={dashboardDisruptionFacts(selection?.id ?? impactId, dashboard)} />
             </div>

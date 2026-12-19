@@ -59,6 +59,7 @@ function stopsTrains(impact: AccountMatchedImpact) {
 export function matchedImpactTitle(impact: Pick<AccountMatchedImpact, "kind" | "status" | "serviceEffect">) {
   if (impact.status === "planned") return impact.serviceEffect === "limited-service" ? "Planned Limited Service" : "Planned Closure";
   if (impact.serviceEffect === "limited-service") return "Limited Service";
+  if (impact.serviceEffect === "residual-delays") return "Residual Delays";
   switch (impact.kind) {
     case "suspension": return "Suspension";
     case "planned-closure": return PLANNED_CLOSURE_IN_EFFECT;
@@ -69,13 +70,16 @@ export function matchedImpactTitle(impact: Pick<AccountMatchedImpact, "kind" | "
 
 /** A row's title under its box's heading, which already says it is this trip. */
 function affectingTitle(impact: AccountMatchedImpact) {
-  if (impact.status === "planned" || impact.serviceEffect === "limited-service") return matchedImpactTitle(impact);
+  if (impact.status === "planned" || impact.serviceEffect === "limited-service" || impact.serviceEffect === "residual-delays") {
+    return matchedImpactTitle(impact);
+  }
   return impact.kind === "suspension" ? "Suspended" : impact.kind === "delay" ? "Delays" : matchedImpactTitle(impact);
 }
 
 /** On now, in a box that is not about now. */
 function liveTitle(impact: AccountMatchedImpact) {
   if (impact.serviceEffect === "limited-service") return "Limited Service Now";
+  if (impact.serviceEffect === "residual-delays") return "Residual Delays Now";
   if (impact.kind === "suspension") return "Suspended Now";
   return impact.kind === "planned-closure" ? "Planned Closure Now" : "Delays Now";
 }
@@ -138,7 +142,7 @@ function tripCountdown(trip: AccountCommuteNextTrip | null | undefined, now: num
  * headed by that, then the alerts that miss them as folded lines. Every match is in exactly one place:
  *
  * 1. in effect for the trip ("Affecting This Trip");
- * 2. on now, and may still be on for the next trip ("May Affect Your Trip");
+ * 2. on now, and may still be on for the next trip, or naming no place on the line ("May Affect Your Trip");
  * 3. on now with no trip near ("Outside Your Trip Times");
  * 4. planned work, by the trip it first reaches ("Affects Your Trip on Sat, Dec 5"), soonest first. Work on now
  *    that is over before the next trip and back for a later one is here, once, and says so;
@@ -164,7 +168,9 @@ export function commuteAlertGroups(
 
   const maybe = byWeight(live.filter(impactMayAffectTrip));
   if (maybe.length > 0) {
-    const soon = maybe.some((impact) => impact.tripReach === "soon");
+    // One naming no place is in effect during the trip times, so it is about this trip, not the next.
+    const soon = maybe.some((impact) => impact.tripReach === "soon"
+      || (impact.locationUnknown === true && impact.tripReach !== "lasting"));
     groups.push(group(
       "maybe",
       "maybe",

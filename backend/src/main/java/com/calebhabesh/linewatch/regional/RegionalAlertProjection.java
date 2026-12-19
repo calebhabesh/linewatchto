@@ -9,19 +9,16 @@ final class RegionalAlertProjection {
 
     /**
      * What riders are shown now. Planned work is upcoming until its window starts, then a suspension that
-     * stays planned work. An incident's closure or delay is shown from its start; a closure announced
-     * before it starts is an advisory until then, since an unplanned closure is never a Planned Closure.
-     * Without a known start, anything is an advisory.
+     * stays planned work. An incident's closure or delay is shown from its start; an incident announced
+     * before it starts is never shown as a Planned Closure. Legacy advisories and alerts without a start
+     * time are hidden.
      */
     static RegionalNormalizedAlert at(RegionalNormalizedAlert alert, Instant now) {
         if (alert.activePeriodEnd() != null && !now.isBefore(alert.activePeriodEnd().toInstant())) return null;
-        if ("advisory".equals(alert.impactKind())) return alert;
-        if (alert.activePeriodStart() == null) return alert.shownAs("advisory", null, List.of());
+        if ("advisory".equals(alert.impactKind()) || alert.activePeriodStart() == null) return null;
         boolean planned = "planned-closure".equals(alert.impactKind());
         if (now.isBefore(alert.activePeriodStart().toInstant())) {
-            if (planned) return alert;
-            return "suspension".equals(alert.impactKind())
-                ? alert.shownAs("advisory", alert.activePeriodStart(), List.of()) : null;
+            return planned ? alert : null;
         }
         return planned ? alert.shownAs("suspension", alert.activePeriodStart(), alert.affectedSegmentIds()) : alert;
     }

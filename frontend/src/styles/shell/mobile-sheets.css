@@ -336,9 +336,10 @@
     background: rgba(59, 130, 246, 0.1);
     color: #1d4ed8;
   }
-  .mobile-line-status-impact-label.mobile-line-status-btn-notices {
-    background: rgba(2, 132, 199, 0.1);
-    color: #0369a1;
+  /* Service Notices that do not say how they affect trains: neutral, like the Service Notices pill. */
+  .mobile-line-status-impact-label.mobile-line-status-btn-unclear {
+    background: rgba(100, 116, 139, 0.1);
+    color: #475569;
   }
 
   .dark .mobile-line-status-impact-label.mobile-line-status-btn-alerts {
@@ -357,9 +358,9 @@
     background: rgba(59, 130, 246, 0.18);
     color: #bfdbfe;
   }
-  .dark .mobile-line-status-impact-label.mobile-line-status-btn-notices {
-    background: rgba(56, 189, 248, 0.14);
-    color: #bae6fd;
+  .dark .mobile-line-status-impact-label.mobile-line-status-btn-unclear {
+    background: rgba(148, 163, 184, 0.16);
+    color: #cbd5e1;
   }
 
   .high-contrast .mobile-line-status-impact-label,

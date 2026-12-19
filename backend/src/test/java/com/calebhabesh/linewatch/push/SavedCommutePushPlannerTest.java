@@ -912,6 +912,50 @@ class SavedCommutePushPlannerTest {
         );
     }
 
+    @Test
+    void doesNotSendCommutePushForUnplacedOrResidualDelays() {
+        RegionalCommutePathService regionalPaths = mock(RegionalCommutePathService.class);
+        RegionalCommuteImpactService regionalImpacts = mock(RegionalCommuteImpactService.class);
+        SavedCommutePushPlanner regionalPlanner = new SavedCommutePushPlanner(
+            commutePathService, commuteImpactService, regionalPaths, regionalImpacts, clock, formatter
+        );
+        SavedCommuteEntity commute = SavedCommuteEntity.create(
+            "commute_regional_unplaced",
+            account,
+            "Lakeshore Commute",
+            "regional",
+            "burlington",
+            "union",
+            false,
+            Instant.parse("2026-06-05T14:30:00Z")
+        );
+        CommuteResponses.PathResponse path = new CommuteResponses.PathResponse(
+            "available", List.of("burlington", "union"), List.of("segment-lw-union-exhibition"), List.of(),
+            List.of("regional-lw"), List.of(), 2400, "regional-gtfs-timetable", "Burlington to Union"
+        );
+        when(regionalPaths.path(leg("burlington", "union"))).thenReturn(path);
+        OffsetDateTime start = OffsetDateTime.parse("2026-06-05T10:20:00-04:00");
+        when(regionalImpacts.impactFor(path)).thenReturn(new CommuteResponses.ImpactResponse(
+            "affected", "minor", "Affected now", "2 impacts match this route.",
+            List.of(
+                new CommuteResponses.MatchedImpactResponse(
+                    "regional-go-536752-lw", "delay", "current", "minor",
+                    "Lakeshore West - Signal issue", "regional-lw", "LW",
+                    "Exact location not given", null, "Delays up to 15 minutes west of Burlington GO.",
+                    "Metrolinx Open API", List.of(), List.of(), start, start, "Now", "active", start
+                ).withLocationUnknown(true),
+                new CommuteResponses.MatchedImpactResponse(
+                    "regional-go-536788-lw", "delay", "current", "minor",
+                    "Final update - Lakeshore West - Signal Issue", "regional-lw", "LW",
+                    "Exact location not given", null, "Service has resumed with some residual delays.",
+                    "Metrolinx Open API", List.of(), List.of(), start, start, "Now", "active", start
+                ).withServiceEffect("residual-delays", null).withLocationUnknown(true)
+            )
+        ));
+
+        assertThat(regionalPlanner.candidatesFor(commute)).isEmpty();
+    }
+
     private CommuteResponses.ImpactResponse impactWith(CommuteResponses.MatchedImpactResponse match) {
         return new CommuteResponses.ImpactResponse(
             "current".equals(match.status()) ? "affected" : "planned",

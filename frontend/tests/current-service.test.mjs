@@ -442,53 +442,40 @@ test("advisory total sums underlying speed zones and upcoming closure badge coun
   assert.equal(lineAdvisoryCountLabel(1), "1 Advisory");
 });
 
-test("GO/UP advisories qualify a running line as TTC Reduced Speed Zones do, never as an all-clear", () => {
-  const now = Date.parse("2026-12-03T17:00:00Z");
-  const advised = (id, status = "normal", statusLabel = "Normal") => ({
-    ...line(id, status, statusLabel),
-    advisories: [{ id: `regional-go-1-${id}`, title: "Ride into the new year", description: "Scope and effect uncertain." }],
-  });
+test("residual delays and unplaced delays show as Delay rows with Residual Delays title when recovering", () => {
+  const now = Date.parse("2026-12-16T17:10:00Z");
   const input = data({
     networkId: "regional",
-    lineStatuses: [line("BR"), advised("LE"), advised("ST"), advised("MI", "delay", "Service change")],
-    delays: [impact("mi-delay", "MI", { severity: "delay" })],
-    plannedClosures: [impact("st-work", "ST", { nextWindowStart: "2026-12-12T05:00:00Z", nextWindowEnd: "2026-12-14T05:00:00Z" })],
+    lineStatuses: [line("LW", "delay", "Residual Delays"), line("KI", "delay", "Service change")],
+    delays: [
+      impact("residual", "LW", {
+        severity: "delay",
+        serviceEffect: "residual-delays",
+        location: "Exact location not given",
+        affectedSegmentIds: [],
+      }),
+      impact("unplaced", "KI", {
+        severity: "delay",
+        location: "Exact location not given",
+        affectedSegmentIds: [],
+      }),
+    ],
   });
   const summary = currentServiceSummary(input, now);
+  const byId = Object.fromEntries(summary.rows.map((row) => [row.id, row]));
 
-  const presentation = getLineStatusPresentation(input.lineStatuses[1], input, summary);
-  assert.equal(presentation.isNormal, false);
-  assert.equal(presentation.state, "running");
-  assert.equal(presentation.noticeCount, 1);
-  assert.equal(presentation.advisoryCount, 1);
-  assert.equal(lineStatusDescription(presentation), "Normal Service, Possible Impact, + 1 Advisory");
-
-  const { affected, remaining } = currentServiceLineGroups(input, summary);
-  // A delayed line keeps its card and lists its advisory under it, as TTC lists speed zones.
-  assert.deepEqual(affected.map(({ line, noticeCount }) => [line.id, noticeCount]), [["MI", 1]]);
-  // Upcoming work leads, then lines with other advisories, then normal service.
-  assert.deepEqual(remaining.map(({ line }) => line.id), ["ST", "LE", "BR"]);
-  // Beside an upcoming card, the count covers only what has no card: the notice.
-  assert.equal(remaining[0].presentation.advisoryCount, 1);
-  assert.equal(remaining[2].presentation.isNormal, true);
-
-  for (const extra of [
-    { lineStatuses: [advised("LE", "ready", "Alert coverage incomplete")] },
-    { snapshot: { savedAt: 1234 }, lineStatuses: [advised("LE")] },
-    { availability: "unavailable", lineStatuses: [advised("LE")] },
-  ]) {
-    const unknown = data({ networkId: "regional", ...extra });
-    const result = getLineStatusPresentation(unknown.lineStatuses[0], unknown, currentServiceSummary(unknown, now));
-    assert.equal(result.isNormal, false);
-    assert.equal(result.noticeCount, undefined);
-  }
+  assert.equal(byId.residual.condition, "Residual Delays");
+  assert.equal(getCanonicalAlertTitle(byId.residual), "Residual Delays");
+  assert.equal(byId.residual.location, "Exact location not given");
+  assert.equal(byId.unplaced.condition, "Delays");
+  assert.equal(getCanonicalAlertTitle(byId.unplaced), "Delay");
+  assert.equal(byId.unplaced.location, "Exact location not given");
 });
 
 test("GO/UP Service Notices add to a line's Other Advisories without changing its status or order", () => {
-  const advised = { ...line("LE"), advisories: [{ id: "a", title: "Dec. 11-12", description: "" }] };
   const input = data({
     networkId: "regional",
-    lineStatuses: [line("BR"), line("KI"), advised, line("RH", "ready", "Not Running"), line("MI", "delay", "Service change")],
+    lineStatuses: [line("BR"), line("KI"), line("LE"), line("RH", "ready", "Not Running"), line("MI", "delay", "Service change")],
     delays: [impact("mi-delay", "MI", { severity: "delay" })],
   });
   const summary = currentServiceSummary(input);
@@ -502,11 +489,29 @@ test("GO/UP Service Notices add to a line's Other Advisories without changing it
   assert.equal(presented.BR.otherAdvisories, 4);
   assert.equal(lineStatusDescription(presented.BR.presentation), "Normal Service, + 4 Advisories");
   assert.equal(presented.KI.otherAdvisories, 0);
-  assert.equal(presented.LE.otherAdvisories, 10);
-  assert.equal(presented.LE.presentation.noticeCount, 1);
+  assert.equal(presented.LE.otherAdvisories, 9);
   assert.equal(presented.LE.presentation.serviceNoticeCount, 9);
   assert.equal(presented.RH.otherAdvisories, 0, "as with speed zones, a line not running lists none");
   assert.deepEqual(affected.map((item) => [item.line.id, item.serviceNoticeCount, item.otherAdvisories]), [["MI", 3, 3]]);
+});
+
+test("a GO/UP line with a notice that does not say how it affects trains is never an all-clear", () => {
+  const input = data({ networkId: "regional", lineStatuses: [line("BR"), line("KI"), line("LE")] });
+  const summary = currentServiceSummary(input);
+  const counts = new Map([["BR", 4], ["KI", 2], ["LE", 1]]);
+  const unclear = new Map([["BR", 0], ["KI", 1], ["LE", 0]]);
+  const { remaining } = currentServiceLineGroups(input, summary, undefined, counts, unclear);
+  const presented = Object.fromEntries(remaining.map((item) => [item.line.id, item]));
+
+  // It sets no status: the line keeps "Normal Service", in yellow rather than with the green check.
+  assert.equal(presented.KI.presentation.label, "Normal Service");
+  assert.equal(presented.KI.presentation.isNormal, false);
+  assert.equal(presented.KI.presentation.state, "running");
+  assert.equal(lineStatusDescription(presented.KI.presentation), "Normal Service, 1 Unclear Notice, + 2 Advisories");
+  assert.equal(presented.KI.otherAdvisories, 2, "its pill still counts every Service Notice");
+  // It follows lines with other advisories and leads the all-clear ones.
+  assert.deepEqual(remaining.map((item) => item.line.id), ["KI", "BR", "LE"]);
+  assert.equal(presented.BR.presentation.isNormal, true);
 });
 
 test("CurrentServicePanel renders individual remaining-line rows with route badges and accurate status text", () => {

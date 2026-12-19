@@ -113,6 +113,8 @@ export type AccountMatchedImpact = {
   outsideTripTimes?: boolean;
   /** How something in effect now stands against this leg's trips; unset counts as reaching them. */
   tripReach?: AccountTripReach | null;
+  /** A GO/UP alert naming no place ("Exact location not given"): it may affect the trip, never known to. */
+  locationUnknown?: boolean;
 };
 
 /**
@@ -220,11 +222,11 @@ export type AccountCommuteNextTrip = {
 };
 
 /**
- * A GO/UP line's notice that is no alert: a Possible Impact (its place or dates could not be read) or
- * a schedule announcement. Shown on commutes riding the line (commute-line-notices.ts).
+ * A GO/UP line's schedule announcement that is no alert. Shown on commutes riding the line
+ * (commute-line-notices.ts).
  */
 export type AccountLineNotice = {
-  kind: "possible-impact" | "schedule-announcement";
+  kind: "schedule-announcement";
   id: string;
   lineIds: string[];
   title: string;

@@ -794,9 +794,8 @@
 .mobile-service-sheet .current-service-line + .current-service-line[data-line-wash] { margin-top: 8px; }
 
 /* A line's advisory pills under Other Advisories (LineServicePill), in Current Service and the
-   desktop sidebar alike: Reduced Speed Zones take amber, Possible Impacts the notice blue, and
-   Service Notices stay neutral, as they never change a line's status. Each tone sets the pill's
-   colours; the shape is shared. */
+   desktop sidebar alike: Reduced Speed Zones take amber, and Service Notices stay neutral, as they
+   never change a line's status. Each tone sets the pill's colours; the shape is shared. */
 .line-service-pill-button {
   align-items: center;
   background: transparent;
@@ -861,22 +860,6 @@
   --line-service-pill-ink: #fcd34d;
   --line-service-pill-hover-fill: rgba(245, 158, 11, 0.25);
   --line-service-pill-hover-border: rgba(245, 158, 11, 0.5);
-}
-
-.line-service-pill[data-tone="possible-impacts"] {
-  --line-service-pill-fill: rgba(2, 132, 199, 0.1);
-  --line-service-pill-border: rgba(2, 132, 199, 0.28);
-  --line-service-pill-ink: #0369a1;
-  --line-service-pill-hover-fill: rgba(2, 132, 199, 0.18);
-  --line-service-pill-hover-border: rgba(2, 132, 199, 0.45);
-}
-
-.dark .line-service-pill[data-tone="possible-impacts"] {
-  --line-service-pill-fill: rgba(56, 189, 248, 0.14);
-  --line-service-pill-border: rgba(56, 189, 248, 0.32);
-  --line-service-pill-ink: #7dd3fc;
-  --line-service-pill-hover-fill: rgba(56, 189, 248, 0.22);
-  --line-service-pill-hover-border: rgba(56, 189, 248, 0.5);
 }
 
 .line-service-pill[data-tone="service-notices"] {

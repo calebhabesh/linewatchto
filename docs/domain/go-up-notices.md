@@ -9,14 +9,14 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 ## Effect
 
 - Words decide the effect, whatever the category (`Train Cancellation` too, unless it lists or names a trip not reinstated) or a reading: no service or buses replacing trains is a closure; trains passing stations close them (one way only, a delay); late or held trains and longer waits are a delay; only named trips changed is a Service Notice.
-- Words only hinting at an impact, or a category claiming one they do not state, make a Possible Impact until a confident reading names a stated effect (`unconfirmedEffects`).
+- Words only hinting at an impact, or a category claiming one unstated, lead Service Notices (`effectUnstated`) and `unconfirmedEffects` until a confident reading states an effect.
 
 ## Lines
 
 - A notice is on the lines it describes; Metrolinx tags name whose riders should see it. When the title names lines, a tagged line stays only if the notice also names it, or a station it serves and none of the title's lines do (Union confirms no line).
 - A title naming no line keeps its tags, unless the body addresses riders of other lines and names only untagged lines.
 - A notice left with no tagged line is a cross-post. Each named line's own overlapping notice is the authority there: covered on every line, the cross-post folds (`CROSS_POSTED`); covered on some, it stays on the rest.
-- Backstop at projection: a closure or delay draws on a line only when its notice names that line or a station of it other than Union, or names no GO/UP line; elsewhere it is an advisory naming the lines it describes.
+- Projection backstop: closures/delays draw on a line only when the notice names it or a non-Union station of it (or names no line); elsewhere skipped and logged as `unconfirmed-line`.
 
 ## Places and spans
 
@@ -25,13 +25,13 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 - One event projects one impact covering every section, following segment connectivity so a branch is never inside a section passing it. Its location names every section in cards, push, and commutes.
 - "No train service on <route name>" closes the whole route.
 - No service at a line's end closes the section from it to the first station served.
-- A delay of one train (one listed trip number, or a timed trip in the title) is never a station list or a whole-line impact. Its remaining listed stops and where the notice says it is late or holding bound one span (without listed stops, that place and the trip's destination), labelled one way in the trip's direction. Its terminals alone never bound it, and naming no place makes it an advisory.
+- One-train delays (one trip number, or a timed trip in the title) never become station lists or whole-line impacts. Listed stops and delay/hold place bound one span (else place to destination) in trip direction; terminals alone never bound it; unplaced, it is a Delay ("Exact location not given", no overlay/push).
 - `wholeLine` marks notices naming no stations or every stop, not one train's unless it states a service gap. A whole-line notice is one way only when it says that direction is disrupted, names no trip, and mentions no other.
 
 ## Planned work and windows
 
 - Provenance is decided once, when normalized, and stored: planned work is `planned-closure`, an incident `suspension`. The text decides: posted an hour or more ahead or, unless it describes an incident, a construction or maintenance cause, "planned", "this weekend", or dates in the title.
-- Planned work in effect stays a planned advisory and is a current closure with severity `planned` sharing its id (`activeNow`); an incident is only a suspension, an advisory until it starts. A day-of copy links to the one overlapping ahead-announced closure on its line containing its places (`relatedPlannedClosureId`), none if several, is no advisory of its own, and hides or merges nothing.
+- Planned work in effect stays a planned advisory and current `planned` closure sharing its id (`activeNow`); an incident is only a suspension, listed in Service Notices until it starts. Live incidents without a feed start start when posted (`source-published`) and may stay open-ended. Day-of copies link to one overlapping ahead-announced closure containing their places (`relatedPlannedClosureId`), never merging.
 - Stated dates are service days, never midnight bounds. A stated return time ends the window that last day, commute matching counts the day, and cards say service, not regular service, resumes then. Regular service resuming is claimed only when no other closure or delay on the line is under way at that end or starts that day, its own day-of copies aside. The posted period (`source-period`) claims nothing.
 - An undated notice saying "this weekend" covers that publication week's Saturday and Sunday. Stated dates win, but weekdays the body dates after the titled weekend are separate clauses.
 
@@ -46,7 +46,7 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 ## Endings
 
-- A resolution title (`Final`, `Resolved`, `Service resumes`) under a new notice ID completes the incident only when the body reports resolution and states no closure; it then leaves impacts, overlays, commutes, and push, staying in Service Notices. Stated delays make it an advisory. Wording alone, an expired window, or leaving the feed never restores service.
+- Resolution titles (`Final`, `Resolved`, `Service resumes`) under a new ID end an incident only if the body reports resolution with no closure, staying in Service Notices. Leftover delays (`service-recovering`) show as Residual Delays ("Exact location not given", no overlay/push). Wording, expiry, or drop alone never restores service.
 - A notice one feed drops stands in while another feed lists it; an event with nothing listed is held 5 minutes from its newest sighting, unless it or a listed notice on its lines reports resolution.
 - An undated delay or closure of one timed trip named in its title ends at the latest with that trip.
 
@@ -54,6 +54,6 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 - A station facility notice (elevator, parking) is never a closure, delay, advisory, or model reading unless its words state an effect on trains, in alerts and Accessibility Outages alike.
 - Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category ("Train Delay" too). A closure that also retimes stays a closure.
-- A notice's unplaced or undated clauses are one advisory per line, with one ID as its dates pass.
+- Unplaced or undated clauses are not drawn; Service Notices lists them.
 - Service Notices never repeats a closure or delay: its card shows the whole text, clauses too. On its lines the record lists nothing, and a notice with its title and text under another number is a copy. A GO Bus copy leaves the list and search; GO bus route and stop panels keep it and open the alert. Alert History folds both, except in GO Bus mode.
 - Otherwise a text is listed once, on lines no alert tells: the record's own notice, else a card each for its live timetable and unclear clauses, else the whole live notice. Copies under other numbers fold into the lowest with every copy's lines; different listed stations stay apart, as do train and GO Bus copies, bar a train timetable posted for bus routes.

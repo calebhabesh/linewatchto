@@ -274,8 +274,9 @@ function nextTripVerdict(leg: AccountCommuteLeg, impactIds: readonly string[]) {
   const seen = new Set<string>();
   const matches = leg.impact.matchedImpacts.filter((impact) => ids.has(impact.id) && !seen.has(impact.id) && seen.add(impact.id));
   const { live } = groupLegImpacts(leg.impact.matchedImpacts);
-  const blocking = matches.some((impact) => impact.kind === "suspension" || impact.serviceEffect === "limited-service"
-    || (impact.kind === "planned-closure" && impact.status === "current"));
+  // A closure naming no place may affect the trip, never known to block it (impactMayAffectTrip).
+  const blocking = matches.some((impact) => !impact.locationUnknown && (impact.kind === "suspension"
+    || impact.serviceEffect === "limited-service" || (impact.kind === "planned-closure" && impact.status === "current")));
   if (!blocking && live.some(impactMayAffectTrip)) return { label: "May Be Affected", tone: "warning" };
   if (matches.length === 0) return live.some(impactLeavesTripOpen) ? null : { label: "Clear", tone: "ok" };
   const tone = blocking ? "danger" : matches.some((impact) => impact.status === "current") ? "warning" : "planned";

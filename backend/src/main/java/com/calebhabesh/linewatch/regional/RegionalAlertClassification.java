@@ -158,7 +158,7 @@ public record RegionalAlertClassification(
             stationIds = stationIds == null ? List.of() : List.copyOf(stationIds);
         }
 
-        /** This impact with its timing, place or line marked unverified, which keeps it an advisory. */
+        /** This impact with its timing, place or line marked unverified, which keeps it off the dashboard. */
         public Impact withUncertainty(String reason) {
             return new Impact(id, serviceEffect, scope, stationIds, start, endExclusive, basis, evidence, reason);
         }

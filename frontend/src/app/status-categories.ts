@@ -1,7 +1,7 @@
 import type { ImpactCategoryView } from "./navigation-transitions.ts";
 
-/** What a line's notice pill opens: its panel on Possible Impacts, or on Service Notices. */
-export type LineNoticeView = "line-advisories" | "line-service-notices";
+/** What a line's notice pill opens: its panel on Service Notices. */
+export type LineNoticeView = "line-service-notices";
 
 /**
  * An entry on Status or in Current Service that opens what it counts: a line, an impact category,
@@ -19,7 +19,7 @@ export type StatusCategoryView =
 
 /** Where a status entry leads; the shell opens it. */
 export type StatusCategoryTarget =
-  | { kind: "line"; lineId: string; section?: "possible-impacts" | "notices" }
+  | { kind: "line"; lineId: string; section?: "notices" }
   | { kind: "impact-category"; view: ImpactCategoryView; lineId?: string }
   | { kind: "trip-changes" }
   | { kind: "service-notices"; view: "go-bus-notices" | "surface-notices" }
@@ -31,9 +31,9 @@ const IMPACT_CATEGORY_VIEWS = new Set<StatusCategoryView>(["alerts", "delays", "
 
 export function statusCategoryTarget(view: StatusCategoryView, lineId?: string): StatusCategoryTarget {
   if (view === "line-impacts" && lineId) return { kind: "line", lineId };
-  if (view === "line-advisories" || view === "line-service-notices") {
+  if (view === "line-service-notices") {
     return lineId
-      ? { kind: "line", lineId, section: view === "line-advisories" ? "possible-impacts" : "notices" }
+      ? { kind: "line", lineId, section: "notices" }
       : { kind: "none" };
   }
   if (IMPACT_CATEGORY_VIEWS.has(view)) return { kind: "impact-category", view: view as ImpactCategoryView, lineId };

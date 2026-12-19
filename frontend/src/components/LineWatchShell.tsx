@@ -6,6 +6,7 @@ import { preloadablePanel } from "./preloadable-panel";
 import Image from "next/image";
 import { DynamicBackground } from "./DynamicBackground";
 import { networkSwitchAnnouncement, verifyNetworkStatus, viewAfterNetworkSwitch } from "../app/network-switch";
+import { lineUnclearNoticeCounts } from "../app/line-advisories";
 import { desktopSidebarKey, desktopSidebarPanel, statusCategoryTarget, type StatusCategoryView } from "../app/status-categories";
 import { shellViewportOffsetTop } from "../app/visual-viewport-offset";
 import { NetworkMap } from "./NetworkMap";
@@ -1150,10 +1151,6 @@ export function LineWatchShell({
     onDelayClick: (lineId: string) => openLegendImpactCategory("delays", lineId),
     onReducedSpeedZoneClick: (lineId: string) => openLegendImpactCategory("reduced-speed-zones", lineId),
     onClosureClick: (lineId: string) => openLegendImpactCategory("closures", lineId),
-    onAdvisoryClick: (lineId: string) => {
-      setLegendExpanded(false);
-      openLineImpacts(lineId, "possible-impacts");
-    },
   }), [legendExpanded, openLegendImpactCategory, openLineImpacts]);
   const {
     ttcStationSummaries,
@@ -2215,11 +2212,6 @@ export function LineWatchShell({
 
   const handleViewCommuteLineNotice = (notice: AccountLineNotice) => {
     const lineId = notice.lineIds[0];
-    if (notice.kind === "possible-impact") {
-      switchNetworkForDeepLink("regional");
-      openLineImpacts(lineId, "possible-impacts");
-      return;
-    }
     const line = regionalData.lineStatuses.find((candidate) => candidate.id === lineId);
     handleViewRegionalNotice({ ...notice, routeType: "GO / UP", routeIds: [line?.number ?? lineId.replace("regional-", "").toUpperCase()], stopIds: [] });
   };
@@ -2554,6 +2546,8 @@ export function LineWatchShell({
               accessibilityOutageResult?.assetTypes.reduce((acc, curr) => acc + curr.count, 0) ?? 0
             }
             surfaceNoticeCount={surfaceNoticeCount ?? 0}
+            unclearNoticeCounts={lineUnclearNoticeCounts(selectedNetwork, displayData.lineStatuses,
+              !displayData.snapshot && currentServiceNotices?.networkId === selectedNetwork ? currentServiceNotices.data : null)}
             tripChangeCount={regionalTripChangeCount ?? 0}
           />
         ) : null;

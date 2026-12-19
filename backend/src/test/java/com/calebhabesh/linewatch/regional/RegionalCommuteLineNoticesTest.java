@@ -15,21 +15,13 @@ import org.junit.jupiter.api.Test;
 class RegionalCommuteLineNoticesTest {
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-12-03T17:00:00Z");
 
-    private final RegionalAlertStore alertStore = mock(RegionalAlertStore.class);
     private final RegionalSurfaceServiceNoticeService notices = mock(RegionalSurfaceServiceNoticeService.class);
     private final RegionalIngestionFreshness freshness = mock(RegionalIngestionFreshness.class);
-    private final RegionalCommuteLineNotices service = new RegionalCommuteLineNotices(alertStore, notices, freshness);
+    private final RegionalCommuteLineNotices service = new RegionalCommuteLineNotices(notices, freshness);
 
     @Test
-    void listsALinesPossibleImpactsAndTimetableChangesButNoAlertsOrOtherNotices() {
+    void listsALinesTimetableChangesButNoOtherNotices() {
         when(freshness.isFresh()).thenReturn(true);
-        OffsetDateTime dec18 = OffsetDateTime.parse("2026-12-18T05:00:00Z");
-        OffsetDateTime dec11 = OffsetDateTime.parse("2026-12-11T05:00:00Z");
-        when(alertStore.findActiveAlerts()).thenReturn(List.of(
-            alert("regional-go-2-lw", "2", "regional-lw", "advisory", dec18),
-            alert("regional-go-1-lw", "1", "regional-lw", "advisory", dec11),
-            alert("regional-go-9-le", "9", "regional-le", "advisory", dec11),
-            alert("regional-go-3-mi", "3", "regional-mi", "delay", null)));
         when(notices.getSurfaceNotices(null, null, null)).thenReturn(new SurfaceServiceNoticesResponse(
             NOW, true, "Metrolinx GO service notices", List.of(), List.of(
                 notice("regional-notice-535232", List.of("BR", "KI", "70"), true),
@@ -38,13 +30,11 @@ class RegionalCommuteLineNoticesTest {
 
         List<LineNoticeResponse> current = service.current();
 
-        assertThat(current).extracting(LineNoticeResponse::kind)
-            .containsExactly("possible-impact", "possible-impact", "schedule-announcement");
-        // One notice posted for two lines is one entry, named once on a commute that rides both.
-        assertThat(current).extracting(LineNoticeResponse::lineIds).containsExactly(
-            List.of("regional-lw", "regional-le"), List.of("regional-lw"), List.of("regional-br", "regional-ki"));
-        assertThat(current.getFirst().startAt()).isEqualTo(dec11);
-        assertThat(current.getLast().id()).isEqualTo("regional-notice-535232");
+        assertThat(current).singleElement().satisfies(entry -> {
+            assertThat(entry.kind()).isEqualTo("schedule-announcement");
+            assertThat(entry.id()).isEqualTo("regional-notice-535232");
+            assertThat(entry.lineIds()).containsExactly("regional-br", "regional-ki");
+        });
     }
 
     @Test
@@ -52,15 +42,7 @@ class RegionalCommuteLineNoticesTest {
         when(freshness.isFresh()).thenReturn(false);
 
         assertThat(service.current()).isEmpty();
-        verifyNoInteractions(alertStore, notices);
-    }
-
-    private static RegionalNormalizedAlert alert(
-        String id, String sourceId, String lineId, String kind, OffsetDateTime start
-    ) {
-        return new RegionalNormalizedAlert(id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, sourceId, lineId, kind,
-            "Service adjustments", "Service will be adjusted.", "Construction", start,
-            start == null ? null : start.plusDays(2), NOW, List.of(), List.of(), "{}");
+        verifyNoInteractions(notices);
     }
 
     private static NoticeDetail notice(String id, List<String> routes, boolean schedule) {

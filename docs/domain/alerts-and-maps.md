@@ -23,7 +23,7 @@ Tests: `TtcClosureProjectorTest`, `AlertSegmentMatcherTest`, `TtcAlertTitlesTest
 
 - Display buckets are Suspensions, Delays, Planned Advisories, and Reduced Speed Zones. Effect stays separate from timing: limited service is a delay-bucket restriction with no implied delay minutes, frequency reduction, single tracking, shuttle, or shutdown. Generic source causes are labelled source details, not effect evidence, nor is a GO/UP "Train Delay" category on added trains; contradictory structured effects stay unclassified.
 - Current Service lists lines most pressing first (order in `currentServiceLineGroups`). Signed in, lines and cards affecting a saved commute during its trip times, or a saved station, lead their section, severity and date order kept in each tier; work only outside trip times rises only through a saved station.
-- A GO/UP advisory never sets line status: its line lists it (`advisories`) as a Possible Impact (pill, panel filter, legend). Never an all-clear; incomplete coverage still shows.
+- A GO/UP closure or delay naming no place, and Residual Delays, set status as "Exact location not given": no overlay or push. An `effectUnstated` notice sets none yet bars an all-clear (yellow Normal Service, Unclear Notice) and leads Service Notices.
 
 ## TTC advisories and titles
 

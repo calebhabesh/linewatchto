@@ -10,28 +10,28 @@ const leg = (lineIds, status = "available") => ({ path: { status, lineIds } });
 const notice = (id, kind, lineIds, dates = {}) => ({ id, kind, lineIds, title: id, ...dates });
 
 const notices = [
-  notice("dec-11", "possible-impact", ["regional-lw"]),
-  notice("dec-18", "possible-impact", ["regional-lw"]),
-  notice("new-year", "possible-impact", ["regional-le"]),
   notice("dec-19", "schedule-announcement", ["regional-br", "regional-le", "regional-lw"]),
+  notice("jan-05", "schedule-announcement", ["regional-lw"]),
 ];
 const folds = (value) => commuteLineNoticeFolds(value, notices, lineName)
   .map(({ label, notices: listed }) => [label, listed.map((entry) => entry.id)]);
 
 describe("My Commutes line notices", () => {
-  it("counts the notices on the line ridden, and lists exactly those", () => {
+  it("counts schedule announcements on the line ridden, and lists exactly those", () => {
     assert.deepEqual(folds(leg(["regional-lw"])), [
-      ["2 Possible Impacts on Lakeshore West", ["dec-11", "dec-18"]],
-      ["1 Schedule Announcement on Lakeshore West", ["dec-19"]],
+      ["2 Schedule Announcements on Lakeshore West", ["dec-19", "jan-05"]],
+    ]);
+    assert.deepEqual(folds(leg(["regional-le"])), [
+      ["1 Schedule Announcement on Lakeshore East", ["dec-19"]],
     ]);
   });
 
   it("names no one line when the notices are on several, and keeps only the lines ridden", () => {
     const through = leg(["regional-lw", "regional-le"]);
     assert.deepEqual(folds(through).map(([label]) => label), [
-      "3 Possible Impacts on Your Lines", "1 Schedule Announcement on Your Lines",
+      "2 Schedule Announcements on Your Lines",
     ]);
-    assert.deepEqual(commuteLineNoticeFolds(through, notices, lineName)[1].notices[0].lineIds, ["regional-lw", "regional-le"]);
+    assert.deepEqual(commuteLineNoticeFolds(through, notices, lineName)[0].notices[0].lineIds, ["regional-lw", "regional-le"]);
   });
 
   it("says nothing on a TTC route, a line with none, or a route that is unknown", () => {

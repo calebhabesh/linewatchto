@@ -50,7 +50,7 @@ import {
   lineStatusDescription,
   relevantCurrentServiceImpactIds,
 } from "../app/current-service";
-import { lineServiceNoticeCounts } from "../app/line-advisories";
+import { lineServiceNoticeCounts, lineUnclearNoticeCounts } from "../app/line-advisories";
 
 
 type Props = {
@@ -154,6 +154,7 @@ export function DesktopStatusOverview({
     summary,
     relevantImpactIds,
     lineServiceNoticeCounts(networkId, dashboardData.lineStatuses, surfaceNotices),
+    lineUnclearNoticeCounts(networkId, dashboardData.lineStatuses, surfaceNotices),
   );
 
   const selectUpcoming = (lineId: string) => (closureId: string) => {
@@ -311,7 +312,6 @@ export function DesktopStatusOverview({
                       )}
                       <LineNoticePills
                         lineName={item.line.name}
-                        possibleImpacts={item.noticeCount}
                         serviceNotices={item.serviceNoticeCount}
                         onOpen={(view) => onOpenCategory(view, item.line.id)}
                       />
@@ -399,7 +399,6 @@ export function DesktopStatusOverview({
                     )}
                     <LineNoticePills
                       lineName={line.name}
-                      possibleImpacts={presentation.noticeCount}
                       serviceNotices={presentation.serviceNoticeCount}
                       onOpen={(view) => onOpenCategory(view, line.id)}
                     />

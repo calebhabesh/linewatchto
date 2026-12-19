@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Info, Megaphone, Plus } from "lucide-react";
+import { Megaphone, Plus } from "lucide-react";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
-import { possibleImpactLabel, serviceNoticeLabel } from "../app/line-advisories";
+import { serviceNoticeLabel } from "../app/line-advisories";
 import type { LineNoticeView } from "../app/status-categories";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { transitLineBadgeColors } from "./TransitLineBadge";
@@ -62,8 +62,8 @@ export function LineAdvisorySummary({ count }: { count: number }) {
   );
 }
 
-/** A line advisory pill's colour: speed zone amber, notice blue, or neutral for Service Notices. */
-export type LineServicePillTone = "speed-zone" | "possible-impacts" | "service-notices";
+/** A line advisory pill's colour: speed zone amber, or neutral for Service Notices. */
+export type LineServicePillTone = "speed-zone" | "service-notices";
 
 /**
  * One pill under a line's Other Advisories heading, in Current Service and the desktop sidebar
@@ -107,30 +107,26 @@ export function LineSpeedZonePill({ lineName, count, onOpen }: {
 }
 
 /**
- * A GO/UP line's Possible Impacts and Service Notices (line-advisories.ts), as pills under its Other
- * Advisories heading beside any Reduced Speed Zones. Each opens the line's panel on what it counts.
+ * A GO/UP line's Service Notices (line-advisories.ts), as a pill under its Other Advisories
+ * heading beside any Reduced Speed Zones. Opens the line's panel on its Service Notices.
  */
-export function LineNoticePills({ lineName, possibleImpacts = 0, serviceNotices = 0, onOpen }: {
+export function LineNoticePills({ lineName, serviceNotices = 0, onOpen }: {
   lineName: string;
-  possibleImpacts?: number;
   serviceNotices?: number;
   onOpen: (view: LineNoticeView) => void;
 }) {
-  const pills = [
-    { view: "line-advisories", tone: "possible-impacts", name: "Possible Impacts", count: possibleImpacts, label: possibleImpactLabel(possibleImpacts), Icon: Info },
-    { view: "line-service-notices", tone: "service-notices", name: "Service Notices", count: serviceNotices, label: serviceNoticeLabel(serviceNotices), Icon: Megaphone },
-  ] as const;
-  return pills.filter(({ count }) => count > 0).map(({ view, tone, name, label, Icon }) => (
+  if (serviceNotices <= 0) return null;
+  const label = serviceNoticeLabel(serviceNotices);
+  return (
     <LineServicePill
-      key={view}
-      tone={tone}
-      icon={<Icon size={11} strokeWidth={2.5} aria-hidden="true" />}
+      tone="service-notices"
+      icon={<Megaphone size={11} strokeWidth={2.5} aria-hidden="true" />}
       label={label}
-      title={`View ${lineName} ${name}`}
+      title={`View ${lineName} Service Notices`}
       ariaLabel={`${lineName}: ${label}`}
-      onOpen={() => onOpen(view)}
+      onOpen={() => onOpen("line-service-notices")}
     />
-  ));
+  );
 }
 
 export function LineServiceStatus({ presentation }: { presentation: LineStatusPresentation }) {

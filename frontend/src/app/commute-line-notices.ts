@@ -1,18 +1,16 @@
 import type { AccountCommuteLeg, AccountLineNotice } from "./commute-data.ts";
 import { formatNoticeStart, formatNoticeWindow } from "./impact-time.ts";
-import { possibleImpactLabel } from "./line-advisories.ts";
 
 /** One kind of notice on a direction's GO/UP lines, as the line that opens it and what it counts. */
 export type CommuteLineNoticeFold = {
   key: AccountLineNotice["kind"];
-  /** "2 Possible Impacts on Lakeshore West". */
+  /** "2 Schedule Announcements on Lakeshore West". */
   label: string;
   /** Each with only the lines this direction rides. */
   notices: AccountLineNotice[];
 };
 
 const KINDS: Array<{ key: AccountLineNotice["kind"]; count: (count: number) => string }> = [
-  { key: "possible-impact", count: possibleImpactLabel },
   // Service Notices' own name for them.
   { key: "schedule-announcement", count: (count) => `${count} Schedule ${count === 1 ? "Announcement" : "Announcements"}` },
 ];
