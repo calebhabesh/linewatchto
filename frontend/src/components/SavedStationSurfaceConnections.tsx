@@ -21,8 +21,9 @@ const REFRESH_MS = 15_000;
 
 /**
  * A station board's Surface Connections: one row per route and direction with
- * the board's three tiles, each with a star. Collapsed, it shows only starred
- * rows, so a long list's few routes that matter stay in view; it is left out
+ * the board's three tiles, each with a star. Starred rows always show, so a
+ * long list's few routes that matter stay in view; opening grows the other
+ * routes in below them, the starred rows staying where they are. It is left out
  * when the station has no connections listed. A star is one route and
  * direction (`surfaceRowPinId`), shared with the station panel.
  */
@@ -84,6 +85,7 @@ export function SavedStationSurfaceConnections({
       : [],
     [groups, snapshot, pinnedLineIds, networkId, now],
   );
+  const otherRows = useMemo(() => rows.filter((row) => !row.pinned), [rows]);
 
   // Offline, or nothing listed: no section, rather than an empty one.
   if (offline || !snapshot || (rows.length === 0 && starredRows.length === 0)) return null;
@@ -102,10 +104,10 @@ export function SavedStationSurfaceConnections({
         <InlineCount count={rows.length} />
         <ChevronDown className="saved-station-surface-chevron" size={15} aria-hidden="true" />
       </button>
-      {!open && starredRows.length > 0 ? <SurfaceRows rows={starredRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} /> : null}
+      {starredRows.length > 0 ? <SurfaceRows rows={starredRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} /> : null}
       <div id={listId} className={`saved-station-surface-list${open ? " is-open" : ""}`} inert={!open}>
         <div className="saved-station-surface-list-inner">
-          <SurfaceRows rows={rows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} />
+          <SurfaceRows rows={otherRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} />
         </div>
       </div>
     </section>

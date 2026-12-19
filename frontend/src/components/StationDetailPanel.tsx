@@ -72,6 +72,7 @@ import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { ttcStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
+import { handleStationSectionClick } from "./disclosure-motion";
 import { IconCountChip } from "./IconCountChip";
 import { StationLineDirectionIndicator } from "./StationLineDirectionIndicator";
 
@@ -405,7 +406,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
   const connections = station ? ttcStationConnections(station.id) : [];
 
   const accessibilityDetailsRef = useRef<HTMLDetailsElement>(null);
-  const noticesDetailsRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -424,7 +424,8 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
   const handleJumpToAccessibility = () => {
     if (accessibilityDetailsRef.current) {
       const detailsElement = accessibilityDetailsRef.current;
-      const isAlreadyOpen = detailsElement.open;
+      const isAlreadyOpen = detailsElement.open && !detailsElement.classList.contains("collapsing");
+      detailsElement.classList.remove("collapsing");
       detailsElement.open = true;
 
       const summary = detailsElement.querySelector("summary");
@@ -457,7 +458,9 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
     const target = document.querySelector(`[data-station-section="${sectionId}"]`);
     if (!target) return;
 
-    if (target instanceof HTMLDetailsElement && !target.open) {
+    if (target instanceof HTMLDetailsElement) {
+      // A section still closing turns back open.
+      target.classList.remove("collapsing");
       target.open = true;
     }
     const parentDetails = target.closest("details");
@@ -559,31 +562,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
       count: sortedOutages.length > 0 ? sortedOutages.length : undefined,
     });
   }
-
-  const handleSummaryClick = (e: React.MouseEvent<HTMLElement>) => {
-    const detailsElement = accessibilityDetailsRef.current;
-    if (!detailsElement) return;
-
-    if (detailsElement.open) {
-      e.preventDefault();
-      detailsElement.classList.add("collapsing");
-      setTimeout(() => {
-        detailsElement.open = false;
-        detailsElement.classList.remove("collapsing");
-      }, 150);
-    }
-  };
-
-  const handleNoticesSummaryClick = (e: React.MouseEvent<HTMLElement>) => {
-    const detailsElement = noticesDetailsRef.current;
-    if (!detailsElement || !detailsElement.open) return;
-    e.preventDefault();
-    detailsElement.classList.add("collapsing");
-    window.setTimeout(() => {
-      detailsElement.open = false;
-      detailsElement.classList.remove("collapsing");
-    }, reducedMotion ? 0 : 150);
-  };
 
   const { sheetRef, isDragging, isExpanded, dragHandleProps, sheetStyle } = useMobileDraggableSheet();
   const { isClosing, requestClose } = usePanelClose(sheetRef, { reducedMotion: Boolean(reducedMotion), onClose });
@@ -968,7 +946,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                           <div
                             data-arrival-line-section={section.lineId}
                             data-pinned-line={isPinned ? "true" : "false"}
-                            className={`flex flex-col gap-2 rounded-lg px-1 py-1.5 transition-colors duration-200 ${
+                            className={`flex flex-col gap-2 rounded-lg pb-3 pl-1.5 pr-2.5 pt-1.5 transition-colors duration-200 ${
                               isPinned
                                 ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
                                 : "bg-transparent"
@@ -1022,7 +1000,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                     key={group.key}
                                     data-arrival-group={group.key}
                                     data-pinned-line={isPinned ? "true" : "false"}
-                                    className="relative flex flex-col gap-2 pl-[32px] pt-1 pb-1"
+                                    className={`relative flex flex-col gap-2 pl-[32px] pt-1 ${isLast ? "pb-0" : "pb-1"}`}
                                   >
                                     {/* Track spine running continuously behind the platform stop node */}
                                     <div
@@ -1154,13 +1132,12 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 
               {stationNotices.length > 0 && (
                 <details
-                  ref={noticesDetailsRef}
-                  className="station-notices-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                  onClick={handleStationSectionClick}
+                  className="station-section station-notices-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                   data-station-section="notices"
                   aria-label="TTC station notices"
                 >
                   <summary
-                    onClick={handleNoticesSummaryClick}
                     className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
                   >
                     <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
@@ -1172,11 +1149,11 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                     <ChevronDown
                       size={18}
                       aria-hidden="true"
-                      className="station-notices-chevron shrink-0 text-slate-500 dark:text-slate-300"
+                      className="station-notices-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
                     />
                   </summary>
-                  <div className="station-notices-content-wrapper">
-                    <div className="station-notices-content pt-3 flex flex-col gap-2.5">
+                  <div className="station-section-body">
+                    <div className="station-section-content flex flex-col gap-2.5">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Reviewed TTC station information
                       </p>
@@ -1228,9 +1205,10 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
               )}
 
 	          <details
+	            onClick={handleStationSectionClick}
 	            data-station-section="station-impacts"
 	            open={distinctImpacts.length > 0}
-	            className="station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+	            className="station-section station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
 	          >
 	            <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
 	              <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
@@ -1242,85 +1220,86 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	              <ChevronDown
 	                size={18}
 	                aria-hidden="true"
-	                className="station-impacts-chevron shrink-0 text-slate-500 dark:text-slate-300 transition-transform duration-200"
+	                className="station-impacts-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
 	              />
 	            </summary>
-	            <div className="pt-3 flex flex-col gap-2">
-	              {distinctImpacts.length === 0 ? (
-	                <p className="py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
-	                  {snapshot ? "Current station impacts unknown. Reconnect for updates." : "No active impacts for this station."}
-	                </p>
-	              ) : (
-	                distinctImpacts.map((impact) => {
-	                  const detailsTarget = getStationImpactDetailsTarget(
-	                    impact,
-	                    activeAlerts,
-	                    delays,
-	                    reducedSpeedZones,
-	                    plannedClosures
-	                  );
-	                  const impactTone = detailsTarget?.tone ?? fallbackStationImpactTone(impact);
-	                  const classificationLabel = detailsTarget?.label ?? fallbackStationImpactLabel(impact);
-	                  const impactKind = detailsTarget?.selection.kind ?? stationImpactKind(impact);
-                  const impactCard = stationImpactCard(
-                    detailsTarget?.selection.id ?? impact.id,
-                    activeAlerts,
-                    delays,
-                    reducedSpeedZones,
-                    plannedClosures
-                  );
+	            <div className="station-section-body">
+	              <div className="station-section-content flex flex-col gap-2">
+	                {distinctImpacts.length === 0 ? (
+	                  <p className="py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+	                    {snapshot ? "Current station impacts unknown. Reconnect for updates." : "No active impacts for this station."}
+	                  </p>
+	                ) : (
+	                  distinctImpacts.map((impact) => {
+	                    const detailsTarget = getStationImpactDetailsTarget(
+	                      impact,
+	                      activeAlerts,
+	                      delays,
+	                      reducedSpeedZones,
+	                      plannedClosures
+	                    );
+	                    const impactTone = detailsTarget?.tone ?? fallbackStationImpactTone(impact);
+	                    const classificationLabel = detailsTarget?.label ?? fallbackStationImpactLabel(impact);
+	                    const impactKind = detailsTarget?.selection.kind ?? stationImpactKind(impact);
+                    const impactCard = stationImpactCard(
+                      detailsTarget?.selection.id ?? impact.id,
+                      activeAlerts,
+                      delays,
+                      reducedSpeedZones,
+                      plannedClosures
+                    );
 
-	                  return (
-	                    <div
-	                      key={impact.id}
-	                      id={`station-impact-${impact.id}`}
-	                      data-station-impact-tone={impactTone}
-	                      className={stationImpactCardClassName(impactTone)}
-	                    >
-	                      <div className="flex items-center gap-2.5 font-bold text-sm text-slate-900 dark:text-white">
-	                        <StationImpactDetailsIcon kind={impactKind} tone={impactTone} size={26} />
-	                        <span data-station-impact-classification={classificationLabel} className="leading-none flex items-center">{classificationLabel}</span>
-	                        <StationImpactTags
-	                          lineId={impactCard?.lineId}
-	                          replacement={impactCard && "shuttle" in impactCard && impactCard.shuttle ? "bus" : null}
-	                        />
-	                      </div>
+	                    return (
+	                      <div
+	                        key={impact.id}
+	                        id={`station-impact-${impact.id}`}
+	                        data-station-impact-tone={impactTone}
+	                        className={stationImpactCardClassName(impactTone)}
+	                      >
+	                        <div className="flex items-center gap-2.5 font-bold text-sm text-slate-900 dark:text-white">
+	                          <StationImpactDetailsIcon kind={impactKind} tone={impactTone} size={26} />
+	                          <span data-station-impact-classification={classificationLabel} className="leading-none flex items-center">{classificationLabel}</span>
+	                          <StationImpactTags
+	                            lineId={impactCard?.lineId}
+	                            replacement={impactCard && "shuttle" in impactCard && impactCard.shuttle ? "bus" : null}
+	                          />
+	                        </div>
 
-	                      <div className="flex flex-col gap-1">
-	                        <strong className={stationImpactTitleClassName()}>{impact.title}</strong>
-	                        {impact.summary && impact.summary !== impact.title && (
-	                          <p className="text-slate-700 dark:text-slate-200 leading-snug">{impact.summary}</p>
-	                        )}
-	                      </div>
+	                        <div className="flex flex-col gap-1">
+	                          <strong className={stationImpactTitleClassName()}>{impact.title}</strong>
+	                          {impact.summary && impact.summary !== impact.title && (
+	                            <p className="text-slate-700 dark:text-slate-200 leading-snug">{impact.summary}</p>
+	                          )}
+	                        </div>
 
-	                      <div className="flex flex-wrap items-center justify-between gap-2">
-	                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-0">
-	                          {normalizeDashboardSourceLabel(impact.source)} / {impact.updatedAt
-	                            ? formatImpactTimestamp(impact.updatedAt)
-	                            : impact.updatedAgo}
-	                        </p>
-	                        {detailsTarget && onSelectImpact && (
-	                          <button
-	                            type="button"
-	                            onClick={() => onSelectImpact(detailsTarget.selection)}
-	                            aria-label={`Open ${detailsTarget.label} details`}
-	                            className={stationImpactButtonClassName(detailsTarget.tone)}
-	                          >
-	                            <BadgeInfo size={16} className="shrink-0 text-current" aria-hidden="true" />
-	                            <span className="truncate leading-none flex items-center">View Details</span>
-	                          </button>
-	                        )}
+	                        <div className="flex flex-wrap items-center justify-between gap-2">
+	                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-0">
+	                            {normalizeDashboardSourceLabel(impact.source)} / {impact.updatedAt
+	                              ? formatImpactTimestamp(impact.updatedAt)
+	                              : impact.updatedAgo}
+	                          </p>
+	                          {detailsTarget && onSelectImpact && (
+	                            <button
+	                              type="button"
+	                              onClick={() => onSelectImpact(detailsTarget.selection)}
+	                              aria-label={`Open ${detailsTarget.label} details`}
+	                              className={stationImpactButtonClassName(detailsTarget.tone)}
+	                            >
+	                              <BadgeInfo size={16} className="shrink-0 text-current" aria-hidden="true" />
+	                              <span className="truncate leading-none flex items-center">View Details</span>
+	                            </button>
+	                          )}
+	                        </div>
 	                      </div>
-	                    </div>
-	                  );
-	                })
-	              )}
+	                    );
+	                  })
+	                )}
+	              </div>
 	            </div>
 	          </details>
 
-	          <details ref={accessibilityDetailsRef} data-station-section="accessibility" className="station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
+	          <details onClick={handleStationSectionClick} ref={accessibilityDetailsRef} data-station-section="accessibility" className="station-section station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
             <summary
-              onClick={handleSummaryClick}
               className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
             >
               <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
@@ -1339,11 +1318,11 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
               <ChevronDown
                 size={18}
                 aria-hidden="true"
-                className="station-accessibility-chevron shrink-0 text-slate-500 dark:text-slate-300"
+                className="station-accessibility-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
               />
             </summary>
-            <div className="station-accessibility-content-wrapper">
-              <div className="station-accessibility-content pt-3 flex flex-col gap-3">
+            <div className="station-section-body">
+              <div className="station-section-content flex flex-col gap-3">
                 {sortedOutages.length > 0 && (
                   <div className="flex flex-wrap gap-4 items-center">
                     {elevatorOutagesCount > 0 && (

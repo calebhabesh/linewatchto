@@ -337,6 +337,28 @@ describe("station detail panel layout", () => {
     assert.doesNotMatch(panelSource, /md:max-h-none/);
   });
 
+  it("opens and closes every station and stop panel section with one motion that scrolls it into view", () => {
+    const stopImpactsSource = readFileSync(new URL("../src/components/SurfaceStopImpacts.tsx", import.meta.url), "utf8");
+    const sources = { panelSource, regionalPanelSource, surfaceConnectionsSource, stopImpactsSource };
+    for (const [name, source] of Object.entries(sources)) {
+      const sections = source.match(/<details\b[\s\S]*?<\/details>/g) ?? [];
+      assert.ok(sections.length > 0, name);
+      for (const section of sections) {
+        assert.match(section, /^<details\b[^>]*?\sonClick=\{handleStationSectionClick\}/, `${name}: ${section.slice(0, 160)}`);
+        assert.match(section, /className=[{"`]+station-section /, name);
+        assert.match(section, /station-section-chevron/, name);
+        assert.match(section, /<\/summary>\s*<div className="station-section-body">\s*<div className="station-section-content/, name);
+      }
+      // No section keeps its own timer-driven close, which cut the transition short.
+      assert.doesNotMatch(source, /classList\.add\("collapsing"\)/, name);
+    }
+    const motionSource = readFileSync(new URL("../src/components/disclosure-motion.ts", import.meta.url), "utf8");
+    assert.match(motionSource, /export function handleStationSectionClick[\s\S]*":scope > \.station-section-body", true/);
+    assert.match(motionSource, /export function revealOpenedSection/);
+    assert.match(globalCss, /\.station-section-body\s*\{[^}]*transition:\s*grid-template-rows var\(--disclosure-motion\)/);
+    assert.match(globalCss, /\.station-section\[open\]:not\(\.collapsing, \.opening\) > \.station-section-body\s*\{[^}]*grid-template-rows:\s*1fr/);
+  });
+
   it("renders authored accessibility icons with accessible warning state labels", () => {
     assert.match(panelSource, /accessible\.svg/);
     assert.match(panelSource, /\/assets\/linewatch\/outages\/elevator\.svg/);
@@ -379,7 +401,7 @@ describe("station detail panel layout", () => {
     assert.match(regionalPanelSource, /station-impacts-chevron/);
     assert.match(regionalPanelSource, /<details[^>]+data-station-section="trip-changes"[^>]*open=\{tripChanges\.changes\.length > 0\}/);
     assert.match(regionalPanelSource, /station-trip-changes-chevron/);
-    assert.match(globalCss, /\.station-impacts-details\[open\] \.station-impacts-chevron\s*\{[^}]*transform:\s*rotate\(180deg\);/);
+    assert.match(globalCss, /\.station-section\[open\]:not\(\.collapsing\) > summary \.station-section-chevron\s*\{[^}]*transform:\s*rotate\(180deg\);/);
   });
 
   it("renders source-linked detail buttons for typed station impacts only", () => {
@@ -489,6 +511,9 @@ describe("station detail panel layout", () => {
 
   it("styles arrival line pin idle state with yellow outline and tinted fill, and pinned state with solid yellow fill", () => {
     assert.match(arrivalPinSource, /isFilled\s*\?\s*"currentColor"\s*:\s*"rgba\(251, 191, 36, 0\.15\)"/);
+    // Lines and surface routes share one star size, filled or not.
+    assert.match(arrivalPinSource, /<Star size=\{24\}[^>]*strokeWidth=\{1\.85\}/);
+    assert.doesNotMatch(arrivalPinSource, /compact/);
     assert.match(globalCss, /\.arrival-line-pin\s*\{[^}]*color:\s*rgb\(245,\s*158,\s*11\);/s);
     assert.match(globalCss, /\.arrival-line-pin svg,\s*\.arrival-line-pin svg polygon,\s*\.arrival-line-pin svg path\s*\{[^}]*fill:\s*rgba\(245,\s*158,\s*11,\s*0\.15\)\s*!important;/s);
     assert.match(globalCss, /\.arrival-line-pin\.is-pinned svg,[^}]*fill:\s*currentColor\s*!important;/s);

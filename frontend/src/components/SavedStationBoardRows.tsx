@@ -136,7 +136,7 @@ export function SavedStationBoardStar({
       onClick={onToggle}
       data-pinned-badge={pinned ? "" : undefined}
     >
-      <Star size={16} fill={pinned ? "currentColor" : "none"} strokeWidth={pinned ? 0 : 1.9} aria-hidden="true" />
+      <Star size={20} fill={pinned ? "currentColor" : "none"} strokeWidth={1.9} aria-hidden="true" />
     </button>
   );
 }

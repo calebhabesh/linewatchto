@@ -7,7 +7,6 @@ type Props = {
   lineLabel: string;
   stationName: string;
   onToggle: () => void;
-  compact?: boolean;
   hovered?: boolean;
   onHoverChange?: (hovered: boolean) => void;
 };
@@ -17,7 +16,6 @@ export function ArrivalLinePinButton({
   lineLabel,
   stationName,
   onToggle,
-  compact = false,
   hovered = false,
   onHoverChange,
 }: Props) {
@@ -30,7 +28,7 @@ export function ArrivalLinePinButton({
   return (
     <button
       type="button"
-      className={`arrival-line-pin${pinned ? " is-pinned" : ""}${hovered ? " is-hovered" : ""}${compact ? " is-compact" : ""}`}
+      className={`arrival-line-pin${pinned ? " is-pinned" : ""}${hovered ? " is-hovered" : ""}`}
       onClick={(event) => {
         event.stopPropagation();
         onToggle();
@@ -47,7 +45,8 @@ export function ArrivalLinePinButton({
       aria-label={`${action} ${lineLabel} arrivals at ${stationName}`}
       title={`${action} ${lineLabel} arrivals`}
     >
-      <Star size={compact ? 23 : 27} fill={starFill} aria-hidden="true" strokeWidth={isFilled ? 0 : 1.85} />
+      {/* One size for lines and surface routes; the outline stays when filled, so starring does not shrink it. */}
+      <Star size={24} fill={starFill} aria-hidden="true" strokeWidth={1.85} />
     </button>
   );
 }

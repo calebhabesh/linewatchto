@@ -546,9 +546,7 @@ describe("stylesheet-graph helper", () => {
     assert.ok(files.some(f => f.endsWith("station-accessibility.css")), "station-accessibility.css must be in graph files");
     const content = readStylesheet(new URL("../src/styles/station/station-accessibility.css", import.meta.url));
     assert.match(content, /\.station-accessibility-details/);
-    assert.match(content, /\.station-accessibility-chevron/);
     assert.match(content, /\.station-notices-details/);
-    assert.match(content, /\.station-notices-chevron/);
     assert.match(content, /\.station-access-outage-badge/);
     assert.match(content, /\[data-station-access-outage-summary\]/);
     assert.match(content, /\.station-notice-card/);
@@ -560,8 +558,7 @@ describe("stylesheet-graph helper", () => {
     const files = getAppStylesheetGraphFiles();
     assert.ok(files.some(f => f.endsWith("surface-connections.css")), "surface-connections.css must be in graph files");
     const content = readStylesheet(new URL("../src/styles/station/surface-connections.css", import.meta.url));
-    assert.match(content, /\.surface-connections-details/);
-    assert.match(content, /\.surface-connections-chevron/);
+    assert.match(content, /\.surface-connections-content/);
     assert.match(content, /\.station-connections-card/);
     assert.match(content, /\.station-connections-title/);
     assert.match(content, /\.station-connection-row/);
@@ -881,9 +878,6 @@ describe("stylesheet-graph helper", () => {
     assert.match(content, /\.dark \.trip-change-tone/);
     assert.match(content, /\.trip-change-count-badge/);
     assert.match(content, /\.dark \.trip-change-count-badge/);
-    assert.match(content, /\.station-trip-changes-summary/);
-    assert.match(content, /\.station-trip-changes-chevron/);
-    assert.match(content, /\.station-trip-changes-details\[open\] \.station-trip-changes-chevron/);
   });
 
   it("resolves the extracted panels/reliability.css in the application stylesheet graph", () => {

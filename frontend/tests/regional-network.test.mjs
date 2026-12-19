@@ -264,8 +264,8 @@ describe("network-scoped regional dashboard", () => {
     assert.match(regionalStationDetailSource, /isNoticeLinkedToRegionalStation/);
     assert.match(regionalStationDetailSource, /getSurfaceNotices\(\{ networkId: "regional" \}\)/);
     assert.match(globalsCss, /\.station-notices-details/);
-    assert.match(globalsCss, /\.station-notices-chevron/);
-    assert.match(globalsCss, /\.station-notices-content-wrapper/);
+    assert.match(regionalStationDetailSource, /<details\s+onClick=\{handleStationSectionClick\}\s+className="station-section station-notices-details/);
+    assert.match(regionalStationDetailSource, /station-notices-chevron station-section-chevron/);
   });
 
   it("provides all eight corridors and all 72 logical stations as fallback demo data", () => {

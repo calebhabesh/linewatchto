@@ -31,7 +31,7 @@
  * Station Surface Connections & Connected Network Styles
  *
  * Covers surface connections expandable section (surface-connections-details,
- * surface-connections-content, surface-connections-summary, surface-connections-chevron),
+ * surface-connections-content; its opening motion is .station-section in station-detail.css),
  * surface departure tiles (.surface-departure-tile),
  * connected network cards (station-connections-card, station-connections-title,
  * station-connection-list, station-connection-row, station-connection-icon),
@@ -48,28 +48,6 @@
   min-width: 0;
   overflow: hidden;
   width: 100%;
-}
-
-.surface-connections-summary::-webkit-details-marker {
-  display: none;
-}
-
-.surface-connections-chevron {
-  transition: transform 150ms ease;
-}
-
-.surface-connections-details[open] .surface-connections-chevron {
-  transform: rotate(180deg);
-}
-
-.surface-connections-details[open] .surface-connections-collapsed-pinned {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .surface-connections-chevron {
-    transition: none;
-  }
 }
 
 /* ==========================================================================

@@ -1,76 +1,12 @@
 /**
  * Station Accessibility & Notices Styles
  *
- * Covers station accessibility section (.station-accessibility-details, .station-accessibility-chevron,
- * .station-accessibility-content-wrapper, .station-accessibility-content),
- * station notices section (.station-notices-details, .station-notices-chevron,
- * .station-notices-content-wrapper, .station-notices-content),
+ * Covers the station accessibility and notices sections' cards (.station-accessibility-details,
+ * .station-notices-details; their opening motion is .station-section in station-detail.css),
  * elevator/escalator access outage badge (.station-access-outage-badge; its count is .icon-count-chip in badges.css),
  * station access outage summary banner button ([data-station-access-outage-summary]),
  * card styling for notices and accessibility items, and high-contrast theme overrides.
  */
-
-/* ==========================================================================
-   Station Accessibility & Notices Accordions
-   ========================================================================== */
-
-.station-accessibility-summary::-webkit-details-marker,
-.station-notices-summary::-webkit-details-marker {
-  display: none;
-}
-
-.station-accessibility-chevron,
-.station-notices-chevron {
-  transition: transform 150ms ease;
-}
-
-.station-accessibility-details[open] .station-accessibility-chevron,
-.station-notices-details[open] .station-notices-chevron {
-  transform: rotate(180deg);
-}
-
-.station-accessibility-content-wrapper,
-.station-notices-content-wrapper {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  overflow: hidden;
-}
-
-.station-accessibility-details[open] .station-accessibility-content-wrapper,
-.station-notices-details[open] .station-notices-content-wrapper {
-  grid-template-rows: 1fr;
-}
-
-.station-accessibility-details.collapsing .station-accessibility-content-wrapper,
-.station-notices-details.collapsing .station-notices-content-wrapper {
-  grid-template-rows: 0fr;
-}
-
-.station-accessibility-details.collapsing .station-accessibility-chevron,
-.station-notices-details.collapsing .station-notices-chevron {
-  transform: rotate(0deg);
-}
-
-.station-accessibility-content,
-.station-notices-content {
-  min-height: 0;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.station-accessibility-details[open] .station-accessibility-content,
-.station-notices-details[open] .station-notices-content {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.station-accessibility-details.collapsing .station-accessibility-content,
-.station-notices-details.collapsing .station-notices-content {
-  opacity: 0;
-  transform: translateY(-6px);
-}
 
 /* ==========================================================================
    Station Accessibility Outage Badges

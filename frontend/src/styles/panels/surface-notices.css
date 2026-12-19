@@ -368,22 +368,6 @@
   color: var(--trip-change);
 }
 
-/* ==========================================================================
-   Station Trip Changes Accordion
-   ========================================================================== */
-
-.station-trip-changes-summary::-webkit-details-marker {
-  display: none;
-}
-
-.station-trip-changes-chevron {
-  transition: transform 150ms ease;
-}
-
-.station-trip-changes-details[open] .station-trip-changes-chevron {
-  transform: rotate(180deg);
-}
-
 /* Notice emphasis takes the alert submenus' rim light (card-elevation.css). */
 .surface-notices-body .surface-notice-route-group {
   --notice-edge: #64748b;
