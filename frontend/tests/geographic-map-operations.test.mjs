@@ -5,6 +5,7 @@ import { createExpression, featureFilter } from "@maplibre/maplibre-gl-style-spe
 import {
   EMPTY_GEOJSON_FEATURE_COLLECTION,
   ensureBadgeImages,
+  geographicImpactBadgeScale,
   lineBadgeOpacityExpression,
   lineBreadcrumbOpacityExpression,
   lineBreadcrumbSpriteExpression,
@@ -902,6 +903,18 @@ describe("Geographic map operations", () => {
       assert.ok(addedSources["transit-stations"].data.features[0].properties.labelPlacements.length >= 2);
       assert.equal(addedSources["transit-stations"].promoteId, "stationId");
       assert.equal(addedLayers.find((l) => l.id === "transit-impact-badges").layout["icon-ignore-placement"], false);
+
+      // Alert badges draw small at a phone's Center view (zoom 9) and full size from desktop's (10.56),
+      // and the chooser measures them as drawn.
+      const badgeSize = createExpression(addedLayers.find((l) => l.id === "transit-impact-badges").layout["icon-size"], "layout.icon-size");
+      assert.equal(badgeSize.result, "success");
+      for (const [zoom, scale] of [[8, 0.6], [9, 0.6], [9.75, 0.8], [10.5, 1], [14, 1]]) {
+        assert.ok(Math.abs(badgeSize.value.evaluate({ zoom }) - scale) < 1e-9, `badge size at zoom ${zoom}`);
+        assert.ok(Math.abs(geographicImpactBadgeScale("ttc", zoom) - scale) < 1e-9, `badge scale at zoom ${zoom}`);
+      }
+      // GO/UP's whole network fits further out: zoom 7 on a phone, 8.07 on desktop.
+      assert.equal(geographicImpactBadgeScale("regional", 7), 0.6);
+      assert.equal(geographicImpactBadgeScale("regional", 8.07), 1);
 
       // The raised alert (a hovered chooser row's, else the selected one) draws
       // over the alert line and under its arrows. Its layers' paint never

@@ -174,6 +174,7 @@ import {
   updateGeographicImpactSelection,
   GEOGRAPHIC_IMPACT_LINE_WIDTHS,
   GEOGRAPHIC_IMPACT_STATION_RADII,
+  geographicImpactBadgeScale,
   updateGeographicImpactFeatureState,
 } from "./geographic-map-operations.ts";
 import { getLinkFeatures } from "../app/geographic-catalog";
@@ -329,12 +330,13 @@ type AlertChooserOverlay = {
 };
 
 /** The open chooser's badge as drawn, in screen pixels. */
-function alertBadgeSize(overlay: AlertChooserOverlay, alert: GeographicOverlapChooserState) {
+function alertBadgeSize(overlay: AlertChooserOverlay, alert: GeographicOverlapChooserState, badgeScale: number) {
   const badge = overlay.impactBadges.features.find((feature) => (
     feature.properties.targetType === alert.targetType && feature.properties.targetId === alert.targetId
   ));
   const { width, height } = getOverlapBadgeDimensions(badge?.properties.kindCounts?.length ?? 1);
-  return { width: width * MAP_BADGE_DISPLAY_SCALE, height: height * MAP_BADGE_DISPLAY_SCALE };
+  const scale = MAP_BADGE_DISPLAY_SCALE * badgeScale;
+  return { width: width * scale, height: height * scale };
 }
 
 /**
@@ -2337,7 +2339,7 @@ export function GeographicNetworkMap({
           // the overlays of the alerts it lists in view.
           ...placeGeographicAlertChooser({
             badgeCenter: { x: point.x, y: point.y },
-            badgeSize: alertBadgeSize(overlayDataRef.current, alert),
+            badgeSize: alertBadgeSize(overlayDataRef.current, alert, geographicImpactBadgeScale(networkRef.current, map.getZoom())),
             affectedArea: alertChooserAffectedArea(map, overlayDataRef.current, alert),
             keepouts: keepoutsWithGap(0),
             viewportSize: { width, height },

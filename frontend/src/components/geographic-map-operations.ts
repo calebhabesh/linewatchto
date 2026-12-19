@@ -337,6 +337,23 @@ function registerMapImages(map: MapLibreMap, network: "ttc" | "regional"): void 
 /** Station names show from these zooms in Map View (TTC's stations sit closer together). */
 export const GEOGRAPHIC_STATION_LABEL_MIN_ZOOM = { ttc: 10.5, regional: 9 } as const;
 
+/**
+ * Alert badge size by zoom, as [zoom, scale] stops. A phone's Center view fits
+ * the whole network (about zoom 9 on TTC, 7 on GO/UP), where full-size badges
+ * pile up and hide the lines; desktop's sits closer in, at full size.
+ */
+export const GEOGRAPHIC_IMPACT_BADGE_SCALES = {
+  ttc: [[9, 0.6], [10.5, 1]],
+  regional: [[7, 0.6], [8, 1]],
+} as const;
+
+/** An alert badge's scale at this zoom (`GEOGRAPHIC_IMPACT_BADGE_SCALES`, linear). */
+export function geographicImpactBadgeScale(network: "ttc" | "regional", zoom: number): number {
+  const [[fromZoom, fromScale], [toZoom, toScale]] = GEOGRAPHIC_IMPACT_BADGE_SCALES[network];
+  const progress = Math.min(1, Math.max(0, (zoom - fromZoom) / (toZoom - fromZoom)));
+  return fromScale + (toScale - fromScale) * progress;
+}
+
 /** Line breadcrumbs fade in from here, as the overview line badges fade out. */
 /**
  * The selected alert's band and glow, as [zoom, width] stops. Like the System
@@ -2107,7 +2124,7 @@ export function installTransitLayers(
       source: "transit-impact-badges",
       layout: {
         "icon-image": ["get", "badgeImageKey"],
-        "icon-size": 1,
+        "icon-size": ["interpolate", ["linear"], ["zoom"], ...GEOGRAPHIC_IMPACT_BADGE_SCALES[network].flat()] as unknown as ExpressionSpecification,
         "icon-allow-overlap": true,
         // Badges always draw, and station names keep clear of them.
         "icon-ignore-placement": false,

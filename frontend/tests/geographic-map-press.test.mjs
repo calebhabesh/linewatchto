@@ -61,16 +61,20 @@ describe("Map View press resolution", () => {
     assert.deepEqual(press(features), { kind: "station", stationId: "union" });
   });
 
-  it("gives a single-circle badge a 44 px minimum target, but not a wider overlap badge", () => {
+  it("gives a single-circle badge a 44 px target and a wider one its full-size pill, however small they draw", () => {
     const radius = GEOGRAPHIC_IMPACT_BADGE_MIN_HIT_DIAMETER_PX / 2;
     const map = createFakeMap().map;
     const near = { impactBadges: { features: [badgeFeature("near", { at: { x: AT.x + radius - 1, y: AT.y } })] } };
     const far = { impactBadges: { features: [badgeFeature("far", { at: { x: AT.x + radius + 1, y: AT.y } })] } };
-    const wide = { impactBadges: { features: [badgeFeature("wide", { at: { x: AT.x + 4, y: AT.y }, kinds: 2 })] } };
+    // Two kinds make a 64 x 34 px pill.
+    const wide = (x, y) => ({ impactBadges: { features: [badgeFeature("wide", { at: { x: AT.x + x, y: AT.y + y }, kinds: 2 })] } });
     const hidden = { impactBadges: { features: [badgeFeature("hidden", { at: { x: AT.x + 4, y: AT.y }, chooserOpen: true })] } };
     assert.equal(impactBadgeAtPoint(map, AT, near)?.targetId, "near");
     assert.equal(impactBadgeAtPoint(map, AT, far), null);
-    assert.equal(impactBadgeAtPoint(map, AT, wide), null);
+    assert.equal(impactBadgeAtPoint(map, AT, wide(31, 0))?.targetId, "wide");
+    assert.equal(impactBadgeAtPoint(map, AT, wide(33, 0)), null);
+    assert.equal(impactBadgeAtPoint(map, AT, wide(0, 16))?.targetId, "wide");
+    assert.equal(impactBadgeAtPoint(map, AT, wide(0, 18)), null);
     assert.equal(impactBadgeAtPoint(map, AT, hidden), null);
   });
 
