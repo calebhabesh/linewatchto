@@ -38,6 +38,7 @@ import {
 } from "./geographic-go-bus-layers.ts";
 import { NIGHT_PRESS_LAYERS, NIGHT_STOP_SELECTION_TARGET } from "./geographic-night-layers.ts";
 import { surfaceSelectionStopCodeAtPoint, surfaceSelectionStopLayers } from "./geographic-surface-selection-layers.ts";
+import { getOverlapBadgeDimensions, MAP_BADGE_DISPLAY_SCALE } from "./map-overlap-svg.ts";
 
 /**
  * What a press or a pointer on the Map View is over (plan 21, H7). Pure reads
@@ -135,16 +136,24 @@ export function impactBadgeAtPoint(
     };
   }
 
-  // Single-circle badges also take a 44 px minimum target, so their interaction
-  // area does not shrink below the visible marker at low zoom or high pixel density.
+  // Badges draw smaller at low zoom, but their targets do not shrink: a
+  // single-circle badge takes a 44 px circle, a wider one its full-size pill.
   const hitRadius = GEOGRAPHIC_IMPACT_BADGE_MIN_HIT_DIAMETER_PX / 2;
   const nearest = overlays.impactBadges.features
-    .filter((feature) => (feature.properties.kindCounts?.length ?? 0) === 1 && !feature.properties.chooserOpen)
+    .filter((feature) => (feature.properties.kindCounts?.length ?? 0) > 0 && !feature.properties.chooserOpen)
     .map((feature) => {
       const projected = map.project(feature.geometry.coordinates);
-      return { feature, distance: Math.hypot(projected.x - point.x, projected.y - point.y) };
+      const dx = Math.abs(projected.x - point.x);
+      const dy = Math.abs(projected.y - point.y);
+      const distance = Math.hypot(dx, dy);
+      const kinds = feature.properties.kindCounts?.length ?? 1;
+      const pill = getOverlapBadgeDimensions(kinds);
+      const hit = kinds === 1
+        ? distance <= hitRadius
+        : dx <= pill.width * MAP_BADGE_DISPLAY_SCALE / 2 && dy <= pill.height * MAP_BADGE_DISPLAY_SCALE / 2;
+      return { feature, distance, hit };
     })
-    .filter(({ distance }) => distance <= hitRadius)
+    .filter(({ hit }) => hit)
     .sort((a, b) => a.distance - b.distance)[0]?.feature;
   return nearest
     ? { targetType: nearest.properties.targetType, targetId: nearest.properties.targetId, coordinate: nearest.geometry.coordinates }

@@ -55,7 +55,8 @@ describe("geographic map sprite sharpness", () => {
     // A 3x image shrunk to a 1x screen samples unevenly: the outline looked grainy.
     assert.match(source, /const pixelRatio = mapBadgePixelRatio\(\);\s+const svg = generateOverlapBadgeSvg\(badgeInfo, pixelRatio\);/);
     assert.match(source, /map\.addImage\(key, img, \{ pixelRatio \}\)/);
-    assert.match(source, /"icon-size": 1/);
+    // Full size is the image's own size; only a network overview draws it smaller.
+    assert.match(source, /ttc: \[\[9, 0\.6\], \[10\.5, 1\]\],\s+regional: \[\[7, 0\.6\], \[8, 1\]\]/);
     assert.doesNotMatch(source, /"icon-size": 0\.25/);
   });
 
