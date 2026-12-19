@@ -69,7 +69,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props
         title="TTC Announcements"
         icon={<Megaphone className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />}
         onBack={onBack}
-        backLabel="Back to menu"
+        backLabel="Back to Menu"
         onClose={onClose}
         closeLabel="Close TTC announcements"
       />

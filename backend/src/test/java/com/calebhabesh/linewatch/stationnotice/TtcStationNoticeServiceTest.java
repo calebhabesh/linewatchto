@@ -20,10 +20,10 @@ class TtcStationNoticeServiceTest {
     private TtcStationNoticeReadRepository repository;
 
     @Test
-    void returnsOnlyReviewedNoticesEffectiveOnTheTorontoServiceDate() {
+    void listsNoticesCheckedLatelyUntilTheirStatedEndIncludingOnesYetToStart() {
         Clock clock = Clock.fixed(Instant.parse("2026-08-31T15:00:00Z"), ZoneOffset.UTC);
         TtcStationNoticeService service = new TtcStationNoticeService(repository, clock);
-        when(repository.findReviewedByStationId("warden")).thenReturn(List.of(
+        when(repository.findActiveByStationId("warden", OffsetDateTime.parse("2026-08-28T15:00:00Z"))).thenReturn(List.of(
             notice("current", LocalDate.parse("2025-01-05"), null),
             notice("future", LocalDate.parse("2026-09-01"), null),
             notice("expired", LocalDate.parse("2025-01-01"), LocalDate.parse("2026-08-30"))
@@ -31,7 +31,7 @@ class TtcStationNoticeServiceTest {
 
         assertThat(service.currentForStation("warden"))
             .extracting(TtcStationNotice::id)
-            .containsExactly("current");
+            .containsExactly("current", "future");
     }
 
     private TtcStationNotice notice(String id, LocalDate start, LocalDate end) {

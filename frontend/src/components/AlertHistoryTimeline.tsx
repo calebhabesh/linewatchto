@@ -926,7 +926,7 @@ export function AlertHistoryTimeline({
                     (current.key === resultSetKey ? current.visibleCount : HISTORY_PAGE_SIZE) + HISTORY_PAGE_SIZE,
                 }))}
               >
-                Show {Math.min(HISTORY_PAGE_SIZE, visibleItems.length - displayedItems.length)} more
+                Show {Math.min(HISTORY_PAGE_SIZE, visibleItems.length - displayedItems.length)} More
               </button>
             ) : null}
           </>
@@ -1144,7 +1144,7 @@ const HistoryIncident = memo(function HistoryIncident({
                   <HistoryTimestamp timestamp={event.happenedAt} includeWeekday />
                   <details className="alert-history-snapshot">
                     <summary>
-                      Source details
+                      Source Details
                       {changedFields.length > 0 ? ` · Changed: ${changedFields.join(", ")}` : ""}
                     </summary>
                     <strong>{event.title}</strong>

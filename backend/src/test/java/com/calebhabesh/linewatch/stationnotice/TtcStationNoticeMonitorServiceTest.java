@@ -2,12 +2,14 @@ package com.calebhabesh.linewatch.stationnotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.KnownStation;
-import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.NoticeCandidate;
+import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.PageNotice;
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.PageObservation;
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.RunCompletion;
 import java.net.URI;
@@ -18,11 +20,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,10 +35,12 @@ class TtcStationNoticeMonitorServiceTest {
     private static final URI ROOT = URI.create("https://www.ttc.ca/sitemap.xml");
     private static final URI CHILD = URI.create("https://www.ttc.ca/sitemap-1.xml");
     private static final URI WARDEN = URI.create("https://www.ttc.ca/subway-stations/warden-station");
+    private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-08-31T17:00:00Z");
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-31T17:00:00Z"), ZoneOffset.UTC);
 
     @Mock private TtcStationNoticeClient client;
     @Mock private TtcStationNoticeMonitorStore store;
+    @Captor private ArgumentCaptor<List<PageNotice>> published;
     private TtcStationNoticeMonitorProperties properties;
     private TtcStationNoticeMonitorService service;
 
@@ -61,81 +67,117 @@ class TtcStationNoticeMonitorServiceTest {
     }
 
     @Test
-    void firstDetectionStagesAReviewedCandidateAndStoresTheObservation() {
-        when(store.findObservation("warden")).thenReturn(Optional.empty());
-        when(client.fetch(WARDEN)).thenReturn("""
-            <div class="component rich-text u-bt--red"><div class="component-content">
-              <p><strong>Starting January 5, 2025,</strong> the bus terminal is closed.</p>
-              <a href="/riding-the-ttc/Updates/Warden-Station-bus-terminal-closure">Details</a>
-            </div></div>
-            """);
+    void publishesWhatThePageSaysWithoutReview() {
+        when(client.fetch(WARDEN)).thenReturn(page("""
+            <p>The bus terminal is closed for construction until October 4, 2026.</p>
+            <a href="/riding-the-ttc/Updates/Warden">Details</a>
+            """));
 
         service.monitorNow();
 
-        ArgumentCaptor<NoticeCandidate> candidate = ArgumentCaptor.forClass(NoticeCandidate.class);
-        verify(store).stageCandidate(candidate.capture());
-        assertThat(candidate.getValue().changeType()).isEqualTo("added");
-        assertThat(candidate.getValue().stationId()).isEqualTo("warden");
-        assertThat(candidate.getValue().currentNoticeText()).contains("bus terminal is closed");
+        verify(store).publish(eq("warden"), published.capture(), eq(NOW));
+        PageNotice notice = published.getValue().getFirst();
+        assertThat(notice.id()).startsWith("ttc-page-warden-");
+        assertThat(notice.category()).isEqualTo("construction");
+        assertThat(notice.text()).startsWith("The bus terminal is closed for construction");
+        assertThat(notice.sourceUrl()).isEqualTo("https://www.ttc.ca/riding-the-ttc/Updates/Warden");
+        assertThat(notice.effectiveEnd()).isEqualTo(LocalDate.parse("2026-10-04"));
         verify(store).saveObservation(any(PageObservation.class));
-
-        ArgumentCaptor<RunCompletion> completion = ArgumentCaptor.forClass(RunCompletion.class);
-        verify(store).finishRun(org.mockito.ArgumentMatchers.eq(41L), completion.capture());
-        assertThat(completion.getValue().status()).isEqualTo("succeeded");
-        assertThat(completion.getValue().pagesFetched()).isEqualTo(1);
-        assertThat(completion.getValue().candidatesStaged()).isEqualTo(1);
+        assertThat(completion().status()).isEqualTo("succeeded");
+        assertThat(completion().pagesFetched()).isEqualTo(1);
+        assertThat(completion().noticeChanges()).isEqualTo(1);
     }
 
     @Test
-    void unchangedSitemapDateSkipsTheStationPageRequest() {
-        when(store.findObservation("warden")).thenReturn(Optional.of(new PageObservation(
-            "warden", WARDEN.toString(), LocalDate.parse("2026-07-30"), "page-hash",
-            "notice-hash", "Existing notice", WARDEN.toString(),
-            OffsetDateTime.parse("2026-08-30T17:00:00Z"), OffsetDateTime.parse("2026-08-30T17:00:00Z")
-        )));
+    void readsAPageAgainThoughTheSitemapDateHasNotMoved() {
+        when(store.findObservation("warden")).thenReturn(Optional.of(observedAt(NOW.minusHours(23))));
+        when(client.fetch(WARDEN)).thenReturn(page("<p>The east entrance is closed.</p>"));
+
+        service.monitorNow();
+
+        verify(store).publish(eq("warden"), published.capture(), eq(NOW));
+        assertThat(published.getValue()).extracting(PageNotice::text).containsExactly("The east entrance is closed.");
+    }
+
+    @Test
+    void aRestartSoonAfterARunDoesNotReadThePagesAgain() {
+        when(store.findObservation("warden")).thenReturn(Optional.of(observedAt(NOW.minusHours(1))));
 
         service.monitorNow();
 
         verify(client, never()).fetch(WARDEN);
-        verify(store, never()).stageCandidate(any());
-        ArgumentCaptor<RunCompletion> completion = ArgumentCaptor.forClass(RunCompletion.class);
-        verify(store).finishRun(org.mockito.ArgumentMatchers.eq(41L), completion.capture());
-        assertThat(completion.getValue().pagesUnchanged()).isEqualTo(1);
-        assertThat(completion.getValue().pagesFetched()).isZero();
+        verify(store, never()).publish(anyString(), any(), any());
+        assertThat(completion().pagesUnchanged()).isEqualTo(1);
     }
 
     @Test
-    void reviewedNoticeSourceBecomesTheBaselineWithoutASecondCandidate() {
-        when(store.findObservation("warden")).thenReturn(Optional.empty());
-        when(store.hasReviewedNoticeForSource(
-            "warden",
-            "https://www.ttc.ca/riding-the-ttc/Updates/Warden-Station-bus-terminal-closure"
-        )).thenReturn(true);
-        when(client.fetch(WARDEN)).thenReturn("""
-            <div class="component rich-text u-bt--red"><div class="component-content">
-              <p>The bus terminal is closed.</p>
-              <a href="/riding-the-ttc/Updates/Warden-Station-bus-terminal-closure">Details</a>
-            </div></div>
+    void takesDownANoticeThePageNoLongerHasAndNeverListsAGreeting() {
+        when(store.findActiveNotices("warden")).thenReturn(Map.of("ttc-page-warden-old", NOW.minusDays(9)));
+        when(client.fetch(WARDEN)).thenReturn(page("<p><strong>Welcome to Warden Station</strong></p><p>It is open.</p>"));
+
+        service.monitorNow();
+
+        verify(store).publish("warden", List.of(), NOW);
+        assertThat(completion().noticeChanges()).isEqualTo(1);
+    }
+
+    @Test
+    void anUnreadablePageTakesNothingDown() {
+        when(client.fetch(WARDEN)).thenReturn("<main><h1>Temporarily unavailable</h1></main>");
+
+        service.monitorNow();
+
+        verify(store, never()).publish(anyString(), any(), any());
+        verify(store, never()).saveObservation(any());
+        assertThat(completion().status()).isEqualTo("partial");
+        assertThat(completion().pageFailures()).isEqualTo(1);
+    }
+
+    @Test
+    void aDateWithoutAYearStaysAnchoredToWhenTheNoticeWasFirstSeen() {
+        String html = page("<p>Work will take place on February 2.</p>");
+        when(client.fetch(WARDEN)).thenReturn(html);
+        service.monitorNow();
+        verify(store).publish(eq("warden"), published.capture(), eq(NOW));
+        String id = published.getValue().getFirst().id();
+        assertThat(published.getValue().getFirst().effectiveEnd()).isEqualTo(LocalDate.parse("2027-02-02"));
+
+        when(store.findActiveNotices("warden")).thenReturn(Map.of(id, OffsetDateTime.parse("2026-02-01T12:00:00Z")));
+        service.monitorNow();
+        verify(store, org.mockito.Mockito.times(2)).publish(eq("warden"), published.capture(), eq(NOW));
+        assertThat(published.getValue().getFirst().effectiveEnd()).isEqualTo(LocalDate.parse("2026-02-02"));
+    }
+
+    @Test
+    void readsOnePageForAStationTheSitemapListsTwice() {
+        when(client.fetch(CHILD)).thenReturn("""
+            <urlset>
+              <url><loc>https://www.ttc.ca/subway-stations/warden</loc></url>
+              <url><loc>https://www.ttc.ca/subway-stations/warden-station</loc></url>
+            </urlset>
             """);
+        when(client.fetch(WARDEN)).thenReturn(page("<p>The east entrance is closed.</p>"));
 
         service.monitorNow();
 
-        verify(store, never()).stageCandidate(any());
-        verify(store).saveObservation(any(PageObservation.class));
+        verify(client, never()).fetch(URI.create("https://www.ttc.ca/subway-stations/warden"));
+        assertThat(completion().mappedStationPages()).isEqualTo(1);
     }
 
-    @Test
-    void unchangedSitemapDateStillGetsAWeeklyFullRefresh() {
-        when(store.findObservation("warden")).thenReturn(Optional.of(new PageObservation(
-            "warden", WARDEN.toString(), LocalDate.parse("2026-07-30"), "page-hash",
-            null, null, null,
-            OffsetDateTime.parse("2026-08-01T17:00:00Z"), OffsetDateTime.parse("2026-08-20T17:00:00Z")
-        )));
-        when(client.fetch(WARDEN)).thenReturn("<html><body>No station notice</body></html>");
+    private RunCompletion completion() {
+        ArgumentCaptor<RunCompletion> completion = ArgumentCaptor.forClass(RunCompletion.class);
+        verify(store, org.mockito.Mockito.atLeastOnce()).finishRun(eq(41L), completion.capture());
+        return completion.getValue();
+    }
 
-        service.monitorNow();
+    private PageObservation observedAt(OffsetDateTime checkedAt) {
+        return new PageObservation(
+            "warden", WARDEN.toString(), LocalDate.parse("2026-07-30"), "page-hash", checkedAt, checkedAt
+        );
+    }
 
-        verify(client).fetch(WARDEN);
-        verify(store).saveObservation(any(PageObservation.class));
+    private String page(String notice) {
+        return "<main><div class='component rich-text u-bt--red'><div class='component-content'>" + notice
+            + "</div></div><h2 class='subway-station-heading'>Station features</h2></main>";
     }
 }

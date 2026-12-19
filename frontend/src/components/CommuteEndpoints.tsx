@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { FileText } from "lucide-react";
 
 import type { AccountCommuteLeg } from "../app/commute-data.ts";
+import { stationNoticesLabel } from "../app/station-page-notices.ts";
 
 function OriginRingIcon() {
   return (
@@ -34,12 +36,51 @@ function ConnectingDots() {
   );
 }
 
+/** An end's TTC station-page notices: how many, opening the station panel's Notices section. Never an alert. */
+function EndpointNotices({
+  count,
+  stationName,
+  swapClass,
+  onView,
+}: {
+  count: number;
+  stationName: string;
+  swapClass?: string;
+  onView: () => void;
+}) {
+  if (count === 0) return null;
+  const label = stationNoticesLabel(count);
+  return (
+    <button
+      type="button"
+      className={`saved-commute-endpoint-notices${swapClass ? ` ${swapClass}` : ""}`}
+      onClick={onView}
+      aria-label={`${label} at ${stationName}`}
+      title={`${stationName} station page`}
+    >
+      <FileText size={12} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 /**
  * The shown direction's ends, origin (ring) over destination (red pin), so a card says plainly
  * which way it is reading. A direction switch slides the two names past each other; the first
- * draw, paused motion and reduced motion show them still.
+ * draw, paused motion and reduced motion show them still. A TTC end with station-page notices
+ * says how many.
  */
-export function CommuteEndpoints({ leg }: { leg: AccountCommuteLeg }) {
+export function CommuteEndpoints({
+  leg,
+  originNoticeCount = 0,
+  destinationNoticeCount = 0,
+  onViewStationNotices,
+}: {
+  leg: AccountCommuteLeg;
+  originNoticeCount?: number;
+  destinationNoticeCount?: number;
+  onViewStationNotices?: (stationId: string) => void;
+}) {
   const [shownLegId, setShownLegId] = useState(leg.id);
   const [switched, setSwitched] = useState(false);
   if (shownLegId !== leg.id) {
@@ -61,6 +102,15 @@ export function CommuteEndpoints({ leg }: { leg: AccountCommuteLeg }) {
             {leg.fromStationName}
           </span>
         </span>
+        {onViewStationNotices ? (
+          <EndpointNotices
+            key={`origin-notices-${leg.id}`}
+            count={originNoticeCount}
+            stationName={leg.fromStationName}
+            swapClass={switched ? "saved-commute-origin-swap" : undefined}
+            onView={() => onViewStationNotices(leg.fromStationId)}
+          />
+        ) : null}
       </div>
       <span className="saved-commute-endpoint-connector" aria-hidden="true"><ConnectingDots /></span>
       <div className="saved-commute-endpoint-row is-destination">
@@ -75,6 +125,15 @@ export function CommuteEndpoints({ leg }: { leg: AccountCommuteLeg }) {
             {leg.toStationName}
           </span>
         </span>
+        {onViewStationNotices ? (
+          <EndpointNotices
+            key={`dest-notices-${leg.id}`}
+            count={destinationNoticeCount}
+            stationName={leg.toStationName}
+            swapClass={switched ? "saved-commute-dest-swap" : undefined}
+            onView={() => onViewStationNotices(leg.toStationId)}
+          />
+        ) : null}
       </div>
     </div>
   );

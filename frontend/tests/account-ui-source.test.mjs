@@ -149,7 +149,7 @@ describe("account UI source", () => {
     assert.match(savedCommuteCardSource, /saved-commute-card-identity/);
     // Origin (ring) and Destination (red pin) rows name the shown direction's ends above the
     // direction tabs, or a one-way commute's banner, which carry the status.
-    assert.match(savedCommuteCardSource, /<CommuteEndpoints leg=\{selectedLeg\} \/>\s*\{legs\.length > 1 \? \(\s*<div\s+className="commute-leg-toggle"/);
+    assert.match(savedCommuteCardSource, /<CommuteEndpoints\s+leg=\{selectedLeg\}[\s\S]*?\/>\s*\{legs\.length > 1 \? \(\s*<div\s+className="commute-leg-toggle"/);
     assert.match(commuteEndpointsSource, /Origin:[\s\S]*?\{leg\.fromStationName\}[\s\S]*?Destination:[\s\S]*?\{leg\.toStationName\}/);
     assert.match(globalCss, /\.saved-commute-endpoint-row\.is-destination \.saved-commute-endpoint-icon \{[^}]*color: var\(--danger\);/);
     assert.match(globalCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.saved-commute-origin-swap,\s*\.saved-commute-dest-swap \{[^}]*animation: none;/);
@@ -200,7 +200,7 @@ describe("account UI source", () => {
       assert.match(globalCss, new RegExp(`\\.commute-leg-toggle\\[data-selected-state="${tone}"\\] \\.commute-leg-glider`));
       assert.match(globalCss, new RegExp(`\\.commute-leg-toggle button\\.leg-btn-${tone}\\[aria-selected="false"\\]`));
     }
-    assert.match(savedCommuteDraftSource, /Plotting route/);
+    assert.match(savedCommuteDraftSource, /Plotting Route/);
     assert.match(savedCommuteDraftSource, /Loader2/);
     assert.match(savedCommuteCardSource, /commute-route-stop-list/);
     assert.match(

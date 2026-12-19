@@ -631,7 +631,9 @@
 
 /* A divider under the alerts, as above Surface Connections, sets them apart
    from the arrivals. Under it, the board's 4px gap and the 4px each row holds
-   above its tiles make up the rest of the seam's room. */
+   above its tiles make up the rest of the seam's room. When access closures or
+   page notices follow immediately, the seam sits below them instead so the
+   upper advisories do not look segmented. */
 .saved-station-board .saved-station-disruption-disclosure {
   border: 0;
   border-bottom: 1px solid var(--divider-color);
@@ -639,13 +641,27 @@
   margin: 0 0 calc(var(--divider-gap) - 8px);
 }
 
+.saved-station-board .saved-station-disruption-disclosure:has(+ .saved-station-access-closures, + .saved-station-page-notices) {
+  border-bottom: 0;
+  border-image: none;
+  margin-bottom: 0;
+}
+
+.saved-station-board .saved-station-disruption-disclosure:has(+ .saved-station-access-closures, + .saved-station-page-notices) .saved-station-board-status {
+  padding-bottom: 4px;
+}
+
+.saved-station-board .saved-station-disruption-disclosure:has(+ .saved-station-access-closures, + .saved-station-page-notices) .saved-station-disruption-list {
+  padding-bottom: 6px;
+}
+
 .saved-station-disruption-disclosure.is-open .saved-commute-impact-content-wrapper {
   grid-template-rows: 1fr;
 }
 
-/* The station's closed tunnels, ramps and entrances: a quiet line (AlertFold) between the same seams,
-   as wide as the card so it is an easy tap. */
-.saved-station-board .saved-station-access-closures {
+/* The station's closed tunnels, ramps and entrances (GO/UP), or its TTC station-page notices: a
+   disclosure (AlertFold) with a single seam underneath to separate it from the arrivals. */
+.saved-station-board :is(.saved-station-access-closures, .saved-station-page-notices) {
   border-bottom: 1px solid var(--divider-color);
   border-image: var(--divider-seam) 1;
   /* The line's own 8px, above and below its text, is part of the seams' room. */
@@ -653,14 +669,69 @@
   padding-bottom: 4px;
 }
 
-.saved-station-board .saved-station-access-closures > summary {
+.saved-station-board :is(.saved-station-access-closures, .saved-station-page-notices) > summary {
   gap: 6px;
   justify-content: flex-start;
   text-align: left;
 }
 
+/* Match Station Alerts' heading weight and size, with the station submenu's blue notice icon. */
+.saved-station-board .saved-station-page-notices > summary {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.saved-station-board .saved-station-page-notices > summary > svg:first-child {
+  color: var(--status-planned-ink);
+  flex: none;
+}
+
+.saved-station-board .saved-station-page-notices > summary .commute-alert-fold-label svg {
+  color: var(--muted);
+}
+
+.saved-station-board .saved-station-page-notices > summary:hover .commute-alert-fold-label svg {
+  color: var(--text);
+}
+
 .saved-station-board .saved-station-access-closures .saved-commute-impact-content > * {
   margin: 2px 0 8px;
+}
+
+/* Flush with Station Alerts' rows: no grey box inset, category icon on the same left axis,
+   and a clean gutter between the notice text and the right-aligned View button. */
+.saved-station-board .saved-station-page-notices .saved-station-notice-list {
+  margin: 0;
+  padding-top: 2px;
+  padding-bottom: 8px;
+}
+
+.saved-station-board .saved-station-notice-list .saved-commute-impact-icon {
+  height: 16px;
+}
+
+.saved-station-board .saved-station-notice-list strong {
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0;
+  line-height: 16px;
+  text-transform: none;
+}
+
+.saved-station-board .saved-station-notice-summary {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  display: -webkit-box;
+  line-height: 16px;
+  margin: 2px 0 0;
+  overflow: hidden;
+}
+
+@container saved-station-board (max-width: 399px) {
+  .saved-station-board .saved-station-notice-list .saved-commute-impact-copy {
+    gap: 14px;
+  }
 }
 
 .saved-station-disruption-disclosure.is-open .saved-commute-impact-content {
@@ -692,8 +763,9 @@
 }
 
 /* The animated wrapper hides overflow while it opens; room on each side keeps
-   the icons' count badges (accessibility outages) from being clipped. */
-.saved-station-disruption-disclosure .saved-commute-impact-content-wrapper {
+   the icons' count badges (accessibility outages) and flush-right View buttons from being clipped. */
+.saved-station-disruption-disclosure .saved-commute-impact-content-wrapper,
+.saved-station-page-notices > .saved-commute-impact-content-wrapper {
   margin-inline: -6px;
   padding-inline: 6px;
 }
@@ -714,6 +786,10 @@
 .saved-station-disruption-list li.kind-elevator .saved-commute-impact-icon,
 .saved-station-disruption-list li.kind-escalator .saved-commute-impact-icon {
   color: rgb(14, 165, 233);
+}
+
+.saved-station-disruption-list li.kind-notice .saved-commute-impact-icon {
+  color: var(--status-planned-ink);
 }
 
 /* ==========================================================================

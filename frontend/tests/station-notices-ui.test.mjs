@@ -9,6 +9,10 @@ import {
 } from "../src/app/station-data.ts";
 
 const stationPanelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
+const regionalPanelSource = readFileSync(
+  new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url),
+  "utf8",
+);
 
 describe("TTC station notices domain & UI contract", () => {
   it("keeps fallback data empty and preserves the backend station-notice contract", () => {
@@ -35,15 +39,23 @@ describe("TTC station notices domain & UI contract", () => {
     assert.ok(formattedDateOnly && formattedDateOnly.includes("2026") && formattedDateOnly.includes("1"));
   });
 
-  it("preserves station section layout ordering (surface connections before notices before impacts)", () => {
-    const surfaceIndex = stationPanelSource.indexOf('<SurfaceConnectionsSection networkId="ttc"');
-    const noticesIndex = stationPanelSource.indexOf('data-station-section="notices"');
-    const impactsIndex = stationPanelSource.indexOf('data-station-section="station-impacts"');
+  it("shows the TTC's paragraphs, and a heading only when the TTC gave one", () => {
+    assert.match(stationPanelSource, /\{notice\.title && \(/);
+    assert.match(stationPanelSource, /whitespace-pre-line[^"]*">\{notice\.summary\}/);
+  });
 
-    assert.ok(surfaceIndex !== -1, "SurfaceConnectionsSection must exist");
-    assert.ok(noticesIndex !== -1, "notices section anchor must exist");
-    assert.ok(impactsIndex !== -1, "station-impacts section anchor must exist");
-    assert.ok(surfaceIndex < noticesIndex, "Surface connections must precede station notices");
-    assert.ok(noticesIndex < impactsIndex, "Station notices must precede station impacts");
+  it("lists notices under impacts, as the GO/UP panel does, in the sections and the Jump To buttons", () => {
+    const order = (source, pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
+    for (const source of [stationPanelSource, regionalPanelSource]) {
+      for (const pattern of [/data-station-section="([^"]+)"/g, /^ +id: "([^"]+)",$/gm]) {
+        const ids = order(source, pattern).filter((id) => ["station-impacts", "notices", "accessibility"].includes(id));
+        assert.deepEqual(ids, ["station-impacts", "notices", "accessibility"]);
+      }
+    }
+  });
+
+  it("opens the notices section by default when there are notices", () => {
+    assert.match(stationPanelSource, /\{stationNotices\.length > 0 && \(\s*<details[^>]*data-station-section="notices"[^>]*\sopen\s*>/);
+    assert.match(regionalPanelSource, /data-station-section="notices"[^>]*open=\{linkedNotices\.length > 0\}/);
   });
 });

@@ -6,6 +6,7 @@
  * .saved-commute-collapse-button), the shown direction's ends and their swap (.saved-commute-endpoints,
  * .saved-commute-endpoint-row, .saved-commute-endpoint-icon, .saved-commute-endpoint-connector,
  * .saved-commute-endpoint-prefix, .saved-commute-endpoint-station, .saved-commute-station-text,
+ * .saved-commute-endpoint-notices,
  * .saved-commute-origin-swap, .saved-commute-dest-swap), panel body container (.commute-grid), the compact list's rows
  * (.saved-commute-compact, .saved-commute-compact-toggle, .saved-commute-compact-title,
  * .saved-commute-compact-meta, .saved-commute-compact-time, .saved-commute-density-toggle),
@@ -246,6 +247,12 @@
   min-width: 0;
 }
 
+/* Keep both endpoint rows the same height when one holds a 24px notice button,
+   so switching directions slides the button without shifting the connector dots. */
+.saved-commute-endpoints:has(.saved-commute-endpoint-notices) .saved-commute-endpoint-row {
+  min-height: 24px;
+}
+
 .saved-commute-endpoint-icon,
 .saved-commute-endpoint-connector {
   align-items: center;
@@ -316,6 +323,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A TTC end's station-page notices: quiet, as they never touch the trip's status; opens its Notices. */
+.saved-commute-endpoint-notices {
+  align-items: center;
+  border: 1px solid var(--divider-color);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 4px;
+  height: 24px;
+  line-height: 1;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.saved-commute-endpoint-notices > svg {
+  color: var(--status-planned-ink);
+  flex: none;
+}
+
+.saved-commute-endpoint-notices:hover {
+  background: var(--status-planned-soft);
+  border-color: color-mix(in srgb, var(--status-planned-ink) 40%, var(--divider-color));
+  color: var(--text);
+}
+
+.saved-commute-endpoint-notices:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .saved-commute-origin-swap {

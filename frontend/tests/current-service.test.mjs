@@ -221,11 +221,11 @@ test("active planned closures open active alerts under both canonical and child 
   }
 });
 
-test("surface notices button text uses 'streetcar and bus notices' and CSS styles category icon colors", () => {
+test("surface notices button text uses 'Streetcar and Bus Notices' and CSS styles category icon colors", () => {
   const panelSource = readFileSync(new URL("../src/components/CurrentServicePanel.tsx", import.meta.url), "utf8");
   const stylesSource = readFileSync(new URL("../src/styles/shell/current-service.css", import.meta.url), "utf8");
 
-  assert.match(panelSource, /data\.networkId === "ttc" \? "streetcar and bus notices" : "GO Bus notices"/);
+  assert.match(panelSource, /data\.networkId === "ttc" \? "Streetcar and Bus Notices" : "GO Bus Notices"/);
   assert.doesNotMatch(panelSource, /surface alerts/);
 
   assert.match(stylesSource, /\.current-service-notice\s+\[data-category="service-change"\]\s+svg\s*\{\s*color:\s*var\(--status-planned-ink\);\s*\}/);

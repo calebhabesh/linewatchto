@@ -11,7 +11,7 @@ import Image from "next/image";
 import { CountPill } from "./CountPill";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
-import { jumpToStationImpactsSection } from "./station-impacts-jump";
+import { jumpToStationImpactsSection, jumpToStationNoticesSection } from "./station-impacts-jump";
 import { normalizeDashboardSourceLabel } from "../app/dashboard-source-label";
 import { formatImpactTimestamp } from "../app/impact-time";
 import { suppliedAlertCause } from "../app/alert-cause";
@@ -91,6 +91,8 @@ type Props = {
    * when a stop panel's station link brings the rider back to all of its bays).
    */
   initialSection?: string;
+  /** Notice card to pulse inside the Notices section once the jump arrives. */
+  initialNoticeId?: string;
   onInitialSectionShown?: () => void;
   /** Where the rider left this panel for one of its impacts; Back restores it. */
   restorePosition?: StationPanelPosition | null;
@@ -332,7 +334,7 @@ function arrivalSourceTitle(arrivals: StationArrival[]) {
   return sources.length > 0 ? `Source: ${sources.join(" / ")}` : "Source unavailable";
 }
 
-export function StationDetailPanel({ stationResult, loading, updating, selectedStationName, onClose, onSelectImpact, onOpenSurfaceStop, initialSection, onInitialSectionShown, restorePosition, onRestorePositionApplied, reducedMotion, authenticated = false, saved = false, savePending = false, onToggleSaved, onRequestSignIn }: Props) {
+export function StationDetailPanel({ stationResult, loading, updating, selectedStationName, onClose, onSelectImpact, onOpenSurfaceStop, initialSection, initialNoticeId, onInitialSectionShown, restorePosition, onRestorePositionApplied, reducedMotion, authenticated = false, saved = false, savePending = false, onToggleSaved, onRequestSignIn }: Props) {
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, snapshot } = useDashboardData();
   const subwayOperatingState = useSubwayOperatingState();
   const rawStation = stationResult?.data ?? null;
@@ -441,11 +443,22 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   useStationPanelRestore(scrollBodyRef, restorePosition, stationLoaded, onRestorePositionApplied);
   useEffect(() => {
-    if (!initialSection || !stationLoaded || initialSectionShownRef.current === initialSection) return;
+    if (!initialSection) {
+      initialSectionShownRef.current = null;
+      return;
+    }
+    const requestKey = `${initialSection}:${initialNoticeId ?? ""}`;
+    if (!stationLoaded || initialSectionShownRef.current === requestKey) return;
     const frame = window.requestAnimationFrame(() => {
-      if (!document.querySelector(`[data-station-section="${initialSection}"]`)) return;
-      initialSectionShownRef.current = initialSection;
-      handleJumpToSection(initialSection);
+      const section = scrollBodyRef.current?.querySelector<HTMLElement>(`[data-station-section="${initialSection}"]`)
+        ?? document.querySelector<HTMLElement>(`[data-station-section="${initialSection}"]`);
+      if (!section) return;
+      initialSectionShownRef.current = requestKey;
+      if (initialSection === "notices") {
+        jumpToStationNoticesSection(section, { noticeId: initialNoticeId, reducedMotion });
+      } else {
+        handleJumpToSection(initialSection);
+      }
       onInitialSectionShown?.();
     });
     return () => window.cancelAnimationFrame(frame);
@@ -490,15 +503,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
       shortLabel: "Buses",
       icon: <Bus size={13} aria-hidden="true" />,
     });
-    if (stationNotices.length > 0) {
-      navItems.push({
-        id: "notices",
-        label: "Station Notices",
-        shortLabel: "Notices",
-        icon: <FileText size={13} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />,
-        count: stationNotices.length,
-      });
-    }
     navItems.push({
       id: "station-impacts",
       label: "Station Impacts",
@@ -506,6 +510,15 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
       icon: <AlertCircle size={13} className="text-orange-500 dark:text-orange-400" aria-hidden="true" />,
       count: distinctImpacts.length > 0 ? distinctImpacts.length : undefined,
     });
+    if (stationNotices.length > 0) {
+      navItems.push({
+        id: "notices",
+        label: "Notices",
+        shortLabel: "Notices",
+        icon: <FileText size={13} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />,
+        count: stationNotices.length,
+      });
+    }
     navItems.push({
       id: "accessibility",
       label: "Accessibility Outages",
@@ -927,14 +940,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                                 <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                                   {section.lineName ? `Line ${section.lineNumber} - ${section.lineName}` : `Line ${section.lineNumber}`}
                                 </span>
-                                {isPinned && (
-                                  <span
-                                    className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
-                                    data-pinned-badge
-                                  >
-                                    Starred
-                                  </span>
-                                )}
                               </div>
                               <ArrivalLinePinButton
                                 pinned={isPinned}
@@ -1093,80 +1098,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 
               <SurfaceConnectionsSection networkId="ttc" stationId={station.id} onOpenSurfaceStop={onOpenSurfaceStop} />
 
-              {stationNotices.length > 0 && (
-                <details
-                  onClick={handleStationSectionClick}
-                  className="station-section station-notices-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
-                  data-station-section="notices"
-                  aria-label="TTC station notices"
-                >
-                  <summary
-                    className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
-                  >
-                    <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
-                      <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
-                      <FileText size={20} className="shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                      <span className="min-w-0 truncate">Station Notices</span>
-                      <CountPill tone={stationNotices.length > 0 ? "notice" : "neutral"} count={stationNotices.length} />
-                    </div>
-                    <ChevronDown
-                      size={18}
-                      aria-hidden="true"
-                      className="station-notices-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
-                    />
-                  </summary>
-                  <div className="station-section-body">
-                    <div className="station-section-content flex flex-col gap-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Reviewed TTC station information
-                      </p>
-                      {stationNotices.map((notice) => {
-                        const effectiveStart = formatStationNoticeDate(notice.effectiveStart);
-                        const effectiveEnd = formatStationNoticeDate(notice.effectiveEnd);
-                        const verified = formatStationNoticeDate(notice.lastVerifiedAt);
-                        return (
-                          <article
-                            key={notice.id}
-                            className="station-notice-card flex flex-col gap-2.5 rounded-md border border-black/10 bg-white/80 p-3 text-sm shadow-sm dark:border-white/10 dark:bg-[var(--panel)]/80"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                                {stationNoticeCategoryLabel(notice.category)}
-                              </span>
-                              {(effectiveStart || effectiveEnd) && (
-                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                  {effectiveStart && effectiveEnd
-                                    ? `${effectiveStart}–${effectiveEnd}`
-                                    : effectiveStart
-                                      ? `Effective ${effectiveStart}`
-                                      : `Until ${effectiveEnd}`}
-                                </span>
-                              )}
-                            </div>
-                            <div>
-                              <strong className="block font-bold text-slate-900 dark:text-white">{notice.title}</strong>
-                              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{notice.summary}</p>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 divider-seam-top mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                              <span>{notice.source}</span>
-                              {verified && <span>Verified {verified}</span>}
-                            </div>
-                            <a
-                              href={notice.sourceUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex w-fit items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400"
-                            >
-                              TTC details <ExternalLink size={12} aria-hidden="true" />
-                            </a>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </details>
-              )}
-
 	          <details
 	            onClick={handleStationSectionClick}
 	            data-station-section="station-impacts"
@@ -1260,6 +1191,84 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	              </div>
 	            </div>
 	          </details>
+
+              {stationNotices.length > 0 && (
+                <details
+                  onClick={handleStationSectionClick}
+                  className="station-section station-notices-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                  data-station-section="notices"
+                  aria-label="TTC station notices"
+                  open
+                >
+                  <summary
+                    className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
+                  >
+                    <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
+                      <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
+                      <FileText size={20} className="shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <span className="min-w-0 truncate">Notices</span>
+                      <CountPill tone={stationNotices.length > 0 ? "notice" : "neutral"} count={stationNotices.length} />
+                    </div>
+                    <ChevronDown
+                      size={18}
+                      aria-hidden="true"
+                      className="station-notices-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
+                    />
+                  </summary>
+                  <div className="station-section-body">
+                    <div className="station-section-content flex flex-col gap-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        TTC Station Page
+                      </p>
+                      {stationNotices.map((notice) => {
+                        const effectiveStart = formatStationNoticeDate(notice.effectiveStart);
+                        const effectiveEnd = formatStationNoticeDate(notice.effectiveEnd);
+                        const checked = formatStationNoticeDate(notice.lastVerifiedAt);
+                        return (
+                          <article
+                            key={notice.id}
+                            data-station-notice-id={notice.id}
+                            className="station-notice-card flex flex-col gap-2.5 rounded-md border border-black/10 bg-white/80 p-3 text-sm shadow-sm dark:border-white/10 dark:bg-[var(--panel)]/80"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                                {stationNoticeCategoryLabel(notice.category)}
+                              </span>
+                              {(effectiveStart || effectiveEnd) && (
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                  {effectiveStart && effectiveEnd
+                                    ? `${effectiveStart}–${effectiveEnd}`
+                                    : effectiveStart
+                                      ? `Effective ${effectiveStart}`
+                                      : `Until ${effectiveEnd}`}
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              {notice.title && (
+                                <strong className="mb-1 block font-bold text-slate-900 dark:text-white">{notice.title}</strong>
+                              )}
+                              <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300">{notice.summary}</p>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 divider-seam-top mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>{notice.source}</span>
+                              {checked && <span>Checked {checked}</span>}
+                            </div>
+                            <a
+                              href={notice.sourceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex w-fit items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400"
+                            >
+                              TTC Details <ExternalLink size={12} aria-hidden="true" />
+                            </a>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </details>
+              )}
 
 	          <details onClick={handleStationSectionClick} data-station-section="accessibility" className="station-section station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
             <summary

@@ -136,6 +136,10 @@
    Station Notices & Accessibility Card Styling
    ========================================================================== */
 
+.station-detail-panel .station-notices-details .station-notice-card {
+  --highlight-color: var(--status-planned);
+}
+
 .station-detail-panel .station-notices-details .station-notice-card,
 .station-detail-panel .station-accessibility-details .station-accessibility-card {
   border: none;

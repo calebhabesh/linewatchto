@@ -19,6 +19,8 @@ import {
   SquarePen,
 } from "lucide-react";
 import { CommuteAlerts } from "./CommuteAlerts";
+import { commuteLegEndNetworks } from "../app/station-page-notices";
+import type { StationNotice } from "../app/station-data";
 import { CommuteEndpoints } from "./CommuteEndpoints";
 import { CommuteLegSwitch } from "./CommuteLegSwitch";
 import { AccountNetworkBadge, StationToStation } from "./CommuteRouteLabel";
@@ -536,6 +538,10 @@ export interface SavedCommuteCardProps {
   /** The GO/UP lines' notices; each direction shows those of the lines it rides. */
   lineNotices?: readonly AccountLineNotice[];
   onViewLineNotice: (commute: AccountSavedCommute, notice: AccountLineNotice) => void;
+  /** TTC station-page notices by station, read for the commutes' TTC ends (useTtcStationNotices). */
+  stationNotices?: Readonly<Record<string, readonly StationNotice[]>>;
+  /** Opens a TTC station's panel on its Notices section. */
+  onViewStationNotices?: (commute: AccountSavedCommute, stationId: string) => void;
   /** The alert whose card opened this commute ("Affects Work Commute"): its row is marked. */
   targetImpactId?: string | null;
   stopsExpanded: boolean;
@@ -570,6 +576,8 @@ export function SavedCommuteCard({
   onViewImpactOnPath,
   lineNotices,
   onViewLineNotice,
+  stationNotices,
+  onViewStationNotices,
   targetImpactId = null,
   stopsExpanded,
   onToggleStops,
@@ -592,6 +600,7 @@ export function SavedCommuteCard({
   const crossNetwork = isCrossNetworkCommute(commute);
   const networkIds = commuteNetworkIds(commute);
   const routeStops = selectedLeg.path.stationIds;
+  const selectedEndNetworks = commuteLegEndNetworks(commute, selectedLeg);
   const canViewPath = selectedLeg.path.status === "available" && selectedLeg.path.segmentIds.length > 0;
   const selectedPreview = commutePathPreviewFromCommute(commute, selectedLeg.id);
   const viewingPath = Boolean(selectedPreview && viewedPathPreviewId === selectedPreview.id);
@@ -690,7 +699,12 @@ export function SavedCommuteCard({
           ) : null}
         </div>
 
-        <CommuteEndpoints leg={selectedLeg} />
+        <CommuteEndpoints
+          leg={selectedLeg}
+          originNoticeCount={selectedEndNetworks.from === "ttc" ? stationNotices?.[selectedLeg.fromStationId]?.length ?? 0 : 0}
+          destinationNoticeCount={selectedEndNetworks.to === "ttc" ? stationNotices?.[selectedLeg.toStationId]?.length ?? 0 : 0}
+          onViewStationNotices={onViewStationNotices ? (stationId) => onViewStationNotices(commute, stationId) : undefined}
+        />
 
         {legs.length > 1 ? (
           <div
@@ -874,7 +888,7 @@ export function SavedCommuteCard({
             aria-label={stopsExpanded ? `Hide stops for ${commute.label}` : `View ${routeStops.length} stops for ${commute.label}`}
           >
             <span className="commute-action-label-full">{stopsExpanded ? "Hide Stops" : `View ${routeStops.length} Stops`}</span>
-            <span className="commute-action-label-short" aria-hidden="true">{stopsExpanded ? "Hide stops" : `${routeStops.length} stops`}</span>
+            <span className="commute-action-label-short" aria-hidden="true">{stopsExpanded ? "Hide Stops" : `${routeStops.length} Stops`}</span>
             <ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${stopsExpanded ? "rotate-180" : ""}`} />
           </button>
           <button

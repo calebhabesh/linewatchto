@@ -856,7 +856,7 @@ export function LineWatchShell({
     navMapSelectImpact(nextSelection, { related });
   }, [isMobile, navMapSelectImpact, selectedNetwork, selection, selectionAttentionGeneration, setMobileInspectorDetent]);
 
-  const [stationInitialSection, setStationInitialSection] = useState<{ stationId: string; section: string } | null>(null);
+  const [stationInitialSection, setStationInitialSection] = useState<{ stationId: string; section: string; noticeId?: string } | null>(null);
   const clearStationInitialSection = useCallback(() => setStationInitialSection(null), []);
   const handleSelectStationId = useCallback((id: string | null) => {
     navSelectStationId(id);
@@ -2197,6 +2197,12 @@ export function LineWatchShell({
     handleNetworkChange(networkId);
   };
 
+  /** A saved card's notice link opens the TTC station panel on its Notices section and pulses the card(s). */
+  const handleViewTtcStationNotices = (stationId: string, noticeId?: string) => {
+    setStationInitialSection(noticeId ? { stationId, section: "notices", noticeId } : { stationId, section: "notices" });
+    handleSearchSelectStation(stationId, "ttc");
+  };
+
   const handleSearchOpenImpactCategory = useCallback((kind: ImpactKind) => {
     dismissSearchUi();
     setSelectedStationId(null);
@@ -2594,6 +2600,7 @@ export function LineWatchShell({
             onViewPath={handleViewCommutePath}
             onViewImpactOnPath={handleViewCommuteImpactOnPath}
             onViewLineNotice={handleViewCommuteLineNotice}
+            onViewStationNotices={handleViewTtcStationNotices}
             onClearViewedPath={handleClearCommutePathPreview}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -2637,6 +2644,7 @@ export function LineWatchShell({
             expandedDisruptionStationIds={expandedMyStationDisruptionIds}
             onDisruptionExpandedChange={handleMyStationsDisruptionExpandedChange}
             onViewNotice={handleViewRegionalNotice}
+            onViewStationNotices={handleViewTtcStationNotices}
             onRetry={() => { void refreshSavedStations(); }}
             onBack={handleSubmenuBack}
             onClose={handleClosePanel}
@@ -2951,12 +2959,18 @@ export function LineWatchShell({
   const returningToTripChanges = returningToRegionalNotices && surfaceNoticeInitialContent === "trip-changes";
   const returningToGoBus = returningToRegionalNotices && surfaceNoticeInitialContent === "bus";
 
+  const initialSectionForStation = stationInitialSection?.stationId === selectedStationId
+    && visibleStationResult?.data?.id === selectedStationId
+    ? stationInitialSection
+    : null;
+
   const stationDetailPanel = selectedStationId ? (
     selectedNetwork === "ttc" ? (
       <StationDetailPanel
         key={`${selectedStationId}:${stationPanelActivationKey}`}
         onOpenSurfaceStop={surfaceNav.openStopFromStation}
-        initialSection={stationInitialSection?.stationId === selectedStationId ? stationInitialSection.section : undefined}
+        initialSection={initialSectionForStation?.section}
+        initialNoticeId={initialSectionForStation?.noticeId}
         onInitialSectionShown={clearStationInitialSection}
         stationResult={visibleStationResult}
         loading={stationLoading}

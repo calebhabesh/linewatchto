@@ -247,12 +247,12 @@ export function SavedCommuteRouteDraftEditor({
           {saving ? (
             <>
               <Loader2 size={15} className="saved-commute-loading-icon" aria-hidden="true" />
-              Plotting route
+              Plotting Route
             </>
           ) : editingCommuteId ? (
-            "Save changes"
+            "Save Changes"
           ) : (
-            "Save commute"
+            "Save Commute"
           )}
         </button>
       </div>

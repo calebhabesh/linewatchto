@@ -133,7 +133,7 @@ function SlideControls({
         className="opening-welcome-primary-button"
         onClick={isLastSlide ? onFinish : onNext}
       >
-        {isLastSlide ? "Explore dashboard" : "Next"}
+        {isLastSlide ? "Explore Dashboard" : "Next"}
         {!isLastSlide ? <ChevronRight aria-hidden="true" size={17} /> : null}
       </button>
     </div>

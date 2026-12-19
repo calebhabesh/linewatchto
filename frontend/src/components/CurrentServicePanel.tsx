@@ -474,7 +474,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
           </button>)}
           {!surfaceRows.length && <p className="current-service-empty">{!notices || notices.fresh && now === 0 ? "Loading notices…" : notices.fresh ? "No current notices reported" : "Current notices unavailable"}</p>}
         </ServiceList>
-        <button type="button" className="current-service-all" onClick={onNotices}>{surfaceRows.length > visibleNoticeCount ? `${surfaceRows.length - visibleNoticeCount} more · ` : ""}All {data.networkId === "ttc" ? "streetcar and bus notices" : "GO Bus notices"}<ArrowRight size={12} aria-hidden="true" /></button>
+        <button type="button" className="current-service-all" onClick={onNotices}>{surfaceRows.length > visibleNoticeCount ? `${surfaceRows.length - visibleNoticeCount} More · ` : ""}All {data.networkId === "ttc" ? "Streetcar and Bus Notices" : "GO Bus Notices"}<ArrowRight size={12} aria-hidden="true" /></button>
       </section>
     </div>
   </section>;

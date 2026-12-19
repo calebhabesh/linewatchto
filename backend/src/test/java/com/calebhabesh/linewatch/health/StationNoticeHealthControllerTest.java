@@ -18,15 +18,15 @@ class StationNoticeHealthControllerTest {
     @Mock private TtcStationNoticeMonitorStore store;
 
     @Test
-    void reportsSafeRunMetadataAndPendingReviewCount() {
+    void reportsSafeRunMetadataAndActiveNoticeCount() {
         TtcStationNoticeMonitorProperties properties = new TtcStationNoticeMonitorProperties();
         properties.setEnabled(true);
         OffsetDateTime started = OffsetDateTime.parse("2026-08-31T12:00:00-04:00");
         when(store.findLatestRun()).thenReturn(Optional.of(new MonitorRun(
-            7L, "partial", started, started.plusMinutes(2), 110, 105, 4, 101, 1, 1, 1,
+            7L, "partial", started, started.plusMinutes(2), 110, 105, 4, 101, 1, 1,
             "private low-level failure detail"
         )));
-        when(store.countPendingCandidates()).thenReturn(2);
+        when(store.countActiveNotices()).thenReturn(2);
 
         var response = new StationNoticeHealthController(store, properties).health();
 
@@ -34,7 +34,7 @@ class StationNoticeHealthControllerTest {
         assertThat(response.status()).isEqualTo("partial");
         assertThat(response.pagesFetched()).isEqualTo(4);
         assertThat(response.pageFailures()).isEqualTo(1);
-        assertThat(response.pendingReview()).isEqualTo(2);
+        assertThat(response.activeNotices()).isEqualTo(2);
         assertThat(response.toString()).doesNotContain("private low-level failure detail");
     }
 }

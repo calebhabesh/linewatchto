@@ -72,7 +72,7 @@ export function FeedbackPanel({ dataSource, supportUrl, onBack, onClose }: Props
         title="Leave Feedback"
         icon={<MessageSquareText className="w-5 h-5 text-blue-500 shrink-0" aria-hidden="true" />}
         onBack={onBack}
-        backLabel="Back to menu"
+        backLabel="Back to Menu"
         onClose={onClose}
         closeLabel="Close feedback"
       />

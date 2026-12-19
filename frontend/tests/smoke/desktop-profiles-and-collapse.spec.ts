@@ -152,7 +152,7 @@ test.describe("Desktop Adaptive Profiles, Layout Budgets, and Transient Collapse
     await expect(forwardView).toBeVisible();
     await expect(forwardView).toHaveCSS("animation-name", "panel-container-forward");
 
-    await page.getByRole("button", { name: "Back to menu" }).click();
+    await page.getByRole("button", { name: "Back to Menu" }).click();
     const backView = page.locator('.desktop-view-content-wrapper[data-nav-direction="back"]');
     await expect(backView).toBeVisible();
     await expect(backView).toHaveCSS("animation-name", "panel-container-back");

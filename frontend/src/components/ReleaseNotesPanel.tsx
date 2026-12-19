@@ -18,7 +18,7 @@ export function ReleaseNotesPanel({ onBack, onClose }: Props) {
         title="What's New"
         icon={<Sparkles className="w-5 h-5 text-amber-500 shrink-0" aria-hidden="true" />}
         onBack={onBack}
-        backLabel="Back to menu"
+        backLabel="Back to Menu"
         onClose={onClose}
         closeLabel="Close release notes"
       />

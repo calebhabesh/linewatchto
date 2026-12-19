@@ -36,7 +36,7 @@ public class StationNoticeHealthController {
             run == null ? 0 : run.pagesUnchanged(),
             run == null ? 0 : run.noticeChanges(),
             run == null ? 0 : run.pageFailures(),
-            store.countPendingCandidates()
+            store.countActiveNotices()
         );
     }
 
@@ -51,6 +51,6 @@ public class StationNoticeHealthController {
         int pagesUnchanged,
         int noticeChanges,
         int pageFailures,
-        int pendingReview
+        int activeNotices
     ) {}
 }

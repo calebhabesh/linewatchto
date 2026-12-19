@@ -364,7 +364,7 @@ test("introduces first-time riders before showing the unofficial-project notice"
     await expectActiveWelcomeSlideToFit(carousel);
   }
   await expect(carousel.getByAltText(/My Stations panel/)).toBeVisible();
-  await carousel.getByRole("button", { name: "Explore dashboard" }).click();
+  await carousel.getByRole("button", { name: "Explore Dashboard" }).click();
   await expect(welcome).toHaveCount(0);
 
   const notice = page.getByRole("region", { name: "Unofficial dashboard notice" });
@@ -574,23 +574,74 @@ test("mapped station details expose compact source-honest surface connections", 
   await expect(surface.getByText("Live", { exact: true })).toBeVisible();
 });
 
-test("mapped station details expose reviewed TTC station notices", async ({ page, request }) => {
+test("mapped station details expose TTC station-page notices", async ({ page, request }) => {
   await setStubMode(request, "seeded");
   await page.goto("/");
   await page.getByRole("button", { name: "Stub Station station details" }).dispatchEvent("click");
 
   const panel = page.getByRole("complementary", { name: "Stub Station station details" });
-  await panel.locator('[data-station-nav-target="notices"]').click();
   const notices = panel.locator('[data-station-section="notices"]');
-  await expect(notices).toBeVisible();
   await expect(notices).toHaveAttribute("open", "");
-  await expect(notices.getByText("Reviewed TTC station information")).toBeVisible();
+  await panel.locator('[data-station-nav-target="notices"]').click();
+  await expect(notices).toHaveAttribute("open", "");
+  await expect(notices.getByText("TTC Station Page", { exact: true })).toBeVisible();
   await expect(notices.getByText("Stub Station bus terminal construction")).toBeVisible();
   await expect(notices.getByText(/temporary stops/)).toBeVisible();
-  await expect(notices.getByRole("link", { name: "TTC details" })).toHaveAttribute(
+  await expect(notices.getByRole("link", { name: "TTC Details", exact: true })).toHaveAttribute(
     "href",
     "https://www.ttc.ca/subway-stations/stub-station",
   );
+});
+
+test("saved commutes and stations show a TTC station's page notices without counting them", async ({ page, request, isMobile }) => {
+  await installDismissedTransientUi(page);
+  await setStubMode(request, "seeded");
+  if (isMobile) {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Center map view" })).toBeVisible();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "Demo Account" }).click();
+    await expect(page.getByRole("heading", { name: "My Commutes" })).toBeVisible();
+  } else {
+    await openDashboardMenu(page, isMobile);
+    await signInDesktopDemoAccount(page);
+    await openDesktopDestination(page, "commutes");
+  }
+
+  // Stub Station has a notice and Union none; the tag follows Stub Station from end to end.
+  const commuteCard = page.locator('[data-commute-card-id="commute_demo_finch_union"]');
+  const endpointNotices = (end: "origin" | "destination") => commuteCard.locator(`.saved-commute-endpoint-row.is-${end} .saved-commute-endpoint-notices`);
+  await commuteCard.getByRole("tab", { name: "To Union" }).click();
+  await expect(endpointNotices("origin")).toHaveAccessibleName("1 Notice at Stub Station");
+  await expect(endpointNotices("destination")).toHaveCount(0);
+  await commuteCard.getByRole("tab", { name: "To Stub Station" }).click();
+  await expect(endpointNotices("origin")).toHaveCount(0);
+  await expect(endpointNotices("destination")).toHaveAccessibleName("1 Notice at Stub Station");
+  // It never touches how the trip stands.
+  await expect(commuteCard.getByRole("tab", { name: "To Stub Station: Clear" })).toBeVisible();
+
+  await endpointNotices("destination").click();
+  const stationPanel = page.getByRole("complementary", { name: "Stub Station station details" });
+  const panelNotices = stationPanel.locator('[data-station-section="notices"]');
+  await expect(panelNotices).toHaveAttribute("open", "");
+  // The panel opens on the section; a phone's half-height sheet shows its heading.
+  await expect(panelNotices.locator("summary")).toBeInViewport();
+  await expect(panelNotices.getByText("Stub Station bus terminal construction")).toBeAttached();
+  await expect(panelNotices.locator(".station-notice-card.station-impact-card-highlight-soft").first()).toBeAttached();
+
+  await stationPanel.getByRole("button", { name: "Save Stub Station to My Stations" }).click();
+  const saveNotice = page.getByRole("status").filter({ hasText: "Stub Station added to" });
+  await saveNotice.getByRole("button", { name: "My Stations" }).click();
+  const myStations = page.getByRole("region", { name: "My Stations" });
+  const card = myStations.locator(".saved-station-board").filter({ hasText: "Stub Station" }).first();
+  const fold = card.locator(".saved-station-page-notices");
+  await expect(fold.locator("summary")).toHaveText("1 Notice");
+  await fold.locator("summary").click();
+  await expect(fold.getByText("Stub Station bus terminal construction")).toBeVisible();
+  await expect(fold.getByText("Started:")).toBeVisible();
+  await fold.getByRole("button", { name: "View Stub Station bus terminal construction" }).click();
+  await expect(stationPanel.locator('[data-station-section="notices"]')).toHaveAttribute("open", "");
+  await expect(panelNotices.locator(".station-notice-card.station-impact-card-highlight-soft").first()).toBeAttached();
 });
 
 test("switches the complete dashboard to the fixture-backed regional network", async ({ page, request, isMobile }) => {
@@ -6308,7 +6359,7 @@ test.describe("regional history source details", () => {
     await expect(card.getByText("Affected Stations", { exact: true }).first()).toBeVisible();
     const snapshots = card.locator(".alert-history-snapshot");
     await snapshots.first().locator("summary").click();
-    await expect(snapshots.first().locator("summary")).toHaveText("Source details · Changed: Description");
+    await expect(snapshots.first().locator("summary")).toHaveText("Source Details · Changed: Description");
     await snapshots.nth(1).locator("summary").click();
     await expect(snapshots.nth(1).getByText(event.description, { exact: true })).toBeVisible();
     expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

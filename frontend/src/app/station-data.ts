@@ -79,7 +79,9 @@ export type StationImpact = {
 export type StationNotice = {
   id: string;
   category: "construction" | "service-change" | "facility" | "other";
-  title: string;
+  /** The TTC's own heading, null when it gave none. */
+  title: string | null;
+  /** The TTC's own words, a blank line between paragraphs. */
   summary: string;
   sourceUrl: string;
   effectiveStart?: string | null;

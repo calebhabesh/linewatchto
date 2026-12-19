@@ -170,7 +170,7 @@ test.describe("Alert History modes", () => {
     await openHistory(page, isMobile);
     // Second page: 57 notices, 50 a page.
     await expect(page.locator(".alert-history-item")).toHaveCount(50);
-    await page.getByRole("button", { name: "Show 7 more" }).click();
+    await page.getByRole("button", { name: "Show 7 More" }).click();
     await expect(page.locator(".alert-history-item")).toHaveCount(57);
 
     const view = cardView(page, past);

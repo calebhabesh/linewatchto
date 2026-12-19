@@ -63,6 +63,12 @@ Production, 2026-11-05: the owner enabled TTC streetcar positions, TTC bus posit
 
 Recorded 2026-11-30. Alert History will also list TTC streetcar and bus notices and GO/UP Service Notices (GO Bus and rail) from reads the backend already makes; no new source or upstream call is added. It keeps the normalized notice text and display fields the Service Notices panels already serve (title, description, routes, stops, timing, source link), never raw payloads, until 31 days after a notice's occurrence ends (the retention setting arrives with plan 18 N2). The sources and terms are those already recorded: TTC GTFS-RT service alerts under the Open Government Licence – Toronto (the acknowledgement above); TTC Live Alerts under the owner-confirmed terms for their normalized republication (Live integration terms below), which OGL–Toronto does not cover; Metrolinx notices under the registered API agreement, which already covers GO/UP rail alert text in Alert History.
 
+## TTC station-page notices and station connections
+
+Recorded 2026-12-19. The owner chose to show TTC station-page notices automatically, replacing the manual review that held every detected notice back. The backend reads the public station pages listed in the TTC sitemap once a day, one request a second, and serves only the text of the notice boxes, the link inside them, and the date last checked, labelled as the TTC station page. Page HTML is hashed, not stored. The TTC website is not an Open Data Toronto dataset, so OGL–Toronto does not cover this text. `LINEWATCH_STATION_NOTICES_MONITOR_ENABLED=false` stops the reads, and listed notices disappear within 3 days.
+
+The other transit agencies shown at stations are facts read once, by hand, from each station's ttc.ca and gotransit.com page and, at Hamilton, West Harbour, Kitchener, Guelph and Barrie, from the agencies' own pages. They are kept as lists in `frontend/src/app/station-connections.ts`; nothing is fetched at runtime. Their logos are copies shown only to identify each agency; the [third-party notices](../THIRD_PARTY_NOTICES.md#transit-agency-logos) give each one's source. They are trademarks, not open data: remove one if its owner objects.
+
 ## Repository publication decision
 
 On September 30, 2026, the owner chose to publish the Inkscape-authored TTC and regional schematic maps with explicit reference credits. Keep those drawings, their raster planes, and the README screenshots; preserve the [credits and third-party notices](../THIRD_PARTY_NOTICES.md), visible map attribution, and unofficial-project wording. This records the owner's publication decision, not a claim that a transit agency granted permission or endorsement.
@@ -74,7 +80,7 @@ Use synthetic alert/parser examples in the public repository. Exclude captured p
 The owner is responsible for confirming the applicable source terms before enabling or changing live integrations, including:
 
 - TTC Live Alerts use and normalized republication;
-- TTC website monitoring and reviewed republication of station-page notices;
+- TTC website monitoring and republication of station-page notices;
 - Metrolinx API source use under the registered agreement.
 
 Store agreements and approval correspondence outside the public repository. Record only the scope, date, expiry or revocation terms, and internal document location in a private operational checklist. Publishing source code and credited authored maps does not establish permission for every deployed integration. Transit names and marks remain with their respective owners and must not suggest affiliation or endorsement.

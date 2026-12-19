@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { REGIONAL_ROUTE_STATIONS } from "../src/app/regional-data.ts";
 import {
+  CONNECTED_STATION_IDS,
   INTER_NETWORK_CONNECTIONS,
   regionalStationConnections,
   ttcStationIdForRegionalStation,
   ttcStationConnections,
 } from "../src/app/station-connections.ts";
+import { STATION_LINE_STATION_IDS } from "../src/app/station-data.ts";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 
 const ttcMap = readFileSync(
@@ -48,11 +51,21 @@ describe("station connection metadata and map labels", () => {
         { kind: "go", detail: "All GO Lines" },
         { kind: "via", detail: "Intercity Rail Connection" },
         { kind: "up", detail: "Union Station" },
+        { kind: "agency", detail: "Intercity Service" },
       ],
     );
     assert.deepEqual(
       ttcStationConnections("kipling"),
-      [{ kind: "go", label: "GO Transit", detail: "Milton Line" }],
+      [
+        { kind: "go", label: "GO Transit", detail: "Milton Line" },
+        {
+          kind: "agency",
+          label: "MiWay",
+          detail: "Local Buses",
+          onWhite: true,
+          icon: "/assets/linewatch/connections/miway.svg",
+        },
+      ],
     );
     assert.deepEqual(
       ttcStationConnections("downsview-park"),
@@ -91,19 +104,19 @@ describe("station connection metadata and map labels", () => {
   it("records VIA Rail, airport, and TTC connections for regional station details", () => {
     assert.deepEqual(
       regionalStationConnections("union").map((connection) => connection.label),
-      ["VIA Rail", "Billy Bishop Airport", "TTC · Line 1"],
+      ["VIA Rail", "Billy Bishop Airport", "TTC · Line 1", "Ontario Northland"],
     );
     assert.deepEqual(
       regionalStationConnections("pearson-airport").map((connection) => connection.label),
-      ["Pearson Airport"],
+      ["Pearson Airport", "TTC", "Brampton Transit", "MiWay"],
     );
     assert.deepEqual(
       regionalStationConnections("guildwood").map((connection) => connection.kind),
-      ["via"],
+      ["via", "agency"],
     );
     assert.deepEqual(
       regionalStationConnections("kipling").map((connection) => ({ label: connection.label, detail: connection.detail })),
-      [{ label: "TTC · Line 2", detail: "Bloor-Danforth" }],
+      [{ label: "TTC · Line 2", detail: "Bloor-Danforth" }, { label: "MiWay", detail: "Local Buses" }],
     );
     assert.deepEqual(
       regionalStationConnections("kennedy").map((connection) => ({ label: connection.label, detail: connection.detail })),
@@ -112,6 +125,60 @@ describe("station connection metadata and map labels", () => {
         { label: "TTC · Line 5", detail: "Eglinton Crosstown" },
       ],
     );
+  });
+
+  it("lists the GO buses and other agencies at TTC stations without GO rail", () => {
+    assert.deepEqual(
+      ttcStationConnections("yorkdale").map(({ kind, label, detail }) => ({ kind, label, detail })),
+      [
+        { kind: "go", label: "GO Transit", detail: "GO Buses" },
+        { kind: "agency", label: "Ontario Northland", detail: "Intercity Service" },
+        { kind: "agency", label: "York Region Transit", detail: "Local Buses" },
+      ],
+    );
+    assert.deepEqual(
+      ttcStationConnections("vaughan-metropolitan-centre").map((connection) => connection.label),
+      ["Brampton Transit", "York Region Transit"],
+    );
+    assert.deepEqual(ttcStationConnections("museum"), []);
+  });
+
+  it("never joins a GO station to the TTC station that only shares its name", () => {
+    assert.equal(ttcStationIdForRegionalStation("eglinton"), undefined);
+    assert.deepEqual(
+      regionalStationConnections("eglinton").map(({ kind, label, detail }) => ({ kind, label, detail })),
+      [{ kind: "agency", label: "TTC", detail: "Local Transit" }],
+    );
+    assert.deepEqual(
+      regionalStationConnections("mount-pleasant").map((connection) => connection.label),
+      ["Brampton Transit"],
+    );
+  });
+
+  it("keys every connection to a mapped station", () => {
+    const ttcIds = new Set(Object.values(STATION_LINE_STATION_IDS).flat());
+    const regionalIds = new Set(Object.values(REGIONAL_ROUTE_STATIONS).flat());
+    for (const id of CONNECTED_STATION_IDS.ttc) assert.ok(ttcIds.has(id), `${id} is not a TTC station`);
+    for (const id of CONNECTED_STATION_IDS.regional) assert.ok(regionalIds.has(id), `${id} is not a GO/UP station`);
+  });
+
+  it("ships a credited, script-free logo for every agency", () => {
+    const notices = readFileSync(new URL("../../THIRD_PARTY_NOTICES.md", import.meta.url), "utf8");
+    const agencies = [
+      ...CONNECTED_STATION_IDS.ttc.flatMap(ttcStationConnections),
+      ...CONNECTED_STATION_IDS.regional.flatMap(regionalStationConnections),
+    ].filter((connection) => connection.kind === "agency");
+    const icons = new Map(agencies.map((connection) => [connection.icon, connection.label]));
+    assert.equal(icons.size, 13);
+    for (const [icon, label] of icons) {
+      const file = readFileSync(new URL(`../public${icon}`, import.meta.url));
+      if (icon.endsWith(".svg")) {
+        assert.doesNotMatch(file.toString("utf8"), /<script|<foreignObject|\son\w+=|javascript:|href="http/i, icon);
+      } else {
+        assert.equal(file.subarray(1, 4).toString(), "PNG", icon);
+      }
+      assert.ok(notices.includes(`\`${icon.split("/").at(-1)}\``), `${label}'s logo is not credited`);
+    }
   });
 
   it("ships the authored connection artwork in both current map assets", () => {

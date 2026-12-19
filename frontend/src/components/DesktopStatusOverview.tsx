@@ -482,8 +482,8 @@ export function DesktopStatusOverview({
           className="current-service-all"
           onClick={() => onOpenCategory(surfaceView)}
         >
-          {remainingNoticeCount > 0 ? `${remainingNoticeCount} more · ` : ""}
-          All {regional ? "GO Bus notices" : "streetcar and bus notices"}
+          {remainingNoticeCount > 0 ? `${remainingNoticeCount} More · ` : ""}
+          All {regional ? "GO Bus Notices" : "Streetcar and Bus Notices"}
           <ArrowRight size={12} aria-hidden="true" />
         </button>
       </section>

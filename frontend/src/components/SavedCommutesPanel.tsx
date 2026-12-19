@@ -52,6 +52,8 @@ import { CountPill } from "./CountPill";
 import { AccountAvailabilityNotice } from "./AccountAvailabilityNotice";
 import { ToolbarSelectMenu, type ToolbarSelectOption } from "./ImpactListToolbar";
 import { PanelHeader } from "./PanelHeader";
+import { commuteTtcEndStationIds } from "../app/station-page-notices";
+import { useTtcStationNotices } from "../hooks/useTtcStationNotices";
 import { SavedCommuteCard } from "./SavedCommuteCard";
 import { SavedCommuteRouteDraftEditor, type SavedCommuteStationPickerId } from "./SavedCommuteRouteDraftEditor";
 import { AccountPromptActions } from "./AccountPromptActions";
@@ -107,6 +109,8 @@ interface Props {
   onViewPath: (commute: AccountSavedCommute, legId?: AccountCommuteLegId, networkId?: NetworkId) => void;
   onViewImpactOnPath: (commute: AccountSavedCommute, legId: AccountCommuteLegId, impact: AccountMatchedImpact) => void;
   onViewLineNotice: (notice: AccountLineNotice) => void;
+  /** Opens a TTC station's panel on its Notices section. */
+  onViewStationNotices?: (stationId: string) => void;
   onClearViewedPath: (commuteId: string) => void;
   onRequestSignIn: () => void;
   onRequestCreateAccount: () => void;
@@ -157,6 +161,7 @@ export function SavedCommutesPanel({
   onViewPath,
   onViewImpactOnPath,
   onViewLineNotice,
+  onViewStationNotices,
   onClearViewedPath,
   onRequestSignIn,
   onRequestCreateAccount,
@@ -237,6 +242,17 @@ export function SavedCommutesPanel({
     setFocusedCommuteId(commute.id);
     onViewLineNotice(notice);
   };
+
+  // Only the stations where commutes start or end: their notices name parking, entrances and buses.
+  const ttcEndStationIds = useMemo(() => accountCommutes.flatMap(commuteTtcEndStationIds), [accountCommutes]);
+  const stationNotices = useTtcStationNotices(ttcEndStationIds);
+  const handleViewStationNotices = onViewStationNotices
+    ? (commute: AccountSavedCommute, stationId: string) => {
+        lastInteractedCommuteIdRef.current = commute.id;
+        setFocusedCommuteId(commute.id);
+        onViewStationNotices(stationId);
+      }
+    : undefined;
 
   const initialDraft = propDraft ?? persistedCommuteDraftStore.current;
   const [newLabel, setNewLabel] = useState(() => initialDraft?.newLabel ?? "");
@@ -1147,6 +1163,8 @@ export function SavedCommutesPanel({
                         onViewImpactOnPath={handleViewImpactOnPath}
                         lineNotices={lineNotices}
                         onViewLineNotice={handleViewLineNotice}
+                        stationNotices={stationNotices}
+                        onViewStationNotices={handleViewStationNotices}
                         targetImpactId={alertTarget?.commuteId === commute.id ? alertTarget.impactId : null}
                         stopsExpanded={expandedCommuteId === commute.id}
                         onToggleStops={(id) => setExpandedCommuteId((current) => (current === id ? null : id))}

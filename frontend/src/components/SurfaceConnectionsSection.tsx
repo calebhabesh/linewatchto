@@ -168,19 +168,9 @@ export function SurfaceRouteCard({
             {details.branchCode}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <strong className="block truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                {details.displayRouteName}
-              </strong>
-              {isPinned && (
-                <span
-                  className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
-                  data-pinned-badge
-                >
-                  Starred
-                </span>
-              )}
-            </div>
+            <strong className="block truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              {details.displayRouteName}
+            </strong>
             {details.destinationTarget ? (
               // Long branch names wrap to a second line instead of running into the badge.
               <p

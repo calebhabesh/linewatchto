@@ -15,19 +15,20 @@ public class TtcStationNoticeReadRepository {
         this.jdbc = jdbc;
     }
 
-    public List<TtcStationNotice> findReviewedByStationId(String stationId) {
+    public List<TtcStationNotice> findActiveByStationId(String stationId, OffsetDateTime checkedSince) {
         return jdbc.query("""
             select id, station_id, category, title, summary, source_url,
                    effective_start, effective_end, source_updated_at,
                    last_verified_at, source
             from ttc_station_notices
-            where station_id = :stationId and active = true
+            where station_id = :stationId and active and last_verified_at >= :checkedSince
             order by sort_order, effective_start nulls first, id
-            """, new MapSqlParameterSource("stationId", stationId), (rs, rowNumber) -> new TtcStationNotice(
+            """, new MapSqlParameterSource("stationId", stationId)
+                .addValue("checkedSince", checkedSince), (rs, rowNumber) -> new TtcStationNotice(
                 rs.getString("id"),
                 rs.getString("station_id"),
                 rs.getString("category"),
-                rs.getString("title"),
+                rs.getString("title").isEmpty() ? null : rs.getString("title"),
                 rs.getString("summary"),
                 rs.getString("source_url"),
                 rs.getObject("effective_start", LocalDate.class),

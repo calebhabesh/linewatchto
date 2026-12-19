@@ -3,7 +3,7 @@ import { GitMerge } from "lucide-react";
 
 import type { StationConnection } from "../app/station-connections";
 
-const CONNECTION_ICON: Record<StationConnection["kind"], string> = {
+const CONNECTION_ICON: Record<Exclude<StationConnection["kind"], "agency">, string> = {
   go: "/assets/linewatch/connections/go-logo.svg",
   via: "/assets/linewatch/connections/via-rail-logo.svg",
   up: "/assets/linewatch/connections/up-express-logo.svg",
@@ -49,14 +49,23 @@ export function StationConnectionBadges({ connections }: { connections: readonly
             key={`${connection.kind}:${connection.label}`}
             className={`station-connection-row station-connection-row--${connection.kind}`}
           >
-            <span className="station-connection-logo-frame" aria-hidden="true">
-              <Image
-                src={connection.icon ?? CONNECTION_ICON[connection.kind]}
-                alt=""
-                width={connection.kind === "airport" ? 30 : connection.kind === "ttc" ? 32 : 44}
-                height={connection.kind === "airport" ? 30 : connection.kind === "ttc" ? 32 : 24}
-                className="station-connection-icon"
-              />
+            <span
+              className={`station-connection-logo-frame${
+                connection.kind === "agency" && connection.onWhite ? " rounded bg-white" : ""
+              }`}
+              aria-hidden="true"
+            >
+              {connection.kind === "agency" ? (
+                <Image src={connection.icon} alt="" width={44} height={24} unoptimized className="station-connection-icon" />
+              ) : (
+                <Image
+                  src={connection.icon ?? CONNECTION_ICON[connection.kind]}
+                  alt=""
+                  width={connection.kind === "airport" ? 30 : connection.kind === "ttc" ? 32 : 44}
+                  height={connection.kind === "airport" ? 30 : connection.kind === "ttc" ? 32 : 24}
+                  className="station-connection-icon"
+                />
+              )}
             </span>
             <span className="station-connection-copy">
               <strong>{renderConnectionLabel(connection.label)}</strong>

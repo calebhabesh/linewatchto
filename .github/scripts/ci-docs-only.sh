@@ -21,6 +21,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MARKDOWN_TESTS=(
   scripts/tests/agent-docs.test.mjs
   frontend/tests/caddy-cache-headers.test.mjs
+  frontend/tests/station-connections.test.mjs
 )
 
 result() {

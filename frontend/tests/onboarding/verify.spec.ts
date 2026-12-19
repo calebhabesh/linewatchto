@@ -26,7 +26,7 @@ test("refreshed slideshow images load and fit", async ({ page, isMobile }, testI
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     }
-    await carousel.getByRole("button", { name: index === (isMobile ? 3 : 2) ? "Explore dashboard" : "Next", exact: true }).waitFor({ state: "visible" });
+    await carousel.getByRole("button", { name: index === (isMobile ? 3 : 2) ? "Explore Dashboard" : "Next", exact: true }).waitFor({ state: "visible" });
     await welcome.screenshot({ path: path.join(previewDir, `${testInfo.project.name}-slide-${index + 1}.png`), animations: "disabled" });
     if (index < (isMobile ? 3 : 2)) await carousel.getByRole("button", { name: "Next", exact: true }).click();
   }

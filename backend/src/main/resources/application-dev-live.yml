@@ -13,6 +13,9 @@ linewatch:
   surface-arrivals:
     ttc-enabled: ${LINEWATCH_TTC_SURFACE_ARRIVALS_ENABLED:true}
     regional-enabled: ${LINEWATCH_REGIONAL_SURFACE_ARRIVALS_ENABLED:true}
+  station-notices:
+    monitor:
+      enabled: ${LINEWATCH_STATION_NOTICES_MONITOR_ENABLED:true}
   streetcar-positions:
     enabled: ${LINEWATCH_TTC_STREETCAR_POSITIONS_ENABLED:true}
   bus-positions:

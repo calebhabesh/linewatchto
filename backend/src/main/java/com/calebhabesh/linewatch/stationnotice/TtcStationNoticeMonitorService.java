@@ -1,7 +1,7 @@
 package com.calebhabesh.linewatch.stationnotice;
 
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.KnownStation;
-import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.NoticeCandidate;
+import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.PageNotice;
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.PageObservation;
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeMonitorStore.RunCompletion;
 import com.calebhabesh.linewatch.stationnotice.TtcStationPageNoticeParser.DetectedNotice;
@@ -13,7 +13,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class TtcStationNoticeMonitorService {
     private static final Logger log = LoggerFactory.getLogger(TtcStationNoticeMonitorService.class);
+    private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
 
     private final TtcStationNoticeClient client;
     private final TtcStationSitemapParser sitemapParser;
@@ -66,7 +70,7 @@ public class TtcStationNoticeMonitorService {
             boolean fetchedAny = false;
             for (MappedPage mapped : mappedPages) {
                 Optional<PageObservation> previous = store.findObservation(mapped.station().id());
-                if (unchangedBySitemap(previous, mapped.page())) {
+                if (checkedRecently(previous)) {
                     counters.unchanged++;
                     continue;
                 }
@@ -118,17 +122,20 @@ public class TtcStationNoticeMonitorService {
             .toList();
     }
 
+    /** One page per station: the sitemap lists Yorkdale at both /yorkdale and /yorkdale-station. */
     private List<MappedPage> mapToKnownStations(List<StationPage> pages) {
         Map<String, KnownStation> stationsByKey = new LinkedHashMap<>();
         for (KnownStation station : store.findKnownStations()) {
             stationsByKey.put(canonicalKey(station.name()), station);
         }
-        List<MappedPage> mapped = new ArrayList<>();
+        Map<String, MappedPage> mapped = new LinkedHashMap<>();
         for (StationPage page : pages) {
             KnownStation station = stationsByKey.get(canonicalKey(pageSlug(page.uri())));
-            if (station != null) mapped.add(new MappedPage(station, page));
+            if (station == null) continue;
+            MappedPage candidate = new MappedPage(station, page);
+            mapped.merge(station.id(), candidate, (kept, other) -> isStationSlug(other.page()) ? other : kept);
         }
-        return mapped;
+        return List.copyOf(mapped.values());
     }
 
     private void inspectPage(
@@ -140,65 +147,50 @@ public class TtcStationNoticeMonitorService {
         requireSafeSource(mapped.page().uri(), true);
         String html = client.fetch(mapped.page().uri());
         counters.fetched++;
-        Optional<DetectedNotice> detected = pageParser.parse(html, mapped.page().uri());
-        String noticeFingerprint = detected.map(this::noticeFingerprint).orElse(null);
-        String previousFingerprint = previous.map(PageObservation::noticeFingerprint).orElse(null);
-        boolean noticeChanged = !java.util.Objects.equals(previousFingerprint, noticeFingerprint);
-        DetectedNotice current = detected.orElse(null);
-        boolean matchesReviewedBaseline = previous.isEmpty()
-            && current != null
-            && store.hasReviewedNoticeForSource(mapped.station().id(), current.detailUrl());
+        String stationId = mapped.station().id();
+        List<DetectedNotice> detected = pageParser.parse(html, mapped.page().uri()).stream()
+            .filter(notice -> !TtcStationNoticeReading.isGreeting(notice))
+            .toList();
 
-        if (noticeChanged && (previous.isPresent() || detected.isPresent()) && !matchesReviewedBaseline) {
-            String changeType = previousFingerprint == null ? "added" : noticeFingerprint == null ? "removed" : "changed";
-            String candidateKey = sha256(String.join("|",
-                mapped.station().id(),
-                changeType,
-                nullToEmpty(previousFingerprint),
-                nullToEmpty(noticeFingerprint)
+        Map<String, OffsetDateTime> listed = store.findActiveNotices(stationId);
+        List<PageNotice> notices = new ArrayList<>();
+        for (DetectedNotice notice : detected) {
+            String id = noticeId(stationId, notice);
+            LocalDate firstSeen = listed.getOrDefault(id, checkedAt).atZoneSameInstant(TORONTO_ZONE).toLocalDate();
+            notices.add(new PageNotice(
+                id,
+                TtcStationNoticeReading.category(notice),
+                notice.heading(),
+                notice.text(),
+                notice.detailUrl(),
+                TtcStationNoticeReading.endDate(notice, firstSeen).orElse(null)
             ));
-            store.stageCandidate(new NoticeCandidate(
-                candidateKey,
-                mapped.station().id(),
-                changeType,
-                mapped.page().uri().toString(),
-                mapped.page().lastModified(),
-                previousFingerprint,
-                noticeFingerprint,
-                current == null ? null : current.text(),
-                current == null ? null : current.detailUrl(),
-                checkedAt,
-                checkedAt
-            ));
-            counters.noticeChanges++;
-            counters.candidates++;
         }
-
+        if (!listed.keySet().equals(notices.stream().map(PageNotice::id).collect(Collectors.toSet()))) {
+            counters.noticeChanges++;
+        }
+        store.publish(stationId, notices, checkedAt);
         store.saveObservation(new PageObservation(
-            mapped.station().id(),
+            stationId,
             mapped.page().uri().toString(),
             mapped.page().lastModified(),
             sha256(html),
-            noticeFingerprint,
-            current == null ? null : current.text(),
-            current == null ? null : current.detailUrl(),
             previous.map(PageObservation::firstObservedAt).orElse(checkedAt),
             checkedAt
         ));
     }
 
-    private boolean unchangedBySitemap(Optional<PageObservation> previous, StationPage page) {
-        Duration fullRefreshInterval = properties.getFullRefreshInterval();
-        boolean recentlyChecked = previous.isPresent()
-            && fullRefreshInterval != null
-            && fullRefreshInterval.isPositive()
-            && previous.get().lastCheckedAt() != null
-            && previous.get().lastCheckedAt().isAfter(OffsetDateTime.now(clock).minus(fullRefreshInterval));
-        return previous.isPresent()
-            && recentlyChecked
-            && page.lastModified() != null
-            && page.lastModified().equals(previous.get().sourceLastModified())
-            && page.uri().toString().equals(previous.get().pageUrl());
+    /**
+     * Every daily run reads every page. The sitemap's dates cannot say which to skip: the TTC posted
+     * Yorkdale's parking notice in December 2026 and left the page dated February. Only a restart soon
+     * after a run skips the pages that run read.
+     */
+    private boolean checkedRecently(Optional<PageObservation> previous) {
+        Duration recheckAfter = properties.getRecheckAfter();
+        return recheckAfter != null && previous
+            .map(PageObservation::lastCheckedAt)
+            .filter(checkedAt -> checkedAt.isAfter(OffsetDateTime.now(clock).minus(recheckAfter)))
+            .isPresent();
     }
 
     private void pauseBetweenRequests() {
@@ -229,6 +221,10 @@ public class TtcStationNoticeMonitorService {
             : uri.getPath().toLowerCase(Locale.ROOT).startsWith("/sitemap");
     }
 
+    private boolean isStationSlug(StationPage page) {
+        return page.uri().getPath().toLowerCase(Locale.ROOT).endsWith("-station");
+    }
+
     private String pageSlug(URI uri) {
         String path = uri.getPath();
         String slug = path.substring(path.lastIndexOf('/') + 1);
@@ -239,8 +235,9 @@ public class TtcStationNoticeMonitorService {
         return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
-    private String noticeFingerprint(DetectedNotice notice) {
-        return sha256(notice.title() + "\n" + notice.text() + "\n" + notice.detailUrl());
+    /** Follows the words, so an unchanged notice keeps its first-seen date and a reworded one is new. */
+    private String noticeId(String stationId, DetectedNotice notice) {
+        return "ttc-page-" + stationId + "-" + sha256(notice.heading() + "\n" + notice.text()).substring(0, 16);
     }
 
     private String sha256(String value) {
@@ -252,8 +249,6 @@ public class TtcStationNoticeMonitorService {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
-
-    private String nullToEmpty(String value) { return value == null ? "" : value; }
 
     private String concise(RuntimeException exception) {
         String message = exception.getMessage();
@@ -269,13 +264,12 @@ public class TtcStationNoticeMonitorService {
         int fetched;
         int unchanged;
         int noticeChanges;
-        int candidates;
         int failures;
 
         RunCompletion finish(String status, OffsetDateTime completedAt, String errorMessage) {
             return new RunCompletion(
                 status, completedAt, discovered, mapped, fetched, unchanged,
-                noticeChanges, candidates, failures, errorMessage
+                noticeChanges, failures, errorMessage
             );
         }
     }

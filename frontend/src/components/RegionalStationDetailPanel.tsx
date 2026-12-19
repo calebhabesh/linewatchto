@@ -890,14 +890,6 @@ export function RegionalStationDetailPanel({
                                   <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                                     {section.lineName ?? section.lineNumber}
                                   </span>
-                                  {isPinned && (
-                                    <span
-                                      className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 shrink-0 select-none animate-in fade-in duration-200"
-                                      data-pinned-badge
-                                    >
-                                      Starred
-                                    </span>
-                                  )}
                                 </div>
                                 <ArrivalLinePinButton
                                   pinned={isPinned}
@@ -1140,7 +1132,7 @@ export function RegionalStationDetailPanel({
                                             ? `Show fewer ${group.directionLabel} trains`
                                             : `Show ${collapsed.hiddenCount} later ${group.directionLabel} ${collapsed.hiddenCount === 1 ? "train" : "trains"}`}
                                         >
-                                          <span>{expanded ? "Show fewer" : `Show ${collapsed.hiddenCount} more`}</span>
+                                          <span>{expanded ? "Show Fewer" : `Show ${collapsed.hiddenCount} More`}</span>
                                           <ChevronDown
                                             size={14}
                                             aria-hidden="true"
@@ -1313,6 +1305,7 @@ export function RegionalStationDetailPanel({
                 className="station-section station-notices-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="notices"
                 aria-label="Regional station notices"
+                open={linkedNotices.length > 0}
               >
                 <summary
                   className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
@@ -1407,7 +1400,7 @@ export function RegionalStationDetailPanel({
                                 rel="noreferrer"
                                 className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400"
                               >
-                                Metrolinx details <ExternalLink size={12} />
+                                Metrolinx Details <ExternalLink size={12} />
                               </a>
                             ) : null}
                           </div>

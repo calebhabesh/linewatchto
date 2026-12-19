@@ -58,7 +58,7 @@ describe("first-visit welcome experience", () => {
   it("uses stable responsive slide stages and accessible manual controls", () => {
     assert.match(onboardingSource, /indicatorsBelowContent/);
     assert.doesNotMatch(onboardingSource, /SlideDots/);
-    assert.match(onboardingSource, /Explore dashboard/);
+    assert.match(onboardingSource, /Explore Dashboard/);
     assert.match(onboardingSource, /Create a free account/);
     assert.match(globalCss, /\.opening-welcome-slide\s*\{[^}]*min-height:\s*372px;/s);
     assert.match(globalCss, /\.opening-welcome-personal-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);

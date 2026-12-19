@@ -6,7 +6,7 @@ import { FilterSearchRow } from "./FilterSearchRow";
 
 import { type CSSProperties, startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, Bookmark, Check, ChevronDown, ChevronRight, CircleCheck, Clock3, DoorClosed, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
+import { AlertCircle, Bookmark, Building2, CalendarClock, Check, ChevronDown, ChevronRight, CircleCheck, Clock3, Construction, DoorClosed, FileText, Info, MapPin, MapPinned, Plus, Search, WifiOff, X } from "lucide-react";
 import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
@@ -15,7 +15,7 @@ import type { AccountState } from "../app/auth-data";
 import { impactDirectionLabel } from "../app/entire-line";
 import { filterAndSortSavedStations, regionalOutageStationIds, summarizeSavedStationStatuses } from "../app/saved-stations";
 import { ARRIVAL_COUNTDOWN_TICK_MS } from "../app/station-arrivals";
-import type { StationDataResult, StationDetail, StationSummary } from "../app/station-data";
+import type { StationDataResult, StationDetail, StationNotice, StationSummary } from "../app/station-data";
 import { stationImpactKindsByStation, stationImpactSelection, stationImpactSelectionsByStation } from "../app/station-impact-types";
 import { DataProvider, useDashboardData, type DashboardData } from "../app/DataContext";
 import { REGIONAL_ROUTE_DEFINITIONS, type NetworkId } from "../app/regional-data";
@@ -23,6 +23,7 @@ import { lineNetworkId, networkOrder } from "../app/station-search";
 import type { RegionalArrivalDataResult } from "../app/regional-arrivals";
 import { accessClosureLabel, stationAccessClosures } from "../app/regional-station-notices";
 import { lineNoticeWhen } from "../app/commute-line-notices";
+import { stationNoticesLabel, stationNoticeTitle, stationNoticeWhen } from "../app/station-page-notices";
 import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
 import {
   type AccessibilityOutageDetail,
@@ -83,6 +84,8 @@ type Props = {
   onDisruptionExpandedChange: (stationId: string, expanded: boolean) => void;
   /** Opens a GO/UP notice in Service Notices. */
   onViewNotice: (notice: SurfaceNoticeDetail) => void;
+  /** Opens a TTC station's panel on its Notices section, optionally pulsing one notice card. */
+  onViewStationNotices: (stationId: string, noticeId?: string) => void;
   onRetry: () => void;
   onBack: () => void;
   onClose: () => void;
@@ -181,6 +184,19 @@ function DisruptionIcon({ kind, size = 13 }: { kind: SavedStationDisruptionKind;
   }
 
   return <ImpactTypeIcon kind={kind} size={size} />;
+}
+
+function StationNoticeIcon({ category, size = 14 }: { category: StationNotice["category"]; size?: number }) {
+  switch (category) {
+    case "construction":
+      return <Construction size={size} aria-hidden="true" />;
+    case "service-change":
+      return <CalendarClock size={size} aria-hidden="true" />;
+    case "facility":
+      return <Building2 size={size} aria-hidden="true" />;
+    default:
+      return <Info size={size} aria-hidden="true" />;
+  }
 }
 
 function stationImpactContext(
@@ -345,7 +361,10 @@ function SavedStationRow({
   onDisruptionExpandedChange,
   accessClosuresExpanded,
   onAccessClosuresExpandedChange,
+  pageNoticesExpanded,
+  onPageNoticesExpandedChange,
   onViewNotice,
+  onViewStationNotices,
   onRemove,
   routeImpactSelections,
 }: {
@@ -367,7 +386,10 @@ function SavedStationRow({
   onDisruptionExpandedChange: (expanded: boolean) => void;
   accessClosuresExpanded: boolean;
   onAccessClosuresExpandedChange: (expanded: boolean) => void;
+  pageNoticesExpanded: boolean;
+  onPageNoticesExpandedChange: (expanded: boolean) => void;
   onViewNotice: (notice: SurfaceNoticeDetail) => void;
+  onViewStationNotices: (noticeId: string) => void;
   onRemove: () => void;
   routeImpactSelections: NonNullable<ImpactSelection>[];
 }) {
@@ -405,6 +427,8 @@ function SavedStationRow({
         outage.assetType === "elevator" || outage.assetType === "escalator")
     : detail?.access.outages ?? [];
   const disruptionCount = classifiedActiveImpacts.length + accessOutages.length;
+  // The TTC station page's notices: listed, never counted, so the station stays clear.
+  const pageNotices = !regional && detailResult?.source === "backend" ? detail?.notices ?? [] : [];
   const displayedDisruptionCount = detail ? disruptionCount : Math.max(disruptionCount, stationState(saved.station).count);
   const disruptionSummary = (() => {
     const counts = new Map<SavedStationDisruptionKind, number>();
@@ -570,6 +594,55 @@ function SavedStationRow({
         </AlertFold>
       ) : null}
 
+      {pageNotices.length > 0 ? (
+        <AlertFold
+          className="saved-station-page-notices"
+          label={stationNoticesLabel(pageNotices.length)}
+          lead={<FileText size={16} aria-hidden="true" />}
+          isOpen={pageNoticesExpanded}
+          onToggle={onPageNoticesExpandedChange}
+        >
+          <ul className="saved-commute-impact-list saved-station-disruption-list saved-station-notice-list">
+            {pageNotices.map((notice) => {
+              const title = stationNoticeTitle(notice);
+              const when = stationNoticeWhen(notice);
+              return (
+                <li key={notice.id} className="kind-notice">
+                  <span className="saved-commute-impact-icon" aria-hidden="true">
+                    <StationNoticeIcon category={notice.category} size={14} />
+                  </span>
+                  <div className="saved-commute-impact-copy">
+                    <div className="saved-commute-impact-details">
+                      <div className="saved-commute-impact-heading"><strong>{title}</strong></div>
+                      <p className="saved-station-notice-summary">{notice.summary}</p>
+                      {when ? (
+                        <div className="disruption-row-facts">
+                          <span className="disruption-row-fact">
+                            <Clock3 size={11} aria-hidden="true" />
+                            <span>{when.label}: {when.text}</span>
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="saved-commute-impact-action">
+                      <button
+                        type="button"
+                        className="saved-commute-map-action saved-commute-impact-map-button"
+                        onClick={() => onViewStationNotices(notice.id)}
+                        aria-label={`View ${title}`}
+                      >
+                        <span>View</span>
+                        <ChevronRight size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </AlertFold>
+      ) : null}
+
       <section className="saved-station-board-arrivals" aria-label={`Arrivals at ${saved.station.name}`}>
         {board.state === "loading" ? (
           <SavedStationBoardSkeleton rows={Math.min(4, Math.max(2, saved.station.lineIds.length * 2))} />
@@ -624,6 +697,7 @@ export function MyStationsPanel({
   expandedDisruptionStationIds,
   onDisruptionExpandedChange,
   onViewNotice,
+  onViewStationNotices,
   onRetry,
   onBack,
   onClose,
@@ -1207,7 +1281,10 @@ export function MyStationsPanel({
                         accessClosures={saved.networkId === "regional" ? stationAccessClosures(regionalNotices, saved.station.id, arrivalTick) : []}
                         accessClosuresExpanded={expandedDisruptionStationIds.has(`${saved.networkId}:${saved.station.id}:access`)}
                         onAccessClosuresExpandedChange={(expanded) => onDisruptionExpandedChange(`${saved.networkId}:${saved.station.id}:access`, expanded)}
+                        pageNoticesExpanded={expandedDisruptionStationIds.has(`${saved.networkId}:${saved.station.id}:notices`)}
+                        onPageNoticesExpandedChange={(expanded) => onDisruptionExpandedChange(`${saved.networkId}:${saved.station.id}:notices`, expanded)}
                         onViewNotice={onViewNotice}
+                        onViewStationNotices={(noticeId) => onViewStationNotices(saved.station.id, noticeId)}
                         onRemove={() => void remove(saved, index)}
                       />
                     </DataProvider>

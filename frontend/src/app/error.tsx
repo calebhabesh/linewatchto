@@ -18,7 +18,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
       eyebrow="Dashboard Error"
       title="Something interrupted the dashboard"
       message="The current view could not finish loading. Try again, or return to the main LineWatchTO dashboard."
-      primaryActionLabel="Try again"
+      primaryActionLabel="Try Again"
       onPrimaryAction={() => reset()}
       secondaryActionLabel="Return to Dashboard"
       secondaryActionHref="/"
