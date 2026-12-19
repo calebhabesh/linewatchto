@@ -411,6 +411,128 @@
   font-weight: 700;
 }
 
+/* A closure's direction line with its station count, opening a strip of its stations (ClosureStations).
+   The line is as tall as the plain one, so a closed strip takes no room. */
+.closure-stations {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.closure-stations__line {
+  align-items: center;
+  column-gap: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.closure-stations > .closure-stations__line {
+  cursor: pointer;
+  margin-inline: auto;
+  position: relative;
+  width: fit-content;
+}
+
+/* A finger-sized target around a text-sized line. */
+.closure-stations > .closure-stations__line::after {
+  content: "";
+  inset: -12px -12px -8px;
+  position: absolute;
+}
+
+.closure-stations__count {
+  align-items: center;
+  color: var(--text);
+  display: inline-flex;
+  gap: 3px;
+}
+
+.closure-stations[open]:not(.collapsing, .opening) > .station-section-body {
+  margin-top: 6px;
+}
+
+.closure-stations .station-section-content {
+  min-width: 0;
+}
+
+.closure-stations__strip {
+  display: flex;
+  gap: 18px;
+  outline-offset: -2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.closure-stations__strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* It can be swiped back too, so it fades at whichever edge continues (the right alone: scroll.css). */
+.closure-stations__strip[data-scroll-more-left] {
+  mask-image: linear-gradient(to right, transparent, currentColor 20px);
+}
+
+.closure-stations__strip[data-scroll-more-left][data-scroll-more-right] {
+  mask-image: linear-gradient(to right, transparent, currentColor 20px, currentColor calc(100% - 20px), transparent);
+}
+
+.closure-stations__strip ol {
+  display: flex;
+  flex: 1 0 auto;
+}
+
+/* A stop: its dot on the line, its name below. */
+.closure-stations__strip li {
+  color: var(--text);
+  flex: 1 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding-inline: 5px;
+  padding-top: 16px;
+  position: relative;
+}
+
+.closure-stations__strip li > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.closure-stations__strip li::before,
+.closure-stations__strip li::after {
+  content: "";
+  position: absolute;
+}
+
+.closure-stations__strip li::before {
+  background: var(--closure-line-color);
+  height: 6px;
+  left: 0;
+  right: 0;
+  top: 3px;
+}
+
+/* The line stops at each end's dot. */
+.closure-stations__strip li:first-child::before {
+  left: 50%;
+}
+
+.closure-stations__strip li:last-child::before {
+  right: 50%;
+}
+
+.closure-stations__strip li::after {
+  background: #ffffff;
+  border: 2px solid #111315;
+  border-radius: 50%;
+  box-sizing: border-box;
+  height: 12px;
+  left: calc(50% - 6px);
+  top: 0;
+  width: 12px;
+}
+
 @container impact-details (max-width: 28rem) {
   .impact-route__bounds--segment > span {
     overflow-wrap: normal;

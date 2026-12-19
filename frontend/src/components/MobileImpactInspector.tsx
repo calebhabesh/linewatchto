@@ -29,6 +29,8 @@ import { ReducedSpeedZoneTimingBreakdown } from "./ReducedSpeedZoneTimingBreakdo
 import { getOverlappingImpactRefs, OverlappingImpactRefs } from "./ImpactOverlapRefs";
 import { plannedClosureTiming } from "../app/planned-closure-timing";
 import { usePanelClose } from "../hooks/usePanelClose";
+import { closureStationRuns } from "../app/closure-stations";
+import { ClosureStations } from "./ClosureStations";
 
 export type MobileInspectorDetent = "map-focus" | "details-focus";
 
@@ -430,6 +432,7 @@ export function MobileImpactInspector({
     { kind: details.kind, id: details.id, segmentIds: details.segmentIds },
     data,
   );
+  const stationRuns = expanded ? closureStationRuns(details, data.networkSegments, data.stations) : null;
 
   return (
     <aside
@@ -468,7 +471,13 @@ export function MobileImpactInspector({
       </div>
 
       <div className="mobile-impact-inspector-scroll" key={selectedDetailKey}>
-        <ImpactRouteHeader location={details.location} direction={details.displayDirection} />
+        <ImpactRouteHeader
+          location={details.location}
+          direction={details.displayDirection}
+          directionLine={stationRuns
+            ? <ClosureStations runs={stationRuns} lineId={details.lineId} direction={details.displayDirection} />
+            : undefined}
+        />
 
         <div className="mobile-impact-inspector-badges">
           {details.statusAction}

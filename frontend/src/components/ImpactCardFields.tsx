@@ -243,9 +243,12 @@ export function CompactImpactLocation({ location, direction }: { location: strin
 export function ImpactRouteHeader({
   location,
   direction,
+  directionLine,
 }: {
   location: string;
   direction?: string | null;
+  /** Shown in place of the plain direction text; `direction` still reads the span. */
+  directionLine?: ReactNode;
 }) {
   const sections = parseStationSections(location, direction);
   return (
@@ -273,7 +276,7 @@ export function ImpactRouteHeader({
           <span>{formatImpactLocation(location) || "Affected Segment Unavailable"}</span>
         </div>
       )}
-      {direction && <div className="impact-route__direction">{direction}</div>}
+      {directionLine ?? (direction && <div className="impact-route__direction">{direction}</div>)}
     </div>
   );
 }
