@@ -329,8 +329,8 @@ final class RegionalAlertExtractionPolicy {
             effectiveStart, classification.activePeriodEnd(), effectiveBasis,
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), List.copyOf(span), Map.copyOf(roles),
-            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution()),
-            overruled);
+            Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution(),
+            classification.statedCause()), overruled);
     }
 
     /**
@@ -356,7 +356,7 @@ final class RegionalAlertExtractionPolicy {
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), classification.spanStationIds(),
             classification.stationRoles(), Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts,
-            classification.lineAttribution());
+            classification.lineAttribution(), classification.statedCause());
     }
 
     /** Whether the event shows only that an effect on trains is possible. */

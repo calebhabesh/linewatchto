@@ -10,6 +10,10 @@ import java.util.Map;
  *
  * <p>This is deliberately richer than {@link RegionalNormalizedAlert}. A classified event is only
  * projected into the dashboard when its service effect and topology scope are sufficiently clear.
+ *
+ * @param cause what Metrolinx filed, or a cause its words name; it helps decide planned work
+ * @param statedCause the cause the notice states, for display only ({@link RegionalStatedCause}); null when
+ *     it states none clearly
  */
 public record RegionalAlertClassification(
     String canonicalEventId,
@@ -37,13 +41,33 @@ public record RegionalAlertClassification(
     Map<String, List<String>> fieldSources,
     @JsonIgnore String primaryRawPayload,
     List<Impact> impacts,
-    LineAttribution lineAttribution
+    LineAttribution lineAttribution,
+    String statedCause
 ) {
     public RegionalAlertClassification {
         tripNumbers = tripNumbers == null ? List.of() : List.copyOf(tripNumbers);
         impacts = impacts == null ? List.of() : List.copyOf(impacts);
         // Classifications stored before attribution existed took their lines from the tags.
         if (lineAttribution == null) lineAttribution = LineAttribution.sourceTags(lineIds);
+    }
+
+    /** An event that states no cause. */
+    public RegionalAlertClassification(
+        String canonicalEventId, List<SourceReference> sources, List<String> lineIds,
+        List<String> tripNumbers, String timing, String serviceEffect, String operatingChange,
+        String scope, String cause, String replacementService, Integer maximumDelayMinutes,
+        String title, String description, OffsetDateTime activePeriodStart,
+        OffsetDateTime activePeriodEnd, String activePeriodBasis,
+        OffsetDateTime sourceActivePeriodStart, OffsetDateTime sourceActivePeriodEnd,
+        OffsetDateTime publishedAt, List<String> stationIds, List<String> spanStationIds,
+        Map<String, String> stationRoles, Map<String, List<String>> fieldSources,
+        String primaryRawPayload, List<Impact> impacts, LineAttribution lineAttribution
+    ) {
+        this(canonicalEventId, sources, lineIds, tripNumbers, timing, serviceEffect,
+            operatingChange, scope, cause, replacementService, maximumDelayMinutes, title,
+            description, activePeriodStart, activePeriodEnd, activePeriodBasis,
+            sourceActivePeriodStart, sourceActivePeriodEnd, publishedAt, stationIds,
+            spanStationIds, stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution, null);
     }
 
     /** An event whose lines come from Metrolinx's tags, as every event did before attribution. */
@@ -83,6 +107,12 @@ public record RegionalAlertClassification(
             spanStationIds, stationRoles, fieldSources, primaryRawPayload, List.of(), null);
     }
 
+    /** The cause to show riders, {@link RegionalStatedCause#UNKNOWN} when nothing says why. */
+    @JsonIgnore
+    public String riderCause() {
+        return RegionalStatedCause.forRiders(statedCause, cause);
+    }
+
     /**
      * Posted only on lines it does not describe: Metrolinx tagged other lines so their riders see
      * it, and its lines come from its own words.
@@ -101,7 +131,7 @@ public record RegionalAlertClassification(
             timing, serviceEffect, operatingChange, scope, cause, replacementService, maximumDelayMinutes,
             title, description, activePeriodStart, activePeriodEnd, activePeriodBasis,
             sourceActivePeriodStart, sourceActivePeriodEnd, publishedAt, stationIds, spanStationIds,
-            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution);
+            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution, statedCause);
     }
 
     /** Returns this event unchanged except for its canonical event ID. */
@@ -110,7 +140,7 @@ public record RegionalAlertClassification(
             timing, serviceEffect, operatingChange, scope, cause, replacementService, maximumDelayMinutes,
             title, description, activePeriodStart, activePeriodEnd, activePeriodBasis,
             sourceActivePeriodStart, sourceActivePeriodEnd, publishedAt, stationIds, spanStationIds,
-            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution);
+            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution, statedCause);
     }
 
     /** Returns this event on fewer of its lines; its attribution still records every tagged line. */
@@ -119,7 +149,7 @@ public record RegionalAlertClassification(
             timing, serviceEffect, operatingChange, scope, cause, replacementService, maximumDelayMinutes,
             title, description, activePeriodStart, activePeriodEnd, activePeriodBasis,
             sourceActivePeriodStart, sourceActivePeriodEnd, publishedAt, stationIds, spanStationIds,
-            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution);
+            stationRoles, fieldSources, primaryRawPayload, impacts, lineAttribution, statedCause);
     }
 
     /**

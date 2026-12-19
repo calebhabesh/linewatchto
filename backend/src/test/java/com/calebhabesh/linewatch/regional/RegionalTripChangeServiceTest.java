@@ -168,7 +168,7 @@ class RegionalTripChangeServiceTest {
             assertThat(change.tripNumber()).isEqualTo("681");
             assertThat(change.title()).isEqualTo("Train cancelled - Milton 11:00 AM - Union 12:10 PM");
             assertThat(change.description()).contains("crew constraints");
-            assertThat(change.cause()).isEqualTo("crew constraints");
+            assertThat(change.cause()).isEqualTo("Crew constraints");
             assertThat(change.sourceSystems()).containsExactly(MetrolinxSourceSystem.GO_SERVICE_ALERTS);
             assertThat(change.affectedStops())
                 .extracting(RegionalTripChangeResponses.AffectedStop::stationId)

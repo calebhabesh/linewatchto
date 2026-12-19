@@ -138,6 +138,54 @@ class NoticeReadingCasesTest {
             .isEqualTo(new NoticeReadingEvalTest.PairAgreement(4, 2, 2, 1, 1));
     }
 
+    /** The wording rule may leave a cause out; it must never name one the notice does not state. */
+    @Test
+    void theCauseReadFromTheWordsIsNeverWrong() {
+        List<String> missed = new ArrayList<>();
+        for (NoticeReadingCases.Case notice : CASES) {
+            assertThat(notice.cause()).as("graded cause of %s", notice.id()).isNotEmpty();
+            String cause = RegionalStatedCause.read(notice.title(), notice.description());
+            String grade = NoticeReadingCases.gradeCause(notice, cause);
+            assertThat(grade).as("%s: %s, expected %s", notice.id(), cause, notice.cause()).isNotEqualTo("wrong");
+            if ("missed".equals(grade)) missed.add(notice.id());
+        }
+        // A heat warning told at length, and weather named beside the high water it caused.
+        assertThat(missed).containsExactlyInAnyOrder("up-524684-8147cc6a", "go-524996-6e7ce13d");
+    }
+
+    /** A model reading may replace the effect and place; the cause the words state stays with the event. */
+    @Test
+    void theStatedCauseSurvivesAModelReading() {
+        RegionalAlertExtraction reading = new RegionalAlertExtraction("no-service", "corridor", List.of(), List.of(),
+            "go-bus", List.of(), null, "high");
+        int applied = 0;
+        for (NoticeReadingCases.Case notice : CASES) {
+            RegionalAlertClassification event = NoticeReadingCases.classify(notice, NoticeReadingCases.INFORMATION);
+            var decided = RegionalAlertExtractionPolicy.decide(event, reading, "test");
+            assertThat(decided.classification().statedCause()).as(notice.id()).isEqualTo(event.statedCause());
+            if (decided.applied(event) && event.statedCause() != null) applied++;
+        }
+        assertThat(applied).isPositive();
+    }
+
+    /** Through the normalizer, as riders see it: the words' cause, else none, and never a notice category. */
+    @Test
+    void alertsShowTheStatedCauseAndNeverACategory() {
+        MetrolinxAlertNormalizer normalizer = new MetrolinxAlertNormalizer(
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            java.time.Clock.fixed(NoticeReadingCases.NOW.toInstant(), java.time.ZoneOffset.UTC));
+        for (NoticeReadingCases.Case notice : CASES) {
+            for (NoticeReadingCases.Filing filing : NoticeReadingCases.FILINGS) {
+                String stated = RegionalStatedCause.read(notice.title(), notice.description());
+                for (RegionalNormalizedAlert alert : normalizer.normalize(NoticeReadingCases.feed(notice, filing))) {
+                    String as = notice.id() + " filed as " + filing.subcategory();
+                    if (stated != null) assertThat(alert.cause()).as(as).isEqualTo(stated);
+                    else assertThat(alert.cause()).as(as).isIn(RegionalStatedCause.UNKNOWN, "Construction", "Track conditions");
+                }
+            }
+        }
+    }
+
     private static NoticeReadingCases.Grade grade(NoticeReadingCases.Case notice, RegionalAlertExtraction reading) {
         return NoticeReadingCases.grade(notice, reading);
     }

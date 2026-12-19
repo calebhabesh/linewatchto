@@ -1,7 +1,6 @@
 # GO/UP model readings
 
-Optional model readings of Metrolinx rail notices: when taken, how checked, what
-they never change. Rules: [GO/UP notices](go-up-notices.md).
+Optional model readings of Metrolinx rail notices. Rules: [GO/UP notices](go-up-notices.md).
 
 Code: `RegionalAlertExtractionService`, `RegionalAlertExtractionPolicy`, `RegionalReadingEvidence`, `RegionalRailImpact`, `GeminiAlertExtractionClient`
 Tests: `RegionalEffectAuthorityTest`, `RegionalAlertExtractionServiceTest`, `RegionalAlertExtractionPolicyTest`, `RegionalReadingEvidenceTest`, `RegionalRailImpactTest`, `GeminiAlertExtractionClientTest`, `NoticeReadingReplayTest`
@@ -21,4 +20,4 @@ Inspect: `/api/health/regional-ingestion` (`modelReadings`, `overruledReadings`)
 ## Limits
 
 - A reading never changes dates, timing, delay minutes, rider text, lines, or provenance; never overrides structured cancellations or explicit resolutions; never moves sections read cleanly from a running section or the stations trains pass; never lowers or dismisses an effect, or makes one train a whole line or a closure; never resolves an incident; never reclassifies a timetable announcement or station facility notice. Without a place it keeps the classifier's.
-- Classified events record the model in `fieldSources.modelReading`. High-confidence readings a rule sets aside are listed with both answers.
+- Classified events record the model in `fieldSources.modelReading`.
