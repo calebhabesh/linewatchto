@@ -71,6 +71,8 @@ export type SurfaceNoticeDetail = {
   source: string;
   stops?: SurfaceNoticeStopDetail[];
   scheduleAnnouncement?: boolean;
+  /** Metrolinx posted the notice without stating how it affects trains; sorted to the top of Service Notices. */
+  effectUnstated?: boolean;
   alertClass?: "service-alert" | "service-advisory" | null;
   /** A rail alert copy's GO/UP rail alert (railAlertCopies): opening the notice shows that alert. */
   railAlertId?: string;

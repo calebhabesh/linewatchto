@@ -176,6 +176,43 @@ class RegionalCommuteImpactServiceTest {
             assertThat(match.liveTiming()).isNull());
     }
 
+    @Test
+    void unplacedAndResidualDelaysMatchCommuteWithMissingLocationAndFlagForNoPush() {
+        var path = pathService.path("bloor", "stratford");
+        when(freshness.isFresh()).thenReturn(true);
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-28T13:00:00Z");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert(
+                "unplaced-delay", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M1", "regional-ki", "delay",
+                "Kitchener - Signal issue", "Expect delays up to 15 minutes west of Guelph GO.", "Signal issue",
+                start, null, start, List.of(), List.of(), "source-active-period", "", null, 15, start,
+                false, false, true
+            ),
+            new RegionalNormalizedAlert(
+                "residual-delay", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M2", "regional-ki", "delay",
+                "Final - Kitchener - Signal issue", "Service has resumed with residual delays.", "Signal issue",
+                start, null, start, List.of(), List.of(), "source-active-period", "", null, null, start,
+                false, true, true
+            )
+        ));
+
+        var matches = service.impactFor(path).matchedImpacts();
+
+        assertThat(matches).hasSize(2);
+        assertThat(matches).filteredOn(match -> "unplaced-delay".equals(match.id())).singleElement().satisfies(match -> {
+            assertThat(match.location()).isEqualTo("Exact location not given");
+            assertThat(match.displayLocation()).isEqualTo("Exact location not given");
+            assertThat(match.locationUnknown()).isTrue();
+            assertThat(match.serviceEffect()).isNull();
+        });
+        assertThat(matches).filteredOn(match -> "residual-delay".equals(match.id())).singleElement().satisfies(match -> {
+            assertThat(match.location()).isEqualTo("Exact location not given");
+            assertThat(match.displayLocation()).isEqualTo("Exact location not given");
+            assertThat(match.locationUnknown()).isTrue();
+            assertThat(match.serviceEffect()).isEqualTo("residual-delays");
+        });
+    }
+
     private static RegionalNormalizedAlert delay(String id, String title, String segment) {
         return new RegionalNormalizedAlert(
             id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, id, "regional-ki", "delay", title, "Delayed.", null,

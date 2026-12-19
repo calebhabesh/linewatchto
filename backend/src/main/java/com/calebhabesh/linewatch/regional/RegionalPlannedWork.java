@@ -40,7 +40,7 @@ public final class RegionalPlannedWork {
     );
     private static final Pattern INCIDENT_WORDING = Pattern.compile(
         "(?i)\\b(?:unplanned|emergency|police|medical|struck|collision|investigation|trespass\\w*|derail\\w*"
-            + "|mechanical|power\\s+(?:outage|failure|issue)|(?:signal|switch|track)\\s+(?:issue|problem|failure)s?"
+            + "|mechanical|power\\s+(?:outage|failure|issue)|(?:signal|switch|track|crossing|equipment)\\s+(?:issue|problem|failure)s?"
             + "|repair\\s+personnel|operational\\s+issue|crew\\s+constraints?|unexpected|accident"
             + "|technical\\s+problem)\\b"
     );

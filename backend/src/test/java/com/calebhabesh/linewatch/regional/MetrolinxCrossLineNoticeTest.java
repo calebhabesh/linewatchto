@@ -129,7 +129,7 @@ class MetrolinxCrossLineNoticeTest {
     }
 
     @Test
-    void aNoticeTaggedForALineItDoesNotDescribeIsOnlyAnAdvisoryThere() throws Exception {
+    void aNoticeTaggedForALineItDoesNotDescribeIsNotDrawnThere() throws Exception {
         var normalizer = normalizer();
         // No line in the title and no "travelling on a different line" wording: attribution keeps the tag,
         // and the projection guard stops the closure from being drawn on Kitchener.
@@ -142,13 +142,7 @@ class MetrolinxCrossLineNoticeTest {
         var alerts = normalizer.normalize(feed, events);
 
         assertThat(events.getFirst().lineIds()).containsExactly("regional-ki");
-        assertThat(alerts).singleElement().satisfies(alert -> {
-            assertThat(alert.lineId()).isEqualTo("regional-ki");
-            assertThat(alert.impactKind()).isEqualTo("advisory");
-            assertThat(alert.affectedSegmentIds()).isEmpty();
-            assertThat(alert.description())
-                .startsWith("Posted for this line, but describes the Lakeshore East Line and Stouffville Line.");
-        });
+        assertThat(alerts).isEmpty();
         assertThat(normalizer.lineAttribution()).containsExactly(new MetrolinxAlertNormalizer.LineAttributionNote(
             "go-534099", List.of("regional-ki"), List.of("regional-ki"),
             MetrolinxAlertNormalizer.LineAttributionNote.UNCONFIRMED_LINE, null));

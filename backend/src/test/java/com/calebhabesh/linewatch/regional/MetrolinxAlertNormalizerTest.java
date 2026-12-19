@@ -61,9 +61,11 @@ class MetrolinxAlertNormalizerTest {
         assertThat(alerts).singleElement().satisfies(alert -> {
             assertThat(alert.sourceSystem()).isEqualTo(MetrolinxSourceSystem.GO_SERVICE_ALERTS);
             assertThat(alert.lineId()).isEqualTo("regional-ki");
-            assertThat(alert.impactKind()).isEqualTo("advisory");
+            assertThat(alert.impactKind()).isEqualTo("delay");
+            assertThat(alert.activePeriodBasis()).isEqualTo("source-published");
+            assertThat(alert.activePeriodStart()).isEqualTo(OffsetDateTime.parse("2026-07-28T05:01:00-04:00"));
             assertThat(alert.description()).isEqualTo(
-                "Timing not verified. Trips are operating five minutes later than usual from 3:30 PM to 6:45 PM."
+                "Trips are operating five minutes later than usual from 3:30 PM to 6:45 PM."
             );
             assertThat(alert.stationIds()).containsExactly("bloor", "mount-dennis", "weston");
             assertThat(alert.affectedSegmentIds()).isEmpty();
@@ -196,7 +198,7 @@ class MetrolinxAlertNormalizerTest {
             assertThat(classification.activePeriodEnd())
                 .isEqualTo(OffsetDateTime.parse("2026-08-17T00:00:00-04:00"));
         });
-        assertThat(augustFourteenth.normalize(feed)).filteredOn(alert -> !"advisory".equals(alert.impactKind()))
+        assertThat(augustFourteenth.normalize(feed))
             .singleElement().satisfies(alert -> {
             assertThat(alert.sourceSystem()).isEqualTo(MetrolinxSourceSystem.GO_SERVICE_ALERTS);
             assertThat(alert.lineId()).isEqualTo("regional-up");
@@ -210,8 +212,6 @@ class MetrolinxAlertNormalizerTest {
                 "segment-up-weston-pearson-airport"
             );
         });
-        assertThat(augustFourteenth.normalize(feed)).filteredOn(alert -> "advisory".equals(alert.impactKind()))
-            .singleElement().satisfies(alert -> assertThat(alert.affectedSegmentIds()).isEmpty());
     }
 
     @Test
@@ -804,7 +804,7 @@ class MetrolinxAlertNormalizerTest {
         MetrolinxFeed feed = feed(record);
 
         assertThat(normalizer.classify(feed)).singleElement().satisfies(classification -> {
-            assertThat(classification.timing()).isEqualTo("unknown");
+            assertThat(classification.timing()).isEqualTo("current");
             assertThat(classification.serviceEffect()).isEqualTo("delay");
             assertThat(classification.operatingChange()).isEqualTo("reduced-speed");
             assertThat(classification.scope()).isEqualTo("segment-span");
@@ -812,10 +812,11 @@ class MetrolinxAlertNormalizerTest {
             assertThat(classification.maximumDelayMinutes()).isEqualTo(20);
         });
         assertThat(normalizer.normalize(feed)).singleElement().satisfies(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("advisory");
+            assertThat(alert.impactKind()).isEqualTo("delay");
+            assertThat(alert.activePeriodBasis()).isEqualTo("source-published");
             assertThat(alert.maximumDelayMinutes()).isEqualTo(20);
             assertThat(alert.stationIds()).containsExactly("kitchener", "stratford");
-            assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(alert.affectedSegmentIds()).isNotEmpty();
         });
     }
 
@@ -913,8 +914,9 @@ class MetrolinxAlertNormalizerTest {
             assertThat(classification.spanStationIds()).doesNotContain("union");
         });
         assertThat(normalizer.normalize(feed)).singleElement().satisfies(alert -> {
+            assertThat(alert.impactKind()).isEqualTo("delay");
             assertThat(alert.stationIds()).containsExactly("centennial", "unionville");
-            assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(alert.affectedSegmentIds()).containsExactly("segment-st-unionville-centennial");
         });
     }
 
@@ -1069,14 +1071,15 @@ class MetrolinxAlertNormalizerTest {
     @Test
     void closureMentioningReplacementBusScheduleStillProducesAnOverlay() throws Exception {
         var input = feed(serviceAlert("""
-            {"Code":"M0000525001","SubjectEnglish":"Lakeshore East planned closure September 7",
+            {"Code":"M0000525001","PostedDateTime":"2026-07-28 09:00:00",
+             "SubjectEnglish":"Lakeshore East planned closure September 7",
              "BodyEnglish":"No GO train service on the Lakeshore East line. Replacement buses are running on a Saturday schedule.",
              "Lines":[{"Code":"LE"}],"Stops":[]}
             """));
         assertThat(normalizer.normalize(input)).singleElement().satisfies(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("advisory");
+            assertThat(alert.impactKind()).isEqualTo("planned-closure");
             assertThat(alert.lineId()).isEqualTo("regional-le");
-            assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(alert.affectedSegmentIds()).isNotEmpty();
         });
     }
 
@@ -1129,11 +1132,11 @@ class MetrolinxAlertNormalizerTest {
             assertThat(alert.affectedSegmentIds()).doesNotContain("segment-br-downsview-park-rutherford");
         });
         // Nothing says this is planned work (no wording, no posting time), so it is an incident: the later
-        // period is an advisory until it starts, never an upcoming Planned Closure.
+        // period is hidden until it starts, never an upcoming Planned Closure.
         assertThat(alerts).extracting(RegionalNormalizedAlert::impactKind).containsOnly("suspension");
         assertThat(alerts.stream().map(alert -> RegionalAlertProjection.at(alert,
             Instant.parse("2026-10-03T15:00:00Z"))).filter(java.util.Objects::nonNull)
-            .map(RegionalNormalizedAlert::impactKind)).containsExactlyInAnyOrder("suspension", "advisory");
+            .map(RegionalNormalizedAlert::impactKind)).containsExactly("suspension");
         assertThat(alerts.stream().map(alert -> RegionalAlertProjection.at(alert,
             Instant.parse("2026-10-03T23:00:00Z"))).filter(java.util.Objects::nonNull)
             .map(RegionalNormalizedAlert::impactKind)).doesNotContain("suspension");
@@ -1150,7 +1153,7 @@ class MetrolinxAlertNormalizerTest {
     }
 
     @Test
-    void partialStructuredTimingRetainsKnownStartWithoutAClosureOverlay() {
+    void openEndedLiveIncidentStartsAtSourceStartWithItsOverlay() {
         MetrolinxFetchedRecord notice = upAlert("partial-start", """
             {"id":"partial-start","alert":{
              "active_period":[{"start":1785348000}],"effect":"NO_SERVICE",
@@ -1159,10 +1162,10 @@ class MetrolinxAlertNormalizerTest {
              "informed_entity":[{"stop_id":"WE"},{"stop_id":"PA"}]}}
             """);
         assertThat(normalizer.normalize(feed(notice))).singleElement().satisfies(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("advisory");
+            assertThat(alert.impactKind()).isEqualTo("suspension");
             assertThat(alert.activePeriodStart()).isEqualTo(OffsetDateTime.parse("2026-07-29T18:00:00Z"));
             assertThat(alert.activePeriodEnd()).isNull();
-            assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(alert.affectedSegmentIds()).containsExactly("segment-up-weston-pearson-airport");
         });
     }
 
@@ -1237,15 +1240,20 @@ class MetrolinxAlertNormalizerTest {
     }
 
     @Test
-    void finalNoticeWithResidualDelaysBecomesAnAdvisoryWithoutAnOverlay() throws Exception {
+    void finalNoticeWithResidualDelaysBecomesAResidualDelayWithoutAnOverlay() throws Exception {
         var recovering = incidentNotice("LW-RECOVERING", "Final - Lakeshore West - Signal issue",
             "The signal issue between Oakville GO and Bronte GO has been repaired. "
                 + "There may be residual delays as we return to full service.");
 
         assertThat(normalizer.normalize(feed(recovering))).singleElement().satisfies(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("advisory");
-            assertThat(alert.description()).startsWith("Residual delays possible. The signal issue");
+            assertThat(alert.impactKind()).isEqualTo("delay");
+            assertThat(alert.residualDelays()).isTrue();
+            assertThat(alert.locationUnknown()).isTrue();
+            assertThat(alert.description()).startsWith("The signal issue");
+            assertThat(alert.stationIds()).isEmpty();
             assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(RegionalStationSpan.describe(alert).displayLocation())
+                .isEqualTo(RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN);
         });
     }
 
@@ -1771,15 +1779,41 @@ class MetrolinxAlertNormalizerTest {
             .classify(holding)).singleElement()
             .satisfies(event -> assertThat(event.spanStationIds()).containsExactly("acton", "kitchener"));
 
-        // Nowhere named: an advisory, never the whole line.
+        // Nowhere named: a delay with unknown location, never drawn on the whole line.
         var unplaced = kitchenerDelay("Train delay - Stratford GO 06:16 - Union Station 08:47",
             "The Stratford GO 06:16 - Union Station 08:47 train is delayed due to an operational issue.",
             "2026-11-14 06:40:00");
         assertThat(morning.classify(unplaced)).singleElement()
             .satisfies(event -> assertThat(event.scope()).isEqualTo("unknown"));
-        assertThat(morning.normalize(unplaced)).allSatisfy(alert -> {
-            assertThat(alert.impactKind()).isEqualTo("advisory");
+        assertThat(morning.normalize(unplaced)).singleElement().satisfies(alert -> {
+            assertThat(alert.impactKind()).isEqualTo("delay");
+            assertThat(alert.locationUnknown()).isTrue();
+            assertThat(alert.stationIds()).isEmpty();
             assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(RegionalStationSpan.describe(alert).displayLocation())
+                .isEqualTo(RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN);
+        });
+    }
+
+    @Test
+    void aClosureNamingNoPlaceIsASuspensionWithoutAPlaceNotNothing() throws Exception {
+        // A stated closure with no place is as certain as a stated delay: it sets the line's status and
+        // reads "Exact location not given", with nothing drawn and never the whole corridor.
+        var unplaced = kitchenerDelay("Service disruption",
+            "Kitchener line trains are not running due to a police investigation.", "2026-11-14 06:40:00");
+        var morning = new MetrolinxAlertNormalizer(Clock.fixed(Instant.parse("2026-11-14T11:45:00Z"), ZoneOffset.UTC));
+
+        assertThat(morning.classify(unplaced)).singleElement().satisfies(event -> {
+            assertThat(event.serviceEffect()).isEqualTo("no-service");
+            assertThat(event.scope()).isEqualTo("unknown");
+        });
+        assertThat(morning.normalize(unplaced)).singleElement().satisfies(alert -> {
+            assertThat(alert.impactKind()).isEqualTo("suspension");
+            assertThat(alert.locationUnknown()).isTrue();
+            assertThat(alert.stationIds()).isEmpty();
+            assertThat(alert.affectedSegmentIds()).isEmpty();
+            assertThat(RegionalStationSpan.describe(alert).displayLocation())
+                .isEqualTo(RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN);
         });
     }
 

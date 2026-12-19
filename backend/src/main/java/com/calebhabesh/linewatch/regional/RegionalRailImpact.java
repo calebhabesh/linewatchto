@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
  *
  * <p>Each sentence is read alone and its subject must be trains or their service, because station notices use
  * the same words about other things: an elevator is "out of service", a tunnel is "closed", there is "no
- * elevator access to the train platforms". A wording no pattern knows is at most a possible impact, listed in
- * the regional ingestion health report ({@code unconfirmedEffects}). Teach new wordings here, with a graded
+ * elevator access to the train platforms". A wording no pattern knows at most leads Service Notices as an
+ * effect-unstated notice, listed in the regional ingestion health report ({@code unconfirmedEffects}). Teach new wordings here, with a graded
  * notice ({@code RegionalEffectAuthorityTest}); no other class should match words to decide an effect.
  */
 final class RegionalRailImpact {

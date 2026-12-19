@@ -103,7 +103,10 @@ public class RegionalSurfaceServiceNoticeService {
     private List<NoticeDetail> forRiders(List<DisplayNotice> notices, OffsetDateTime now) {
         return notices.stream()
             .map(notice -> forRiders(notice, now))
-            .sorted((left, right) -> compareTimes(right.updatedAt(), left.updatedAt()))
+            .sorted((left, right) -> {
+                int unstated = Boolean.compare(right.effectUnstated(), left.effectUnstated());
+                return unstated != 0 ? unstated : compareTimes(right.updatedAt(), left.updatedAt());
+            })
             .toList();
     }
 
@@ -116,7 +119,9 @@ public class RegionalSurfaceServiceNoticeService {
      */
     private static NoticeDetail forRiders(DisplayNotice notice, OffsetDateTime now) {
         NoticeDetail detail = notice.detail();
-        if (!MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(notice.sourceSystem())) return detail;
+        if (!MetrolinxSourceSystem.GO_GTFS_ALERTS.equals(notice.sourceSystem()) || detail.effectUnstated()) {
+            return detail;
+        }
         OffsetDateTime posted = detail.startAt();
         OffsetDateTime stated = RegionalNoticeStart.statedAfter(detail.title(), detail.description(), posted);
         return new NoticeDetail(
@@ -125,7 +130,8 @@ public class RegionalSurfaceServiceNoticeService {
             detail.location(), detail.stopIds(), detail.stops(), detail.direction(),
             detail.cause(), stated == null ? posted : stated, null,
             posted == null || posted.isAfter(now) ? detail.updatedAt() : posted,
-            detail.url(), detail.source(), detail.scheduleAnnouncement(), detail.alertClass()
+            detail.url(), detail.source(), detail.scheduleAnnouncement(), detail.alertClass(),
+            detail.effectUnstated()
         );
     }
 
@@ -198,7 +204,10 @@ public class RegionalSurfaceServiceNoticeService {
 
     private List<DisplayNotice> newestFirst(List<DisplayNotice> notices) {
         return notices.stream()
-            .sorted((left, right) -> compareTimes(right.detail().updatedAt(), left.detail().updatedAt()))
+            .sorted((left, right) -> {
+                int unstated = Boolean.compare(right.detail().effectUnstated(), left.detail().effectUnstated());
+                return unstated != 0 ? unstated : compareTimes(right.detail().updatedAt(), left.detail().updatedAt());
+            })
             .toList();
     }
 
@@ -272,7 +281,8 @@ public class RegionalSurfaceServiceNoticeService {
                 spanStart(details, NoticeDetail::startAt, NoticeDetail::endAt),
                 spanEnd(details, NoticeDetail::startAt, NoticeDetail::endAt),
                 latest(details, NoticeDetail::updatedAt), detail.url(), detail.source(),
-                detail.scheduleAnnouncement(), detail.alertClass()
+                detail.scheduleAnnouncement(), detail.alertClass(),
+                details.stream().anyMatch(NoticeDetail::effectUnstated)
             ),
             absorbed
         );
@@ -342,8 +352,8 @@ public class RegionalSurfaceServiceNoticeService {
     /**
      * The record's own notice, or what its rail alerts leave untold. A closure, suspension or delay
      * on the dashboard shows the notice's whole text, timetable and unverified clauses included,
-     * so the record adds no notice on that alert's lines (an advisory only points riders to Service
-     * Notices). Elsewhere a JSON record without a notice of its own, or told on some of its lines,
+     * so the record adds no notice on that alert's lines. An alert the dashboard does not show yet, such
+     * as an incident closure announced before it starts, tells nothing. Elsewhere a JSON record without a notice of its own, or told on some of its lines,
      * lists one notice for its timetable clauses and one for its unverified ones, on the lines that
      * remain. Each repeats the whole source text, so a text naming several dates is still one notice.
      * A train notice that is none of these, a service adjustment or a resolution, is listed whole:
@@ -356,14 +366,24 @@ public class RegionalSurfaceServiceNoticeService {
             record.sourceSystem(), record.sourceId(), record.lastSeenAt(), ordinary, Set.of()));
         if (record.classificationJson() == null) return new RecordNotices(own, Map.of());
         RegionalAlertClassification classification;
-        List<RegionalNormalizedAlert> railAlerts;
+        List<RegionalNormalizedAlert> normalized;
         try {
             classification = objectMapper.readValue(record.classificationJson(), RegionalAlertClassification.class);
-            railAlerts = railAlerts(record, classification);
+            normalized = railAlerts(record, classification);
         } catch (Exception ignored) {
             // A malformed persisted classification cannot hide an ordinary source notice.
             return new RecordNotices(own, Map.of());
         }
+        // Only what the dashboard shows now tells a text. An incident closure announced before it starts is
+        // hidden until then (RegionalAlertProjection), so its notice is the riders' advance warning.
+        List<RegionalNormalizedAlert> railAlerts = normalized.stream()
+            .map(alert -> RegionalAlertProjection.at(alert, now.toInstant()))
+            .filter(java.util.Objects::nonNull)
+            .toList();
+        List<RegionalNormalizedAlert> announced = normalized.stream()
+            .filter(alert -> alert.activePeriodStart() != null && alert.activePeriodStart().isAfter(now))
+            .filter(alert -> RegionalAlertProjection.at(alert, now.toInstant()) == null)
+            .toList();
         Set<String> alertRoutes = railAlerts.stream()
             .map(alert -> RegionalNetworkCatalog.route(alert.lineId())
                 .map(RegionalNetworkCatalog.Route::number).orElse(alert.lineId()))
@@ -375,22 +395,64 @@ public class RegionalSurfaceServiceNoticeService {
                 EnglishClockTextFormatter.toTwelveHourClock(classification.description())), alerts);
             own.forEach(notice -> told.put(textKey(notice.detail().title(), notice.detail().description()), alerts));
         }
-        // A GTFS-RT record lists its own notice; the told texts decide where (see noticeList).
-        if (!CLAUSE_SOURCES.contains(record.sourceSystem()) || alertRoutes.isEmpty() && !own.isEmpty()) {
-            return new RecordNotices(own, told);
-        }
+        List<RegionalAlertClassification.Impact> unconfirmed = classification.impacts().stream()
+            .filter(impact -> RegionalAlertExtractionPolicy.UNCONFIRMED_EFFECT.equals(impact.id()))
+            .filter(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(now))
+            .toList();
         // The lines the notice describes, not the lines Metrolinx posted it for (RegionalLineAttribution).
         List<String> routes = classification.lineIds().stream()
             .map(RegionalNetworkCatalog::route).flatMap(java.util.Optional::stream)
             .map(RegionalNetworkCatalog.Route::number).distinct()
             .filter(route -> !alertRoutes.contains(route)).toList();
+        if (CLAUSE_SOURCES.contains(record.sourceSystem()) && alertRoutes.isEmpty() && !own.isEmpty()) {
+            if (unconfirmed.isEmpty()) return new RecordNotices(own, told);
+            OffsetDateTime start = spanStart(unconfirmed, RegionalAlertClassification.Impact::start,
+                RegionalAlertClassification.Impact::endExclusive);
+            OffsetDateTime end = spanEnd(unconfirmed, RegionalAlertClassification.Impact::start,
+                RegionalAlertClassification.Impact::endExclusive);
+            List<DisplayNotice> flagged = own.stream().map(item -> {
+                NoticeDetail detail = item.detail();
+                return new DisplayNotice(item.sourceSystem(), item.sourceId(), item.lastSeenAt(),
+                    new NoticeDetail(detail.id(), detail.category(), detail.routeType(),
+                        routes.isEmpty() ? detail.routeIds() : routes, detail.title(), detail.description(),
+                        detail.location(), detail.stopIds(), detail.stops(), detail.direction(), detail.cause(),
+                        detail.startAt() != null ? detail.startAt() : start,
+                        detail.endAt() != null ? detail.endAt() : end,
+                        detail.updatedAt(), detail.url(), detail.source(), detail.scheduleAnnouncement(),
+                        detail.alertClass(), true),
+                    item.absorbedIds());
+            }).toList();
+            return new RecordNotices(flagged, told);
+        }
+        // A GTFS-RT record lists its own notice. A rail notice it alone may carry, through a GO_SERVICE_ALERTS
+        // outage, is listed from it too: one whose effect is unconfirmed (at the top of Service Notices), or an
+        // incident closure announced before it starts. Either shares the JSON copy's ID, so it is listed once.
+        if (!CLAUSE_SOURCES.contains(record.sourceSystem())) {
+            if (!own.isEmpty() || routes.isEmpty() || unconfirmed.isEmpty() && announced.isEmpty()) {
+                return new RecordNotices(own, told);
+            }
+            OffsetDateTime posted = postedAt(record, classification);
+            if (!unconfirmed.isEmpty()) {
+                return new RecordNotices(List.of(railNotice(record, classification, routes,
+                    unconfirmed.stream().map(impact -> new Window(impact.start(), impact.endExclusive())).toList(),
+                    posted, now, true)), told);
+            }
+            return new RecordNotices(List.of(railNotice(record, classification, routes,
+                announced.stream().map(alert -> new Window(alert.activePeriodStart(), alert.activePeriodEnd())).toList(),
+                posted, now, false)), told);
+        }
         if (routes.isEmpty()) return new RecordNotices(List.of(), told);
+        OffsetDateTime posted = postedAt(record, classification);
+        if (!unconfirmed.isEmpty()) {
+            return new RecordNotices(List.of(railNotice(record, classification, routes,
+                unconfirmed.stream().map(impact -> new Window(impact.start(), impact.endExclusive())).toList(),
+                posted, now, true)), told);
+        }
         Map<Boolean, List<RegionalAlertClassification.Impact>> clauses = classification.impacts().stream()
             .filter(impact -> isTimetableClause(impact) || impact.uncertainty() != null)
             // A clause whose dates have passed tells a rider nothing, as an ended advisory leaves its line.
             .filter(impact -> impact.endExclusive() == null || impact.endExclusive().isAfter(now))
             .collect(Collectors.partitioningBy(RegionalSurfaceServiceNoticeService::isTimetableClause));
-        OffsetDateTime posted = postedAt(record, classification);
         List<DisplayNotice> clauseNotices = java.util.stream.Stream.of(false, true)
             .filter(timetable -> !clauses.get(timetable).isEmpty())
             .map(timetable -> clauseNotice(record, classification, routes, clauses.get(timetable), timetable, posted))
@@ -401,6 +463,41 @@ public class RegionalSurfaceServiceNoticeService {
         NoticeDetail whole = readNotice(record, now, true);
         return new RecordNotices(whole == null ? List.of() : List.of(new DisplayNotice(
             record.sourceSystem(), record.sourceId(), record.lastSeenAt(), withRoutes(whole, routes), Set.of())), told);
+    }
+
+    private record Window(OffsetDateTime start, OffsetDateTime end) {}
+
+    /**
+     * A rail notice in the provider's words over these windows: one whose effect Metrolinx did not state
+     * ({@code effectUnstated}, leading Service Notices), or an incident closure not yet in effect.
+     */
+    private DisplayNotice railNotice(
+        SourceRecord record, RegionalAlertClassification classification, List<String> routes,
+        List<Window> windows, OffsetDateTime posted, OffsetDateTime now, boolean effectUnstated
+    ) {
+        NoticeDetail base = CLAUSE_SOURCES.contains(record.sourceSystem()) ? readNotice(record, now, true) : null;
+        String title = EnglishClockTextFormatter.toTwelveHourClock(firstNonBlank(classification.title(), "Metrolinx notice"));
+        String description = EnglishClockTextFormatter.toTwelveHourClock(firstNonBlank(classification.description(), title));
+        String searchable = String.join(" ", title, description, base == null ? "" : firstNonBlank(base.cause(), ""))
+            .toLowerCase(Locale.CANADA);
+        return new DisplayNotice(
+            record.sourceSystem(), record.sourceId(), record.lastSeenAt(),
+            new NoticeDetail(
+                "regional-notice-" + safeId(noticeId(record.sourceId())),
+                classify(searchable), "GO / UP", routes,
+                title, description,
+                base == null ? "" : base.location(),
+                base == null ? List.of() : base.stopIds(),
+                base == null ? List.of() : base.stops(),
+                null,
+                base != null && base.cause() != null && !base.cause().isBlank()
+                    ? base.cause() : firstNonBlank(humanize(classification.cause()), "Metrolinx notice"),
+                spanStart(windows, Window::start, Window::end),
+                spanEnd(windows, Window::start, Window::end),
+                posted, null, SOURCE, false, null, effectUnstated
+            ),
+            Set.of()
+        );
     }
 
     /**
@@ -419,7 +516,7 @@ public class RegionalSurfaceServiceNoticeService {
         return new NoticeDetail(detail.id(), detail.category(), detail.routeType(), routes, detail.title(),
             detail.description(), detail.location(), detail.stopIds(), detail.stops(), detail.direction(),
             detail.cause(), detail.startAt(), detail.endAt(), detail.updatedAt(), detail.url(), detail.source(),
-            detail.scheduleAnnouncement(), detail.alertClass());
+            detail.scheduleAnnouncement(), detail.alertClass(), detail.effectUnstated());
     }
 
     /** Listed under Accessibility Outages, at its station, and not again here. */
@@ -453,9 +550,7 @@ public class RegionalSurfaceServiceNoticeService {
      */
     private List<RegionalNormalizedAlert> railAlerts(SourceRecord record, RegionalAlertClassification classification) {
         var feed = new MetrolinxFeed(record.lastSeenAt(), List.of(), Map.of());
-        return new MetrolinxAlertNormalizer(objectMapper, clock).normalize(feed, List.of(classification)).stream()
-            .filter(alert -> !"advisory".equals(alert.impactKind()))
-            .toList();
+        return new MetrolinxAlertNormalizer(objectMapper, clock).normalize(feed, List.of(classification));
     }
 
     private static boolean isTimetableClause(RegionalAlertClassification.Impact impact) {

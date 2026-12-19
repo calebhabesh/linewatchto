@@ -155,16 +155,16 @@ class RegionalEffectAuthorityTest {
         assertThat(possible).as("of %d", harmless).hasSizeLessThanOrEqualTo(3);
     }
 
-    /** The category alone claims nothing riders are shown as fact, and the notice is listed for review. */
+    /** The category alone claims nothing riders are shown as an alert, and the notice is listed for review and Service Notices. */
     @Test
-    void aCategoryTheWordsDoNotBackIsAPossibleImpactListedForReview() {
+    void aCategoryTheWordsDoNotBackProducesNoAlertAndIsListedForReview() {
         NoticeReadingCases.Case notice = NoticeReadingCases.load().stream()
             .filter(value -> value.id().startsWith("go-530035-")).findFirst().orElseThrow();
         MetrolinxAlertNormalizer normalizer = new MetrolinxAlertNormalizer(MAPPER, Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
         RegionalAlertClassification classified = NoticeReadingCases.classify(notice, NoticeReadingCases.FILINGS.getFirst());
 
-        assertThat(normalizer.normalize(new MetrolinxFeed(NOW, List.of(), Map.of()), List.of(classified)))
-            .singleElement().satisfies(alert -> assertThat(alert.impactKind()).isEqualTo("advisory"));
+        assertThat(RegionalAlertExtractionPolicy.unconfirmed(classified)).isTrue();
+        assertThat(normalizer.normalize(new MetrolinxFeed(NOW, List.of(), Map.of()), List.of(classified))).isEmpty();
         assertThat(normalizer.unconfirmedEffects()).containsExactly(new MetrolinxAlertNormalizer.UnconfirmedEffect(
             classified.canonicalEventId(), notice.title(), "delay", "source category"));
     }

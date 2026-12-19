@@ -650,6 +650,10 @@ export function compareSurfaceNotices(
   const priorities: Record<string, number> = {
     "no-service": 0, "trip-cancelled": 1, delay: 2, schedule: 3, bypass: 4, detour: 4, "service-change": 5, notice: 6,
   };
+  // A notice whose effect Metrolinx did not state leads Service Notices in either order, as the backend lists it.
+  const effectUnstatedPriority = sort === "importance" || sort === "recent"
+    ? Number(Boolean(b.effectUnstated)) - Number(Boolean(a.effectUnstated))
+    : 0;
   const alertClassPriority = sort === "importance" && preferTtcServiceAlerts
     ? (a.alertClass === "service-alert" ? 0 : 1) - (b.alertClass === "service-alert" ? 0 : 1)
     : 0;
@@ -664,7 +668,7 @@ export function compareSurfaceNotices(
     ? ([...a.routeIds].sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))[0] ?? "\uffff")
       .localeCompare([...b.routeIds].sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))[0] ?? "\uffff", undefined, { numeric: true })
     : 0;
-  return alertClassPriority || priority || route || timestamp(b.updatedAt) - timestamp(a.updatedAt) || a.id.localeCompare(b.id);
+  return effectUnstatedPriority || alertClassPriority || priority || route || timestamp(b.updatedAt) - timestamp(a.updatedAt) || a.id.localeCompare(b.id);
 }
 
 export function surfaceNoticeCategoryLabel(category: string): string {

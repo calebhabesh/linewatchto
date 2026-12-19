@@ -3,14 +3,12 @@ import { describe, it } from "node:test";
 import { desktopSidebarKey, desktopSidebarPanel, statusCategoryTarget } from "../src/app/status-categories.ts";
 
 describe("what a Status or Current Service entry opens", () => {
-  it("opens a line's panel, on Possible Impacts or Service Notices for its notice pills", () => {
+  it("opens a line's panel, on Service Notices for its notice pill", () => {
     assert.deepEqual(statusCategoryTarget("line-impacts", "line-1"), { kind: "line", lineId: "line-1" });
-    assert.deepEqual(statusCategoryTarget("line-advisories", "regional-lw"), { kind: "line", lineId: "regional-lw", section: "possible-impacts" });
     assert.deepEqual(statusCategoryTarget("line-service-notices", "regional-lw"), { kind: "line", lineId: "regional-lw", section: "notices" });
   });
 
   it("opens nothing for a notice pill without a line", () => {
-    assert.deepEqual(statusCategoryTarget("line-advisories"), { kind: "none" });
     assert.deepEqual(statusCategoryTarget("line-service-notices"), { kind: "none" });
   });
 

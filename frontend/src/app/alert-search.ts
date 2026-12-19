@@ -65,7 +65,7 @@ export const IMPACT_SEARCH_CATEGORIES: ImpactSearchCategory[] = [
     kind: "delay",
     label: ALERT_CATEGORIES["delay"].label,
     singularLabel: ALERT_CATEGORIES["delay"].singular,
-    aliases: ["limited service", "delay", "delayed", "degraded", "longer travel", "travel time"],
+    aliases: ["limited service", "residual delays", "residual delay", "delay", "delayed", "degraded", "longer travel", "travel time"],
   },
   {
     kind: "reduced-speed-zone",

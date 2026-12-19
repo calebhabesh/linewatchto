@@ -161,7 +161,7 @@ public class RegionalDashboardService {
         List<RegionalNormalizedAlert> alerts
     ) {
         List<RegionalNormalizedAlert> ordered = alerts.stream()
-            .sorted(Comparator.comparingInt(alert -> impactPriority(alert.impactKind())))
+            .sorted(Comparator.comparingInt(this::impactPriority))
             .toList();
         RegionalNormalizedAlert primary = ordered.stream()
             .filter(alert -> !"planned-closure".equals(alert.impactKind()))
@@ -231,39 +231,23 @@ public class RegionalDashboardService {
         }
         List<RegionalNormalizedAlert> lineAlerts = alerts.stream()
             .filter(alert -> route.id().equals(alert.lineId()))
-            .sorted(Comparator.comparingInt(alert -> impactPriority(alert.impactKind())))
+            .filter(alert -> !"advisory".equals(alert.impactKind()))
+            .sorted(Comparator.comparingInt(this::impactPriority))
             .toList();
-        // Advisories claim no impact, so they never set the line's status: it counts them as other
-        // advisories, as a TTC line counts its Reduced Speed Zones, and the client never shows that
-        // line as an all-clear.
-        List<RegionalNormalizedAlert> advisories = lineAlerts.stream()
-            .filter(alert -> "advisory".equals(alert.impactKind())).toList();
-        int advisoryCount = advisories.size();
-        List<StatusResponses.LineAdvisoryDto> listed = advisories.stream()
-            .sorted(Comparator.comparing(RegionalNormalizedAlert::activePeriodStart,
-                    Comparator.nullsFirst(Comparator.naturalOrder()))
-                .thenComparing(RegionalNormalizedAlert::id))
-            .map(alert -> new StatusResponses.LineAdvisoryDto(alert.id(), alert.title(), alert.description(),
-                alert.activePeriodStart(), alert.activePeriodEnd(),
-                alert.publishedAt() == null ? alert.sourceUpdatedAt() : alert.publishedAt()))
-            .toList();
-        lineAlerts = lineAlerts.stream().filter(alert -> !"advisory".equals(alert.impactKind())).toList();
         if (lineAlerts.isEmpty()) {
             if (alertCoverageIncomplete) {
                 return new StatusResponses.LineStatusDto(
                     route.id(), route.number(), route.name(), route.displayName(), route.color(),
                     "ready", "Alert coverage incomplete",
                     "No confirmed current rail impact; a supplemental Metrolinx alert collection did not refresh.",
-                    "Latest poll", listed
+                    "Latest poll", List.of()
                 );
             }
             return new StatusResponses.LineStatusDto(
                 route.id(), route.number(), route.name(), route.displayName(), route.color(),
-                "normal", "Normal", advisories.isEmpty()
-                    ? "No current rail service impacts in the latest Metrolinx alert dataset."
-                    : (advisoryCount == 1 ? advisories.getFirst().title() : advisoryCount + " Metrolinx advisories")
-                        + " — service impact not verified; see Service Notices.",
-                "Latest poll", listed
+                "normal", "Normal",
+                "No current rail service impacts in the latest Metrolinx alert dataset.",
+                "Latest poll", List.of()
             );
         }
         RegionalNormalizedAlert primary = lineAlerts.getFirst();
@@ -275,12 +259,12 @@ public class RegionalDashboardService {
         String label = switch (primary.impactKind()) {
             case "suspension" -> "Service suspended";
             case "planned-closure" -> "Planned change";
-            default -> "Service change";
+            default -> primary.residualDelays() ? "Residual Delays" : "Service change";
         };
         String summary = lineAlerts.size() == 1 ? primary.title() : lineAlerts.size() + " Metrolinx service updates";
         return new StatusResponses.LineStatusDto(
             route.id(), route.number(), route.name(), route.displayName(), route.color(),
-            state, label, summary, "Latest poll", listed
+            state, label, summary, "Latest poll", List.of()
         );
     }
 
@@ -313,8 +297,10 @@ public class RegionalDashboardService {
                 return new AlertDashboardService.DelayAlertDto(
                     alert.id(), alert.lineId(), lineNumber(alert), alert.title(), location(alert),
                     span.displayDirection(), alert.description(), alert.affectedSegmentIds(),
-                    alert.activePeriodStart(), alert.sourceUpdatedAt(), sourceLabel(alert), alert.cause()
-                ).withDisplayLocation(span.displayLocation());
+                    alert.activePeriodStart(), alert.sourceUpdatedAt(), sourceLabel(alert), alert.cause(),
+                    alert.residualDelays() ? "residual-delays" : null, null, null, false, alert.title(),
+                    span.displayLocation()
+                );
             }).toList();
     }
 
@@ -411,6 +397,7 @@ public class RegionalDashboardService {
     }
 
     private String location(RegionalNormalizedAlert alert) {
+        if (alert.locationUnknown()) return RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN;
         RegionalNetworkCatalog.Route route = RegionalNetworkCatalog.route(alert.lineId()).orElse(null);
         if (route == null) return "Regional line";
         if (alert.stationIds().isEmpty()) return route.displayName();
@@ -462,12 +449,12 @@ public class RegionalDashboardService {
         );
     }
 
-    private int impactPriority(String kind) {
-        return switch (kind) {
+    private int impactPriority(RegionalNormalizedAlert alert) {
+        return switch (alert.impactKind()) {
             case "suspension" -> 0;
-            case "delay" -> 1;
-            case "planned-closure" -> 2;
-            default -> 3;
+            case "delay" -> alert.residualDelays() ? 2 : 1;
+            case "planned-closure" -> 3;
+            default -> 4;
         };
     }
 

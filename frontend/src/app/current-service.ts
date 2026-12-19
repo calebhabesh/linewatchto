@@ -6,8 +6,8 @@ import { formatCompactDuration } from "./impact-time.ts";
 import type { ActiveAlert, DelayAlert, IncidentRiderDetails, ImpactKind, LineStatus, PlannedClosure, ReducedSpeedZone } from "./linewatch-data.ts";
 import { upcomingCountdown } from "./planned-advisory-status.ts";
 import { formatServiceDay, lastServiceDay, serviceDayRange, serviceEndTime } from "./planned-advisory-schedule.ts";
+import { unclearNoticeLabel } from "./line-advisories.ts";
 import { countReducedSpeedZones } from "./reduced-speed-zone-count.ts";
-import { lineAdvisoryCount } from "./line-advisories.ts";
 import { isGoBusNotice, type SurfaceNoticeDetail } from "./surface-notice-data.ts";
 import { compareSurfaceNotices } from "./surface-notice-groups.ts";
 
@@ -212,7 +212,11 @@ export function currentServiceSummary(data: CurrentServiceData, now = 0) {
     const closure = data.plannedClosures.find(item => item.id === delay.relatedPlannedClosureId);
     const timing = windowTime(delay.activeWindowEnd ?? closure?.activeWindowEnd, now, true);
     rows.push({ id: delay.id, kind: "delay", lineId: delay.lineId, lineNumber: delay.lineNumber,
-      condition: delay.serviceEffect === "limited-service" ? "Limited Service" : "Delays",
+      condition: delay.serviceEffect === "limited-service"
+        ? "Limited Service"
+        : delay.serviceEffect === "residual-delays"
+          ? "Residual Delays"
+          : "Delays",
       timing,
       timingTarget: delay.activeWindowEnd ?? closure?.activeWindowEnd,
       location: delay.location || delay.title, direction: impactDirectionLabel(delay), shuttle: !!delay.shuttle,
@@ -303,6 +307,8 @@ export function getCanonicalAlertTitle(row: CurrentServiceRow): string {
   let title = "Suspension";
   if (row.serviceEffect === "limited-service") {
     title = serviceEffectLabel(row, row.priority === 2);
+  } else if (row.serviceEffect === "residual-delays" || rawCondition === "Residual Delays") {
+    title = "Residual Delays";
   } else if (
     rawCondition === "Planned Closure in Effect" ||
     rawCondition === "Closure in effect" ||
@@ -378,12 +384,10 @@ export type LineStatusPresentation = {
   isNormal: boolean;
   hasRsz: boolean;
   rszCount?: number;
-  /** GO/UP advisories (Possible Impacts), listed beside Reduced Speed Zones: line-advisories.ts. */
-  noticeCount?: number;
-  /** GO/UP Service Notices, listed beside them; information only, so a line keeps its green "Normal Service". */
+  /** GO/UP Service Notices, listed beside Reduced Speed Zones; information only, so a line keeps its green "Normal Service". */
   serviceNoticeCount?: number;
   advisoryCount?: number;
-  qualifiers?: { kind: "reduced-speed-zones" | "planned-closure" | "possible-impacts"; label: string }[];
+  qualifiers?: { kind: "reduced-speed-zones" | "planned-closure" | "unclear-notices"; label: string }[];
 };
 
 export function lineStatusDescription(presentation: LineStatusPresentation): string {
@@ -398,22 +402,33 @@ export function lineStatusDescription(presentation: LineStatusPresentation): str
  * The status for a view that lists upcoming planned advisories as their own
  * cards (Current Service's Upcoming): the line keeps its yellow "Normal
  * Service" and qualifiers, since non-urgent disruptions still exist, but its
- * count covers only Reduced Speed Zones and Possible Impacts, which have no card.
+ * count covers only Reduced Speed Zones, which have no card.
  */
 export function withUpcomingListedSeparately(presentation: LineStatusPresentation): LineStatusPresentation {
   if (!presentation.qualifiers?.some(({ kind }) => kind === "planned-closure")) return presentation;
-  return { ...presentation, advisoryCount: (presentation.rszCount ?? 0) + (presentation.noticeCount ?? 0) || undefined };
+  return { ...presentation, advisoryCount: (presentation.rszCount ?? 0) || undefined };
 }
 
-/** Adds a line's Service Notices to its count and nothing else: never its status, tick or order. */
-function withServiceNotices(presentation: LineStatusPresentation, count: number): LineStatusPresentation {
+/**
+ * Adds a line's Service Notices to its count, and nothing else unless one does not say how it affects
+ * trains (`unclear`): then a normal line is not an all-clear. It keeps "Normal Service", in yellow, with an
+ * Unclear Notice qualifier, and follows lines with other advisories; its status is never set by it.
+ */
+function withServiceNotices(presentation: LineStatusPresentation, count: number, unclear = 0): LineStatusPresentation {
   if (!count || !["normal", "running", "reduced-speed-zones"].includes(presentation.state)) return presentation;
-  return { ...presentation, serviceNoticeCount: count, advisoryCount: (presentation.advisoryCount ?? 0) + count };
+  const counted = { ...presentation, serviceNoticeCount: count, advisoryCount: (presentation.advisoryCount ?? 0) + count };
+  if (unclear <= 0) return counted;
+  return {
+    ...counted,
+    state: presentation.state === "normal" ? "running" : presentation.state,
+    isNormal: false,
+    qualifiers: [...(presentation.qualifiers ?? []), { kind: "unclear-notices", label: unclearNoticeLabel(unclear) }],
+  };
 }
 
 /** What a line's Other Advisories heading counts: the pills under it. */
-function otherAdvisoryCount(counts: Pick<LineStatusPresentation, "rszCount" | "noticeCount" | "serviceNoticeCount">): number {
-  return (counts.rszCount ?? 0) + (counts.noticeCount ?? 0) + (counts.serviceNoticeCount ?? 0);
+function otherAdvisoryCount(counts: Pick<LineStatusPresentation, "rszCount" | "serviceNoticeCount">): number {
+  return (counts.rszCount ?? 0) + (counts.serviceNoticeCount ?? 0);
 }
 
 export function lineAdvisoryCountLabel(count: number): string {
@@ -493,21 +508,18 @@ export function getLineStatusPresentation(
 
   const rszList = (data.reducedSpeedZones ?? []).filter((rsz) => rsz.lineId === line.id);
   const closureCount = (summary.upcoming ?? []).filter((closure) => closure.lineId === line.id).length;
-  const noticeCount = lineAdvisoryCount(line);
-  if (rszList.length > 0 || closureCount > 0 || noticeCount > 0) {
+  if (rszList.length > 0 || closureCount > 0) {
     const rszCount = countReducedSpeedZones(rszList);
     const qualifiers: NonNullable<LineStatusPresentation["qualifiers"]> = [];
     if (rszList.length > 0) qualifiers.push({ kind: "reduced-speed-zones", label: "Speed Zones" });
     if (closureCount > 0) qualifiers.push({ kind: "planned-closure", label: "Advisory Planned" });
-    if (noticeCount > 0) qualifiers.push({ kind: "possible-impacts", label: noticeCount === 1 ? "Possible Impact" : "Possible Impacts" });
     return {
       state: rszList.length > 0 ? "reduced-speed-zones" : "running",
       label: "Normal Service",
       isNormal: false,
       hasRsz: rszList.length > 0,
       rszCount: rszList.length > 0 ? rszCount : undefined,
-      noticeCount: noticeCount > 0 ? noticeCount : undefined,
-      advisoryCount: rszCount + closureCount + noticeCount,
+      advisoryCount: rszCount + closureCount,
       qualifiers,
     };
   }
@@ -525,7 +537,7 @@ function remainingLineRank(presentation: LineStatusPresentation, upcoming: Plann
   if (presentation.state === "suspension") return 0;
   if (presentation.state === "delay") return 1;
   if (upcoming.length > 0) return 2;
-  if (presentation.hasRsz || presentation.noticeCount) return 3;
+  if (presentation.hasRsz) return 3;
   return presentation.isNormal ? 5 : 4;
 }
 
@@ -567,7 +579,7 @@ export function relevantCurrentServiceImpactIds(
  * Current Service's lines, most pressing first, for TTC and GO/UP alike. `affected` lines have an
  * incident card, ranked by their worst one: no service or a closure in effect, delays, then work
  * starting within 24 hours. `remaining` lines follow: upcoming work (soonest first), Reduced Speed
- * Zones or GO/UP Possible Impacts only, status not known, and normal service last. When `relevantImpactIds` is supplied for
+ * Zones only, status not known, and normal service last. When `relevantImpactIds` is supplied for
  * a signed-in rider, lines and cards affecting their saved commutes (during trip times) or saved
  * stations lead within their section while preserving severity/date order inside each tier. Ties
  * keep the network's line order, so polling never moves a line whose service has not changed.
@@ -578,6 +590,8 @@ export function currentServiceLineGroups(
   relevantImpactIds?: ReadonlySet<string>,
   /** lineServiceNoticeCounts */
   serviceNoticeCounts?: ReadonlyMap<string, number>,
+  /** lineUnclearNoticeCounts: those of them that do not say how they affect trains. */
+  unclearNoticeCounts?: ReadonlyMap<string, number>,
 ) {
   const isRelevant = (id: string) => Boolean(relevantImpactIds?.has(id));
   const hasRelevance = Boolean(relevantImpactIds && relevantImpactIds.size > 0);
@@ -599,7 +613,6 @@ export function currentServiceLineGroups(
     .map((item) => {
       const counts = {
         rszCount: countReducedSpeedZones((data.reducedSpeedZones ?? []).filter((zone) => zone.lineId === item.line.id)),
-        noticeCount: lineAdvisoryCount(item.line),
         serviceNoticeCount: serviceNoticeCounts?.get(item.line.id) ?? 0,
       };
       return { ...item, ...counts, otherAdvisories: otherAdvisoryCount(counts) };
@@ -625,6 +638,7 @@ export function currentServiceLineGroups(
       const presentation = withServiceNotices(
         withUpcomingListedSeparately(getLineStatusPresentation(line, data, summary)),
         serviceNoticeCounts?.get(line.id) ?? 0,
+        unclearNoticeCounts?.get(line.id) ?? 0,
       );
       return { line, upcoming, presentation, otherAdvisories: otherAdvisoryCount(presentation) };
     })

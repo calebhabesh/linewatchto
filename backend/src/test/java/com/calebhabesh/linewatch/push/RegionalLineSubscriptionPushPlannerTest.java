@@ -75,6 +75,36 @@ class RegionalLineSubscriptionPushPlannerTest {
     }
 
     @Test
+    void unplacedClosuresAndDelaysAndResidualDelaysDoNotSendLinePushNotifications() {
+        when(freshness.isFresh()).thenReturn(true);
+        OffsetDateTime start = OffsetDateTime.parse("2026-07-29T11:00:00Z");
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert(
+                "regional-go-unplaced-lw", "metrolinx-go-service-alerts", "M1", "regional-lw", "delay",
+                "Lakeshore West - Signal issue", "Delays up to 15 minutes west of Burlington GO.", "signal issue",
+                start, null, start, List.of(), List.of(), "source-active-period", "", null, 15, start,
+                false, false, true
+            ),
+            new RegionalNormalizedAlert(
+                "regional-go-residual-lw", "metrolinx-go-service-alerts", "M2", "regional-lw", "delay",
+                "Final update - Lakeshore West - Signal Issue", "Service has resumed with residual delays.",
+                "signal issue", start, null, start, List.of(), List.of(), "source-active-period", "", null, null,
+                start, false, true, true
+            ),
+            new RegionalNormalizedAlert(
+                "regional-go-unplaced-closure-lw", "metrolinx-go-service-alerts", "M3", "regional-lw", "suspension",
+                "Lakeshore West service disruption", "Lakeshore West trains are not running due to a police investigation.",
+                "police investigation", start, null, start, List.of(), List.of(), "source-published", "", null, null,
+                start, false, false, true
+            )
+        ));
+
+        assertThat(planner.candidatesFor(
+            "user_1", List.of("regional-lw"), PlannedClosureFollowUpPolicy.SMART
+        )).isEmpty();
+    }
+
+    @Test
     void feedTimestampRefreshDoesNotChangeRegionalNotificationIdentity() {
         RegionalNormalizedAlert firstPoll = alertWithSourceUpdatedAt("2026-08-03T19:20:00Z");
         RegionalNormalizedAlert secondPoll = alertWithSourceUpdatedAt("2026-08-03T19:25:00Z");

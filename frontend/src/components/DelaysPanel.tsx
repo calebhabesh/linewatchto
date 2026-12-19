@@ -120,6 +120,11 @@ export function DelaysPanel({
           visibleDelays.map((delay) => {
             const cause = alertCauseReason(delay.cause);
             const isActive = selection?.kind === "delay" && selection.id === delay.id;
+            const hasMapTarget = (delay.affectedSegmentIds?.length ?? 0) > 0
+              || stationNodeImpacts.some((impact) => impact.cardId === delay.id);
+            const showDistinctTypeBadge = showImpactTypeIndicator
+              || delay.serviceEffect === "residual-delays"
+              || delay.serviceEffect === "limited-service";
             const overlappingImpacts = getOverlappingImpactRefs(
               { kind: "delay", id: delay.id, segmentIds: delay.affectedSegmentIds ?? [] },
               { networkSegments, activeAlerts, delays, reducedSpeedZones, plannedClosures, stationNodeImpacts },
@@ -142,6 +147,7 @@ export function DelaysPanel({
                     { column: 3, label: "Updated", value: <CompactImpactTimeValue timestamp={delay.updatedAt} /> },
                   ]}
                   status={delay.shuttle ? <><Bus size={11} /> Shuttle</> : null}
+                  mapUnavailable={!hasMapTarget}
                   mapActionLabel={isActive && onReturnToMap ? "Back" : "View"}
                   mapBackLabel={returnToMapLabel}
                   active={isActive}
@@ -167,6 +173,7 @@ export function DelaysPanel({
                   location={delay.location}
                   direction={impactDirectionLabel(delay)}
                   isMapActive={isActive}
+                  mapUnavailable={!hasMapTarget}
                   onReturnToMap={onReturnToMap}
                   mapBackLabel={returnToMapLabel}
                   onMapAction={() => handleDelayClick(delay.id)}
@@ -177,7 +184,7 @@ export function DelaysPanel({
                       {delay.relatedPlannedClosureId ? (
                         <RelatedPlannedClosureButton closureId={delay.relatedPlannedClosureId} onSelectImpact={onSelectRelatedImpact} />
                       ) : null}
-                      {showImpactTypeIndicator ? (
+                      {showDistinctTypeBadge ? (
                         <span className="impact-card-type-badge delay">
                           <ImpactTypeIcon kind="delay" size={13} />
                           {serviceEffectLabel(delay)}

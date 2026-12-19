@@ -74,10 +74,13 @@ public class RegionalCommuteImpactService {
                 matchedSegments, matchedStations, alert.activePeriodStart(), alert.sourceUpdatedAt(),
                 planned ? "Upcoming" : "Now", planned ? "scheduled" : "active", alert.activePeriodStart(),
                 null, closureDates, false, alert.title(), alert.cause(), false,
-                alert.hasDateOnlyServiceWindow() ? alert.activePeriodEnd() : null
+                alert.hasDateOnlyServiceWindow() ? alert.activePeriodEnd() : null,
+                alert.residualDelays() ? "residual-delays" : null, null,
+                alert.locationUnknown() ? RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN : null
             ).withServiceWindows(planned ? serviceWindow(alert) : statedWindowInEffect(alert, alerts, dayOfCopies))
                 .withLiveTiming(planned || !endsWithOneTrain(alert) ? null
-                    : new CommuteResponses.LiveTiming(null, alert.activePeriodEnd())));
+                    : new CommuteResponses.LiveTiming(null, alert.activePeriodEnd()))
+                .withLocationUnknown(alert.locationUnknown()));
         }
         matches.sort(Comparator.comparing(CommuteResponses.MatchedImpactResponse::kind)
             .thenComparing(CommuteResponses.MatchedImpactResponse::id));
@@ -128,6 +131,7 @@ public class RegionalCommuteImpactService {
     }
 
     private String location(RegionalNormalizedAlert alert, boolean routeWide) {
+        if (alert.locationUnknown()) return RegionalStationSpan.EXACT_LOCATION_NOT_GIVEN;
         if (routeWide) return RegionalNetworkCatalog.route(alert.lineId())
             .map(RegionalNetworkCatalog.Route::displayName).orElse("Regional line");
         if (alert.listsStationClosures()) return alert.stationListLabel();

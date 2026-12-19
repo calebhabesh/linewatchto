@@ -51,7 +51,7 @@ type SelectedImpactDetails = {
   window?: string;
   closureDateLabel?: string;
   closureTimeLabel?: string;
-  serviceEffect?: "suspension" | "delay" | "limited-service" | null;
+  serviceEffect?: "suspension" | "delay" | "limited-service" | "residual-delays" | null;
   plannedSchedule?: PlannedScheduleView | null;
   plannedClosure?: PlannedClosure | null;
   startedAt?: string | null;

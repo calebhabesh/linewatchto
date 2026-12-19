@@ -7,9 +7,13 @@ import java.util.List;
  * A GO/UP alert on one line.
  *
  * @param impactKind {@code planned-closure} (planned work), {@code suspension} (an incident that stops
- *     service), {@code delay} or {@code advisory}; the projection shows planned work in effect as a suspension
+ *     service), or {@code delay}; the projection shows planned work in effect as a suspension
  * @param plannedWork planned work rather than an incident: the stored kind is {@code planned-closure}, or
  *     this is the suspension that planned work in effect is shown as. It stays a planned advisory there.
+ * @param residualDelays leftover delays after a resolved incident ({@code service-recovering}): shown as
+ *     a Residual Delays card with no map overlay and no push notification
+ * @param locationUnknown exact place on the corridor was not stated: shown with "Exact location not given",
+ *     no map overlay, and no push notification
  */
 public record RegionalNormalizedAlert(
     String id,
@@ -30,8 +34,23 @@ public record RegionalNormalizedAlert(
     String replacementService,
     Integer maximumDelayMinutes,
     OffsetDateTime publishedAt,
-    boolean plannedWork
+    boolean plannedWork,
+    boolean residualDelays,
+    boolean locationUnknown
 ) {
+    public RegionalNormalizedAlert(
+        String id, String sourceSystem, String sourceId, String lineId, String impactKind,
+        String title, String description, String cause, OffsetDateTime activePeriodStart,
+        OffsetDateTime activePeriodEnd, OffsetDateTime sourceUpdatedAt, List<String> stationIds,
+        List<String> affectedSegmentIds, String activePeriodBasis, String rawPayload,
+        String replacementService, Integer maximumDelayMinutes, OffsetDateTime publishedAt,
+        boolean plannedWork
+    ) {
+        this(id, sourceSystem, sourceId, lineId, impactKind, title, description, cause,
+            activePeriodStart, activePeriodEnd, sourceUpdatedAt, stationIds, affectedSegmentIds,
+            activePeriodBasis, rawPayload, replacementService, maximumDelayMinutes, publishedAt,
+            plannedWork, false, false);
+    }
     /**
      * A stored alert, as normalization or the store gives it: planned work is {@code planned-closure},
      * which {@link MetrolinxAlertNormalizer} decides once from what the notice states
@@ -101,7 +120,7 @@ public record RegionalNormalizedAlert(
     RegionalNormalizedAlert shownAs(String kind, OffsetDateTime start, List<String> segmentIds) {
         return new RegionalNormalizedAlert(id, sourceSystem, sourceId, lineId, kind, title, description, cause,
             start, activePeriodEnd, sourceUpdatedAt, stationIds, segmentIds, activePeriodBasis, rawPayload,
-            replacementService, maximumDelayMinutes, publishedAt, plannedWork);
+            replacementService, maximumDelayMinutes, publishedAt, plannedWork, residualDelays, locationUnknown);
     }
 
     public boolean hasDateOnlyServiceWindow() {

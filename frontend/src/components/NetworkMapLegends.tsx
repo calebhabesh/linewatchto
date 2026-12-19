@@ -11,8 +11,6 @@ export type NetworkMapLegendProps = {
   onDelayClick: (lineId: string) => void;
   onReducedSpeedZoneClick: (lineId: string) => void;
   onClosureClick: (lineId: string) => void;
-  /** A GO/UP line's Possible Impacts icon: its panel, open on those notices. */
-  onAdvisoryClick: (lineId: string) => void;
   onLineClick: (lineId: string) => void;
 };
 
@@ -25,7 +23,6 @@ export function NetworkMapLegend({
   onDelayClick,
   onReducedSpeedZoneClick,
   onClosureClick,
-  onAdvisoryClick,
   onLineClick,
 }: NetworkMapLegendProps) {
   const isRegional = mode === "regional";
@@ -43,7 +40,6 @@ export function NetworkMapLegend({
           onDelayClick={onDelayClick}
           onReducedSpeedZoneClick={onReducedSpeedZoneClick}
           onClosureClick={onClosureClick}
-          onAdvisoryClick={onAdvisoryClick}
         />
       </aside>
       <MobileLegend

@@ -10,7 +10,7 @@ Tests: `SavedCommutePushPlannerTest`, `CrossNetworkCommutePushPlannerTest`, `Lin
 
 - Device push enablement is separate from account preferences. Delivery requires permission, VAPID configuration, enabled push, relevant fresh network data, and matching stream, event, and route rules.
 - Commute pushes follow the leg's open notification window, not trip reach: an impact that begins outside the window may notify once when the window opens, if it is still on. Planned and restored commute pushes respect the open window; restored also requires its toggle and a prior active commute delivery.
-- Planned work is pushed for the first listed window that meets the trip times, never for work known to miss them (`outsideTripTimes`). Pushes always count what is in effect now, and delays and suspensions with no dependable end.
+- Planned work pushes for the first listed window meeting trip times, never `outsideTripTimes`. Current delays and suspensions with no dependable end push, except GO/UP ones naming no place and Residual Delays (live with no feed start: current from posting).
 - A cross-network commute judges each part on its own trip times, the later part's window extended by the time to reach it, and keeps both networks' notifications out of cleanup while either source is stale.
 - Commute cancellation pushes also require exact schedule matching, at least two ordered path stops in the matching direction, the scheduled trip inside the leg's schedule, and the current time inside its notification window.
 - Enabling or editing route rules silently baselines active impacts.

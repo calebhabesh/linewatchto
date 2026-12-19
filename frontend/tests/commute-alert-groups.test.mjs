@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { commuteAlertGroups, commuteAlertRowPlace, commuteAlertTarget } from "../src/app/commute-alert-groups.ts";
+import { commuteAlertGroups, commuteAlertRowPlace, commuteAlertTarget, matchedImpactTitle } from "../src/app/commute-alert-groups.ts";
 import { impactCommutes } from "../src/app/commute-data.ts";
+import { commuteLegStatus } from "../src/app/commute-leg-status.ts";
 import { commuteTagLabel } from "../src/app/upcoming-advisory-preview.ts";
 
 // Wed Dec 2 2026, 1:40 PM in Toronto; the trip home is 3 to 7 PM.
@@ -58,6 +59,20 @@ describe("My Commutes alert boxes", () => {
     assert.equal(boxes(leg([alert("s1", { tripReach: "soon" })]), duringTrip)[0][2], null);
     const [lasting] = commuteAlertGroups(leg([alert("s1", { tripReach: "lasting" })]), now).groups;
     assert.deepEqual([lasting.standing, lasting.when, lasting.shown[0].note], ["May Affect Your Next Trip", null, "On Longer Than Usual"]);
+  });
+
+  it("says an alert naming no place may affect the trip, never that it blocks or slows it", () => {
+    // A GO/UP closure or delay reading "Exact location not given" is on the route's line, not known to be on its stretch.
+    const unplaced = (id, overrides = {}) => alert(id, { tripReach: "trip", locationUnknown: true, ...overrides });
+    assert.deepEqual(boxes(leg([unplaced("s1")]), duringTrip), [["maybe", "May Affect Your Trip", null, ["Suspended Now"], ""]]);
+    assert.deepEqual(boxes(leg([unplaced("d1", { kind: "delay" })]))[0].slice(0, 3), ["maybe", "May Affect Your Trip", "Trip in 1 hr 20 min"]);
+    const status = (impacts) => commuteLegStatus({ id: "outbound", toStationName: "Union", path: { status: "available" }, ...leg(impacts) });
+    assert.deepEqual([status([unplaced("s1")]).tone, status([unplaced("s1")]).label], ["maybe", "May Be Affected"]);
+    // A placed suspension still blocks the trip beside it.
+    assert.equal(status([unplaced("d1", { kind: "delay" }), alert("s2", { tripReach: "trip" })]).tone, "danger");
+    // With no trip near, it is on now outside the trip times, as any alert is.
+    assert.deepEqual(boxes(leg([unplaced("s1", { tripReach: "now" })]))[0].slice(0, 2), ["quiet", "Outside Your Trip Times"]);
+    assert.equal(impactCommutes([{ id: "c1", label: "Home", outboundLeg: { ...leg([unplaced("s1")]), id: "outbound" } }]).get("s1")?.[0]?.mayAffect, true);
   });
 
   it("puts what is on now with no trip near in its own grey box", () => {
@@ -161,5 +176,14 @@ describe("an alert card's link to a saved commute", () => {
     assert.deepEqual(commuteAlertTarget([outbound(meets), back(meets)], "s1", "return", now), { legId: "return", folds: [] });
     assert.deepEqual(commuteAlertTarget([outbound(misses), back([])], "s1", "return", now), { legId: "outbound", folds: [] });
     assert.equal(commuteAlertTarget([outbound([]), back([])], "s1", "outbound", now), null);
+  });
+
+  it("labels residual delays distinctly on commute alerts", () => {
+    const residual = alert("r1", { kind: "delay", serviceEffect: "residual-delays", tripReach: "trip" });
+    assert.equal(matchedImpactTitle(residual), "Residual Delays");
+    const groups = commuteAlertGroups(leg([residual]), duringTrip);
+    assert.equal(groups.groups[0].shown[0].title, "Residual Delays");
+    const liveOutside = commuteAlertGroups(leg([{ ...residual, tripReach: "soon" }]), now);
+    assert.equal(liveOutside.groups[0].shown[0].title, "Residual Delays Now");
   });
 });

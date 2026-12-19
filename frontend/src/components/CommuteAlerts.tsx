@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, ArrowLeftRight, Bus, CalendarClock, CircleCheck, CircleHelp, Clock, Construction, Info, MapPin, MapPinned } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Bus, CalendarClock, CircleCheck, CircleHelp, Clock, Construction, MapPin, MapPinned } from "lucide-react";
 
 import {
   commuteAlertGroups,
@@ -63,7 +63,7 @@ function ImpactPlace({ impact, leg }: { impact: AccountMatchedImpact; leg: Accou
   const effect = reportedRouteCondition([impact])?.stretch?.effect ?? null;
   const lead = [leg.path.lineIds.length > 1 || !location ? line : null, effect].filter(Boolean).join(", ");
   if (!location) return <>{lead || "On Your Route"}</>;
-  const place = toTitleCase(location);
+  const place = location === "Exact location not given" ? location : toTitleCase(location);
   const sections = parseStationSections(place, impact.displayDirection);
   const direction = impact.displayDirection && !sections?.every((section) => section.travel !== "unspecified")
     ? ` (${toTitleCase(impact.displayDirection)})`
@@ -253,8 +253,7 @@ export function CommuteAlerts({ commute, leg, legs, lineNotices = [], targetImpa
               <NoticeRow
                 key={notice.id}
                 kind={notice.kind}
-                icon={notice.kind === "possible-impact"
-                  ? <Info className="is-notice" size={16} /> : <CalendarClock className="is-notice" size={16} />}
+                icon={<CalendarClock className="is-notice" size={16} />}
                 title={notice.title}
                 // The label named no line, so the row does.
                 place={showLines ? notice.lineIds.map((lineId) => transitLineName(lineId) ?? lineId).join(", ") : null}

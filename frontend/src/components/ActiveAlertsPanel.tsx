@@ -131,6 +131,9 @@ export function ActiveAlertsPanel({
             const alertImpactKind = impactKindForAlert(alert);
             const closureId = relatedPlannedClosureId(alert, plannedClosures);
             const isActive = selection?.id === alert.id && selection?.kind === alertImpactKind;
+            // A GO/UP closure naming no place ("Exact location not given") has nothing to show on the map.
+            const hasMapTarget = (alert.affectedSegmentIds?.length ?? 0) > 0
+              || stationNodeImpacts.some((impact) => impact.cardId === alert.id);
             const overlappingImpacts = getOverlappingImpactRefs(
               { kind: alertImpactKind, id: alert.id, segmentIds: alert.affectedSegmentIds ?? [] },
               { networkSegments, activeAlerts, delays, reducedSpeedZones, plannedClosures, stationNodeImpacts },
@@ -154,6 +157,7 @@ export function ActiveAlertsPanel({
                     ...(alert.resolution ? [{ column: 4 as const, label: "Est. Resolution", value: alert.resolution }] : []),
                   ]}
                   status={alert.shuttle ? <><Bus size={11} /> Shuttle</> : null}
+                  mapUnavailable={!hasMapTarget}
                   mapActionLabel={isActive && onReturnToMap ? "Back" : "View"}
                   mapBackLabel={returnToMapLabel}
                   active={isActive}
@@ -183,6 +187,7 @@ export function ActiveAlertsPanel({
                   location={alert.location}
                   direction={impactDirectionLabel(alert)}
                   isMapActive={isActive}
+                  mapUnavailable={!hasMapTarget}
                   onReturnToMap={onReturnToMap}
                   mapBackLabel={returnToMapLabel}
                   onMapAction={() => handleAlertClick(alert)}

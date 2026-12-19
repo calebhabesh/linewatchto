@@ -153,26 +153,20 @@ class MetrolinxSameTextNoticeTest {
         + "Crews will also be on the line overnight on Dec. 31, 2026 and again on Jan. 1, 2027.";
 
     @Test
-    void aNoticeNamingSeveralDatesIsOneAdvisoryPerLine() {
+    void aNoticeNamingSeveralUncertainDatesProducesNoDashboardAdvisory() {
         var trackWork = notice("535480", "LE", "Service Disruption", "Train Delay", List.of(),
             "Lakeshore East - Track repairs", TRACK_WORK_BODY,
             "2026-12-03T13:45:00Z", "2026-12-04T15:29:56Z", "SIGNIFICANT_DELAYS");
 
-        var advisory = assertThat(advisories(DEC_3, trackWork)).singleElement().actual();
-        assertThat(advisory.id()).isEqualTo("regional-go-535480-le-advisory");
-        assertThat(advisory.impactKind()).isEqualTo("advisory");
-        assertThat(advisory.affectedSegmentIds()).isEmpty();
-        // Part of it is undated, so its dates are not claimed for the whole notice.
-        assertThat(advisory.activePeriodStart()).isNull();
-        assertThat(advisory.description()).startsWith("Timing not verified. Scope and effect uncertain. Trains may be delayed")
-            .containsOnlyOnce("Trains may be delayed up to 10 minutes");
-        // The same alert once a date has passed.
-        assertThat(advisories(OffsetDateTime.parse("2027-01-01T15:00:00Z"), trackWork)).singleElement()
-            .satisfies(alert -> assertThat(alert.id()).isEqualTo(advisory.id()));
+        // Uncertain date clauses stay on classification for Service Notices, never as dashboard advisories.
+        assertThat(advisories(DEC_3, trackWork)).isEmpty();
+        assertThat(normalizer(DEC_3).classify(feed(DEC_3, trackWork))).singleElement()
+            .satisfies(classified -> assertThat(classified.impacts())
+                .anyMatch(impact -> impact.uncertainty() != null));
     }
 
     @Test
-    void theOneAdvisorySpansItsRemainingDatesAndLeavesTheClosureAlone() {
+    void uncertainClausesLeaveTheClosureAloneWithoutCreatingDashboardAdvisories() {
         var dates = List.of(
             impact("window-0", "no-service", "corridor", "2026-12-05", "2026-12-07", null),
             impact("unresolved-1", "no-service", "unknown", "2026-12-12", "2026-12-13", "Scope and effect uncertain"),
@@ -181,21 +175,10 @@ class MetrolinxSameTextNoticeTest {
 
         var alerts = normalizer(DEC_3).normalize(feed(DEC_3), List.of(closure));
         assertThat(alerts).extracting(RegionalNormalizedAlert::id, RegionalNormalizedAlert::impactKind)
-            .containsExactlyInAnyOrder(tuple("regional-go-535620-le", "planned-closure"),
-                tuple("regional-go-535620-le-advisory", "advisory"));
-        assertThat(alerts).filteredOn(alert -> alert.impactKind().equals("advisory")).singleElement().satisfies(alert -> {
-            assertThat(alert.activePeriodStart()).isEqualTo(day("2026-12-12"));
-            assertThat(alert.activePeriodEnd()).isEqualTo(day("2026-12-20"));
-        });
+            .containsExactly(tuple("regional-go-535620-le", "planned-closure"));
 
-        // After Dec. 12 the same advisory starts at the next date; after the last one it is gone.
         OffsetDateTime later = day("2026-12-15");
-        assertThat(normalizer(later).normalize(feed(later), List.of(closure))).singleElement().satisfies(alert -> {
-            assertThat(alert.id()).isEqualTo("regional-go-535620-le-advisory");
-            assertThat(alert.activePeriodStart()).isEqualTo(day("2026-12-19"));
-        });
-        OffsetDateTime after = day("2026-12-21");
-        assertThat(normalizer(after).normalize(feed(after), List.of(closure))).isEmpty();
+        assertThat(normalizer(later).normalize(feed(later), List.of(closure))).isEmpty();
     }
 
     private static RegionalAlertClassification.Impact impact(

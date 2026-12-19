@@ -468,7 +468,7 @@ class RegionalDashboardServiceTest {
     }
 
     @Test
-    void uncertainNoticeDoesNotProduceAnOverlayOrAnAllClear() {
+    void legacyAdvisoriesAreIgnoredAndNeverPopulateLineAdvisoriesOrMapOverlays() {
         when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
         when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
             "regional-go-uncertain-br", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "U1", "regional-br",
@@ -478,35 +478,82 @@ class RegionalDashboardServiceTest {
         )));
 
         var dashboard = service.dashboard();
-        // Running with an advisory counted, as a TTC line with Reduced Speed Zones: the count keeps
-        // clients from showing it as an all-clear.
-        assertThat(dashboard.status().lines()).filteredOn(line -> line.id().equals("regional-br"))
-            .singleElement().satisfies(line -> {
-                assertThat(line.status()).isEqualTo("normal");
-                assertThat(line.advisories()).singleElement().satisfies(advisory -> {
-                    assertThat(advisory.id()).isEqualTo("regional-go-uncertain-br");
-                    assertThat(advisory.title()).isEqualTo("Barrie service notice");
-                    assertThat(advisory.description()).isEqualTo("Timing not verified. Possible closure.");
-                });
-                assertThat(line.summary()).isEqualTo("Barrie service notice — service impact not verified; see Service Notices.");
-            });
-        assertThat(dashboard.status().lines()).filteredOn(line -> !line.id().equals("regional-br"))
-            .allSatisfy(line -> assertThat(line.advisories()).isEmpty());
+        assertThat(dashboard.status().lines()).allSatisfy(line -> {
+            assertThat(line.status()).isEqualTo("normal");
+            assertThat(line.advisories()).isEmpty();
+        });
         assertThat(dashboard.map().segments()).allSatisfy(segment -> assertThat(segment.impacts()).isEmpty());
         assertThat(dashboard.activeAlerts()).isEmpty();
         assertThat(dashboard.plannedClosures()).isEmpty();
     }
 
     @Test
-    void advisoriesAreCountedBesideImpactsAndNeverHideIncompleteCoverage() {
+    void unplacedDelaySetsLineStatusWithoutDrawingOnMapAndNamesMissingLocation() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(new RegionalNormalizedAlert(
+            "regional-go-536752-lw", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000536752", "regional-lw",
+            "delay", "Lakeshore West - Signal issue",
+            "There is a signal issue west of Burlington GO. Expect delays of up to 15 minutes.",
+            "Train delay", OffsetDateTime.parse("2026-07-28T17:00:00Z"), null,
+            OffsetDateTime.parse("2026-07-28T18:12:00Z"), List.of(), List.of(), "source-active-period", "",
+            null, 15, OffsetDateTime.parse("2026-07-28T17:00:00Z"), false, false, true
+        )));
+
+        var dashboard = service.dashboard();
+
+        assertThat(dashboard.status().lines()).filteredOn(line -> line.id().equals("regional-lw"))
+            .singleElement().satisfies(line -> {
+                assertThat(line.status()).isEqualTo("delay");
+                assertThat(line.advisories()).isEmpty();
+            });
+        assertThat(dashboard.delays()).singleElement().satisfies(delay -> {
+            assertThat(delay.location()).isEqualTo("Exact location not given");
+            assertThat(delay.displayLocation()).isEqualTo("Exact location not given");
+            assertThat(delay.affectedSegmentIds()).isEmpty();
+            assertThat(delay.serviceEffect()).isNull();
+        });
+        assertThat(dashboard.map().segments()).allSatisfy(segment -> assertThat(segment.impacts()).isEmpty());
+        assertThat(dashboard.map().stationNodeImpacts()).isEmpty();
+        assertThat(dashboard.incidentDetails().get("regional-go-536752-lw").wholeLine()).isFalse();
+    }
+
+    @Test
+    void residualDelaysSetDelayStatusWithResidualLabelAndRankBelowRegularDelays() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        when(alertStore.findActiveAlerts()).thenReturn(List.of(
+            new RegionalNormalizedAlert(
+                "regional-go-536788-lw", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000536788", "regional-lw",
+                "delay", "Final update - Lakeshore West - Signal Issue",
+                "Service has resumed with some residual delays.", "Train delay",
+                OffsetDateTime.parse("2026-07-28T17:00:00Z"), null, OffsetDateTime.parse("2026-07-28T18:12:00Z"),
+                List.of(), List.of(), "source-active-period", "", null, null,
+                OffsetDateTime.parse("2026-07-28T17:00:00Z"), false, true, true
+            )
+        ));
+
+        var dashboard = service.dashboard();
+        assertThat(dashboard.status().lines()).filteredOn(line -> line.id().equals("regional-lw"))
+            .singleElement().satisfies(line -> {
+                assertThat(line.status()).isEqualTo("delay");
+                assertThat(line.statusLabel()).isEqualTo("Residual Delays");
+            });
+        assertThat(dashboard.delays()).singleElement().satisfies(delay -> {
+            assertThat(delay.serviceEffect()).isEqualTo("residual-delays");
+            assertThat(delay.location()).isEqualTo("Exact location not given");
+            assertThat(delay.displayLocation()).isEqualTo("Exact location not given");
+            assertThat(delay.affectedSegmentIds()).isEmpty();
+        });
+        assertThat(dashboard.map().segments()).allSatisfy(segment -> assertThat(segment.impacts()).isEmpty());
+        assertThat(dashboard.map().stationNodeImpacts()).isEmpty();
+    }
+
+    @Test
+    void incompleteCoverageKeepsUnaffectedLinesInReadyStateWithoutAdvisories() {
         when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
         when(runStore.findSourceStatuses(successfulRun().id())).thenReturn(List.of(
             new RegionalIngestionRunStore.SourceStatus(
                 MetrolinxSourceSystem.GO_GTFS_ALERTS, false, 0, null)));
         when(alertStore.findActiveAlerts()).thenReturn(List.of(
-            advisory("regional-go-u1-br", "U1", "regional-br", "Barrie service notice"),
-            advisory("regional-go-u2-ki", "U2", "regional-ki", "Kitchener service notice"),
-            advisory("regional-go-u3-ki", "U3", "regional-ki", "Kitchener timetable notice"),
             new RegionalNormalizedAlert(
                 "regional-go-M1-ki", MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M1", "regional-ki", "delay",
                 "Kitchener line service adjustment", "Trips are operating later than usual.", "Modified Trip",
@@ -520,22 +567,13 @@ class RegionalDashboardServiceTest {
         assertThat(lines).filteredOn(line -> line.id().equals("regional-br")).singleElement().satisfies(line -> {
             assertThat(line.status()).isEqualTo("ready");
             assertThat(line.statusLabel()).isEqualTo("Alert coverage incomplete");
-            assertThat(line.advisories()).hasSize(1);
+            assertThat(line.advisories()).isEmpty();
         });
         assertThat(lines).filteredOn(line -> line.id().equals("regional-ki")).singleElement().satisfies(line -> {
             assertThat(line.status()).isEqualTo("delay");
             assertThat(line.summary()).isEqualTo("Kitchener line service adjustment");
-            assertThat(line.advisories()).extracting(advisory -> advisory.id())
-                .containsExactly("regional-go-u2-ki", "regional-go-u3-ki");
+            assertThat(line.advisories()).isEmpty();
         });
-    }
-
-    private static RegionalNormalizedAlert advisory(String id, String sourceId, String lineId, String title) {
-        return new RegionalNormalizedAlert(
-            id, MetrolinxSourceSystem.GO_SERVICE_ALERTS, sourceId, lineId, "advisory", title,
-            "Timing not verified. Possible closure.", "Construction", null, null,
-            OffsetDateTime.parse("2026-07-29T14:00:00-04:00"), List.of(), List.of(), "unknown", ""
-        );
     }
 
     @Test

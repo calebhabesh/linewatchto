@@ -106,7 +106,7 @@ final class RegionalAlertExtractionPolicy {
 
     /** The classification to use, and the rule that set the reading aside, if one did. */
     record Refinement(RegionalAlertClassification classification, Overruled overruled) {
-        /** Whether the reading classified the event; an unstated effect at most adds an advisory. */
+        /** Whether the reading classified the event; an unstated effect at most adds an effect-unstated notice. */
         boolean applied(RegionalAlertClassification deterministic) {
             return classification != deterministic
                 && (overruled == null || !Overruled.EFFECT_UNSTATED.equals(overruled.rule()));
@@ -147,7 +147,7 @@ final class RegionalAlertExtractionPolicy {
             return new Refinement(classification, new Overruled("no-service".equals(classification.serviceEffect())
                 ? Overruled.CLOSURE_KEPT : Overruled.DELAY_KEPT, classification.serviceEffect(), extraction.effect()));
         }
-        // Nor does one settle that a possible impact is none: "All trains travelling northbound will proceed as
+        // Nor does one settle that a hinted impact is none: "All trains travelling northbound will proceed as
         // far as Maple GO" hints at a closure, and a reading may find it but not dismiss it.
         if ("service-adjustment".equals(extraction.effect()) && unconfirmed(classification)) {
             return new Refinement(classification,
@@ -190,7 +190,7 @@ final class RegionalAlertExtractionPolicy {
         List<String> scopeStations;
         Overruled overruled = null;
         // Nor may it widen one: closing a whole line takes a sentence that says the line is closed. Otherwise
-        // the closure stays where the classifier placed it, or is an advisory if that is nowhere.
+        // the closure stays where the classifier placed it, or reads "Exact location not given" if that is nowhere.
         if ("no-service".equals(effect) && "corridor".equals(scope) && !"corridor".equals(classification.scope())
             && !fromRunningSection(classification) && !notServed(classification) && !RegionalReadingEvidence.closesWholeLine(
                 classification.title(), classification.description(), classification.lineIds())) {
@@ -299,10 +299,23 @@ final class RegionalAlertExtractionPolicy {
             impacts.add(new RegionalAlertClassification.Impact(impact.id(), effect, scope, scopeStations,
                 impact.start(), impact.endExclusive(), impact.basis(), impact.evidence(), impact.uncertainty()));
         }
+        OffsetDateTime effectiveStart = classification.activePeriodStart();
+        String effectiveBasis = classification.activePeriodBasis();
         if (!primaryImpact && ("no-service".equals(effect) || "delay".equals(effect))) {
-            // Mirrors the deterministic rules: a disruption without a stated window is an advisory.
-            impacts.add(new RegionalAlertClassification.Impact("timing-unknown", effect, scope, scopeStations,
-                null, null, "unknown", "notice wording", "Timing not verified"));
+            boolean hasTextDates = "text-date-range".equals(classification.activePeriodBasis());
+            OffsetDateTime liveStart = effectiveStart != null ? effectiveStart : classification.publishedAt();
+            if (liveStart != null && MetrolinxAlertNormalizer.liveIncident(effect, hasTextDates,
+                classification.publishedAt(), classification.title(), classification.description(),
+                classification.cause())) {
+                effectiveBasis = effectiveStart != null ? effectiveBasis : "source-published";
+                effectiveStart = liveStart;
+                impacts.add(new RegionalAlertClassification.Impact("window-0", effect, scope, scopeStations,
+                    liveStart, classification.activePeriodEnd(), effectiveBasis, "live incident window", null));
+            } else {
+                // Mirrors the deterministic rules: a disruption without a stated window is not drawn.
+                impacts.add(new RegionalAlertClassification.Impact("timing-unknown", effect, scope, scopeStations,
+                    null, null, "unknown", "notice wording", "Timing not verified"));
+            }
         }
 
         Map<String, List<String>> fieldSources = new LinkedHashMap<>(classification.fieldSources() == null
@@ -313,7 +326,7 @@ final class RegionalAlertExtractionPolicy {
             classification.lineIds(), classification.tripNumbers(), classification.timing(), effect,
             classification.operatingChange(), scope, classification.cause(), replacement,
             classification.maximumDelayMinutes(), classification.title(), classification.description(),
-            classification.activePeriodStart(), classification.activePeriodEnd(), classification.activePeriodBasis(),
+            effectiveStart, classification.activePeriodEnd(), effectiveBasis,
             classification.sourceActivePeriodStart(), classification.sourceActivePeriodEnd(),
             classification.publishedAt(), classification.stationIds(), List.copyOf(span), Map.copyOf(roles),
             Map.copyOf(fieldSources), classification.primaryRawPayload(), impacts, classification.lineAttribution()),
@@ -321,9 +334,9 @@ final class RegionalAlertExtractionPolicy {
     }
 
     /**
-     * The classifier's answer, plus an advisory when it shows riders nothing. The wording check can miss
-     * a new way of saying trains stopped, so a confident reading of one is neither drawn as a closure nor
-     * dropped: the notice shows as a possible impact, without an overlay, commute impact, or push.
+     * The classifier's answer, plus an unconfirmed-effect impact when it shows riders nothing. The wording
+     * check can miss a new way of saying trains stopped, so a confident reading of one is neither drawn as a
+     * closure nor dropped: the notice leads Service Notices, without status, overlay, commute impact, or push.
      */
     private static RegionalAlertClassification unconfirmed(
         RegionalAlertClassification classification, RegionalAlertExtraction extraction, String provenance

@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
  * stations. Anything else stays unspecified.
  */
 final class RegionalStationSpan {
+    static final String EXACT_LOCATION_NOT_GIVEN = "Exact location not given";
+
     record Span(String displayLocation, String displayDirection) {}
 
     private record Trip(int originIndex, int destinationIndex, String destinationId) {
@@ -81,6 +83,7 @@ final class RegionalStationSpan {
         String displayDirection = tripDirectionKnown
             ? "Towards " + destinationName(trips.getFirst().destinationId())
             : null;
+        if (alert.locationUnknown()) return new Span(EXACT_LOCATION_NOT_GIVEN, displayDirection);
 
         List<String> ordered = alert.stationIds() == null ? List.of()
             : route.stationIds().stream().filter(alert.stationIds()::contains).toList();

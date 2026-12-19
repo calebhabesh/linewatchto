@@ -254,32 +254,42 @@ public class RegionalAlertStore {
                    a.station_ids::text, a.affected_segment_ids::text, a.active_period_basis,
                    s.deterministic_classification ->> 'replacementService' as replacement_service,
                    (s.deterministic_classification ->> 'maximumDelayMinutes')::integer as maximum_delay_minutes,
-                   (s.deterministic_classification ->> 'publishedAt')::timestamptz as published_at
+                   (s.deterministic_classification ->> 'publishedAt')::timestamptz as published_at,
+                   s.deterministic_classification ->> 'serviceEffect' as service_effect,
+                   s.deterministic_classification ->> 'scope' as scope
             from regional_alerts a
             left join metrolinx_alert_source_records s
               on s.source_system = a.source_system and s.source_id = a.source_id
             where a.active = true and a.source_updated_at >= :seenAfter
             order by a.source_updated_at desc nulls last, a.id
             """, new MapSqlParameterSource("seenAfter", OffsetDateTime.now(clock)
-                .minus(properties.getMaxDashboardAge())), (resultSet, rowNumber) -> new RegionalNormalizedAlert(
-                resultSet.getString("id"),
-                resultSet.getString("source_system"),
-                resultSet.getString("source_id"),
-                resultSet.getString("line_id"),
-                resultSet.getString("impact_kind"),
-                resultSet.getString("title"),
-                resultSet.getString("description"),
-                resultSet.getString("cause"),
-                resultSet.getObject("active_period_start", OffsetDateTime.class),
-                resultSet.getObject("active_period_end", OffsetDateTime.class),
-                resultSet.getObject("source_updated_at", OffsetDateTime.class),
-                strings(resultSet.getString("station_ids")),
-                strings(resultSet.getString("affected_segment_ids")),
-                resultSet.getString("active_period_basis"),
-                "", resultSet.getString("replacement_service"),
-                resultSet.getObject("maximum_delay_minutes", Integer.class),
-                resultSet.getObject("published_at", OffsetDateTime.class)
-            )).stream().map(alert -> RegionalAlertProjection.at(alert, clock.instant()))
+                .minus(properties.getMaxDashboardAge())), (resultSet, rowNumber) -> {
+                String impactKind = resultSet.getString("impact_kind");
+                boolean residualDelays = "service-recovering".equals(resultSet.getString("service_effect"));
+                boolean locationUnknown = residualDelays || "unknown".equals(resultSet.getString("scope"));
+                return new RegionalNormalizedAlert(
+                    resultSet.getString("id"),
+                    resultSet.getString("source_system"),
+                    resultSet.getString("source_id"),
+                    resultSet.getString("line_id"),
+                    impactKind,
+                    resultSet.getString("title"),
+                    resultSet.getString("description"),
+                    resultSet.getString("cause"),
+                    resultSet.getObject("active_period_start", OffsetDateTime.class),
+                    resultSet.getObject("active_period_end", OffsetDateTime.class),
+                    resultSet.getObject("source_updated_at", OffsetDateTime.class),
+                    locationUnknown ? List.of() : strings(resultSet.getString("station_ids")),
+                    locationUnknown ? List.of() : strings(resultSet.getString("affected_segment_ids")),
+                    resultSet.getString("active_period_basis"),
+                    "", resultSet.getString("replacement_service"),
+                    resultSet.getObject("maximum_delay_minutes", Integer.class),
+                    resultSet.getObject("published_at", OffsetDateTime.class),
+                    "planned-closure".equals(impactKind),
+                    residualDelays,
+                    locationUnknown
+                );
+            }).stream().map(alert -> RegionalAlertProjection.at(alert, clock.instant()))
             .filter(java.util.Objects::nonNull).toList();
     }
 

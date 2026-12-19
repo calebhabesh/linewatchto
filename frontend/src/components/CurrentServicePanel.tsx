@@ -17,7 +17,7 @@ import {
   lineStatusDescription,
   relevantCurrentServiceImpactIds,
 } from "../app/current-service";
-import { lineServiceNoticeCounts } from "../app/line-advisories";
+import { lineServiceNoticeCounts, lineUnclearNoticeCounts } from "../app/line-advisories";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
@@ -219,6 +219,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
     summary,
     relevantImpactIds,
     lineServiceNoticeCounts(data.networkId, data.lineStatuses, notices),
+    lineUnclearNoticeCounts(data.networkId, data.lineStatuses, notices),
   );
   const selectUpcoming = (closureId: string) => onImpact({ kind: "planned-closure", id: closureId });
   const activeCount = summary.rows.length;
@@ -349,7 +350,6 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                     )}
                     <LineNoticePills
                       lineName={item.line.name}
-                      possibleImpacts={item.noticeCount}
                       serviceNotices={item.serviceNoticeCount}
                       onOpen={(view) => onCategory(view, item.line.id)}
                     />
@@ -425,7 +425,6 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                     )}
                     <LineNoticePills
                       lineName={line.name}
-                      possibleImpacts={presentation.noticeCount}
                       serviceNotices={presentation.serviceNoticeCount}
                       onOpen={(view) => onCategory(view, line.id)}
                     />

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { AlertTriangle, ChevronRight, CircleCheck, Construction, Info, Megaphone, X, Bus, TrainFront } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleCheck, Construction, Megaphone, X, Bus, TrainFront } from "lucide-react";
 import { PanelIconButton } from "./PanelIconButton";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { useDashboardData } from "../app/DataContext";
@@ -9,7 +9,6 @@ import { DelayIcon } from "./DelayIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import type { NetworkId } from "../app/regional-data";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
-import { lineAdvisoryCount } from "../app/line-advisories";
 import {
   clearServiceStatusLabel,
   networkStatusKicker,
@@ -24,11 +23,13 @@ type Props = {
   onClose: () => void;
   accessibilityOutageCount?: number;
   surfaceNoticeCount?: number;
+  /** Per GO/UP line, Service Notices that do not say how they affect trains: the line is then not clear. */
+  unclearNoticeCounts?: ReadonlyMap<string, number>;
   tripChangeCount?: number;
   networkId?: NetworkId;
 };
 
-export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onClose, accessibilityOutageCount = 0, surfaceNoticeCount = 0, tripChangeCount = 0, networkId = "ttc" }: Props) {
+export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onClose, accessibilityOutageCount = 0, surfaceNoticeCount = 0, unclearNoticeCounts, tripChangeCount = 0, networkId = "ttc" }: Props) {
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, lineStatuses } = useDashboardData();
   const regional = networkId === "regional";
   const reducedSpeedZoneCount = countReducedSpeedZones(reducedSpeedZones);
@@ -136,8 +137,10 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
             const lineRsz = reducedSpeedZones.filter((zone) => zone.lineId === line.id);
             const lineRszCount = countReducedSpeedZones(lineRsz);
             const lineClosures = plannedClosures.filter((closure) => closure.lineId === line.id);
-            const lineNotices = lineAdvisoryCount(line);
-            const clear = lineAlerts.length === 0 && lineDelays.length === 0 && lineRsz.length === 0 && lineClosures.length === 0 && lineNotices === 0;
+            // A notice that does not say how it affects trains sets no status, but the line is not an all-clear.
+            const lineUnclear = unclearNoticeCounts?.get(line.id) ?? 0;
+            const clear = lineAlerts.length === 0 && lineDelays.length === 0 && lineRsz.length === 0 && lineClosures.length === 0
+              && lineUnclear === 0;
 
             return (
               <article key={line.id} className="mobile-line-status-row">
@@ -184,10 +187,10 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
                         <span><span className="mobile-line-status-impact-count">{lineClosures.length}</span>{lineClosures.length === 1 ? "Planned Advisory" : "Planned Advisories"}</span>
                       </span>
                     ) : null}
-                    {lineNotices > 0 ? (
-                      <span className="mobile-line-status-impact-label mobile-line-status-btn-notices">
-                        <Info size={12} className="text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-                        <span><span className="mobile-line-status-impact-count">{lineNotices}</span>{lineNotices === 1 ? "Possible Impact" : "Possible Impacts"}</span>
+                    {lineUnclear > 0 ? (
+                      <span className="mobile-line-status-impact-label mobile-line-status-btn-unclear">
+                        <Megaphone size={12} className="shrink-0" aria-hidden="true" />
+                        <span><span className="mobile-line-status-impact-count">{lineUnclear}</span>{lineUnclear === 1 ? "Unclear Notice" : "Unclear Notices"}</span>
                       </span>
                     ) : null}
                   </span>

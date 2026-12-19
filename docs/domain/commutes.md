@@ -39,7 +39,7 @@ Tests: `CommutePathServiceTest`, `RegionalTimetableRoutingTest`, `CrossNetworkCo
 ## Cards
 
 - A card groups a direction's matches into one box per standing, in order: affecting this trip (red when service is blocked, else orange), may affect (amber), outside trip times (grey), then one red box per trip planned work first reaches (`commute-alert-groups.ts`). Every match sits in one place; overflow, outside-trip-time, and filter-ignored ones open from a counted line.
-- Counted lines under the boxes open a GO/UP line's Possible Impacts and schedule announcements (`RegionalCommuteLineNotices`): never a match, status, or push.
+- Counted lines open GO/UP schedule announcements (`RegionalCommuteLineNotices`): no match, status, or push. A match naming no place ("Exact location not given") may affect the trip (amber), never pushes.
 - A direction's tab shows how its next trip stands; planned work on a later trip is a dated chip. Without tabs (Compact row, search), the status names the direction. An alert is never called one-way against a direction that is unknown or has no route.
 - A card opens on the direction whose trip is under way, else the next to start, until the rider picks one.
 - My Commutes re-reads with each dashboard read, both networks at once. A failed read keeps the last list; a re-read never scrolls it.

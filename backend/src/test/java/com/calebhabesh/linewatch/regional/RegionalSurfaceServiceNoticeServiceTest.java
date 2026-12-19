@@ -408,6 +408,40 @@ class RegionalSurfaceServiceNoticeServiceTest {
     }
 
     @Test
+    void anIncidentClosureAnnouncedBeforeItStartsIsListedAsANoticeUntilItStarts() {
+        // The dashboard hides an incident closure until it starts (never a Planned Closure), so until then
+        // its notice is the riders' advance warning; once the closure shows, the notice is a copy of it.
+        Instant start = Instant.parse("2026-07-30T14:30:00Z");
+        JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
+        String payload = mapper.writeValueAsString(java.util.Map.of("id", "538001", "alert", java.util.Map.of(
+            "active_period", List.of(java.util.Map.of("start", start.getEpochSecond(),
+                "end", start.plusSeconds(7200).getEpochSecond())),
+            "effect", "NO_SERVICE",
+            "header_text", java.util.Map.of("translation", List.of(java.util.Map.of("language", "en",
+                "text", "Barrie line service disruption"))),
+            "description_text", java.util.Map.of("translation", List.of(java.util.Map.of("language", "en",
+                "text", "No train service between Union Station and Downsview Park GO due to a police investigation."))),
+            "informed_entity", List.of(java.util.Map.of("route_id", "BR")))));
+        OffsetDateTime before = OffsetDateTime.parse("2026-07-30T14:00:00Z");
+        var classification = new MetrolinxAlertNormalizer(Clock.fixed(before.toInstant(), ZoneOffset.UTC)).classify(
+            new MetrolinxFeed(before, List.of(new MetrolinxFetchedRecord(MetrolinxSourceSystem.GO_GTFS_ALERTS, "538001",
+                payload)), java.util.Map.of())).getFirst();
+        var record = new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
+            MetrolinxSourceSystem.GO_GTFS_ALERTS, "538001", payload, before, mapper.writeValueAsString(classification));
+
+        assertThat(service(Clock.fixed(before.toInstant(), ZoneOffset.UTC)).displayNotices(List.of(record), before))
+            .singleElement().satisfies(notice -> {
+                assertThat(notice.detail().title()).isEqualTo("Barrie line service disruption");
+                assertThat(notice.detail().routeIds()).containsExactly("BR");
+                assertThat(notice.detail().effectUnstated()).isFalse();
+                assertThat(notice.detail().startAt()).isEqualTo(OffsetDateTime.parse("2026-07-30T14:30:00Z"));
+            });
+        OffsetDateTime during = OffsetDateTime.parse("2026-07-30T14:45:00Z");
+        assertThat(service(Clock.fixed(during.toInstant(), ZoneOffset.UTC)).displayNotices(List.of(record), during))
+            .isEmpty();
+    }
+
+    @Test
     void aPlannedClosureIsNotRepeatedAsServiceNoticesUnderAnyOfItsNumbers() {
         // Metrolinx published the Dec. 5-6, 2026 closure under four numbers, and again as 533641 for
         // the GO buses that replace the trains. The panel listed a "Timetable adjustment — Dec. 5-6"
@@ -627,6 +661,44 @@ class RegionalSurfaceServiceNoticeServiceTest {
                 assertThat(notice.detail().updatedAt()).isEqualTo("2026-07-28T13:30:00Z");
                 assertThat(notice.absorbedIds()).containsExactly("regional-notice-534407", "regional-notice-534408");
             });
+    }
+
+    @Test
+    void effectUnstatedNoticesLeadServiceNoticesWithCleanText() {
+        OffsetDateTime seen = OffsetDateTime.parse("2026-12-07T15:00:00Z");
+        String unstatedPayload = """
+            {"Code":"M0000535812","PostedDateTime":"2026-12-07 09:51:35",
+             "SubjectEnglish":"Update 2 - Milton – Unplanned track work",
+             "BodyEnglish":"The unplanned track work between Cooksville GO and Dixie GO stations is ongoing. Our rail partners continue to work on getting the issue resolved. We will update you once we have more information.",
+             "Category":"Service Disruption","SubCategory":"Train Delay",
+             "Lines":[{"Code":"MI"}],"Stops":[]}
+            """;
+        var unstatedClassification = new MetrolinxAlertNormalizer(Clock.fixed(seen.toInstant(), ZoneOffset.UTC))
+            .classify(new MetrolinxFeed(seen, List.of(new MetrolinxFetchedRecord(
+                MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000535812", unstatedPayload)), java.util.Map.of()))
+            .getFirst();
+        assertThat(RegionalAlertExtractionPolicy.unconfirmed(unstatedClassification)).isTrue();
+        var unstatedRecord = new RegionalSurfaceServiceNoticeReadRepository.SourceRecord(
+            MetrolinxSourceSystem.GO_SERVICE_ALERTS, "M0000535812", unstatedPayload, seen,
+            JsonMapper.builder().findAndAddModules().build().writeValueAsString(unstatedClassification));
+        var newerInfoRecord = record(MetrolinxSourceSystem.GO_INFORMATION_ALERTS, "M0000535999", """
+            {"Code":"M0000535999","PostedDateTime":"2026-12-07 10:30:00",
+             "SubjectEnglish":"Washroom modernization project","BodyEnglish":"Temporary washrooms are open.",
+             "Category":"General Information","Lines":[{"Code":"MI"}],"Stops":[]}
+            """);
+        stubRecords(newerInfoRecord, unstatedRecord);
+
+        var notices = service(Clock.fixed(seen.toInstant(), ZoneOffset.UTC)).getSurfaceNotices(null, null, null).notices();
+
+        assertThat(notices).hasSize(2);
+        assertThat(notices.getFirst()).satisfies(notice -> {
+            assertThat(notice.effectUnstated()).isTrue();
+            assertThat(notice.title()).isEqualTo("Update 2 - Milton – Unplanned track work");
+            assertThat(notice.description()).startsWith("The unplanned track work between Cooksville GO and Dixie GO")
+                .doesNotContain("Effect on train service not confirmed");
+            assertThat(notice.routeIds()).containsExactly("MI");
+        });
+        assertThat(notices.get(1).effectUnstated()).isFalse();
     }
 
     private List<RegionalSurfaceServiceNoticeService.DisplayNotice> displayed(

@@ -18,11 +18,14 @@ export const ALERT_CATEGORIES: Record<ImpactKind, { label: string; singular: str
 
 export function serviceEffectLabel(incident: IncidentRiderDetails, planned = false): string {
   if (incident.serviceEffect === "limited-service") return planned ? "Planned Limited Service" : "Limited Service";
+  if (incident.serviceEffect === "residual-delays") return "Residual Delays";
   return planned ? ALERT_CATEGORIES["planned-closure"].singular : ALERT_CATEGORIES.delay.singular;
 }
 
 export function currentAdvisoryBucket(incident: IncidentRiderDetails): "delay" | "suspension" {
-  return incident.serviceEffect === "limited-service" || incident.serviceEffect === "delay" ? "delay" : "suspension";
+  return incident.serviceEffect === "limited-service" || incident.serviceEffect === "delay" || incident.serviceEffect === "residual-delays"
+    ? "delay"
+    : "suspension";
 }
 
 /** The rider-facing effect of a planned advisory, or null when the source does not establish one. */

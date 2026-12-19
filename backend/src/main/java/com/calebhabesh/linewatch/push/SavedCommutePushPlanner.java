@@ -185,6 +185,9 @@ public class SavedCommutePushPlanner {
         for (CommuteResponses.MatchedImpactResponse match : impact == null || impact.matchedImpacts() == null
             ? List.<CommuteResponses.MatchedImpactResponse>of()
             : impact.matchedImpacts()) {
+            if (match.locationUnknown() || "residual-delays".equals(match.serviceEffect())) {
+                continue;
+            }
             if ("current".equals(match.status())) {
                 String eventType = match.relatedPlannedClosureId() != null ? "planned-closure" : match.kind();
                 candidates.add(candidateFor(commute, legId, part, match, "saved-commute-current", eventType, "on-change", null));

@@ -2,16 +2,30 @@
 import type { AccountCommuteFirstAffectedTrip, AccountCommuteLeg, AccountCommuteLegId, AccountMatchedImpact } from "./commute-data.ts";
 import { formatFirstAffectedTrip, type FirstAffectedTripText } from "./commute-next-trip.ts";
 
-type ReachingImpact = Pick<AccountMatchedImpact, "status" | "tripReach" | "outsideTripTimes">;
+type ReachingImpact = Pick<AccountMatchedImpact, "status" | "tripReach" | "outsideTripTimes" | "locationUnknown">;
+
+/**
+ * In effect during the trip times on a line of the route, but naming no place on it (a GO/UP closure or
+ * delay reading "Exact location not given"): it may reach the trip, and is never known to.
+ */
+function placeUnknownDuringTrip(impact: ReachingImpact) {
+  return impact.status === "current" && impact.locationUnknown === true
+    && impact.tripReach !== "now" && impact.tripReach !== "later";
+}
 
 /** In effect now, but not known to reach this leg's trips: shown as on right now, apart from the trip. */
 export function impactIsLiveOutsideTrip(impact: ReachingImpact) {
-  return impact.status === "current" && Boolean(impact.tripReach) && impact.tripReach !== "trip";
+  return impact.status === "current"
+    && ((Boolean(impact.tripReach) && impact.tripReach !== "trip") || placeUnknownDuringTrip(impact));
 }
 
-/** On now, and may still be on for the next trip: it starts soon, or the alert has outlasted most. */
+/**
+ * On now, and may still be on for the next trip: it starts soon, or the alert has outlasted most. Or it
+ * names no place on the line, so it may reach the trip wherever on the line that is.
+ */
 export function impactMayAffectTrip(impact: ReachingImpact) {
-  return impact.status === "current" && (impact.tripReach === "soon" || impact.tripReach === "lasting");
+  return impact.status === "current"
+    && (impact.tripReach === "soon" || impact.tripReach === "lasting" || placeUnknownDuringTrip(impact));
 }
 
 /** Misses the leg's trips: work outside their times, or on now with none near (which is not known to be over by then). */
@@ -107,6 +121,7 @@ function liveNoun(impacts: readonly AccountMatchedImpact[]) {
   if (impacts.length !== 1) return `${impacts.length} Alerts`;
   const [impact] = impacts;
   if (impact.serviceEffect === "limited-service") return "Limited Service";
+  if (impact.serviceEffect === "residual-delays") return "Residual Delays";
   return impact.kind === "suspension" ? "Suspension" : impact.kind === "planned-closure" ? "Closure" : "Delay";
 }
 

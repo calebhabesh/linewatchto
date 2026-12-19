@@ -814,6 +814,7 @@ export function SurfaceNoticesPanel({
 
                           <div className="surface-notice-description mx-3.5 mb-3 divider-seam-bottom">
                             {!regional ? <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">{notice.title}</p> : null}
+                            {notice.effectUnstated ? <p className="mb-2 text-xs font-semibold text-amber-800 dark:text-amber-300">Metrolinx hasn&apos;t said how this affects trains</p> : null}
                             {surfaceNoticeEmphasis(notice) === "no-service" && notice.category !== "no-service" ? <p className="mb-2 text-xs font-bold text-red-700 dark:text-red-300">Includes no-service periods</p> : null}
                             {notice.description && notice.description !== notice.title ? <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{notice.description}</p> : null}
                             {notice.url ? <a href={notice.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover-infill dark:text-blue-400">
