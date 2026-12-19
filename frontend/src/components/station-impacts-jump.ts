@@ -1,6 +1,7 @@
+import { jumpToPanelSection } from "./disclosure-motion";
+
 const SECTION_HIGHLIGHT_CLASS = "station-impact-card-highlight-soft";
 const SECTION_HIGHLIGHT_MS = 1650;
-const SCROLL_SETTLE_FALLBACK_MS = 550;
 const activeHighlightCleanups = new WeakMap<HTMLElement, () => void>();
 
 /**
@@ -15,69 +16,36 @@ export function jumpToStationImpactsSection(origin: HTMLElement, reducedMotion?:
 
   activeHighlightCleanups.get(section)?.();
 
-  // A section still closing turns back open.
-  section.classList.remove("collapsing");
-  section.open = true;
-
   const cards = [...section.querySelectorAll<HTMLElement>(".station-impact-card")];
   for (const card of cards) {
     card.classList.remove(SECTION_HIGHLIGHT_CLASS);
   }
 
-  // Scroll only the panel body, leaving its header and section controls fixed.
-  const rawTop = scroller.scrollTop
-    + section.getBoundingClientRect().top
-    - scroller.getBoundingClientRect().top
-    - scroller.clientTop
-    - 8;
-  const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-  const targetTop = Math.max(0, Math.min(rawTop, maxScrollTop));
-  const willSmoothScroll = !reducedMotion && Math.abs(scroller.scrollTop - targetTop) >= 2;
-
-  scroller.scrollTo({
-    top: targetTop,
-    behavior: reducedMotion ? "instant" : "smooth",
-  });
-
-  let settleTimer: number | undefined;
   let clearHighlightTimer: number | undefined;
-  let started = false;
+  let cancelled = false;
 
-  const startHighlight = () => {
-    if (started) return;
-    started = true;
-    scroller.removeEventListener("scrollend", startHighlight);
-    if (settleTimer !== undefined) {
-      window.clearTimeout(settleTimer);
-      settleTimer = undefined;
-    }
-    for (const card of cards) {
-      card.classList.add(SECTION_HIGHLIGHT_CLASS);
-    }
-    clearHighlightTimer = window.setTimeout(() => {
-      activeHighlightCleanups.delete(section);
-      for (const card of cards) {
-        card.classList.remove(SECTION_HIGHLIGHT_CLASS);
-      }
-    }, SECTION_HIGHLIGHT_MS);
-  };
-
-  const cleanup = () => {
-    scroller.removeEventListener("scrollend", startHighlight);
-    if (settleTimer !== undefined) window.clearTimeout(settleTimer);
+  activeHighlightCleanups.set(section, () => {
+    cancelled = true;
     if (clearHighlightTimer !== undefined) window.clearTimeout(clearHighlightTimer);
     for (const card of cards) {
       card.classList.remove(SECTION_HIGHLIGHT_CLASS);
     }
     activeHighlightCleanups.delete(section);
-  };
+  });
 
-  activeHighlightCleanups.set(section, cleanup);
-
-  if (willSmoothScroll) {
-    scroller.addEventListener("scrollend", startHighlight, { once: true });
-    settleTimer = window.setTimeout(startHighlight, SCROLL_SETTLE_FALLBACK_MS);
-  } else {
-    startHighlight();
-  }
+  jumpToPanelSection(section, {
+    reducedMotion,
+    onArrive: () => {
+      if (cancelled) return;
+      for (const card of cards) {
+        card.classList.add(SECTION_HIGHLIGHT_CLASS);
+      }
+      clearHighlightTimer = window.setTimeout(() => {
+        activeHighlightCleanups.delete(section);
+        for (const card of cards) {
+          card.classList.remove(SECTION_HIGHLIGHT_CLASS);
+        }
+      }, SECTION_HIGHLIGHT_MS);
+    },
+  });
 }

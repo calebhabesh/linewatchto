@@ -85,7 +85,7 @@ describe("station detail panel layout", () => {
     assert.match(panelSource, /data-arrivals-disrupted/);
     assert.match(panelSource, /arrivalContext\.scheduleMayBeDisrupted/);
     assert.match(panelSource, /onJump=\{\(origin\) => jumpToStationImpactsSection\(origin, reducedMotion\)\}/);
-    assert.match(stationImpactsJumpSource, /scroller\.addEventListener\("scrollend", startHighlight, \{ once: true \}\)/);
+    assert.match(stationImpactsJumpSource, /jumpToPanelSection\(section, \{\s*reducedMotion,\s*onArrive:/);
     // The flash frame lies just inside the card's edge, so neither its list nor the card clips it.
     assert.match(globalCss, /\.station-impact-card-highlight-soft,\s*\.notification-target-highlight,\s*\.surface-notice-selection-glow\s*\{\s*outline:\s*2px solid transparent;\s*outline-offset:\s*-2px;/);
     assert.match(globalCss, /@keyframes station-impact-card-highlight-pulse\s*\{[^@]*outline-color:[^@]*\}\s*\}/);
@@ -231,8 +231,7 @@ describe("station detail panel layout", () => {
     assert.match(regionalPanelSource, /formatStationOutageLabel\("elevator", elevatorOutagesCount\)/);
     assert.match(regionalPanelSource, /formatStationOutageLabel\("escalator", escalatorOutagesCount\)/);
     assert.match(regionalPanelSource, /station-access-outage-badge/);
-    assert.match(regionalPanelSource, /handleJumpToAccessibility/);
-    assert.match(regionalPanelSource, /ref=\{accessibilityDetailsRef\}/);
+    assert.match(regionalPanelSource, /onClick=\{handleJumpToAccessibility\}/);
   });
 
   it("jumps from regional station warnings to the station impacts section", () => {
@@ -351,6 +350,8 @@ describe("station detail panel layout", () => {
       }
       // No section keeps its own timer-driven close, which cut the transition short.
       assert.doesNotMatch(source, /classList\.add\("collapsing"\)/, name);
+      // Nor does one open and scroll by itself: a destination measured once stops short of a section still opening.
+      assert.doesNotMatch(source, /scrollIntoView\(|\.open = true/, name);
     }
     const motionSource = readFileSync(new URL("../src/components/disclosure-motion.ts", import.meta.url), "utf8");
     assert.match(motionSource, /export function handleStationSectionClick[\s\S]*":scope > \.station-section-body", true/);
@@ -488,6 +489,13 @@ describe("station detail panel layout", () => {
     assert.match(stationConnectionsSource, /<GitMerge size=\{14\}/);
     assert.match(stationConnectionsSource, /station-connections-title flex items-center gap-2\.5/);
     assert.match(globalCss, /\.station-connections-title\s*\{[^}]*gap:\s*10px;/s);
+  });
+
+  it("colours each Jump To count like the count on the section it opens", () => {
+    for (const [section, tone] of [['"station-impacts"', "impact"], ['"trip-changes"', "affected"], ["notices", "notice"], ["accessibility", "access"]]) {
+      assert.ok(navButtonsSource.includes(`${section}: "${tone}"`), `${section} should count in the ${tone} tone`);
+    }
+    assert.match(navButtonsSource, /<InlineCount count=\{item\.count\} tone=\{SECTION_COUNT_TONE\[item\.id\]\} \/>/);
   });
 
   it("renders colored icons and header count badges for station impacts, notices, and trip changes", () => {

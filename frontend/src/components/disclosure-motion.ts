@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { followScrollTo, SCROLL_TAKEOVER_EVENTS } from "./follow-scroll";
 
 /** The app's own Reduce Motion setting (`.motion-paused`) or the system's. */
 export function prefersReducedMotion(element: Element): boolean {
@@ -8,8 +9,6 @@ export function prefersReducedMotion(element: Element): boolean {
 
 /** Room left below a section the panel scrolled to show, so its bottom edge does not touch the panel's. */
 const REVEAL_BOTTOM_GAP = 12;
-/** Input that hands scrolling back to the rider while a reveal follows an opening section. */
-const REVEAL_CANCEL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 function transitionsFinished(element: Element | null | undefined): Promise<void> {
   // A transition turned back is cancelled, not finished: either way it has stopped.
@@ -53,9 +52,9 @@ export function revealOpenedSection(section: HTMLElement, until?: Promise<unknow
   const stop = () => {
     stopped = true;
   };
-  for (const type of REVEAL_CANCEL_EVENTS) scroller.addEventListener(type, stop, { passive: true, once: true });
+  for (const type of SCROLL_TAKEOVER_EVENTS) scroller.addEventListener(type, stop, { passive: true, once: true });
   const cleanup = () => {
-    for (const type of REVEAL_CANCEL_EVENTS) scroller.removeEventListener(type, stop);
+    for (const type of SCROLL_TAKEOVER_EVENTS) scroller.removeEventListener(type, stop);
   };
   void until.then(() => {
     settled = true;
@@ -73,6 +72,47 @@ export function revealOpenedSection(section: HTMLElement, until?: Promise<unknow
     window.requestAnimationFrame(frame);
   };
   window.requestAnimationFrame(frame);
+}
+
+/** Room left above a section a jump scrolled to, where the panel is tall enough to bring it to the top. */
+const JUMP_TOP_GAP = 8;
+
+/**
+ * Scrolls a station or stop panel to one of its sections, opening it first if it is closed, and
+ * follows it while it opens and loads. `onArrive` runs once the scroll gets there.
+ */
+export function jumpToPanelSection(section: HTMLElement, { reducedMotion, onArrive }: {
+  reducedMotion?: boolean;
+  onArrive?: () => void;
+} = {}) {
+  const scroller = scrollParent(section);
+  if (!scroller) return;
+  const still = reducedMotion || prefersReducedMotion(section);
+  if (section instanceof HTMLDetailsElement) openSection(section, still);
+  followScrollTo(section, {
+    scroller,
+    still,
+    gap: JUMP_TOP_GAP,
+    isCancelled: () => section.classList.contains("collapsing"),
+    onArrive,
+  });
+}
+
+/** Opens a section from code with the motion its summary gives it, or turns one still closing back open. */
+function openSection(details: HTMLDetailsElement, still: boolean) {
+  const closing = details.classList.contains("collapsing");
+  if (details.open && !closing) return;
+  const body = details.querySelector<HTMLElement>(":scope > .station-section-body");
+  if (still) {
+    details.classList.remove("collapsing");
+    details.open = true;
+  } else if (closing) {
+    details.classList.remove("collapsing");
+    settleExpanding(details, body, false);
+  } else {
+    openFromClosedRows(details, body);
+    settleExpanding(details, body, false);
+  }
 }
 
 /**
@@ -115,13 +155,17 @@ function handleDisclosureClick(event: MouseEvent<HTMLDetailsElement>, bodySelect
     });
     return;
   }
+  openFromClosedRows(details, wrapper);
+  settleExpanding(details, wrapper, reveal);
+}
+
+function openFromClosedRows(details: HTMLDetailsElement, wrapper: HTMLElement | null) {
   details.classList.add("opening");
   details.open = true;
   // Lay out the closed state before letting it transition open.
   if (wrapper) void getComputedStyle(wrapper).gridTemplateRows;
   void details.offsetHeight;
   details.classList.remove("opening");
-  settleExpanding(details, wrapper, reveal);
 }
 
 function settleExpanding(details: HTMLDetailsElement, wrapper: HTMLElement | null, reveal: boolean) {
