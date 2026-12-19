@@ -11,11 +11,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "10:48 PM",
-        "date": "Dec 3, 2026",
+        "time": "3:26 PM",
+        "date": "Dec 19, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-04T03:48:56.061Z"
+      "capturedAt": "2026-12-19T20:26:37.148Z"
     },
     {
       "network": "ttc",
@@ -26,11 +26,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "10:50 PM",
-        "date": "Dec 3, 2026",
+        "time": "3:26 PM",
+        "date": "Dec 19, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-04T03:50:59.785Z"
+      "capturedAt": "2026-12-19T20:26:39.589Z"
     },
     {
       "network": "regional",
@@ -41,11 +41,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "10:47 p.m.",
-        "date": "Dec 3, 2026",
+        "time": "3:25 p.m.",
+        "date": "Dec 19, 2026",
         "lastPoll": "succeeded 1 min ago"
       },
-      "capturedAt": "2026-12-04T03:49:03.964Z"
+      "capturedAt": "2026-12-19T20:26:44.633Z"
     },
     {
       "network": "ttc",
@@ -56,11 +56,11 @@
       "sourceStatus": {
         "availability": "available",
         "live": true,
-        "time": "10:48 PM",
-        "date": "Dec 3, 2026",
+        "time": "3:26 PM",
+        "date": "Dec 19, 2026",
         "lastPoll": "succeeded just now"
       },
-      "capturedAt": "2026-12-04T03:49:07.964Z"
+      "capturedAt": "2026-12-19T20:26:48.401Z"
     }
   ]
 }

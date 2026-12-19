@@ -8,7 +8,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
 
 [![TTC desktop dashboard with live service status and the full subway/LRT network in view](docs/assets/ttc-desktop.png)](docs/assets/ttc-desktop.png)
 
-*Captured from [linewatchto.ca](https://linewatchto.ca) on December 3, 2026 at 10:48 p.m. EST, with fresh TTC service data. Screenshots are dated snapshots; open the dashboard for current conditions. Click any image to view it at full resolution.*
+*Captured from [linewatchto.ca](https://linewatchto.ca) on December 19, 2026 at 3:26 p.m. EST, with fresh TTC service data. Screenshots are dated snapshots; open the dashboard for current conditions. Click any image to view it at full resolution.*
 
 ## What riders can do
 
@@ -39,7 +39,7 @@ LineWatchTO is an unofficial transit dashboard for Toronto's TTC subway/LRT and 
 
 [![GO and UP regional dashboard with the full rail network and live network-specific status](docs/assets/regional-desktop.png)](docs/assets/regional-desktop.png)
 
-*Captured at 10:48 p.m. EST with fresh regional service data. TTC and regional source availability were checked independently.*
+*Captured at 3:26 p.m. EST with fresh regional service data. TTC and regional source availability were checked independently.*
 
 </details>
 
