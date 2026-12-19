@@ -155,8 +155,8 @@ class RegionalStationSpanTest {
             "You may have up to a 20 minute wait between UP trains until 7:00 PM due to an equipment issue.",
             List.of("union", "bloor", "mount-dennis", "weston", "pearson-airport"));
         assertThat(RegionalStationSpan.coversWholeLine(waits)).isTrue();
-        // A quoted time may mean one trip, so no direction is claimed.
-        assertThat(RegionalStationSpan.describe(waits).displayLocation()).isEqualTo("Union to Pearson Airport");
+        // The time is when the waits end, not when a train runs: every train is affected.
+        assertThat(RegionalStationSpan.describe(waits).displayLocation()).isEqualTo("Union ⇄ Pearson Airport");
         assertThat(RegionalStationSpan.describe(waits).displayDirection()).isNull();
 
         // Both terminals bound the whole line too; one stop short does not.
@@ -166,6 +166,34 @@ class RegionalStationSpanTest {
         assertThat(RegionalStationSpan.coversWholeLine(alert("regional-le", "planned-closure", "Service adjustments",
             "There will be no GO train service between Union Station and Whitby GO.",
             List.of("union", "whitby")))).isFalse();
+    }
+
+    /** Dec. 18: "longer waits ... until 9:25 PM" on the whole line showed a dash, as if it might be one train. */
+    @Test
+    void theTimeAWholeLineImpactEndsIsNotATrain() {
+        for (String text : List.of(
+            "You may have a longer than usual wait between UP Express trains until 9:25 PM due to an equipment issue.",
+            "You may have a longer than usual wait between UP Express trains until approximately 12:00 PM due to a person being struck by a train.",
+            "You may have up to a 20 minute wait between UP trains until 7:00 p.m. UP Express train service then returns to normal."
+        )) {
+            var waits = alert("regional-up", "delay", "UP Express - Longer wait time between trains", text, List.of());
+            assertThat(RegionalStationSpan.describe(waits).displayLocation()).as(text).isEqualTo("Union ⇄ Pearson Airport");
+        }
+        for (String text : List.of(
+            // Any other time may be a train's.
+            "You may have a longer wait between UP Express trains from 8:00 PM until 9:25 PM.",
+            // One train, or one direction.
+            "The UP Express train is holding until 9:25 PM due to an equipment issue.",
+            "The next UP Express train will not depart until 9:25 PM.",
+            "Eastbound UP Express trains are running with longer waits until 9:25 PM."
+        )) {
+            var unclear = alert("regional-up", "delay", "UP Express - Longer wait time between trains", text, List.of());
+            assertThat(RegionalStationSpan.describe(unclear).displayLocation()).as(text).isEqualTo("Union to Pearson Airport");
+        }
+        // Part of a line keeps the caution: a short stretch with a time is usually one held train.
+        var section = alert("regional-le", "delay", "Lakeshore East delays",
+            "Expect delays between Pickering GO and Whitby GO until 5:10 PM.", List.of("pickering", "ajax", "whitby"));
+        assertThat(RegionalStationSpan.describe(section).displayLocation()).isEqualTo("Pickering to Whitby");
     }
 
     @Test

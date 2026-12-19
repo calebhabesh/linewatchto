@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * a named trip ("Stratford GO 6:16 AM - Union Station 8:47 AM") affects that trip's direction.
  * A notice about the track or area ("signal issue between X and Y", closures, speed
  * reductions) affects every train through it, as does a notice of no service between two
- * stations. Anything else stays unspecified.
+ * stations, or of the whole line's trains until a stated time. Anything else stays unspecified.
  */
 final class RegionalStationSpan {
     static final String EXACT_LOCATION_NOT_GIVEN = "Exact location not given";
@@ -36,6 +36,16 @@ final class RegionalStationSpan {
     );
     private static final Pattern CLOCK_TIME = Pattern.compile(
         "(?<![\\p{N}])" + CLOCK, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    /** When an impact ends ("longer waits between UP Express trains until 9:25 PM"), not when a train runs. */
+    private static final Pattern END_TIME = Pattern.compile(
+        "\\b(?:until|till)\\s+(?:(?:approximately|about|around|at\\s+least)\\s+)?" + CLOCK,
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    /** One train the notice is about ("the next train", "this UP Express train"), not "struck by a train". */
+    private static final Pattern ONE_TRAIN = Pattern.compile(
+        "\\b(?:the|this|that|your|next)\\s+(?:[\\p{L}\\p{N}:.'’-]+\\s+){0,4}?train\\b(?!\\s+(?:service|line|traffic|crew)s?\\b)",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
     private static final Pattern EXPLICIT_DIRECTION = Pattern.compile(
         "\\b(?:north|south|east|west)bound\\b|\\b\\p{L}+-bound\\b",
@@ -147,9 +157,15 @@ final class RegionalStationSpan {
         return !all.isEmpty() && alert.affectedSegmentIds().containsAll(all);
     }
 
-    /** An unplanned notice quoting a clock time may concern a trip we could not resolve. */
+    /**
+     * An unplanned notice quoting a clock time may concern a trip we could not resolve. The time a
+     * whole-line impact ends does not, unless the notice is about one train.
+     */
     private static boolean mayDescribeOneTrip(RegionalNormalizedAlert alert, String text) {
-        return !"planned-closure".equals(alert.impactKind()) && CLOCK_TIME.matcher(text).find();
+        if ("planned-closure".equals(alert.impactKind())) return false;
+        String times = coversWholeLine(alert) && !ONE_TRAIN.matcher(text).find()
+            ? END_TIME.matcher(text).replaceAll(" ") : text;
+        return CLOCK_TIME.matcher(times).find();
     }
 
     private static boolean namesOneDirection(String text) {

@@ -27,7 +27,7 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 - "No train service on <route name>" closes the whole route.
 - No service at a line's end closes the section from it to the first station served.
 - One-train delays (one trip number, or a timed trip in the title) never become station lists or whole-line impacts. Listed stops and delay/hold place bound one span (else place to destination) in trip direction; terminals alone never bound it; unplaced, it is a Delay ("Exact location not given", no overlay/push).
-- `wholeLine` marks notices naming no stations or every stop, not one train's unless it states a service gap. A whole-line notice is one way only when it says that direction is disrupted, names no trip, and mentions no other.
+- `wholeLine` marks notices naming no stations or every stop, not one train's unless it states a service gap. A whole-line notice is one way only when it says that direction is disrupted, names no trip, and mentions no other. The time it ends ("until 9:25 PM") is no trip's.
 
 ## Planned work and windows
 
