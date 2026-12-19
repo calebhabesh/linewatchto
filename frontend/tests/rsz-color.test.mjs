@@ -32,9 +32,11 @@ describe("Reduced Speed Zone amber color", () => {
     assert.doesNotMatch(rszPanelSource, /border-l-amber-500/);
     assert.doesNotMatch(rszPanelSource, /!bg-amber-50/);
 
-    // Count badges use canonical amber tokens
-    assert.match(globalCss, /(?:^|\n)\.count-pill\[data-tone="impact"\]\s*\{[^}]*color:\s*var\(--impact-rsz-ink\)/);
-    assert.match(globalCss, /\.dark \.count-pill\[data-tone="impact"\]\s*\{[^}]*color:\s*var\(--impact-rsz\)/);
+    // A station's impact count covers every kind of impact, so it is red, not the slow zones' amber
+    assert.match(globalCss, /(?:^|\n)\.count-pill\[data-tone="impact"\]\s*\{[^}]*var\(--status-closure\)[^}]*color:\s*var\(--badge-pill-text-alerts\)/);
+    assert.match(globalCss, /\.dark \.count-pill\[data-tone="impact"\]\s*\{[^}]*var\(--status-closure\)/);
+
+    // Slow zone count badges use canonical amber tokens
     assert.match(globalCss, /\.mobile-status-actions button\.mobile-status-btn-rsz \.mobile-status-btn-circle\[data-count="positive"\]\s*\{[\s\S]*?color:\s*var\(--impact-rsz-ink\)/);
     assert.match(globalCss, /\.dark \.mobile-status-actions button\.mobile-status-btn-rsz \.mobile-status-btn-circle\[data-count="positive"\]\s*\{[\s\S]*?color:\s*var\(--impact-rsz\)/);
   });
