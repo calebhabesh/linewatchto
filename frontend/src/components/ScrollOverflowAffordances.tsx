@@ -2,8 +2,11 @@
 
 import { useEffect } from "react";
 
+/** Rows that scroll sideways. */
+const SCROLL_ROW_SELECTOR = ".mobile-app-chip-scroll, .closure-stations__strip";
+
 const SCROLL_LIST_SELECTOR = [
-  ".mobile-app-chip-scroll",
+  SCROLL_ROW_SELECTOR,
   ".line-impact-panel-stack",
   ".alert-stack",
   ".closure-stack",
@@ -48,7 +51,8 @@ const SCROLL_LIST_SELECTOR = [
 const MORE_BELOW_ATTRIBUTE = "data-scroll-more-below";
 
 function updateOverflowAffordance(element: HTMLElement) {
-  if (element.matches(".mobile-app-chip-scroll")) {
+  if (element.matches(SCROLL_ROW_SELECTOR)) {
+    element.toggleAttribute("data-scroll-more-left", element.scrollLeft > 2);
     element.toggleAttribute("data-scroll-more-right", element.clientWidth > 0
       && element.scrollLeft + element.clientWidth < element.scrollWidth - 2);
     return;
@@ -93,6 +97,7 @@ export function ScrollOverflowAffordances() {
       if (!trackedElements.delete(element)) return;
       resizeObserver?.unobserve(element);
       element.removeAttribute(MORE_BELOW_ATTRIBUTE);
+      element.removeAttribute("data-scroll-more-left");
       element.removeAttribute("data-scroll-more-right");
     };
 
@@ -191,6 +196,7 @@ export function ScrollOverflowAffordances() {
       if (pendingListFrame !== null) window.cancelAnimationFrame(pendingListFrame);
       trackedElements.forEach((element) => {
         element.removeAttribute(MORE_BELOW_ATTRIBUTE);
+        element.removeAttribute("data-scroll-more-left");
         element.removeAttribute("data-scroll-more-right");
       });
     };
