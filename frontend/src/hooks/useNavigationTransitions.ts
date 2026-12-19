@@ -128,6 +128,11 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   const stationReturnPositionRef = useRef<StationPanelPosition | null>(null);
   const [stationPanelRestore, setStationPanelRestore] = useState<StationPanelPosition | null>(null);
   const clearStationPanelRestore = useCallback(() => setStationPanelRestore(null), []);
+  // The station Back returned to from one of its impacts' details: the map
+  // goes on breathing its ring rather than flashing it as a new selection.
+  // Any station chosen afresh (or none) clears it.
+  const [returnedStationId, setReturnedStationId] = useState<string | null>(null);
+  if (returnedStationId && returnedStationId !== selectedStationId) setReturnedStationId(null);
   const selectionRef = useRef<ImpactSelection>(selection);
   const selectionBackBehaviorRef = useRef<"clear" | "restore-view">(selectionBackBehavior);
   const commutePathPreviewRef = useRef<AccountCommutePathPreview | null>(commutePathPreview);
@@ -419,6 +424,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       if (stationOriginId) {
         selectedStationIdRef.current = stationOriginId;
         setSelectedStationId(stationOriginId);
+        setReturnedStationId(stationOriginId);
         selectionRef.current = null;
         setSelection(null);
         setSelectionBackBehavior("clear");
@@ -504,6 +510,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     }
 
     selectedStationIdRef.current = id;
+    setReturnedStationId(null);
     stationDrilldownOriginRef.current = null;
     setStationDrilldownOriginState(stationDrilldownOriginRef.current);
     if (id) {
@@ -940,6 +947,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
           setAccessibilityOutageTarget(null);
           selectedStationIdRef.current = originStationId;
           setSelectedStationId(originStationId);
+          setReturnedStationId(originStationId);
           return;
         }
         if (selectionRef.current && selectionBackBehaviorRef.current === "clear" && !commutePathPreviewRef.current) {
@@ -1038,6 +1046,8 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     stationDrilldownOrigin,
     stationPanelRestore,
     clearStationPanelRestore,
+    /** Back has just returned to this station, still selected (see returnedStationId). */
+    stationSelectionResumed: Boolean(selectedStationId) && selectedStationId === returnedStationId,
     selectionRef,
     selectionBackBehaviorRef,
     commutePathPreviewRef,

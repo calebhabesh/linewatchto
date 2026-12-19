@@ -19,6 +19,7 @@ import {
   canHandleSurfaceDesktopEscape,
   classifySurfaceBrowserBack,
   deriveSurfaceNavigation,
+  isSurfaceReturn,
   reconcileSurfaceNavigation,
   transitionApplySurfaceNetworkChange,
   transitionAttachNoticeStretches,
@@ -111,6 +112,15 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     () => deriveSurfaceNavigation(state, { activeView, selectedNetwork }),
     [activeView, selectedNetwork, state],
   );
+
+  // Whether the stop or route open now was stepped Back to (isSurfaceReturn),
+  // kept until another stop or route opens.
+  const [returnTrack, setReturnTrack] = useState({ state, resumed: false });
+  if (returnTrack.state !== state) {
+    const previous = returnTrack.state;
+    const sameTarget = previous.stop === state.stop && previous.route === state.route;
+    setReturnTrack({ state, resumed: isSurfaceReturn(previous, state) || (returnTrack.resumed && sameTarget) });
+  }
 
   // Recent Stops (plan 14, U6): every stop opened, from the map, search, a route or a station bay.
   useEffect(() => {
@@ -511,6 +521,8 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     selectedStopCode: derived.selectedStopCode,
     visibleRoute: derived.visibleRoute,
     shownMapSelection: derived.shownMapSelection,
+    /** The shown stop or route was stepped Back to: the Map View breathes it without the fast flash. */
+    surfaceSelectionResumed: returnTrack.resumed,
     routeShownOnMap: derived.routeShownOnMap,
     routePlace: state.routePlace,
     noticeRestore: state.noticeRestore,

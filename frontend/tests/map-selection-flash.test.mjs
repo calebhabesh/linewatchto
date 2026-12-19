@@ -99,10 +99,28 @@ describe("map selection flash", () => {
     // The shell's key switches at once; the flash only once the camera lands.
     // Keyed by the shell, the previous alert's flash finished the new key's
     // intro and the new alert went straight to breathing.
-    assert.match(maps.ttc, /const settled = useSettledMapSelection\(\s*selection,\s*linkedSelectionIntroKey,\s*commutePreviewActive \? isCameraVisiblyMoving : isCameraInteracting,\s*\);/);
+    assert.match(maps.ttc, /const settled = useSettledMapSelection\(\s*selection,\s*linkedSelectionIntroKey,\s*commutePreviewActive \? isCameraVisiblyMoving : isCameraInteracting,\s*currentStation,\s*\);/);
     assert.match(maps.ttc, /useMapSelectionIntro\(settledSelection \? mapSelectionIntroKey\(\{\s*selection: settledSelection,\s*linkedSelectionIntroKey: settled\.introKey,[\s\S]*?LINE_ALERT_INTRO_SCOPE, reportLineIntroStart, inheritsSelection\);/);
     assert.match(maps.ttc, /<MapLineAlertSelection[\s\S]*?introComplete=\{lineSelectionIntroComplete\}/);
     assert.match(source("../src/components/map-overlays/settled-selection.ts"), /a\.introKey === b\.introKey/);
+  });
+
+  it("swaps a station's ring and its alert's emphasis once, on landing, and breathes a station stepped Back to", () => {
+    // View Details on a station's impact, then Back: the ring showed during the
+    // flight beside the alert's flash, which then dropped out mid-pulse, and the
+    // ring replayed its fast flash as if newly selected.
+    const settledSource = source("../src/components/map-overlays/settled-selection.ts");
+    assert.match(settledSource, /if \(!pending && !sameStation\(settled\.station, station\)\) \{\s*setSettled\(current\);/);
+    assert.match(maps.ttc, /const drawnStation = settled\.station;/);
+    assert.match(maps.ttc, /<MapStationSelection\s*key=\{drawnStation\?\.id \?\? "none"\}\s*station=\{selectedStationArtwork\}\s*introComplete=\{stationRingIntroComplete\}/);
+    assert.match(maps.ttc, /useMapSelectionIntro\(\s*drawnStation \? `station:\$\{drawnStation\.id\}:\$\{drawnStation\.generation\}` : null,\s*rootRef, undefined, STATION_RING_INTRO_SCOPE, undefined, inheritsSelection, resumesStation,\s*\);/);
+    // A resumed key is complete in the render that draws it: no frame of the intro.
+    assert.match(introSource, /if \(resumed && key && completedKey !== key\) setCompletedKey\(key\);/);
+    // Closing forgets it, so tapping the same station again flashes.
+    assert.match(introSource, /if \(!key && completedKey !== null\) setCompletedKey\(null\);/);
+    assert.match(shellSource, /resumesStation=\{stationSelectionResumed\}/);
+    // The Map View's surface stop or route stepped Back to goes on breathing too.
+    assert.match(source("../src/components/GeographicNetworkMap.tsx"), /introduced: inheritsSelectionRef\.current \|\| resumesSurfaceSelectionRef\.current,/);
   });
 
   it("starts the Map View's flash from nothing: its selection layers have no paint transition", () => {
