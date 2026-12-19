@@ -101,6 +101,15 @@ describe("public privacy policy and terms", () => {
     assert.match(copy, /does not keep Google access or refresh tokens/);
   });
 
+  it("names OpenFreeMap among the service providers, since the Map View is built ahead on returning desktops", () => {
+    const section = dataPracticeSections.find((entry) => entry.title === "Service Providers");
+    assert.ok(section, "service providers have their own privacy section");
+    const bullet = section.bullets?.find((entry) => entry.startsWith("OpenFreeMap"));
+    assert.ok(bullet, "OpenFreeMap is listed");
+    assert.match(bullet, /IP address/);
+    assert.match(bullet, /in the background after the page loads on a desktop that has opened the Map View before/);
+  });
+
   it("tells riders how to delete their account and whom to contact", () => {
     const copy = JSON.stringify(dataPracticeSections);
     assert.match(copy, /delete your account/);
