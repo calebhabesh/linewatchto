@@ -28,6 +28,7 @@ import {
 } from "../app/surface-arrivals";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { CountPill } from "./CountPill";
+import { handleStationSectionClick } from "./disclosure-motion";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
 import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
 import { ArrivalSourceBadge } from "./ArrivalSourceBadge";
@@ -142,7 +143,7 @@ export function SurfaceRouteCard({
 
   return (
     <article
-      className={`flex flex-col gap-2 rounded-lg px-1 py-1.5 transition-colors duration-200 ${
+      className={`flex flex-col gap-2 rounded-lg p-2 transition-colors duration-200 ${
         isPinned
           ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
           : isHoveredPin
@@ -195,7 +196,6 @@ export function SurfaceRouteCard({
           <ArrivalSourceBadge label={groupSourceLabel} />
           {onTogglePin && onHoverPinChange ? (
             <ArrivalLinePinButton
-              compact
               pinned={isPinned}
               hovered={isHoveredPin}
               onHoverChange={onHoverPinChange}
@@ -351,6 +351,18 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
     [baySections, networkId],
   );
   const hasBaySigns = sectionBays.some(Boolean);
+  // Starred routes stay in the summary, open or closed, so the body lists only the others. A signed
+  // bay whose routes are all starred keeps its sign, which holds the link to its stop.
+  const bodySections = useMemo(
+    () => baySections
+      .map((section, index) => ({
+        bayKey: section.bayKey,
+        bay: sectionBays[index],
+        groups: section.groups.filter((group) => !isSurfaceGroupPinned(group, pinnedLineIds)),
+      }))
+      .filter((section) => section.groups.length > 0 || section.bay),
+    [baySections, pinnedLineIds, sectionBays],
+  );
   const [bayIndexData, setBayIndexData] = useState<StationBayIndex | null>(cachedStationBays);
   useEffect(() => {
     if (!hasBaySigns || bayIndexData) return;
@@ -372,7 +384,8 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
 
   return (
     <details
-      className={`surface-connections-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5${className ? ` ${className}` : ""}`}
+      onClick={handleStationSectionClick}
+      className={`station-section surface-connections-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5${className ? ` ${className}` : ""}`}
       data-station-section="surface-connections"
     >
       <summary className="surface-connections-summary block cursor-pointer list-none">
@@ -387,7 +400,7 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
           </div>
           <ChevronDown
             size={18}
-            className="surface-connections-chevron shrink-0 text-slate-500 dark:text-slate-300"
+            className="surface-connections-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
             aria-hidden="true"
           />
         </div>
@@ -399,8 +412,12 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
 
         {!loading && pinnedGroups.length > 0 && (
           <div
-            className="surface-connections-collapsed-pinned mt-2.5 flex flex-col gap-2"
-            onClick={(event) => event.stopPropagation()}
+            className="surface-connections-starred mt-2.5 flex flex-col gap-2"
+            onClick={(event) => {
+              // The cards sit in the summary, whose native toggle would open or close without motion.
+              event.preventDefault();
+              event.stopPropagation();
+            }}
           >
             {pinnedGroups.map((group, index) => {
               const showDivider =
@@ -427,76 +444,79 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
         )}
       </summary>
 
-      <div className="surface-connections-content pt-3">
-        {loading ? (
-          <div className="flex min-h-16 items-center justify-center rounded-md border border-black/10 bg-white/60 dark:border-white/10 dark:bg-black/10">
-            <LoaderCircle size={19} className="animate-spin text-slate-500" aria-label="Loading surface connections" />
-          </div>
-        ) : baySections.length > 0 ? (
-          <div className="flex flex-col gap-3" aria-label="Upcoming surface connection arrivals">
-            {baySections.map((baySection, bayIndex) => {
-              const showDivider = bayIndex > 0;
-              return (
-                <Fragment key={baySection.bayKey}>
-                  {showDivider && (
-                    <div
-                      aria-hidden="true"
-                      className="station-arrival-line-divider"
-                      data-arrival-line-divider
-                    />
-                  )}
-                  <div className="flex flex-col gap-2" data-surface-bay={baySection.bayKey}>
-                    {sectionBays[bayIndex] ? (
-                      <SurfaceBayHeader
-                        bay={sectionBays[bayIndex]!}
-                        stopCode={stationBayStopCode(bayIndexData, stationId, sectionBays[bayIndex]!)}
-                        onOpenStop={onOpenSurfaceStop}
+      <div className="station-section-body">
+        <div className="station-section-content surface-connections-content">
+          {loading ? (
+            <div className="flex min-h-16 items-center justify-center rounded-md border border-black/10 bg-white/60 dark:border-white/10 dark:bg-black/10">
+              <LoaderCircle size={19} className="animate-spin text-slate-500" aria-label="Loading surface connections" />
+            </div>
+          ) : baySections.length > 0 ? (
+            <div className="flex flex-col gap-3" aria-label="Upcoming surface connection arrivals">
+              {bodySections.map((baySection, bayIndex) => {
+                const showDivider = bayIndex > 0 || pinnedGroups.length > 0;
+                return (
+                  <Fragment key={baySection.bayKey}>
+                    {showDivider && (
+                      <div
+                        aria-hidden="true"
+                        className="station-arrival-line-divider"
+                        data-arrival-line-divider
                       />
-                    ) : null}
-                    {baySection.groups.map((group, groupIndex) => {
-                      // Each route and direction is starred on its own (older stars cover a whole route).
-                      const isPinned = isSurfaceGroupPinned(group, pinnedLineIds);
-                      const isHoveredPin = hoveredPinRoute === group.key;
-                      const showRouteDivider = groupIndex > 0;
+                    )}
+                    <div className="flex flex-col gap-2" data-surface-bay={baySection.bayKey}>
+                      {baySection.bay ? (
+                        <SurfaceBayHeader
+                          bay={baySection.bay}
+                          stopCode={stationBayStopCode(bayIndexData, stationId, baySection.bay)}
+                          onOpenStop={onOpenSurfaceStop}
+                        />
+                      ) : null}
+                      {baySection.groups.length === 0 ? (
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Starred routes shown above</p>
+                      ) : null}
+                      {baySection.groups.map((group, groupIndex) => {
+                        const isHoveredPin = hoveredPinRoute === group.key;
+                        const showRouteDivider = groupIndex > 0;
 
-                      return (
-                        <Fragment key={group.key}>
-                          {showRouteDivider && (
-                            <div
-                              aria-hidden="true"
-                              className="station-arrival-line-divider my-0.5 opacity-60"
-                              data-arrival-line-divider
+                        return (
+                          <Fragment key={group.key}>
+                            {showRouteDivider && (
+                              <div
+                                aria-hidden="true"
+                                className="station-arrival-line-divider my-0.5 opacity-60"
+                                data-arrival-line-divider
+                              />
+                            )}
+                            <SurfaceRouteCard
+                              group={group}
+                              networkId={networkId}
+                              isPinned={false}
+                              isHoveredPin={isHoveredPin}
+                              onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
+                              onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
+                              stationName={snapshot.stationName || "Station"}
+                              tick={tick}
+                              bayShownAbove={Boolean(baySection.bay)}
                             />
-                          )}
-                          <SurfaceRouteCard
-                            group={group}
-                            networkId={networkId}
-                            isPinned={isPinned}
-                            isHoveredPin={isHoveredPin}
-                            onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
-                            onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
-                            stationName={snapshot.stationName || "Station"}
-                            tick={tick}
-                            bayShownAbove={Boolean(sectionBays[bayIndex])}
-                          />
-                        </Fragment>
-                      );
-                    })}
-                  </div>
-                </Fragment>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="my-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
-            {snapshot.message}
-          </p>
-        )}
-        {!loading && (snapshot.availability === "available" || baySections.length > 0) ? (
-          <p className="mt-2 text-[10px] font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
-            Surface routes stay off the schematic map. Bay and platform labels are source-published and are never inferred by proximity.
-          </p>
-        ) : null}
+                          </Fragment>
+                        );
+                      })}
+                    </div>
+                  </Fragment>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="my-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {snapshot.message}
+            </p>
+          )}
+          {!loading && (snapshot.availability === "available" || baySections.length > 0) ? (
+            <p className="mt-2 text-[10px] font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
+              Surface routes stay off the schematic map. Bay and platform labels are source-published and are never inferred by proximity.
+            </p>
+          ) : null}
+        </div>
       </div>
     </details>
   );

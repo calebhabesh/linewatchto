@@ -750,17 +750,52 @@
 .dark .station-route-identity { border-color: rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.14); }
 
 /* ==========================================================================
-   Station Impacts Details Accordion
+   Station Section Accordions
    ========================================================================== */
 
-.station-impacts-summary::-webkit-details-marker {
+/* Every section that opens in a station or stop panel (impacts, trip changes, surface connections,
+   notices, accessibility) opens and closes alike: handleStationSectionClick (disclosure-motion.ts)
+   sets `opening`, `expanding` and `collapsing`, and one curve drives the height, the gap under the
+   summary, the fade and the chevron. The body clips only while it moves, so an open section's card
+   shadows and highlight outlines are not cut off. */
+.station-section > summary::-webkit-details-marker {
   display: none;
 }
 
-.station-impacts-chevron {
-  transition: transform 150ms ease;
+.station-section-chevron {
+  transition: transform var(--disclosure-motion);
 }
 
-.station-impacts-details[open] .station-impacts-chevron {
+.station-section[open]:not(.collapsing) > summary .station-section-chevron {
   transform: rotate(180deg);
+}
+
+/* The gap is the body's margin, not the content's padding: padding would stay open in a closed row. */
+.station-section-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  overflow: hidden;
+  transition: grid-template-rows var(--disclosure-motion), margin-top var(--disclosure-motion);
+}
+
+.station-section[open]:not(.collapsing, .opening) > .station-section-body {
+  grid-template-rows: 1fr;
+  margin-top: 12px;
+}
+
+.station-section[open]:not(.collapsing, .opening, .expanding) > .station-section-body {
+  overflow: visible;
+}
+
+.station-section-content {
+  min-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--disclosure-motion), transform var(--disclosure-motion);
+}
+
+.station-section[open]:not(.collapsing, .opening) > .station-section-body > .station-section-content {
+  opacity: 1;
+  transform: translateY(0);
 }

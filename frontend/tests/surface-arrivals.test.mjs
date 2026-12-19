@@ -347,12 +347,17 @@ describe("surface station arrivals", () => {
     assert.match(board, /<SavedStationBoardTile /);
     assert.match(board, /aria-expanded=\{open\}/);
     assert.match(board, /inert=\{!open\}/);
-    // Stars are the station panel's pins, so starred rows show while the section is collapsed.
-    // Each route and direction has its own star (see saved-station-board.test.mjs).
+    // Stars are the station panel's pins, so starred rows always show; opening grows only the
+    // other routes in below them. Each route and direction has its own star (see saved-station-board.test.mjs).
     assert.match(board, /<SavedStationBoardStar[\s\S]*?onToggle=\{\(\) => onTogglePin\(row\.pinToggleId\)\}/);
-    assert.match(board, /!open && starredRows\.length > 0/);
-    assert.match(section, /surface-connections-collapsed-pinned/);
-    assert.match(css, /\.surface-connections-details\[open\] \.surface-connections-collapsed-pinned\s*\{[^}]*display:\s*none;/s);
+    assert.match(board, /\{starredRows\.length > 0 \? <SurfaceRows rows=\{starredRows\}/);
+    assert.match(board, /rows\.filter\(\(row\) => !row\.pinned\)/);
+    assert.match(board, /<SurfaceRows rows=\{otherRows\}/);
+    // The station panel does the same: its starred cards are never hidden, and the body leaves them out.
+    assert.match(section, /!loading && pinnedGroups\.length > 0/);
+    assert.match(section, /section\.groups\.filter\(\(group\) => !isSurfaceGroupPinned\(group, pinnedLineIds\)\)/);
+    assert.match(section, /bodySections\.map\(/);
+    assert.doesNotMatch(css, /\.surface-connections-starred/);
   });
 });
 

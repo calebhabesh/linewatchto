@@ -15,9 +15,9 @@ export function jumpToStationImpactsSection(origin: HTMLElement, reducedMotion?:
 
   activeHighlightCleanups.get(section)?.();
 
-  if (!section.open) {
-    section.open = true;
-  }
+  // A section still closing turns back open.
+  section.classList.remove("collapsing");
+  section.open = true;
 
   const cards = [...section.querySelectorAll<HTMLElement>(".station-impact-card")];
   for (const card of cards) {

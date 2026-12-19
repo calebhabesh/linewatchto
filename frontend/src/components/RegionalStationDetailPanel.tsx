@@ -75,6 +75,7 @@ import { RegionalTripChangesList } from "./RegionalTripChangesList";
 import { regionalStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
+import { handleStationSectionClick } from "./disclosure-motion";
 import { IconCountChip } from "./IconCountChip";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
@@ -258,7 +259,6 @@ export function RegionalStationDetailPanel({
     stationId: string;
     response: RegionalTripChangeResponse;
   }>(() => ({ stationId: "", response: emptyRegionalTripChangeResponse }));
-  const noticesDetailsRef = useRef<HTMLDetailsElement>(null);
   const arrivalsLoading = arrivalState?.data.stationId !== station.id;
   const tripChangesLoading = tripChangesState.stationId !== station.id;
   const tripChanges = tripChangesLoading || dashboard.snapshot ? emptyRegionalTripChangeResponse : tripChangesState.response;
@@ -457,7 +457,8 @@ export function RegionalStationDetailPanel({
   const handleJumpToAccessibility = () => {
     if (accessibilityDetailsRef.current) {
       const detailsElement = accessibilityDetailsRef.current;
-      const isAlreadyOpen = detailsElement.open;
+      const isAlreadyOpen = detailsElement.open && !detailsElement.classList.contains("collapsing");
+      detailsElement.classList.remove("collapsing");
       detailsElement.open = true;
 
       const summary = detailsElement.querySelector("summary");
@@ -488,7 +489,9 @@ export function RegionalStationDetailPanel({
     const target = document.querySelector(`[data-station-section="${sectionId}"]`);
     if (!target) return;
 
-    if (target instanceof HTMLDetailsElement && !target.open) {
+    if (target instanceof HTMLDetailsElement) {
+      // A section still closing turns back open.
+      target.classList.remove("collapsing");
       target.open = true;
     }
     const parentDetails = target.closest("details");
@@ -572,20 +575,6 @@ export function RegionalStationDetailPanel({
     ),
     count: accessibilityOutages.length > 0 ? accessibilityOutages.length : undefined,
   });
-
-  const handleNoticesSummaryClick = (e: React.MouseEvent<HTMLElement>) => {
-    const detailsElement = noticesDetailsRef.current;
-    if (!detailsElement) return;
-
-    if (detailsElement.open) {
-      e.preventDefault();
-      detailsElement.classList.add("collapsing");
-      setTimeout(() => {
-        detailsElement.open = false;
-        detailsElement.classList.remove("collapsing");
-      }, 150);
-    }
-  };
 
   return (
     <aside
@@ -922,7 +911,7 @@ export function RegionalStationDetailPanel({
                             <div
                               data-arrival-line-section={section.lineId}
                               data-pinned-line={isPinned ? "true" : "false"}
-                              className={`flex flex-col gap-2 rounded-lg px-1 py-1.5 transition-colors duration-200 ${
+                              className={`flex flex-col gap-2 rounded-lg pb-3 pl-1.5 pr-2.5 pt-1.5 transition-colors duration-200 ${
                                 isPinned
                                   ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
                                   : "bg-transparent"
@@ -982,7 +971,7 @@ export function RegionalStationDetailPanel({
                                       key={group.key}
                                       data-regional-arrival-direction={group.directionLabel}
                                       data-pinned-line={isPinned ? "true" : "false"}
-                                      className="relative flex flex-col gap-2 pl-[32px] pt-1 pb-1"
+                                      className={`relative flex flex-col gap-2 pl-[32px] pt-1 ${isLast ? "pb-0" : "pb-1"}`}
                                     >
                                       {/* Track spine running continuously behind the platform stop node */}
                                       <div
@@ -1246,7 +1235,8 @@ export function RegionalStationDetailPanel({
               <SurfaceConnectionsSection networkId="regional" stationId={station.id} />
 
               <details
-                className="station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                onClick={handleStationSectionClick}
+                className="station-section station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="station-impacts"
                 aria-label="Station service impacts"
                 open={impacts.length > 0}
@@ -1261,62 +1251,65 @@ export function RegionalStationDetailPanel({
                   <ChevronDown
                     size={18}
                     aria-hidden="true"
-                    className="station-impacts-chevron shrink-0 text-slate-500 dark:text-slate-300 transition-transform duration-200"
+                    className="station-impacts-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
                   />
                 </summary>
-                <div className="pt-3 flex flex-col gap-2">
-                  {impacts.length > 0 ? (
-                    impacts.map((impact) => (
-                      <div
-                        key={`${impact.kind}:${impact.id}`}
-                        id={`station-impact-${impact.kind}-${impact.id}`}
-                        data-station-impact-tone={impact.tone}
-                        className={stationImpactCardClassName(impact.tone)}
-                      >
-                        <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
-                          <RegionalStationImpactIcon impact={impact} />
-                          <span className="flex items-center leading-none">{impact.classification}</span>
-                          <StationImpactTags
-                            lineId={impact.lineId}
-                            replacement={impact.replacement}
-                          />
+                <div className="station-section-body">
+                  <div className="station-section-content flex flex-col gap-2">
+                    {impacts.length > 0 ? (
+                      impacts.map((impact) => (
+                        <div
+                          key={`${impact.kind}:${impact.id}`}
+                          id={`station-impact-${impact.kind}-${impact.id}`}
+                          data-station-impact-tone={impact.tone}
+                          className={stationImpactCardClassName(impact.tone)}
+                        >
+                          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
+                            <RegionalStationImpactIcon impact={impact} />
+                            <span className="flex items-center leading-none">{impact.classification}</span>
+                            <StationImpactTags
+                              lineId={impact.lineId}
+                              replacement={impact.replacement}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <strong className="block font-bold text-slate-900 dark:text-white">{impact.title}</strong>
+                            {impact.description && impact.description !== impact.title ? (
+                              <p className="leading-snug text-slate-700 dark:text-slate-200">{impact.description}</p>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="min-w-0 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              {normalizeDashboardSourceLabel(impact.source)}
+                              {impact.updatedAt || impact.updatedAgo
+                                ? ` / ${impact.updatedAt ? formatImpactTimestamp(impact.updatedAt) : impact.updatedAgo}`
+                                : ""}
+                            </p>
+                            <button
+                              type="button"
+                              className={stationImpactButtonClassName(impact.tone)}
+                              onClick={() => onSelectImpact({ kind: impact.kind, id: impact.id })}
+                              aria-label={`Open ${impact.classification} details`}
+                            >
+                              <BadgeInfo size={16} className="shrink-0" aria-hidden="true" />
+                              <span>View Details</span>
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <strong className="block font-bold text-slate-900 dark:text-white">{impact.title}</strong>
-                          {impact.description && impact.description !== impact.title ? (
-                            <p className="leading-snug text-slate-700 dark:text-slate-200">{impact.description}</p>
-                          ) : null}
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="min-w-0 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            {normalizeDashboardSourceLabel(impact.source)}
-                            {impact.updatedAt || impact.updatedAgo
-                              ? ` / ${impact.updatedAt ? formatImpactTimestamp(impact.updatedAt) : impact.updatedAgo}`
-                              : ""}
-                          </p>
-                          <button
-                            type="button"
-                            className={stationImpactButtonClassName(impact.tone)}
-                            onClick={() => onSelectImpact({ kind: impact.kind, id: impact.id })}
-                            aria-label={`Open ${impact.classification} details`}
-                          >
-                            <BadgeInfo size={16} className="shrink-0" aria-hidden="true" />
-                            <span>View Details</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      No active impacts for this station.
-                    </p>
-                  )}
+                      ))
+                    ) : (
+                      <p className="py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        No active impacts for this station.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </details>
 
               {station.lineIds.some((lineId) => lineId !== "regional-up") ? (
                 <details
-                  className="station-trip-changes-details station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                  onClick={handleStationSectionClick}
+                  className="station-section station-trip-changes-details station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                   data-station-section="trip-changes"
                   aria-label="Upcoming GO train changes"
                   open={tripChanges.changes.length > 0}
@@ -1333,33 +1326,34 @@ export function RegionalStationDetailPanel({
                     <ChevronDown
                       size={18}
                       aria-hidden="true"
-                      className="station-trip-changes-chevron station-impacts-chevron shrink-0 text-slate-500 dark:text-slate-300 transition-transform duration-200"
+                      className="station-trip-changes-chevron station-impacts-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
                     />
                   </summary>
-                  <div className="pt-3 flex flex-col gap-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      GO operational feeds · published schedule matched
-                    </p>
-                    <div className="mt-1">
-                      <RegionalTripChangesList
-                        data={tripChanges}
-                        loading={tripChangesLoading}
-                        compact
-                        emptyLabel="No upcoming GO train changes matched to this station."
-                      />
+                  <div className="station-section-body">
+                    <div className="station-section-content flex flex-col gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        GO operational feeds · published schedule matched
+                      </p>
+                      <div className="mt-1">
+                        <RegionalTripChangesList
+                          data={tripChanges}
+                          loading={tripChangesLoading}
+                          compact
+                          emptyLabel="No upcoming GO train changes matched to this station."
+                        />
+                      </div>
                     </div>
                   </div>
                 </details>
               ) : null}
 
               <details
-                ref={noticesDetailsRef}
-                className="station-notices-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                onClick={handleStationSectionClick}
+                className="station-section station-notices-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="notices"
                 aria-label="Regional station notices"
               >
                 <summary
-                  onClick={handleNoticesSummaryClick}
                   className="station-notices-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
                 >
                   <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
@@ -1371,11 +1365,11 @@ export function RegionalStationDetailPanel({
                   <ChevronDown
                     size={18}
                     aria-hidden="true"
-                    className="station-notices-chevron shrink-0 text-slate-500 dark:text-slate-300"
+                    className="station-notices-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
                   />
                 </summary>
-                <div className="station-notices-content-wrapper">
-                  <div className="station-notices-content pt-3 flex flex-col gap-3">
+                <div className="station-section-body">
+                  <div className="station-section-content flex flex-col gap-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Metrolinx Open API
                     </p>
@@ -1469,7 +1463,8 @@ export function RegionalStationDetailPanel({
 
               <details
                 ref={accessibilityDetailsRef}
-                className="station-accessibility-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+                onClick={handleStationSectionClick}
+                className="station-section station-accessibility-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="accessibility"
                 aria-label="Regional accessibility outages"
               >
@@ -1490,11 +1485,11 @@ export function RegionalStationDetailPanel({
                   <ChevronDown
                     size={18}
                     aria-hidden="true"
-                    className="station-accessibility-chevron shrink-0 text-slate-500 dark:text-slate-300"
+                    className="station-accessibility-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300"
                   />
                 </summary>
-                <div className="station-accessibility-content-wrapper">
-                  <div className="station-accessibility-content pt-3 flex flex-col gap-3">
+                <div className="station-section-body">
+                  <div className="station-section-content flex flex-col gap-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Metrolinx Open API
                     </p>

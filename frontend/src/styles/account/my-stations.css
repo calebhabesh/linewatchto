@@ -1200,8 +1200,8 @@
    Station Board Surface Connections
    ========================================================================== */
 
-/* Below the arrivals, behind a divider: a toggle row, starred routes while
-   collapsed, and every route once open. Above the line, the board's 4px gap and
+/* Below the arrivals, behind a divider: a toggle row, the starred routes, and
+   the other routes growing in below them once open. Above the line, the board's 4px gap and
    the 4px under the last row's tiles make up the seam's room; below it, the
    toggle's 34px row holds 7px over its label. */
 .saved-station-surface {

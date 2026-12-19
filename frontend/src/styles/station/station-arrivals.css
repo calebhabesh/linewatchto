@@ -248,13 +248,6 @@
   }
 }
 
-.arrival-line-pin.is-compact {
-  height: 28px;
-  margin: -6px -6px -6px 0;
-  padding: 4px;
-  width: 28px;
-}
-
 .dark .arrival-line-pin {
   color: rgb(251, 191, 36);
 }

@@ -16,6 +16,7 @@ import {
   type SurfaceStopImpactCard,
 } from "../app/surface-notice-groups";
 import { CountPill } from "./CountPill";
+import { handleStationSectionClick } from "./disclosure-motion";
 import { StationDisruptionSummary } from "./StationDisruptionSummary";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { jumpToStationImpactsSection } from "./station-impacts-jump";
@@ -110,9 +111,10 @@ export function SurfaceStopImpacts({ notices, stopId, now, routeBadgeStyle, onOp
   const showDirections = groups.length > 1;
   return (
     <details
+      onClick={handleStationSectionClick}
       data-station-section="station-impacts"
       open
-      className="station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+      className="station-section station-impacts-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
     >
       <summary className="station-impacts-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white">
         <div className="station-subsection-header flex min-w-0 items-center gap-2.5">
@@ -121,35 +123,37 @@ export function SurfaceStopImpacts({ notices, stopId, now, routeBadgeStyle, onOp
           <span className="truncate">{surfaceNoticesNameStop(notices, stopId) ? "Stop Impacts" : "Route Impacts"}</span>
           <CountPill tone="impact" count={cardCount} />
         </div>
-        <ChevronDown size={18} aria-hidden="true" className="station-impacts-chevron shrink-0 text-slate-500 dark:text-slate-300 transition-transform duration-200" />
+        <ChevronDown size={18} aria-hidden="true" className="station-impacts-chevron station-section-chevron shrink-0 text-slate-500 dark:text-slate-300" />
       </summary>
-      <div className="pt-3 flex flex-col gap-3">
-        {groups.map((group) => {
-          const label = group.direction ?? "Direction Not Stated";
-          const Icon = group.direction ? directionIcon(group.direction, group.cards) : null;
-          const headingId = `stop-impacts-${stopId ?? "stop"}-${label.replace(/\W+/g, "-").toLowerCase()}`;
-          return (
-            <section
-              key={label}
-              data-stop-impact-direction={group.direction ?? "none"}
-              aria-labelledby={showDirections ? headingId : undefined}
-              className="flex flex-col gap-2"
-            >
-              {showDirections ? (
-                <h4 id={headingId} className="flex items-center gap-1.5 px-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {Icon ? <Icon size={13} className="shrink-0" aria-hidden="true" /> : null}
-                  <span>{label}</span>
-                  <span className="text-slate-400 dark:text-slate-500" aria-label={`${group.cards.length} ${group.cards.length === 1 ? "impact" : "impacts"}`}>
-                    · {group.cards.length}
-                  </span>
-                </h4>
-              ) : null}
-              {group.cards.map((card) => (
-                <StopImpactCard key={card.key} card={card} now={now} routeBadgeStyle={routeBadgeStyle} onOpenNotice={onOpenNotice} />
-              ))}
-            </section>
-          );
-        })}
+      <div className="station-section-body">
+        <div className="station-section-content flex flex-col gap-3">
+          {groups.map((group) => {
+            const label = group.direction ?? "Direction Not Stated";
+            const Icon = group.direction ? directionIcon(group.direction, group.cards) : null;
+            const headingId = `stop-impacts-${stopId ?? "stop"}-${label.replace(/\W+/g, "-").toLowerCase()}`;
+            return (
+              <section
+                key={label}
+                data-stop-impact-direction={group.direction ?? "none"}
+                aria-labelledby={showDirections ? headingId : undefined}
+                className="flex flex-col gap-2"
+              >
+                {showDirections ? (
+                  <h4 id={headingId} className="flex items-center gap-1.5 px-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {Icon ? <Icon size={13} className="shrink-0" aria-hidden="true" /> : null}
+                    <span>{label}</span>
+                    <span className="text-slate-400 dark:text-slate-500" aria-label={`${group.cards.length} ${group.cards.length === 1 ? "impact" : "impacts"}`}>
+                      · {group.cards.length}
+                    </span>
+                  </h4>
+                ) : null}
+                {group.cards.map((card) => (
+                  <StopImpactCard key={card.key} card={card} now={now} routeBadgeStyle={routeBadgeStyle} onOpenNotice={onOpenNotice} />
+                ))}
+              </section>
+            );
+          })}
+        </div>
       </div>
     </details>
   );
