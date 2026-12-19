@@ -183,11 +183,13 @@
   flex: 0 0 auto;
   height: 32px;
   justify-content: center;
-  margin: -6px -6px -6px 0;
+  /* The star's ink, 8px inside the button's edge (30px wide around a 24px star), meets the content
+     edge, as tiles and badges do. */
+  margin: -6px -8px -6px 0;
   padding: 4px;
   touch-action: manipulation;
   transition: color 150ms ease, transform 150ms ease;
-  width: 32px;
+  width: 30px;
 }
 
 .arrival-line-pin svg {
