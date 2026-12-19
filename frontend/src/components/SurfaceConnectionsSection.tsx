@@ -29,6 +29,7 @@ import {
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { CountPill } from "./CountPill";
 import { handleStationSectionClick } from "./disclosure-motion";
+import { STARRED_SHADING_SIDES, starredShadingBottom } from "./starred-shading";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
 import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
 import { ArrivalSourceBadge } from "./ArrivalSourceBadge";
@@ -143,7 +144,9 @@ export function SurfaceRouteCard({
 
   return (
     <article
-      className={`flex flex-col gap-2 rounded-lg p-2 transition-colors duration-200 ${
+      // The starred shading's even room (starred-shading.ts). The top is trimmed by the space above
+      // the route name's letters, which is larger at its sm: size.
+      className={`flex flex-col gap-2 rounded-lg pt-[10px] sm:pt-[8px] ${STARRED_SHADING_SIDES} ${starredShadingBottom(hasArrivals)} transition-colors duration-200 ${
         isPinned
           ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
           : isHoveredPin

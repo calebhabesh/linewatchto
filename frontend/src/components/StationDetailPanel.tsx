@@ -68,6 +68,7 @@ import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
 import { usePanelClose } from "../hooks/usePanelClose";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
+import { STARRED_SHADING_SIDES, starredShadingBottom } from "./starred-shading";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { ttcStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
@@ -318,6 +319,12 @@ function stationImpactButtonClassName(tone: StationImpactDetailsTarget["tone"]) 
     return `${base} border-[#F59E0B]/35 bg-[#F59E0B]/10 hover:bg-[#F59E0B]/20 hover:border-[#F59E0B]/65`;
   }
   return `${base} border-[#FEEC41]/35 bg-[#FEEC41]/10 hover:bg-[#FEEC41]/20 hover:border-[#FEEC41]/65`;
+}
+
+/** A direction shows its arrivals as tiles, rather than a line saying there are none. */
+function arrivalsShowTiles(arrivals: StationArrival[]) {
+  return arrivals.length > 0
+    && !(arrivals.length === 1 && arrivals[0].label.toLowerCase() === "no scheduled service");
 }
 
 function arrivalSourceTitle(arrivals: StationArrival[]) {
@@ -933,6 +940,8 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                       const isHoveredPin = hoveredPinLineId === section.lineId;
                       const lineBadgeColors = transitLineBadgeColors(section.lineId);
                       const lineColor = lineBadgeColors.backgroundColor;
+                      const lastGroup = section.groups[section.groups.length - 1];
+                      const endsWithTiles = Boolean(lastGroup && arrivalsShowTiles(lastGroup.arrivals));
 
                       return (
                         <Fragment key={section.lineId}>
@@ -946,7 +955,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
                           <div
                             data-arrival-line-section={section.lineId}
                             data-pinned-line={isPinned ? "true" : "false"}
-                            className={`flex flex-col gap-2 rounded-lg pb-3 pl-1.5 pr-2.5 pt-1.5 transition-colors duration-200 ${
+                            className={`flex flex-col gap-2 rounded-lg pt-[11px] ${STARRED_SHADING_SIDES} ${starredShadingBottom(endsWithTiles)} transition-colors duration-200 ${
                               isPinned
                                 ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
                                 : "bg-transparent"

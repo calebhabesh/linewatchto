@@ -69,6 +69,7 @@ import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
 import { ArrivalSourceBadge, ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
+import { STARRED_SHADING_SIDES, starredShadingBottom } from "./starred-shading";
 import { sortArrivalGroupsByPinnedLine } from "../app/arrival-pins";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { RegionalTripChangesList } from "./RegionalTripChangesList";
@@ -898,6 +899,10 @@ export function RegionalStationDetailPanel({
                         const isHoveredPin = hoveredPinLineId === section.lineId;
                         const lineBadgeColors = transitLineBadgeColors(section.lineId);
                         const lineColor = lineBadgeColors.backgroundColor;
+                        // The last direction ends in its tiles unless a "Show more" button follows them.
+                        const lastGroup = section.groups[section.groups.length - 1];
+                        const lastCollapsed = lastGroup ? limitRegionalArrivalGroup(lastGroup) : null;
+                        const endsWithTiles = Boolean(lastCollapsed && lastCollapsed.hiddenCount === 0 && lastCollapsed.platforms.length > 0);
 
                         return (
                           <Fragment key={section.lineId}>
@@ -911,7 +916,7 @@ export function RegionalStationDetailPanel({
                             <div
                               data-arrival-line-section={section.lineId}
                               data-pinned-line={isPinned ? "true" : "false"}
-                              className={`flex flex-col gap-2 rounded-lg pb-3 pl-1.5 pr-2.5 pt-1.5 transition-colors duration-200 ${
+                              className={`flex flex-col gap-2 rounded-lg pt-[11px] ${STARRED_SHADING_SIDES} ${starredShadingBottom(endsWithTiles)} transition-colors duration-200 ${
                                 isPinned
                                   ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
                                   : "bg-transparent"
