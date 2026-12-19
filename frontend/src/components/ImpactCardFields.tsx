@@ -4,7 +4,7 @@ import type { AccountCommutePathPreview } from "../app/commute-data";
 import type { ImpactSelection, PlannedClosure } from "../app/linewatch-data";
 import { skipNextImpactCardGlow } from "../hooks/useScrollSelectedImpactCard";
 import { normalizeDashboardSourceLabel } from "../app/dashboard-source-label";
-import { alertCauseReason } from "../app/alert-cause";
+import { alertCauseReason, causeTitleCase } from "../app/alert-cause";
 import { formatImpactLocation } from "../app/impact-location";
 import { replacementServiceLabel, skippedStationsLabel } from "../app/current-service";
 import type { IncidentRiderDetails } from "../app/linewatch-data";
@@ -25,24 +25,7 @@ export const MapPinned = createLucideIcon("MapPinned", [
 ]);
 
 export function formatCause(cause: string | null | undefined): string {
-  cause = alertCauseReason(cause);
-  if (!cause) return "";
-  const commonWords = new Set(["CLOSURE", "DELAY", "SUSPENSION", "EMERGENCY", "ALARM", "SIGNAL", "PROBLEM", "TRACK", "WORK", "PLANNED", "ROUTE", "SERVICE", "ADVISORY"]);
-  const minorWords = new Set(["AND", "OR", "FOR", "THE", "BUT", "NOR", "YET", "SO", "A", "AN", "OF", "IN", "ON", "AT", "TO", "BY", "WITH", "FROM"]);
-  
-  return cause.replace(/\b[A-Za-z0-9']+\b/g, (word) => {
-    const upper = word.toUpperCase();
-    if (word === upper) {
-      if (commonWords.has(upper)) {
-        return upper.charAt(0) + upper.slice(1).toLowerCase();
-      }
-      if (word.length >= 2 && word.length <= 4 && !minorWords.has(upper)) {
-        return upper;
-      }
-      return upper.charAt(0) + upper.slice(1).toLowerCase();
-    }
-    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-  });
+  return causeTitleCase(alertCauseReason(cause) ?? "");
 }
 
 export function lineColor(lineId: string) {

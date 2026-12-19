@@ -193,7 +193,7 @@ public class RegionalTripChangeService {
                 candidates.add(new Candidate(
                     "cancellation", first.tripId(), firstNonBlank(first.tripShortName(), train.tripNumber()),
                     first.lineId(), destination, first.serviceDate(), scheduledAt(first), stored.lastSeenAt(),
-                    true, classification.title(), classification.description(), classification.cause(),
+                    true, classification.title(), classification.description(), cause(classification),
                     classification.sources().stream().map(RegionalAlertClassification.SourceReference::sourceSystem)
                         .distinct().toList(),
                     scheduleStops(train.schedule(), "cancellation")
@@ -205,7 +205,7 @@ public class RegionalTripChangeService {
                 candidates.add(new Candidate(
                     "cancellation", "notice-" + classification.canonicalEventId() + "-" + identity, identity,
                     lineId, destination, noticedAt(classification, now).toLocalDate(), null, stored.lastSeenAt(), false,
-                    classification.title(), classification.description(), classification.cause(),
+                    classification.title(), classification.description(), cause(classification),
                     classification.sources().stream().map(RegionalAlertClassification.SourceReference::sourceSystem)
                         .distinct().toList(),
                     sourceStops(classification, lineId)
@@ -618,6 +618,12 @@ public class RegionalTripChangeService {
             }
         }
         return cleaned.replaceAll("(?i)\\s+(GO(\\s+Station|\\s+Centre)?|Station)$", "").trim();
+    }
+
+    /** Why the trip changed, or blank: "Train Cancellation" is what happened, not a cause. */
+    private static String cause(RegionalAlertClassification classification) {
+        String cause = classification.riderCause();
+        return RegionalStatedCause.UNKNOWN.equals(cause) ? "" : cause;
     }
 
     private record Candidate(

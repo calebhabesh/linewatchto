@@ -168,6 +168,12 @@ apply (high confidence), and, with repeats, cases whose readings differ between 
 The summary's headline is readings shown to riders after the production
 classifier and policy, and how many of those are wrong; with
 `repeats >= 2` it also simulates applying a reading only when two reads agree.
+The set also grades the cause each notice states, for the wording rule
+(`RegionalStatedCause`): `NoticeReadingCasesTest` allows it none wrong. The model is
+not asked for causes: tried Dec. 18, 2026 on the 46 notices where the rule finds none,
+it named two causes the rule had missed and six wrong ones. One run each placed 154 of
+202 correctly with the question and 161 without, but rereading 29 that differed gave
+17 and 18, so compare prompts with repeats.
 The JSONL keeps each raw reply, so a change to how replies are validated or
 checked can be measured without the model:
 `mvn -f backend/pom.xml test -Dtest=NoticeReadingReplayTest -Dnotice.eval.replay=<run.jsonl>`

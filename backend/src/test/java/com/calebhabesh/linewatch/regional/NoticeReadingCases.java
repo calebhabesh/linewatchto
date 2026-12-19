@@ -32,6 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
  * stands then; {@code skipped} stations are graded separately. A notice that may close service also says
  * whether it is planned work or an incident ({@code "work": "planned"} or {@code "incident"}), which
  * decides the kind it is stored as ({@code RegionalStoredKindTest}).
+ *
+ * <p>{@code cause} lists every label that names the cause the notice states; null among them means naming
+ * none is correct too. It grades the wording rule ({@link RegionalStatedCause}); the model is not asked for one.
  */
 final class NoticeReadingCases {
     static final String RESOURCE = "/regional/notice-reading-cases.json";
@@ -56,7 +59,7 @@ final class NoticeReadingCases {
 
     record Case(
         String id, List<String> lines, String title, String description, List<String> tagged,
-        List<Accept> accept, List<String> skipped, String note, String work
+        List<Accept> accept, List<String> skipped, String note, String work, List<String> cause
     ) {
         RegionalAlertExtractionInput input() {
             return new RegionalAlertExtractionInput(id, lines, title, description, tagged);
@@ -104,7 +107,27 @@ final class NoticeReadingCases {
             node.path("description").asText(), strings(node.path("tagged")), List.copyOf(accept),
             node.has("skipped") ? strings(node.path("skipped")) : null,
             node.has("note") ? node.path("note").asText() : null,
-            node.has("work") ? node.path("work").asText() : null);
+            node.has("work") ? node.path("work").asText() : null, causes(node.path("cause")));
+    }
+
+    private static List<String> causes(JsonNode array) {
+        List<String> causes = new ArrayList<>();
+        array.forEach(value -> causes.add(value.isNull() ? null : value.asText()));
+        return java.util.Collections.unmodifiableList(causes);
+    }
+
+    /** Whether a cause ({@code null} for none) is right: "correct", "missed" (one is stated), or "wrong". */
+    static String gradeCause(Case notice, String cause) {
+        if (cause == null) return notice.cause().contains(null) ? "correct" : "missed";
+        return notice.cause().stream().anyMatch(label -> label != null && sameCause(label, cause)) ? "correct" : "wrong";
+    }
+
+    private static boolean sameCause(String left, String right) {
+        return plainCause(left).equals(plainCause(right));
+    }
+
+    private static String plainCause(String label) {
+        return label.toLowerCase(java.util.Locale.CANADA).replace('-', ' ').replaceAll("\\b(?:an?|the) ", "").replaceFirst("s$", "");
     }
 
     private static Place place(JsonNode node) {

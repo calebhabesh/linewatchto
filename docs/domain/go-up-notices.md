@@ -1,15 +1,16 @@
 # GO/UP notices
 
-How Metrolinx rail notices become events, read from their text. Drawing and naming: [alerts and maps](alerts-and-maps.md).
+How Metrolinx rail notice text becomes events. Drawing and naming: [alerts and maps](alerts-and-maps.md).
 
 Code: `RegionalRailImpact`, `MetrolinxAlertNormalizer`, `RegionalLineAttribution`, `MetrolinxNoticeConsolidator`, `RegionalAlertClassification`, `RegionalRunningSections`, `RegionalPlannedWork`, `RegionalPlannedWorkLinks`, `RegionalSourcePresence`, `RegionalStationFacility`, `RegionalAlertTextDateParser`, `RegionalSurfaceServiceNoticeService`
-Tests: `RegionalEffectAuthorityTest`, `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalStoredKindTest`, `RegionalPlannedWorkLinksTest`, `RegionalSourcePresenceIntegrationTest`, `MetrolinxTimetableAnnouncementTest`, `MetrolinxStationFacilityNoticeTest`, `MetrolinxSameTextNoticeTest`, `RegionalSurfaceServiceNoticeServiceTest`
+Tests: `RegionalEffectAuthorityTest`, `MetrolinxAlertNormalizerTest`, `RegionalLineAttributionTest`, `MetrolinxCrossLineNoticeTest`, `MetrolinxDuplicateAuditTest`, `RegionalRunningSectionsTest`, `RegionalPlannedWorkTest`, `RegionalStatedCauseTest`, `RegionalStoredKindTest`, `RegionalPlannedWorkLinksTest`, `RegionalSourcePresenceIntegrationTest`, `MetrolinxTimetableAnnouncementTest`, `MetrolinxStationFacilityNoticeTest`, `MetrolinxSameTextNoticeTest`, `RegionalSurfaceServiceNoticeServiceTest`
 Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttribution`, `possibleDuplicates`, `plannedWork`, `heldRecords`), `scripts/audit-metrolinx-duplicates.sh`
 
 ## Effect
 
 - Words decide the effect, whatever the category (`Train Cancellation` too, unless it lists or names a trip not reinstated) or a reading: no service or buses replacing trains is a closure; trains passing stations close them (one way only, a delay); late or held trains and longer waits are a delay; only named trips changed is a Service Notice.
 - Words only hinting at an impact, or a category claiming one unstated, lead Service Notices (`effectUnstated`) and `unconfirmedEffects` until a confident reading states an effect.
+- The cause shown is the words' (`RegionalStatedCause`), else a filed one saying why; never a category, nor one of two. It decides nothing.
 
 ## Lines
 
@@ -30,14 +31,14 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 ## Planned work and windows
 
-- Provenance is decided once, when normalized, and stored: planned work is `planned-closure`, an incident `suspension`. The text decides: posted an hour or more ahead or, unless it describes an incident, a construction or maintenance cause, "planned", "this weekend", or dates in the title.
+- Provenance is decided once, when normalized, and stored: planned work is `planned-closure`, an incident `suspension`. The text decides: posted an hour or more ahead or, unless it describes an incident, a filed construction or maintenance cause, "planned", "this weekend", or dates in the title.
 - Planned work in effect stays a planned advisory and current `planned` closure sharing its id (`activeNow`); an incident is only a suspension, listed in Service Notices until it starts. Live incidents without a feed start start when posted (`source-published`) and may stay open-ended. Day-of copies link to one overlapping ahead-announced closure containing their places (`relatedPlannedClosureId`), never merging.
 - Stated dates are service days, never midnight bounds. A stated return time ends the window that last day, commute matching counts the day, and cards say service, not regular service, resumes then. Regular service resuming is claimed only when no other closure or delay on the line is under way at that end or starts that day, its own day-of copies aside. The posted period (`source-period`) claims nothing.
 - An undated notice saying "this weekend" covers that publication week's Saturday and Sunday. Stated dates win, but weekdays the body dates after the titled weekend are separate clauses.
 
 ## Copies and restatements
 
-- An exact republication under a new notice ID is one event with every record: same lines, trips, effect, scope, title, body, period, span, and impacts, with listed stops equal or absent on one side. The event keeps the lowest notice ID. Differing wording or listed stops stay separate.
+- An exact republication under a new notice ID is one event with every record: same lines, trips, effect, scope, title, body, period, span, and impacts, with listed stops equal or absent on one side. The event keeps the lowest notice ID.
 - One title and body on the same lines and trips is one event whatever its category (`SAME_TEXT`). The most severe copy leads. Windows known to be apart, or different listed stops, stay separate.
 - A later line notice restating an earlier one folds into the earliest, which keeps its ID and content. Both need the same lines, trips, effect, scope, span, and period, and compatible stops; the later one may add no window, station, replacement service, or delay. Titles must match, unless both windows come from stated dates and neither title marks `Update`, `Final`, or `Resolved`.
 - A station-list copy folds into the line notice with the same line, effect, title, and period when its stops lie in one of that notice's sections.
@@ -46,14 +47,14 @@ Inspect: `/api/health/regional-ingestion` (`unconfirmedEffects`, `lineAttributio
 
 ## Endings
 
-- Resolution titles (`Final`, `Resolved`, `Service resumes`) under a new ID end an incident only if the body reports resolution with no closure, staying in Service Notices. Leftover delays (`service-recovering`) show as Residual Delays ("Exact location not given", no overlay/push). Wording, expiry, or drop alone never restores service.
+- Resolution titles (`Final`, `Resolved`, `Service resumes`) under a new ID end an incident only if the body reports resolution with no closure, staying in Service Notices. Leftover delays (`service-recovering`) show as Residual Delays, with no place, overlay, or push. Wording, expiry, or drop alone never restores service.
 - A notice one feed drops stands in while another feed lists it; an event with nothing listed is held 5 minutes from its newest sighting, unless it or a listed notice on its lines reports resolution.
-- An undated delay or closure of one timed trip named in its title ends at the latest with that trip.
+- An undated delay or closure of one timed trip in its title ends at the latest with that trip.
 
 ## Categories and timetables
 
 - A station facility notice (elevator, parking) is never a closure, delay, advisory, or model reading unless its words state an effect on trains, in alerts and Accessibility Outages alike.
-- Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category ("Train Delay" too). A closure that also retimes stays a closure.
+- Timetable announcements are corridor-tagged, deduplicated Service Notices with no span, delay, overlay, commute impact, reliability incident, or push. A notice announces one when its title does, or when it retimes trips and states no disruption, whatever its category. A closure that also retimes stays a closure.
 - Unplaced or undated clauses are not drawn; Service Notices lists them.
 - Service Notices never repeats a closure or delay: its card shows the whole text, clauses too. On its lines the record lists nothing, and a notice with its title and text under another number is a copy. A GO Bus copy leaves the list and search; GO bus route and stop panels keep it and open the alert. Alert History folds both, except in GO Bus mode.
 - Otherwise a text is listed once, on lines no alert tells: the record's own notice, else a card each for its live timetable and unclear clauses, else the whole live notice. Copies under other numbers fold into the lowest with every copy's lines; different listed stations stay apart, as do train and GO Bus copies, bar a train timetable posted for bus routes.

@@ -721,6 +721,7 @@ public class MetrolinxAlertNormalizer {
 
         // The stations the notice says trains do not serve; a model reading does not move them.
         if (!notServed.isEmpty()) addSources(fieldSources, NOT_SERVED_FIELD, ordered, value -> true);
+        String statedCause = RegionalStatedCause.read(title, description);
 
         List<RegionalAlertClassification.Impact> impacts = impacts(
             title, description, serviceEffect, scope, spanStations, notServed.isEmpty() ? structuredStations : notServed,
@@ -740,7 +741,7 @@ public class MetrolinxAlertNormalizer {
             maximumDelayMinutes, title, description, startsAt, endsAt, activePeriodBasis,
             sourceStartsAt, sourceEndsAt, publishedAt,
             structuredStations, spanStations, Map.copyOf(stationRoles), Map.copyOf(fieldSources),
-            primary.record().rawPayload(), impacts, attributed.attribution()
+            primary.record().rawPayload(), impacts, attributed.attribution(), statedCause
         );
     }
 
@@ -1194,7 +1195,7 @@ public class MetrolinxAlertNormalizer {
             "regional-" + safeId(classification.canonicalEventId()) + "-" + route.number().toLowerCase(Locale.CANADA)
                 + ("window-0".equals(impact.id()) ? "" : "-" + impact.id()),
             primary.sourceSystem(), primary.sourceId(), route.id(), kind,
-            title, description, cause,
+            title, description, classification.riderCause(),
             impact.start(), impact.endExclusive(), sourceUpdatedAt,
             locationUnknown ? List.of()
                 : "segment-span".equals(impact.scope()) ? List.copyOf(new LinkedHashSet<>(stationIds)) : stationIds,

@@ -490,8 +490,9 @@ public class RegionalSurfaceServiceNoticeService {
                 base == null ? List.of() : base.stopIds(),
                 base == null ? List.of() : base.stops(),
                 null,
-                base != null && base.cause() != null && !base.cause().isBlank()
-                    ? base.cause() : firstNonBlank(humanize(classification.cause()), "Metrolinx notice"),
+                classification.statedCause() != null ? classification.statedCause()
+                    : base != null && base.cause() != null && !base.cause().isBlank() ? base.cause()
+                    : firstNonBlank(humanize(classification.cause()), "Metrolinx notice"),
                 spanStart(windows, Window::start, Window::end),
                 spanEnd(windows, Window::start, Window::end),
                 posted, null, SOURCE, false, null, effectUnstated
