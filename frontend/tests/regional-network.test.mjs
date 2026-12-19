@@ -113,7 +113,7 @@ describe("network-scoped regional dashboard", () => {
   });
 
   it("draws a selection marker only for the selected regional station", () => {
-    assert.match(regionalMapSource, /stationPlacements\.find\(\(\{ artwork: station \}\) => station\.id === selectedStationId\)/);
+    assert.match(regionalMapSource, /stationPlacements\.find\(\(\{ artwork: station \}\) => station\.id === drawnStation\?\.id\)/);
     assert.match(stationLayersSource, /if \(!station\) return null;/);
     assert.match(stationLayersSource, /data-map-selected-station-id=\{station\.id\}/);
     assert.doesNotMatch(regionalAssetSource, /regionalStationSelectionId|data-regional-station-selected/);
@@ -548,7 +548,7 @@ describe("network-scoped regional dashboard", () => {
     // station's prepared transform (junctions keep their authored rotation).
     assert.match(stationLayersSource, /className=\{`station-selection-flash map-selection-attention\$\{introComplete \? " selection-intro-complete" : ""\}`\}/);
     assert.match(stationLayersSource, /<g transform=\{station\.transform \|\| undefined\} pointerEvents="none">/);
-    assert.match(regionalMapSource, /<MapStationSelection\s+key=\{selectedStationId \?\? "none"\}/);
+    assert.match(regionalMapSource, /<MapStationSelection\s+key=\{drawnStation\?\.id \?\? "none"\}/);
   });
 
   it("uses TTC-derived disruption artwork and selection emphasis at regional map scale", () => {

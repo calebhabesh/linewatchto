@@ -6,6 +6,7 @@ import {
   canHandleSurfaceDesktopEscape,
   classifySurfaceBrowserBack,
   deriveSurfaceNavigation,
+  isSurfaceReturn,
   reconcileSurfaceNavigation,
   transitionApplySurfaceNetworkChange,
   transitionAttachNoticeStretches,
@@ -269,6 +270,9 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.equal(inAppBackToRoute.state.historyDepth, 1);
     assert.equal(inAppBackToRoute.state.route?.route.route, "929");
     assert.deepEqual(inAppBackToRoute.state.routePlace, ROUTE_PLACE);
+    // Back to the route is a return (its selection breathes on); opening the stop was not.
+    assert.equal(isSurfaceReturn(stopOpen.state, inAppBackToRoute.state), true);
+    assert.equal(isSurfaceReturn(withMap, stopOpen.state), false);
 
     // Browser Back #1 steps back to the route panel and restores its map selection & place.
     const backToRoute = transitionSurfaceBrowserBack(stopOpen.state, { activeView: "map", selectedNetwork: "ttc" });
@@ -541,6 +545,10 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.equal(browserReturnDesktop.handled, true);
     assert.deepEqual(browserReturnDesktop.state.stop, desktopStop.stop);
     assert.equal(browserReturnDesktop.state.stopNoticeReturn, null);
+    // Either Back returns to the stop the rider already saw flash; opening it from the list did not.
+    assert.equal(isSurfaceReturn(detourDesktop.state, returnDesktop.state), true);
+    assert.equal(isSurfaceReturn(detourDesktop.state, browserReturnDesktop.state), true);
+    assert.equal(isSurfaceReturn(INITIAL_SURFACE_NAVIGATION_STATE, desktopStop), false);
 
     // E18 (mobile, stop.view === "map"): navigateForward pushes the entry, so no extra push here.
     const mobileStop = transitionViewNoticeFromList(INITIAL_SURFACE_NAVIGATION_STATE, {
@@ -578,6 +586,7 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     });
     assert.deepEqual(mobileRestored.stop, mobileStop.stop);
     assert.equal(mobileRestored.stopNoticeReturn, null);
+    assert.equal(isSurfaceReturn(mobileBrowserMark.state, mobileRestored), true);
     assert.equal(mobileRestored.noticeView?.notice.id, "one-stop");
 
     // E19: GO rail alert copy stores alertId, skips desktop surface Escape (alert handles it), and reopens stop when cleared.
@@ -613,6 +622,10 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     });
     assert.deepEqual(afterAlertBack.stop, goStop.stop);
     assert.equal(afterAlertBack.stopNoticeReturn, null);
+    assert.equal(isSurfaceReturn(whileAlertOpen, afterAlertBack), true);
+    // Selecting another stop afresh is never a return.
+    const otherStop = transitionSelectSurfaceStop(afterAlertBack, { stopCode: "00009", view: "map", network: "regional" }).state;
+    assert.equal(isSurfaceReturn(afterAlertBack, otherStop), false);
   });
 
   it("Service Notices panel header Back and Close release surface history cleanly", () => {

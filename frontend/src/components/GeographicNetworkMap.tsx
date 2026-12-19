@@ -264,6 +264,8 @@ export type GeographicNetworkMapProps = {
    * where possible, and pulses without the fast flash. Until the selection changes.
    */
   inheritsSelection?: boolean;
+  /** The surface stop or route was stepped Back to: it breathes without the fast flash. */
+  resumesSurfaceSelection?: boolean;
   /** Once per load, when the map has drawn its first complete view (or failed to load). */
   onSettled?: () => void;
   onSwitchToDiagram?: () => void;
@@ -474,6 +476,7 @@ export function GeographicNetworkMap({
   onStatusChange,
   viewHandoff,
   inheritsSelection = false,
+  resumesSurfaceSelection = false,
   onSettled,
   onSwitchToDiagram,
   isMapActive = true,
@@ -521,6 +524,8 @@ export function GeographicNetworkMap({
   // Read by the framing effects, which run on a new selection, not on this changing.
   const inheritsSelectionRef = useRef(inheritsSelection);
   useLayoutEffect(() => { inheritsSelectionRef.current = inheritsSelection; }, [inheritsSelection]);
+  const resumesSurfaceSelectionRef = useRef(resumesSurfaceSelection);
+  useLayoutEffect(() => { resumesSurfaceSelectionRef.current = resumesSurfaceSelection; }, [resumesSurfaceSelection]);
   /** The map has drawn its first complete view (onSettled). */
   const settledRef = useRef(false);
   const reducedMotionRef = useRef(reducedMotion);
@@ -1795,7 +1800,8 @@ export function GeographicNetworkMap({
     if (!map || loadStatus !== "ready" || lastFramedSurfaceSelectionRef.current !== surfaceSelectionKeyValue) return;
     selectionAttention.surface.select(surfaceSelectionKeyValue, {
       cameraFlying: !reducedMotion && (selectionFlight.pending() || map.isMoving()),
-      introduced: inheritsSelectionRef.current,
+      // Seen before the switch, or before the rider stepped into its details and Back.
+      introduced: inheritsSelectionRef.current || resumesSurfaceSelectionRef.current,
       staticFallback: Boolean(reducedMotion || mobilePerformanceMode || document.visibilityState === "hidden"),
     });
   }, [

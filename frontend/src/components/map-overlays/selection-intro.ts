@@ -31,8 +31,10 @@ export function mapSelectionIntroKey({
 
 /** The line alert flash's intro: it settles with the camera (settled-selection.ts). */
 export const LINE_ALERT_INTRO_SCOPE = ".asset-alert-path.map-selection-attention";
-/** Every other selection overlay's intro (station markers and rings). */
-export const OTHER_SELECTION_INTRO_SCOPE = ".map-selection-attention:not(.asset-alert-path)";
+/** Every other selection overlay's intro (station alert rings). */
+export const OTHER_SELECTION_INTRO_SCOPE = ".map-selection-attention:not(.asset-alert-path):not([data-station-selection-foreground])";
+/** The selected station's ring: it settles with the line alert emphasis (settled-selection.ts). */
+export const STATION_RING_INTRO_SCOPE = "[data-station-selection-foreground].map-selection-attention";
 
 /** Longest an intro may take before breathing starts anyway (a long gesture holds it). */
 const MAP_SELECTION_INTRO_LIMIT_MS = 15_000;
@@ -46,7 +48,9 @@ const MAP_SELECTION_INTRO_LIMIT_MS = 15_000;
  * the intro has finished; `onComplete` runs once when it does.
  *
  * A map that mounts with a selection `introduced` elsewhere (the Map View, before
- * a switch) plays no intro for it: it breathes from the start.
+ * a switch) plays no intro for it: it breathes from the start. A key that
+ * arrives `resumed` (the rider stepped Back to it, so its intro already
+ * played) breathes from the frame it is drawn, and keeps breathing after.
  */
 export function useMapSelectionIntro(
   key: string | null,
@@ -57,8 +61,13 @@ export function useMapSelectionIntro(
   /** When the intro starts (document timeline ms), or null when nothing animates. */
   onStart?: (startTime: number | null) => void,
   introduced = false,
+  resumed = false,
 ): boolean {
   const [completedKey, setCompletedKey] = useState(introduced ? key : null);
+  // In render, so the overlay mounts already breathing (no frame of the intro).
+  if (resumed && key && completedKey !== key) setCompletedKey(key);
+  // Closed: choosing the same station again is a new selection, under the same key.
+  if (!key && completedKey !== null) setCompletedKey(null);
   const introducedKeyRef = useRef(introduced ? key : null);
   const onCompleteRef = useRef(onComplete);
   const onStartRef = useRef(onStart);
@@ -67,6 +76,7 @@ export function useMapSelectionIntro(
     onStartRef.current = onStart;
   }, [onComplete, onStart]);
   useEffect(() => {
+    if (resumed && key) introducedKeyRef.current = key;
     // Moving on forgets it, so selecting it again plays its intro.
     if (introducedKeyRef.current !== key) introducedKeyRef.current = null;
     if (!key || introducedKeyRef.current === key) return;
@@ -117,6 +127,6 @@ export function useMapSelectionIntro(
       window.clearTimeout(timer);
       window.cancelAnimationFrame(frame);
     };
-  }, [key, rootRef, scope]);
-  return Boolean(key && completedKey === key);
+  }, [key, resumed, rootRef, scope]);
+  return Boolean(key && (completedKey === key || resumed));
 }

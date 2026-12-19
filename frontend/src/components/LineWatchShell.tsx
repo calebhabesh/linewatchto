@@ -605,6 +605,7 @@ export function LineWatchShell({
     selectedStationIdRef,
     stationDrilldownOrigin,
     stationPanelRestore,
+    stationSelectionResumed,
     clearStationPanelRestore,
     selectionRef,
     selectionBackBehaviorRef,
@@ -3339,6 +3340,7 @@ export function LineWatchShell({
       onSelectSurfaceStop={surfaceNav.selectStop}
       onOpenSurfaceRoute={surfaceNav.openRouteFromMap}
       surfaceSelection={surfaceNav.shownMapSelection}
+      resumesSurfaceSelection={surfaceNav.surfaceSelectionResumed}
       busesEnabled={busesEnabled}
       onToggleBuses={handleToggleBuses}
       goBusesEnabled={goBusesEnabled}
@@ -3368,6 +3370,7 @@ export function LineWatchShell({
       onMapViewChange={setMapViewPreference}
       selectionAttentionGeneration={selectionAttentionGeneration}
       selectionIntroKey={selectionIntroKey}
+      resumesStation={stationSelectionResumed}
     />
   );
 

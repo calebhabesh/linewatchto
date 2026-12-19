@@ -3383,7 +3383,32 @@ test("station detail shows accessibility facilities and active outage warning", 
   const cardBack = openedCard.locator(".impact-card-map-btn");
   await expect(cardBack).toHaveText("Back");
   await expect(cardBack).toHaveAttribute("title", "Back to Station");
+  // Back is a return, not a new selection: the station's ring breathes on
+  // without its fast flash, and takes over from the alert's flash in one frame
+  // as the camera lands (the two were drawn together through the flight, then
+  // the alert's dropped out mid-pulse).
+  await expect(page.locator(".asset-alert-path.map-selection-flash").first()).toBeAttached();
+  const ringFrames = page.evaluate(() => new Promise<{ introFrames: number; overlapFrames: number; ringFrames: number }>((resolve) => {
+    const counts = { introFrames: 0, overlapFrames: 0, ringFrames: 0 };
+    const start = performance.now();
+    const tick = () => {
+      const ring = document.querySelector("[data-station-selection-foreground]");
+      const band = document.querySelector(".asset-alert-path.map-selection-flash");
+      if (ring) {
+        counts.ringFrames += 1;
+        if (band) counts.overlapFrames += 1;
+        if (ring.getAnimations().some((animation) => (animation as CSSAnimation).animationName?.endsWith("-intro"))) counts.introFrames += 1;
+      }
+      if (performance.now() - start < 2500) requestAnimationFrame(tick);
+      else resolve(counts);
+    };
+    requestAnimationFrame(tick);
+  }));
   await cardBack.click();
+  const backFrames = await ringFrames;
+  expect(backFrames.ringFrames).toBeGreaterThan(0);
+  expect(backFrames.introFrames).toBe(0);
+  expect(backFrames.overlapFrames).toBe(0);
   await expect(page.getByRole("heading", { name: "Suspensions" })).toHaveCount(0);
   const returnedScroller = page.locator(".station-detail-scroll");
   await expect(returnedScroller.locator('details[data-station-section="accessibility"]')).toHaveJSProperty("open", true);

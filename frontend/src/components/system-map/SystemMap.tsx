@@ -56,6 +56,7 @@ import { mapOverlayUnitStyle } from "../map-overlays/overlay-plane";
 import {
   LINE_ALERT_INTRO_SCOPE,
   OTHER_SELECTION_INTRO_SCOPE,
+  STATION_RING_INTRO_SCOPE,
   mapSelectionIntroKey,
   useMapSelectionIntro,
 } from "../map-overlays/selection-intro";
@@ -146,6 +147,11 @@ export type SystemMapProps = {
   inheritsSelection?: boolean;
   /** A switch between the System Map and the Map View is in progress. */
   viewSwitching?: boolean;
+  /**
+   * The selected station is the one the rider stepped back to (Back from one
+   * of its impacts' details): its ring breathes without the fast flash.
+   */
+  resumesStation?: boolean;
 };
 
 const NO_TRAIN_MARKERS: EstimatedTrainMarker[] = [];
@@ -222,6 +228,7 @@ function SystemMapComponent({
   selectionIntroKey: linkedSelectionIntroKey = null,
   inheritsSelection = false,
   viewSwitching = false,
+  resumesStation = false,
 }: SystemMapProps) {
   const { manifest, geometry, overlayPlane } = map;
   const {
@@ -321,10 +328,6 @@ function SystemMapComponent({
   const stationPlacements = useMemo(() => placeMapStations(map.stationArtwork, stationList.map(({ id, name, mapX, mapY }) => (
     placesUndrawnStations ? { id, name, fallbackPoint: { x: mapX, y: mapY } } : { id, name }
   ))), [map.stationArtwork, placesUndrawnStations, stationList]);
-  const selectedStationArtwork = useMemo(
-    () => stationPlacements.find(({ artwork: station }) => station.id === selectedStationId)?.artwork ?? null,
-    [selectedStationId, stationPlacements],
-  );
   const stationLabelTargets = useMemo(() => mapStationLabelTargets(
     geometry,
     stationPlacements.map(({ artwork: station }) => station.id),
@@ -473,10 +476,22 @@ function SystemMapComponent({
   // once the camera is still, so a flight never repaints a long alert. Its
   // intro key settles with it. Over a commute's route the alert fades in as the
   // flight eases to rest: waiting for its very end left a still map for 0.3 s.
+  // The selected station's ring rides with it, so moving between a station
+  // and one of its alerts swaps the two highlights once, on landing.
+  const currentStation = useMemo(
+    () => (selectedStationId ? { id: selectedStationId, generation: selectionAttentionGeneration } : null),
+    [selectedStationId, selectionAttentionGeneration],
+  );
   const settled = useSettledMapSelection(
     selection,
     linkedSelectionIntroKey,
     commutePreviewActive ? isCameraVisiblyMoving : isCameraInteracting,
+    currentStation,
+  );
+  const drawnStation = settled.station;
+  const selectedStationArtwork = useMemo(
+    () => stationPlacements.find(({ artwork: station }) => station.id === drawnStation?.id)?.artwork ?? null,
+    [drawnStation, stationPlacements],
   );
   const settledSelection = settled.selection;
   const settledSelectedLineAlerts = useMemo(
@@ -536,6 +551,12 @@ function SystemMapComponent({
     commutePreviewKey: commutePathPreview ? `${commutePathPreview.id}:${commutePathPreview.legId}` : null,
     generation: selectionAttentionGeneration,
   }), rootRef, undefined, OTHER_SELECTION_INTRO_SCOPE, undefined, inheritsSelection);
+  // The ring's own clock, keyed as it is drawn: stepping Back to the station
+  // goes on breathing, as Back to an alert does (map-renderer-parity.md rule 15).
+  const stationRingIntroComplete = useMapSelectionIntro(
+    drawnStation ? `station:${drawnStation.id}:${drawnStation.generation}` : null,
+    rootRef, undefined, STATION_RING_INTRO_SCOPE, undefined, inheritsSelection, resumesStation,
+  );
 
   // The entrance: the camera is placed once the artwork has loaded and the
   // viewport has a size. While the shell defers the entrance, or the raster
@@ -983,9 +1004,9 @@ function SystemMapComponent({
             </g>
             <g aria-label="Station impact foreground highlights" pointerEvents="none">
               <MapStationSelection
-                key={selectedStationId ?? "none"}
+                key={drawnStation?.id ?? "none"}
                 station={selectedStationArtwork}
-                introComplete={selectionIntroComplete}
+                introComplete={stationRingIntroComplete}
               />
               <MapStationAlertForeground
                 alerts={stationAlerts}

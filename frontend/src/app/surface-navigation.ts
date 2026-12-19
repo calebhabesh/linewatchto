@@ -964,6 +964,18 @@ export function transitionAttachNoticeStretches(
   };
 }
 
+/**
+ * True when `next` steps Back to the stop or route `previous` kept to return
+ * to: a stop from one of its notices or GO/UP alert copies (E17–E19 Back), a
+ * route from one of its stops (E9 Back). The rider already saw its selection
+ * flash, so the Map View goes on breathing it.
+ */
+export function isSurfaceReturn(previous: SurfaceNavigationState, next: SurfaceNavigationState): boolean {
+  if (next.stop && next.stop !== previous.stop && next.stop === previous.stopNoticeReturn?.stop) return true;
+  return Boolean(!next.stop && next.route && next.route.route !== previous.route?.route
+    && previous.routeReturn && next.route.route === previous.routeReturn.route);
+}
+
 /** E17 / E18 / E19: Stop Impacts card View Details inside a surface stop panel. */
 export function transitionStopOpenNotice(
   state: SurfaceNavigationState,

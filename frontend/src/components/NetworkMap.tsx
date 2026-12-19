@@ -96,6 +96,8 @@ type NetworkMapProps = SystemMapShellProps & {
   onOpenSurfaceRoute?: GeographicNetworkMapProps["onOpenSurfaceRoute"];
   /** Map View only: stops or a route an open panel shows (plan 14, U4). */
   surfaceSelection?: SurfaceMapSelection | null;
+  /** Map View only: that stop or route was stepped Back to, so it breathes without the fast flash. */
+  resumesSurfaceSelection?: boolean;
   /** Map View only: TTC buses (plan 13, S5), the rider's toggle. */
   busesEnabled?: boolean;
   onToggleBuses?: () => void;
@@ -124,6 +126,7 @@ export function NetworkMap({
   onSelectSurfaceStop,
   onOpenSurfaceRoute,
   surfaceSelection = null,
+  resumesSurfaceSelection = false,
   busesEnabled = false,
   onToggleBuses,
   goBusesEnabled = false,
@@ -407,6 +410,7 @@ export function NetworkMap({
               onSelectSurfaceStop={onSelectSurfaceStop}
               onOpenSurfaceRoute={onOpenSurfaceRoute}
               surfaceSelection={surfaceSelection}
+              resumesSurfaceSelection={resumesSurfaceSelection}
               selection={props.selection}
               onSelectImpact={(next) => {
                 if (!isRepeatMapSelection(props, next)) props.onSelectImpact(next);
