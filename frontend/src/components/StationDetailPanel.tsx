@@ -73,7 +73,7 @@ import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { ttcStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
-import { handleStationSectionClick } from "./disclosure-motion";
+import { handleStationSectionClick, jumpToPanelSection } from "./disclosure-motion";
 import { IconCountChip } from "./IconCountChip";
 import { StationLineDirectionIndicator } from "./StationLineDirectionIndicator";
 
@@ -412,8 +412,6 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
   const hasAnyAmenities = isWheelchairAccessible || hasElevator || hasWashroom || hasParking || hasBicycleLockup || hasBicycleRepair || hasBikeShare || hasPpudo;
   const connections = station ? ttcStationConnections(station.id) : [];
 
-  const accessibilityDetailsRef = useRef<HTMLDetailsElement>(null);
-
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setArrivalTick(Date.now());
@@ -428,58 +426,14 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
     return () => window.clearInterval(timer);
   }, [hasArrivalCountdownTicker, station?.id]);
 
-  const handleJumpToAccessibility = () => {
-    if (accessibilityDetailsRef.current) {
-      const detailsElement = accessibilityDetailsRef.current;
-      const isAlreadyOpen = detailsElement.open && !detailsElement.classList.contains("collapsing");
-      detailsElement.classList.remove("collapsing");
-      detailsElement.open = true;
-
-      const summary = detailsElement.querySelector("summary");
-      summary?.focus();
-
-      const performScroll = () => {
-        if (detailsElement) {
-          detailsElement.scrollIntoView({
-            behavior: reducedMotion ? "auto" : "smooth",
-            block: "start",
-          });
-        }
-      };
-
-      if (isAlreadyOpen || reducedMotion) {
-        performScroll();
-      } else {
-        // Wait a short duration to let the details panel transition start
-        // so that scrollIntoView calculates the correct scroll destination.
-        setTimeout(performScroll, 50);
-      }
-    }
-  };
-
   const handleJumpToSection = (sectionId: string) => {
-    if (sectionId === "accessibility") {
-      handleJumpToAccessibility();
-      return;
-    }
-    const target = document.querySelector(`[data-station-section="${sectionId}"]`);
-    if (!target) return;
-
-    if (target instanceof HTMLDetailsElement) {
-      // A section still closing turns back open.
-      target.classList.remove("collapsing");
-      target.open = true;
-    }
-    const parentDetails = target.closest("details");
-    if (parentDetails && !parentDetails.open) {
-      parentDetails.open = true;
-    }
-
-    target.scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
+    const section = document.querySelector<HTMLElement>(`[data-station-section="${sectionId}"]`);
+    if (!section) return;
+    if (sectionId === "accessibility") section.querySelector("summary")?.focus({ preventScroll: true });
+    jumpToPanelSection(section, { reducedMotion });
   };
+
+  const handleJumpToAccessibility = () => handleJumpToSection("accessibility");
 
   // Open the requested section once the station's content is on screen.
   const initialSectionShownRef = useRef<string | null>(null);
@@ -1307,7 +1261,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
 	            </div>
 	          </details>
 
-	          <details onClick={handleStationSectionClick} ref={accessibilityDetailsRef} data-station-section="accessibility" className="station-section station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
+	          <details onClick={handleStationSectionClick} data-station-section="accessibility" className="station-section station-accessibility-details w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
             <summary
               className="station-accessibility-summary flex cursor-pointer list-none items-center justify-between gap-2 text-lg font-bold text-slate-900 dark:text-white"
             >

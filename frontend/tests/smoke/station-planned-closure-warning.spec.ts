@@ -63,3 +63,53 @@ test("regional station disruption warning jumps to and outlines every station im
   await expect(panel.locator(".station-impact-card-highlight")).toHaveCount(0);
   await expect.poll(() => panel.locator(".station-detail-scroll").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 });
+
+for (const network of ["ttc", "regional"] as const) {
+  test(`Jump To shows as much of a ${network} section as the panel can, even while it is still growing`, async ({ page, request, isMobile }) => {
+    await installDismissedTransientUi(page);
+    await setStubMode(request, network === "ttc" ? "seeded" : "regional-live");
+    if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/");
+    if (network === "regional") {
+      const networkSwitcher = isMobile
+        ? page.locator(".mobile-map-network-switch")
+        : page.getByLabel("Map network switcher");
+      await networkSwitcher.getByRole("button", { name: "GO/UP", exact: true }).click();
+    }
+    const station = page.getByRole("button", { name: `${network === "ttc" ? "Stub Station" : "Pickering"} station details`, exact: true });
+    await expect(station).toBeAttached();
+    await station.dispatchEvent("click");
+    const panel = page.locator(".station-detail-panel");
+    await expect(panel.locator("[data-station-submenu-nav]")).toBeVisible();
+
+    for (const id of ["station-impacts", "accessibility"]) {
+      const section = panel.locator(`[data-station-section="${id}"]`);
+      for (const from of ["top", "bottom"] as const) {
+        // From closed, with content that arrives after the click, as a slow response adds it.
+        await section.evaluate((element: HTMLDetailsElement, start) => {
+          element.querySelector("[data-test-late]")?.remove();
+          element.open = false;
+          const scroller = element.closest<HTMLElement>(".station-detail-scroll")!;
+          scroller.scrollTo({ top: start === "top" ? 0 : scroller.scrollHeight, behavior: "instant" });
+        }, from);
+        await section.evaluate((element: HTMLDetailsElement, sectionId) => {
+          document.querySelector<HTMLElement>(`[data-station-nav-target="${sectionId}"]`)!.click();
+          window.setTimeout(() => {
+            const late = document.createElement("div");
+            late.dataset.testLate = "";
+            late.style.cssText = "height: 240px; flex-shrink: 0";
+            element.querySelector(".station-section-content")!.append(late);
+          }, 250);
+        }, id);
+        await expect(section).toHaveAttribute("open", "");
+        await expect(section.locator("[data-test-late]")).toBeAttached();
+        await expect.poll(() => section.evaluate((element) => {
+          const scroller = element.closest<HTMLElement>(".station-detail-scroll")!;
+          const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+          const left = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+          return Math.abs(offset - 8) < 2 || (offset > 0 && left < 2);
+        }), `${id} from the ${from}`).toBe(true);
+      }
+    }
+  });
+}

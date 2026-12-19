@@ -470,3 +470,6 @@
   .selectTrigger > svg,
   .rankedRow { transition: none; animation: none; }
 }
+
+/* Chart marks scroll to the episode list; this clears the sticky header, as .section does on the guides. */
+.episodes { scroll-margin-top: 86px; }

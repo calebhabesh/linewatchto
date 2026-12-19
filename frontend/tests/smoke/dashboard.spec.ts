@@ -3362,6 +3362,8 @@ test("station detail shows accessibility facilities and active outage warning", 
   if (!isMobile) {
     await stationPanel.locator('details[data-station-section="accessibility"] > summary').click();
     await expect(stationPanel.locator('details[data-station-section="accessibility"]')).toHaveJSProperty("open", true);
+    // The panel scrolls along while the section opens; the rider's place is where that ends.
+    await expect(stationPanel.locator('details[data-station-section="accessibility"]')).not.toHaveClass(/expanding/);
     await activeClosureImpact.scrollIntoViewIfNeeded();
   }
   const stationScrollTop = await stationPanel.locator(".station-detail-scroll").evaluate((scroller) => scroller.scrollTop);

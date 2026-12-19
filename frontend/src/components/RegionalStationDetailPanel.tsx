@@ -76,7 +76,7 @@ import { RegionalTripChangesList } from "./RegionalTripChangesList";
 import { regionalStationConnections } from "../app/station-connections";
 import { StationConnectionBadges } from "./StationConnectionBadges";
 import { SurfaceConnectionsSection } from "./SurfaceConnectionsSection";
-import { handleStationSectionClick } from "./disclosure-motion";
+import { handleStationSectionClick, jumpToPanelSection } from "./disclosure-motion";
 import { IconCountChip } from "./IconCountChip";
 import { StationSubmenuNavButtons, type StationSubmenuNavItem } from "./StationSubmenuNavButtons";
 import { StationDisruptionSummary, groupStationDisruptions } from "./StationDisruptionSummary";
@@ -445,8 +445,6 @@ export function RegionalStationDetailPanel({
     [noticesState.notices, station.id, station.name],
   );
 
-  const accessibilityDetailsRef = useRef<HTMLDetailsElement>(null);
-
   const elevatorOutagesCount = accessibilityFresh
     ? accessibilityOutages.filter((outage) => outage.assetType === "elevator").length
     : 0;
@@ -455,56 +453,14 @@ export function RegionalStationDetailPanel({
     : 0;
   const hasAccessibilityOutages = elevatorOutagesCount > 0 || escalatorOutagesCount > 0;
 
-  const handleJumpToAccessibility = () => {
-    if (accessibilityDetailsRef.current) {
-      const detailsElement = accessibilityDetailsRef.current;
-      const isAlreadyOpen = detailsElement.open && !detailsElement.classList.contains("collapsing");
-      detailsElement.classList.remove("collapsing");
-      detailsElement.open = true;
-
-      const summary = detailsElement.querySelector("summary");
-      summary?.focus();
-
-      const performScroll = () => {
-        if (detailsElement) {
-          detailsElement.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          });
-        }
-      };
-
-      if (isAlreadyOpen) {
-        performScroll();
-      } else {
-        setTimeout(performScroll, 50);
-      }
-    }
-  };
-
   const handleJumpToSection = (sectionId: string) => {
-    if (sectionId === "accessibility") {
-      handleJumpToAccessibility();
-      return;
-    }
-    const target = document.querySelector(`[data-station-section="${sectionId}"]`);
-    if (!target) return;
-
-    if (target instanceof HTMLDetailsElement) {
-      // A section still closing turns back open.
-      target.classList.remove("collapsing");
-      target.open = true;
-    }
-    const parentDetails = target.closest("details");
-    if (parentDetails && !parentDetails.open) {
-      parentDetails.open = true;
-    }
-
-    target.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    const section = document.querySelector<HTMLElement>(`[data-station-section="${sectionId}"]`);
+    if (!section) return;
+    if (sectionId === "accessibility") section.querySelector("summary")?.focus({ preventScroll: true });
+    jumpToPanelSection(section, { reducedMotion });
   };
+
+  const handleJumpToAccessibility = () => handleJumpToSection("accessibility");
 
   const isGoRailStation = station.lineIds.some((id) => id !== "regional-up");
 
@@ -1467,7 +1423,6 @@ export function RegionalStationDetailPanel({
               </details>
 
               <details
-                ref={accessibilityDetailsRef}
                 onClick={handleStationSectionClick}
                 className="station-section station-accessibility-details group w-full rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="accessibility"

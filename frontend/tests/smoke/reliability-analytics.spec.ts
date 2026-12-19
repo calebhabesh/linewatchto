@@ -265,7 +265,14 @@ test("the date pickers choose only days with history, by pointer and keyboard", 
 
   await from.focus();
   await page.keyboard.press("Enter");
-  for (let month = 0; month < 6; month += 1) await page.keyboard.press("PageUp");
+  await expect(picker.getByRole("button", { name: /November 10, 2026/ })).toBeFocused();
+  // Faster than a frame apart: every key counts, though a new month can redraw the focused day.
+  await page.evaluate(async () => {
+    for (let month = 0; month < 6; month += 1) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true, cancelable: true }));
+      await new Promise((resolve) => window.setTimeout(resolve));
+    }
+  });
   await expect(picker.getByRole("button", { name: /July 8, 2026/ })).toBeFocused();
   await expect(picker.getByRole("button", { name: /July 7, 2026/ })).toBeDisabled();
   await expect(picker.getByRole("button", { name: "Previous Month" })).toBeDisabled();
@@ -420,6 +427,8 @@ for (const network of NETWORKS) {
     await expect(episodes.getByRole("region", { name: "Active Episode Filters" })).toBeVisible();
     await expect(episodes.locator("[data-episode-id]").first()).toBeVisible();
     expect(api.requests.some((req) => req.includes("/api/reliability/episodes") && req.includes("kind="))).toBe(true);
+    // The list ends up under the sticky header, though the modules on the way there load and push it down.
+    await expect.poll(() => episodes.evaluate((element) => Math.abs(element.getBoundingClientRect().top - 86) < 3)).toBe(true);
 
     // Clearing filters removes epKind from URL.
     await episodes.getByRole("button", { name: "Clear Filters" }).click();

@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { DAY_OF_WEEK_LABELS } from "../../app/reliability-analytics";
 import { addServiceDays, addServiceMonths, calendarMonthDates, clampServiceDate, formatServiceDate } from "../../app/reliability-range";
 import { DropdownMenuPortal } from "../DropdownMenuPortal";
@@ -35,13 +35,19 @@ export function DatePicker({ label, value, min, max, rangeFrom, rangeTo, disable
   const close = useCallback(() => setOpen(false), []);
   const shown = open && !disabled && Boolean(value && min && max);
 
-  useEffect(() => {
+  // Before the next key: a new month can drop the focused day, and a key pressed while nothing in
+  // the grid has focus is lost.
+  useLayoutEffect(() => {
     if (!shown || !focusDay.current) return;
     focusDay.current = false;
-    // The menu is placed before it is shown, and a hidden day cannot take focus.
-    const frame = requestAnimationFrame(() => {
-      dialogRef.current?.querySelector<HTMLButtonElement>(`[data-date="${cursor}"]`)?.focus();
-    });
+    const focusCursor = () => {
+      const day = dialogRef.current?.querySelector<HTMLButtonElement>(`[data-date="${cursor}"]`);
+      day?.focus();
+      return Boolean(day) && document.activeElement === day;
+    };
+    if (focusCursor()) return;
+    // Just opened: the menu is placed before it is shown, and a hidden day cannot take focus.
+    const frame = requestAnimationFrame(focusCursor);
     return () => cancelAnimationFrame(frame);
   }, [shown, cursor]);
 

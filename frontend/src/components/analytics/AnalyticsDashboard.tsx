@@ -26,6 +26,8 @@ import {
   type AnalyticsLineOption,
 } from "../../app/reliability-range";
 import { useReliabilityAnalytics } from "../../hooks/useReliabilityAnalytics";
+import { prefersReducedMotion } from "../disclosure-motion";
+import { followScrollTo } from "../follow-scroll";
 import { AnalyticsControls } from "./AnalyticsControls";
 import { AnalyticsKpis } from "./AnalyticsKpis";
 import { StatIcon } from "./AnalyticsIcons";
@@ -79,9 +81,12 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
   function handleChartDrilldown(patch: Partial<AnalyticsDrilldown>) {
     const next: AnalyticsDrilldown = { ...emptyAnalyticsDrilldown, ...patch };
     setQuery(withAnalyticsDrilldown(current, next));
-    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.requestAnimationFrame(() => {
-      episodesRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      const episodes = episodesRef.current;
+      const page = document.scrollingElement;
+      if (!episodes || !(page instanceof HTMLElement)) return;
+      // The modules on the way there load as they come into view and push the list down.
+      followScrollTo(episodes, { scroller: page, still: prefersReducedMotion(episodes), holdMs: 2500 });
     });
   }
 

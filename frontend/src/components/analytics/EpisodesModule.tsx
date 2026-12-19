@@ -170,7 +170,7 @@ export function EpisodesModule({
     <section
       ref={setRef}
       id="episodes"
-      className={styles.moduleCard}
+      className={`${styles.moduleCard} ${styles.episodes}`}
       aria-labelledby="episodes-heading"
       data-analytics-module="episodes"
     >
