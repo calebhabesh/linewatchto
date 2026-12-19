@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { InlineCount } from "./InlineCount";
+import { InlineCount, type InlineCountTone } from "./InlineCount";
 
 export type StationSubmenuNavItem = {
   id: string;
@@ -9,6 +9,14 @@ export type StationSubmenuNavItem = {
   shortLabel?: string;
   icon: ReactNode;
   count?: number;
+};
+
+/** Each count takes the colour of the count beside its section's heading, on both networks. */
+const SECTION_COUNT_TONE: Record<string, InlineCountTone> = {
+  "station-impacts": "impact",
+  "trip-changes": "affected",
+  notices: "notice",
+  accessibility: "access",
 };
 
 type Props = {
@@ -46,7 +54,7 @@ export function StationSubmenuNavButtons({ items, onJumpToSection, className }: 
               {item.shortLabel ?? item.label}
             </span>
             {item.count !== undefined && item.count > 0 ? (
-              <InlineCount count={item.count} />
+              <InlineCount count={item.count} tone={SECTION_COUNT_TONE[item.id]} />
             ) : null}
           </button>
         ))}
