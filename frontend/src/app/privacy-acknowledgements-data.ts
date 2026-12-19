@@ -131,6 +131,7 @@ export const dataPracticeSections: NoticeSection[] = [
       "Resend sends account emails such as address verification and password resets.",
       "Your browser's push service (for example Google, Mozilla, or Apple) delivers push notifications you turn on.",
       "Google handles Sign in with Google when you choose it.",
+      "OpenFreeMap provides the Map View's base map. Your browser loads its map tiles, styles, and fonts directly from OpenFreeMap, which receives your IP address and the map areas loaded. That happens when you open the Map View or hover over, focus, or press a control that opens it, and in the background after the page loads on a desktop that has opened the Map View before.",
     ],
   },
   {
