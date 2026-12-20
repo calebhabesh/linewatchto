@@ -5,6 +5,7 @@ import { createExpression } from "@maplibre/maplibre-gl-style-spec";
 import {
   BUS_OFF_ROUTE_METERS,
   BUS_POSITIONS_PATH,
+  BUS_VEHICLE_FOCUS_MIN_ZOOM,
   BUS_VEHICLE_MIN_ZOOM,
   busPositionsArea,
   busPositionsAreaCovers,
@@ -19,10 +20,9 @@ import {
 import { streetcarPositionsDelayMs } from "../src/app/streetcar-positions.ts";
 import {
   BUS_VEHICLE_HALO_LAYER,
-  BUS_VEHICLE_LABEL_LAYER,
   BUS_VEHICLE_LAYER,
   BUS_VEHICLE_SOURCE,
-  busVehicleImageId,
+  BUS_VEHICLE_TOP_LAYER,
   installBusVehicleLayers,
   removeBusVehicleLayers,
   updateBusVehicleFilter,
@@ -96,6 +96,17 @@ describe("bus positions read", () => {
     assert.ok(urls[0].endsWith(`${BUS_POSITIONS_PATH}?bbox=-79.42,43.63,-79.36,43.67`), urls[0]);
   });
 
+  it("asks for one route's buses wherever they are while its route is shown", async () => {
+    const urls = [];
+    const fetcher = async (url) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify(read([bus()]).data), { status: 200 });
+    };
+    const result = await getBusPositions({ area: null, route: "29", fetcher });
+    assert.equal(result.kind, "ok");
+    assert.ok(urls[0].endsWith(`${BUS_POSITIONS_PATH}?route=29`), urls[0]);
+  });
+
   it("treats a failed or malformed answer as an error and reads again later", async () => {
     const failed = await getBusPositions({ area: null, fetcher: async () => new Response("", { status: 500 }) });
     assert.equal(failed.kind, "error");
@@ -156,12 +167,24 @@ describe("bus features", () => {
     assert.equal(data.features[0].properties.state, "stale");
   });
 
-  it("change their signature only when a state or the selection changes, not with age", () => {
+  it("change their signature when a state, the selection or a place changes, not with age", () => {
     const positions = read([bus({ ageSeconds: 20 }), bus({ vehicleId: "8101", ageSeconds: 110 })]);
     const first = busVehicleFeaturesSignature(busVehicleFeatures(positions, 1_000_000));
     assert.equal(busVehicleFeaturesSignature(busVehicleFeatures(positions, 1_000_000 + 5_000)), first);
     assert.notEqual(busVehicleFeaturesSignature(busVehicleFeatures(positions, 1_000_000 + 15_000)), first);
     assert.notEqual(busVehicleFeaturesSignature(busVehicleFeatures(positions, 1_000_000, "8100")), first);
+    // A new read that only moves the buses is drawn (it used to be skipped).
+    const moved = read([bus({ ageSeconds: 20, latitude: 43.661 }), bus({ vehicleId: "8101", ageSeconds: 110 })]);
+    assert.notEqual(busVehicleFeaturesSignature(busVehicleFeatures(moved, 1_000_000)), first);
+  });
+
+  it("keep only a shown route's buses, a replacement bus by its streetcar route's number", () => {
+    const positions = read([bus(), bus({ vehicleId: "6725", route: "504", replacement: true, occupancy: "not-busy" })]);
+    const focused = busVehicleFeatures(positions, 1_000_000, null, { focusRoute: "504" }).features;
+    assert.deepEqual(focused.map((feature) => [feature.properties.key, feature.properties.focused]), [["6725", true]]);
+    assert.equal(focused[0].properties.mode, "bus");
+    assert.equal(focused[0].properties.occupancy, 1);
+    assert.equal(busVehicleFeatures(positions, 1_000_000).features[0].properties.focused, false);
   });
 
   it("find a bus by its key", () => {
@@ -222,36 +245,30 @@ function createMockMap(existingLayers = []) {
 }
 
 describe("bus vehicle layers", () => {
-  it("sit under live streetcars and over stops, from the bus zoom (above the default view)", () => {
+  it("sit under live streetcars and over stops; a shown route's buses from its framing zoom, the rest from the bus zoom", () => {
     const map = createMockMap(["transit-bus-stops", "transit-stations-outer"]);
-    installStreetcarVehicleLayers(map, { dark: true, activeFilteredLine: null });
-    installBusVehicleLayers(map, { dark: true, activeFilteredLine: null });
-    installBusVehicleLayers(map, { dark: true, activeFilteredLine: null });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: null });
+    installBusVehicleLayers(map, { activeFilteredLine: null });
+    installBusVehicleLayers(map, { activeFilteredLine: null });
     const ids = map.layers.map((layer) => layer.id);
     assert.ok(ids.indexOf("transit-bus-stops") < ids.indexOf(BUS_VEHICLE_HALO_LAYER));
-    assert.ok(ids.indexOf(BUS_VEHICLE_LABEL_LAYER) < ids.indexOf(STREETCAR_VEHICLE_HALO_LAYER));
+    assert.ok(ids.indexOf(BUS_VEHICLE_TOP_LAYER) < ids.indexOf(STREETCAR_VEHICLE_HALO_LAYER));
     assert.ok(ids.indexOf(STREETCAR_VEHICLE_LAYER) < ids.indexOf("transit-stations-outer"));
     assert.equal(ids.filter((id) => id === BUS_VEHICLE_LAYER).length, 1);
     assert.ok(BUS_VEHICLE_MIN_ZOOM > getGeographicDefaultZoom("ttc"));
-    assert.equal(map.layers.find((layer) => layer.id === BUS_VEHICLE_LAYER).minzoom, BUS_VEHICLE_MIN_ZOOM);
-  });
-
-  it("choose the family image, a plain one without a heading, and the pale image when stale", () => {
-    const map = createMockMap(["transit-stations-outer"]);
-    installBusVehicleLayers(map, { dark: false, activeFilteredLine: null });
-    const layer = map.layers.find((item) => item.id === BUS_VEHICLE_LAYER);
-    const image = createExpression(layer.layout["icon-image"], { type: "resolvedImage", expression: { parameters: ["zoom", "feature"] } }, "layers[0].layout.icon-image");
-    assert.equal(image.result, "success");
-    const evaluate = (properties) => String(image.value.evaluate({ zoom: 14 }, { type: "Point", properties }));
-    assert.equal(evaluate({ state: "live", bearing: 90, family: "express" }), busVehicleImageId("live", true, "express"));
-    assert.equal(evaluate({ state: "stale", bearing: -1, family: "night" }), busVehicleImageId("stale", false, "night"));
+    assert.ok(BUS_VEHICLE_FOCUS_MIN_ZOOM < getGeographicDefaultZoom("ttc"));
+    const body = map.layers.find((layer) => layer.id === BUS_VEHICLE_LAYER);
+    assert.equal(body.minzoom, BUS_VEHICLE_FOCUS_MIN_ZOOM);
+    const opacity = createExpression(body.paint["icon-opacity"], { type: "number", expression: { interpolated: false, parameters: ["zoom", "feature"] } }, "icon-opacity");
+    const at = (zoom, focused) => opacity.value.evaluate({ zoom }, { type: "Point", properties: { state: "live", focused } });
+    assert.deepEqual([at(11, false), at(11, true), at(BUS_VEHICLE_MIN_ZOOM, false)], [0, 1, 1]);
   });
 
   it("dim while a subway line is filtered, and go entirely when turned off", () => {
     const map = createMockMap(["transit-stations-outer"]);
-    installBusVehicleLayers(map, { dark: true, activeFilteredLine: null });
+    installBusVehicleLayers(map, { activeFilteredLine: null });
     updateBusVehicleFilter(map, "line-1");
-    assert.deepEqual(map.paint.map((entry) => entry.layer), [BUS_VEHICLE_LAYER, BUS_VEHICLE_LABEL_LAYER]);
+    assert.ok(map.paint.some((entry) => entry.layer === BUS_VEHICLE_LAYER));
     removeBusVehicleLayers(map);
     assert.deepEqual(map.layers.map((layer) => layer.id), ["transit-stations-outer"]);
     assert.equal(map.sources[BUS_VEHICLE_SOURCE], undefined);

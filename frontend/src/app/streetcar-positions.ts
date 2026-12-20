@@ -11,7 +11,8 @@
 import { apiUrl } from "./api-client.ts";
 import type { GeographicCoordinate } from "./geographic-catalog.ts";
 import { isStreetcarCorridorFeature, type StreetcarCatalog } from "./geographic-surface-catalog.ts";
-import { isTtcNightRoute } from "./ttc-route-badge.ts";
+import { isTtcNightRoute, ttcRouteBadgeColors } from "./ttc-route-badge.ts";
+import { vehicleBubbleProperties, type VehicleBubbleProperties, type VehicleOccupancy } from "./vehicle-bubbles.ts";
 
 export const STREETCAR_POSITIONS_PATH = "/api/surface/streetcars/positions";
 /** A car this far from every drawn line of its route is flagged as off its mapped route. */
@@ -34,6 +35,8 @@ export type StreetcarVehicle = {
   /** Age of the report on the server clock at `generatedAt`. */
   ageSeconds: number;
   stale: boolean;
+  /** How busy the TTC reports it; null or absent when the report has none. */
+  occupancy?: VehicleOccupancy | null;
 };
 
 export type StreetcarPositions = {
@@ -172,28 +175,28 @@ export function streetcarVehicleKey(vehicle: Pick<StreetcarVehicle, "vehicleId" 
   return vehicle.vehicleId ?? `${vehicle.route}@${vehicle.latitude.toFixed(5)},${vehicle.longitude.toFixed(5)}`;
 }
 
-export type StreetcarVehicleFeatureProperties = {
-  key: string;
-  route: string;
-  state: "live" | "stale";
-  /** Clockwise from north; -1 without a heading (drawn without its notch). */
-  bearing: number;
+export type StreetcarVehicleFeatureProperties = VehicleBubbleProperties & {
   offRoute: boolean;
   /** A 300-series night route, drawn in TTC night blue. */
   night: boolean;
-  selected: boolean;
 };
 
-/** Map features for the cars still worth drawing; expired reports are left out. */
+/**
+ * Map features for the cars still worth drawing; expired reports are left out.
+ * While a route's panel is open (`focusRoute`), only that route's cars.
+ */
 export function streetcarVehicleFeatures(
   read: StreetcarPositionsRead | null,
   catalog: StreetcarCatalog | null,
   now: number,
   selectedKey: string | null = null,
+  options: { focusRoute?: string | null } = {},
 ): GeoJSON.FeatureCollection<GeoJSON.Point, StreetcarVehicleFeatureProperties> {
   const features: GeoJSON.Feature<GeoJSON.Point, StreetcarVehicleFeatureProperties>[] = [];
+  const focusRoute = options.focusRoute ?? null;
   if (read && (read.data.state === "live" || read.data.state === "stale")) {
     for (const vehicle of read.data.vehicles) {
+      if (focusRoute !== null && vehicle.route !== focusRoute) continue;
       const state = streetcarVehicleState(vehicle, read, now);
       if (state === "expired") continue;
       const coordinate: GeographicCoordinate = [vehicle.longitude, vehicle.latitude];
@@ -203,13 +206,19 @@ export function streetcarVehicleFeatures(
         id: key,
         geometry: { type: "Point", coordinates: coordinate },
         properties: {
-          key,
-          route: vehicle.route,
-          state,
-          bearing: typeof vehicle.bearing === "number" && Number.isFinite(vehicle.bearing) ? vehicle.bearing : -1,
+          ...vehicleBubbleProperties({
+            key,
+            route: vehicle.route,
+            state,
+            bearing: vehicle.bearing,
+            mode: "streetcar",
+            colors: ttcRouteBadgeColors(vehicle.route),
+            occupancy: vehicle.occupancy,
+            focused: focusRoute !== null,
+            selected: key === selectedKey,
+          }),
           offRoute: catalog ? distanceToStreetcarRoute(catalog, vehicle.route, coordinate) > STREETCAR_OFF_ROUTE_METERS : false,
           night: isTtcNightRoute(vehicle.route),
-          selected: key === selectedKey,
         },
       });
     }

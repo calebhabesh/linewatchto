@@ -70,12 +70,14 @@ class TtcVehiclePositionParserTest {
             assertThat(vehicle.reportedAt()).isEqualTo(OffsetDateTime.parse("2026-11-02T21:56:06Z"));
             assertThat(vehicle.stopId()).isEqualTo("s-spadina");
             assertThat(vehicle.currentStatus()).isEqualTo("INCOMING_AT");
+            assertThat(vehicle.occupancyStatus()).isEqualTo("FEW_SEATS_AVAILABLE");
         });
         // A yard move: no trip, so nothing says what it is.
         assertThat(feed.vehicles().get(1)).satisfies(vehicle -> {
             assertThat(vehicle.tripId()).isNull();
             assertThat(vehicle.bearing()).isNull();
             assertThat(vehicle.vehicleId()).isEqualTo("4520");
+            assertThat(vehicle.occupancyStatus()).isNull();
         });
     }
 

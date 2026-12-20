@@ -12,13 +12,13 @@
  * | #   | Entry path                               | History pushed | State set / preserved                                    | View / map / network effect                     |
  * | --- | ---------------------------------------- | -------------- | -------------------------------------------------------- | ----------------------------------------------- |
  * | E1  | Map tap on stop                          | 0              | `stop` on current view & network                         | Clear station & impact; expand sidebar; sheet   |
- * | E2  | Map tap on route card                    | +1 if depth=0  | `route` on current view; clears stop/notice/searchReturn | Clear station & impact; expand sidebar          |
+ * | E2  | Map tap on route card                    | +1 if depth=0  | `route` + its `mapSelection` on current view; clears stop| Clear station & impact; expand sidebar          |
  * | E3  | Station bay → stop                       | 0              | `stop` on `"map"`                                        | Drilldown to `"map"`; clear station & impact    |
  * | E4  | Search / Near Me / Recent → stop (same)  | +1 (depth=1)   | `stop` on `"map"`, `searchReturn` if from `"search"`     | Close search UI; Map View; drilldown to `"map"` |
  * | E5  | Search / Near Me / Recent → stop (other) | +1 (depth=1)   | `pendingOpen`, `searchReturn` if from `"search"`         | Close search UI; Map View; drilldown; net swap  |
- * | E6  | Search → route (same network)            | +1 (depth=1)   | `route` on `"map"`, `searchReturn` if from `"search"`    | Close search UI; Map View; drilldown to `"map"` |
+ * | E6  | Search → route (same network)            | +1 (depth=1)   | `route` + `mapSelection` on `"map"`, `searchReturn`      | Close search UI; Map View; drilldown to `"map"` |
  * | E7  | Search → route (other network)           | +1 (depth=1)   | `pendingOpen`, `searchReturn` if from `"search"`         | Close search UI; Map View; drilldown; net swap  |
- * | E8  | Route panel → linked express/regular     | 0              | Swaps `route` in place; keeps `searchReturn` & depth     | Clears route map selection & routePlace         |
+ * | E8  | Route panel → linked express/regular     | 0              | Swaps `route` in place; keeps `searchReturn` & depth     | Shows the new route on the map; clears routePlace|
  * | E9  | Route panel → stop                       | +1 (depth+=1)  | `stop`, `routeReturn` (place + View on Map); keeps srch  | Clears route & map selection; sheet; sidebar    |
  * | E10 | Launch / URL deep link `/?stop=`         | 0              | `stop` on `"map"`, clears `route`                        | Map View; `activeView="map"`; sidebar; sheet    |
  * | E11 | Service Notices → View (multi-stop/rte)  | +1 (depth=1)   | `noticeView` (saves `place` & `restoreMapView`), `mapSel`| Map View; mobile drilldown; async stretches     |
@@ -50,6 +50,11 @@
  * | Route from Search (`searchReturn`)           | Search Back (restores place)| Consumes 1 depth -> `surfaceBackStep="search"`| Not handled (pass)  | Close all (consumes full depth) |
  * | Route from Map card (no `searchReturn`)      | None                        | Consumes 1 depth -> `surfaceBackStep=null`->X| Not handled (pass)   | Close all (consumes full depth) |
  * | Stop from Map / Station / `?stop=` (depth=0) | None (station link if bay)  | Not handled (`depth===0`, falls through)     | Not handled (pass)   | Close all (consumes 0)          |
+ *
+ * Opening a route (E2, E6, E7, E8) turns its View on Map on: the map frames
+ * it and, while it is shown (or its stop opened from it, `routeReturn.shown`),
+ * draws only its live vehicles (`vehicleFocus`). Hide or closing the route
+ * ends both.
  */
 
 import type { ActiveView } from "./navigation-transitions.ts";
@@ -188,6 +193,8 @@ export interface DerivedSurfaceNavigation {
   visibleRoute: SurfaceSearchRoute | null;
   shownMapSelection: SurfaceMapSelection | null;
   routeShownOnMap: boolean;
+  /** The route whose live vehicles alone the map draws, while its View on Map is on. */
+  vehicleFocus: SurfaceSelectionRoute | null;
   routeBackFor: SurfaceRouteReturn | null;
   pastNoticePreviewId: string | null;
   pastNoticeTitle: string | null;
@@ -227,6 +234,8 @@ export function deriveSurfaceNavigation(
     && state.routeReturn.route.network === env.selectedNetwork
     ? state.routeReturn
     : null;
+  const focused = routeShownOnMap ? shownMapSelection?.routes[0] ?? null : routeBackFor?.shown ?? null;
+  const vehicleFocus = focused ? { layer: focused.layer, route: focused.route } : null;
   const pastNoticePreviewId = state.noticeView?.historyPreviewId ?? null;
   const pastNoticeTitle = state.noticeView?.historyPreviewId && state.mapSelection?.owner === "notice"
     ? state.noticeView.notice.title
@@ -247,6 +256,7 @@ export function deriveSurfaceNavigation(
     visibleRoute,
     shownMapSelection,
     routeShownOnMap,
+    vehicleFocus,
     routeBackFor,
     pastNoticePreviewId,
     pastNoticeTitle,
@@ -483,6 +493,12 @@ export function transitionOpenStopFromSearch(
   };
 }
 
+/** A route opens with View on Map on (E2, E6, E7, E8); null when the route is not drawn. */
+function routeMapSelection(route: SurfaceSearchRoute, view: ActiveView): SurfaceMapSelectionState | null {
+  const shown = surfaceRouteSelection(route);
+  return shown ? { selection: { stopCodes: [], routes: [shown] }, owner: "route", view, network: route.network } : null;
+}
+
 /** E6 / E7: Route from Search (same or other network). */
 export function transitionOpenRouteFromSearch(
   state: SurfaceNavigationState,
@@ -521,7 +537,7 @@ export function transitionOpenRouteFromSearch(
       ...state,
       stop: null,
       route: { route: options.route, view: "map" },
-      mapSelection: null,
+      mapSelection: routeMapSelection(options.route, "map"),
       routeReturn: null,
       routePlace: null,
       searchReturn,
@@ -554,7 +570,7 @@ export function transitionApplySurfaceNetworkChange(
         pendingOpen: null,
         stop: pending.stopCode ? { code: pending.stopCode, view: "map", network } : null,
         route: pending.route ? { route: pending.route, view: "map" } : null,
-        mapSelection: null,
+        mapSelection: pending.route && !pending.stopCode ? routeMapSelection(pending.route, "map") : null,
         noticeView: null,
         stopNoticeReturn: null,
         routeReturn: null,
@@ -582,7 +598,7 @@ export function transitionOpenRouteFromMap(
       ...state,
       stop: null,
       route: { route: options.route, view: options.activeView },
-      mapSelection: null,
+      mapSelection: routeMapSelection(options.route, options.activeView),
       noticeView: null,
       routeReturn: null,
       routePlace: null,
@@ -607,7 +623,7 @@ export function transitionSwapSurfaceRoute(
     state: {
       ...state,
       route: { route: options.route, view: options.activeView },
-      mapSelection: null,
+      mapSelection: routeMapSelection(options.route, options.activeView),
       routePlace: null,
       routeReturn: null,
     },

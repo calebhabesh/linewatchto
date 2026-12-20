@@ -1,4 +1,4 @@
-import type { SurfaceMapSelection } from "../app/surface-map-selection";
+import type { SurfaceMapSelection, SurfaceSelectionRoute } from "../app/surface-map-selection";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataProvider, type DashboardData } from "../app/DataContext";
 import { mapViewFocusKey } from "../app/map-view-focus";
@@ -96,6 +96,8 @@ type NetworkMapProps = SystemMapShellProps & {
   onOpenSurfaceRoute?: GeographicNetworkMapProps["onOpenSurfaceRoute"];
   /** Map View only: stops or a route an open panel shows (plan 14, U4). */
   surfaceSelection?: SurfaceMapSelection | null;
+  /** Map View only: the route whose live vehicles alone it draws, while its View on Map is on. */
+  vehicleFocus?: Pick<SurfaceSelectionRoute, "layer" | "route"> | null;
   /** Map View only: that stop or route was stepped Back to, so it breathes without the fast flash. */
   resumesSurfaceSelection?: boolean;
   /** Map View only: TTC buses (plan 13, S5), the rider's toggle. */
@@ -126,6 +128,7 @@ export function NetworkMap({
   onSelectSurfaceStop,
   onOpenSurfaceRoute,
   surfaceSelection = null,
+  vehicleFocus = null,
   resumesSurfaceSelection = false,
   busesEnabled = false,
   onToggleBuses,
@@ -410,6 +413,7 @@ export function NetworkMap({
               onSelectSurfaceStop={onSelectSurfaceStop}
               onOpenSurfaceRoute={onOpenSurfaceRoute}
               surfaceSelection={surfaceSelection}
+              vehicleFocus={vehicleFocus}
               resumesSurfaceSelection={resumesSurfaceSelection}
               selection={props.selection}
               onSelectImpact={(next) => {

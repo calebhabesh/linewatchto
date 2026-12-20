@@ -32,7 +32,7 @@ class GoBusPositionControllerTest {
 
     @Test
     void servesBusesInTheRequestedAreaUncached() throws Exception {
-        when(service.positions(any())).thenReturn(live());
+        when(service.positions(any(), any())).thenReturn(live());
 
         mvc.perform(get("/api/regional/buses/positions").param("bbox", "-80.0,43.2,-79.7,43.4"))
             .andExpect(status().isOk())
@@ -40,15 +40,15 @@ class GoBusPositionControllerTest {
             .andExpect(jsonPath("$.state").value("live"))
             .andExpect(jsonPath("$.vehicles[0].route").value("41"))
             .andExpect(jsonPath("$.vehicles[0].nextStopCode").value("01007"));
-        verify(service).positions(new Bounds(-80.0, 43.2, -79.7, 43.4));
+        verify(service).positions(new Bounds(-80.0, 43.2, -79.7, 43.4), null);
     }
 
     @Test
     void withoutAnAreaServesEveryBus() throws Exception {
-        when(service.positions(isNull())).thenReturn(live());
+        when(service.positions(isNull(), isNull())).thenReturn(live());
 
         mvc.perform(get("/api/regional/buses/positions")).andExpect(status().isOk());
-        verify(service).positions(null);
+        verify(service).positions(null, null);
     }
 
     @Test
@@ -57,6 +57,20 @@ class GoBusPositionControllerTest {
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/regional/buses/positions").param("bbox", "-90,43.7,-79.4,43.8"))
             .andExpect(status().isBadRequest());
-        verify(service, never()).positions(any());
+        verify(service, never()).positions(any(), any());
+    }
+
+    @Test
+    void aRouteServesThatRoutesBusesAnywhere() throws Exception {
+        when(service.positions(isNull(), any())).thenReturn(live());
+
+        mvc.perform(get("/api/regional/buses/positions").param("route", "41")).andExpect(status().isOk());
+        verify(service).positions(null, "41");
+    }
+
+    @Test
+    void aMalformedRouteIsRejectedWithoutReadingPositions() throws Exception {
+        mvc.perform(get("/api/regional/buses/positions").param("route", "41,40")).andExpect(status().isBadRequest());
+        verify(service, never()).positions(any(), any());
     }
 }

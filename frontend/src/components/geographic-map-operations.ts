@@ -2284,11 +2284,7 @@ export function installTransitLayers(
       installStreetcarLayers(map, streetcars, { dark, activeFilteredLine: initialData?.activeFilteredLine ?? null });
     }
     // Live cars (S4) start empty; the map sets their data after every install.
-    installStreetcarVehicleLayers(map, {
-      dark,
-      activeFilteredLine: initialData?.activeFilteredLine ?? null,
-      color: streetcars.routes.find((route) => route.drawn)?.color,
-    });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: initialData?.activeFilteredLine ?? null });
   }
   // Station floor plans (S7), once the map has neared plan zoom on TTC.
   if (network === "ttc" && areStationPlansRequested()) installStationPlanLayers(map, { dark });

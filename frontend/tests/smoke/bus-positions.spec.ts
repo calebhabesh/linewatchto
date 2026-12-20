@@ -41,10 +41,12 @@ function positions(overrides: { state?: string; vehicles?: Vehicle[] } = {}) {
   };
 }
 
-async function servePositions(page: Page, body: ReturnType<typeof positions>) {
+async function servePositions(page: Page, body: ReturnType<typeof positions>, routes: string[] = []) {
   const areas: string[] = [];
   await page.route("**/api/surface/buses/positions*", async (route) => {
-    areas.push(new URL(route.request().url()).searchParams.get("bbox") ?? "");
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has("route")) routes.push(params.get("route") ?? "");
+    else areas.push(params.get("bbox") ?? "");
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   return () => areas;
@@ -94,7 +96,7 @@ test.describe("Live bus positions on the Map View", () => {
     const card = await pressBus(page);
     await expect(card).toContainText("Live Bus");
     await expect(card).toContainText("Dufferin");
-    await expect(card).toContainText("To Wilson Station");
+    await expect(card).toContainText("Northbound to Wilson Station");
     await expect(card.locator(".streetcar-vehicle-status")).toHaveAttribute("data-state", "live");
     await expect(card).toContainText("Live GPS · 20 s ago");
     await expect(card).toContainText("Vehicle 8100");
@@ -140,6 +142,23 @@ test.describe("Live bus positions on the Map View", () => {
     await page.waitForTimeout(2_000);
     await expect(page.locator("[data-bus-vehicle-card]")).toHaveCount(0);
     expect(areas()).toHaveLength(1);
+  });
+
+  test("an opened route draws only its buses, read wherever they are, even with bus routes off", async ({ page }) => {
+    const routes: string[] = [];
+    const areas = await servePositions(page, positions({ vehicles: [bus(), bus({ vehicleId: "8200", route: "63", latitude: BUS.lat + 0.002 })] }), routes);
+    await openCamera(page, { buses: "off" });
+    await page.waitForTimeout(2_000);
+    expect(areas()).toHaveLength(0);
+    // Opening the 29 from search shows it on the map, and with it only its buses.
+    await page.getByRole("searchbox", { name: "Station Search" }).click();
+    await page.getByRole("searchbox", { name: "Station Search" }).fill("29");
+    await page.locator("[data-search-group='routes']:visible [data-surface-route-result='ttc:29']").click();
+    await expect(page.locator("[data-surface-route-panel='ttc:29']")).toBeVisible();
+    await expect.poll(() => routes.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(new Set(routes)).toEqual(new Set(["29"]));
+    expect(areas()).toHaveLength(0);
+    await expect(page.locator(".geographic-network-map")).not.toHaveAttribute("data-buses", "on");
   });
 
   test("nothing is read with bus routes off, or below the bus zoom", async ({ page }) => {

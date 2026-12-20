@@ -31,8 +31,16 @@ public class TtcBusPositionService {
         this.clock = clock;
     }
 
-    /** {@code bounds} null: every bus. */
+    /** Every bus. */
     public PositionsResponse positions(Bounds bounds) {
+        return positions(bounds, null);
+    }
+
+    /**
+     * {@code bounds} null: anywhere; {@code route} null: every route. A route's own buses include the
+     * replacement buses standing in for it, which carry the streetcar route's number.
+     */
+    public PositionsResponse positions(Bounds bounds, String route) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (!busProperties.isEnabled()) return response("disabled", now, null, List.of());
         Optional<TtcBusPositionSnapshot> found = cache.get();
@@ -47,12 +55,13 @@ public class TtcBusPositionService {
         long maxAge = feedProperties.getVehicleMaxAge().toSeconds();
         List<Vehicle> vehicles = snapshot.vehicles().stream()
             .filter(position -> bounds == null || bounds.contains(position.latitude(), position.longitude()))
+            .filter(position -> route == null || route.equals(position.route()))
             .map(position -> {
                 long age = Math.max(0, Duration.between(position.reportedAt(), now).toSeconds());
                 if (age > maxAge) return null;
                 return new Vehicle(position.vehicleId(), position.route(), position.routeName(), position.destination(),
                     position.latitude(), position.longitude(), position.bearing(), position.reportedAt(), age,
-                    sourceStale || age > staleAfter, position.replacement());
+                    sourceStale || age > staleAfter, position.replacement(), position.occupancy());
             })
             .filter(Objects::nonNull)
             .toList();

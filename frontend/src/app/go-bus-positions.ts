@@ -14,19 +14,28 @@
  */
 
 import { apiUrl } from "./api-client.ts";
-import { busPositionsArea, type BusPositionsArea } from "./bus-positions.ts";
-import { goBusStopByCode, nearestGoBusStop, type GoBusStopCatalog, type GoBusStopFeature } from "./go-bus-catalog.ts";
+import { busPositionsArea, positionsPath, type BusPositionsArea } from "./bus-positions.ts";
+import {
+  GO_BUS_LINE_COLOR,
+  goBusStopByCode,
+  nearestGoBusStop,
+  type GoBusRouteSummary,
+  type GoBusStopCatalog,
+  type GoBusStopFeature,
+} from "./go-bus-catalog.ts";
 import { readLayerPreference, writeLayerPreference } from "./map-view-layers.ts";
 import {
   streetcarVehicleState,
   type StreetcarPositionsRead,
   type StreetcarPositionsState,
 } from "./streetcar-positions.ts";
+import { vehicleBubbleProperties, vehicleBubblesSignature, type VehicleBubbleProperties } from "./vehicle-bubbles.ts";
 
 export const GO_BUS_POSITIONS_PATH = "/api/regional/buses/positions";
 /** GO buses draw (and are read) from this zoom; GO route badges start at 11. */
 export const GO_BUS_VEHICLE_MIN_ZOOM = 10;
-export const GO_BUS_VEHICLE_LABEL_MIN_ZOOM = 13;
+/** While a GO route's panel is open its buses are read wherever they are, and shown from this zoom (a long route framed on a phone). */
+export const GO_BUS_VEHICLE_FOCUS_MIN_ZOOM = 7;
 /** The GO/UP deck's Live GPS switch; on until a rider turns it off. */
 export const GO_BUS_POSITIONS_STORAGE_KEY = "linewatch-map-view-go-bus-positions-v1";
 /** A card's stop: the bus's next stop when it is on the route, else the nearest on the route within this. */
@@ -80,6 +89,8 @@ export { busPositionsArea as goBusPositionsArea };
 export async function getGoBusPositions(
   options: {
     area: BusPositionsArea | null;
+    /** One GO route's buses, wherever they are. */
+    route?: string | null;
     fetcher?: typeof fetch;
     apiBaseUrl?: string;
     signal?: AbortSignal;
@@ -87,9 +98,7 @@ export async function getGoBusPositions(
   },
 ): Promise<GoBusPositionsResult> {
   const fetcher = options.fetcher ?? fetch;
-  const path = options.area
-    ? `${GO_BUS_POSITIONS_PATH}?bbox=${options.area.map((value) => value.toFixed(2)).join(",")}`
-    : GO_BUS_POSITIONS_PATH;
+  const path = positionsPath(GO_BUS_POSITIONS_PATH, options.area, options.route);
   try {
     const response = await fetcher(apiUrl(path, options.apiBaseUrl), { cache: "no-store", signal: options.signal });
     if (!response.ok) return { kind: "error" };
@@ -119,44 +128,54 @@ export function findGoBusVehicle(read: GoBusPositionsRead | null, key: string): 
   return read?.data.vehicles.find((vehicle) => goBusVehicleKey(vehicle) === key) ?? null;
 }
 
-export type GoBusVehicleFeatureProperties = {
-  key: string;
-  route: string;
-  state: "live" | "stale";
-  selected: boolean;
-};
+export type GoBusVehicleFeatureProperties = VehicleBubbleProperties;
 
-/** Map features for the GO buses still worth drawing; expired reports are left out. */
+/**
+ * Map features for the GO buses still worth drawing; expired reports are left
+ * out. Badges take the GO bus catalog's route colours (GO green for a route it
+ * does not list). GO publishes no heading or occupancy for buses, so the
+ * bubbles are round and have no pill. While a GO route's panel is open
+ * (`focusRoute`), only that route's buses.
+ */
 export function goBusVehicleFeatures(
   read: GoBusPositionsRead | null,
   now: number,
   selectedKey: string | null = null,
+  options: { routes?: readonly GoBusRouteSummary[] | null; focusRoute?: string | null } = {},
 ): GeoJSON.FeatureCollection<GeoJSON.Point, GoBusVehicleFeatureProperties> {
   const features: GeoJSON.Feature<GeoJSON.Point, GoBusVehicleFeatureProperties>[] = [];
+  const focusRoute = options.focusRoute ?? null;
   if (read && (read.data.state === "live" || read.data.state === "stale")) {
     for (const vehicle of read.data.vehicles) {
+      if (focusRoute !== null && vehicle.route !== focusRoute) continue;
       const state = goBusVehicleState(vehicle, read, now);
       if (state === "expired") continue;
       const key = goBusVehicleKey(vehicle);
+      const summary = options.routes?.find((route) => route.route === vehicle.route);
       features.push({
         type: "Feature",
         id: key,
         geometry: { type: "Point", coordinates: [vehicle.longitude, vehicle.latitude] },
-        properties: { key, route: vehicle.route, state, selected: key === selectedKey },
+        properties: vehicleBubbleProperties({
+          key,
+          route: vehicle.route,
+          state,
+          bearing: null,
+          mode: "bus",
+          colors: summary
+            ? { fill: summary.color, text: summary.textColor, edge: null }
+            : { fill: GO_BUS_LINE_COLOR, text: "#FFFFFF", edge: null },
+          focused: focusRoute !== null,
+          selected: key === selectedKey,
+        }),
       });
     }
   }
   return { type: "FeatureCollection", features };
 }
 
-/** Each bus's key, state and selection: an age tick that changes none of them skips the map update. */
-export function goBusVehicleFeaturesSignature(
-  data: GeoJSON.FeatureCollection<GeoJSON.Point, GoBusVehicleFeatureProperties>,
-): string {
-  return data.features
-    .map((feature) => `${feature.properties.key}:${feature.properties.state[0]}${feature.properties.selected ? "*" : ""}`)
-    .join("|");
-}
+/** Each bus's place and look: an age tick that changes none of them skips the map update. */
+export const goBusVehicleFeaturesSignature = vehicleBubblesSignature;
 
 /**
  * The stop a GO bus card offers: its next stop when that stop is in the GO bus

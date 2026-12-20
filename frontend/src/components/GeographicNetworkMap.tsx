@@ -98,6 +98,7 @@ import {
   surfaceSelectionKey,
   surfaceStretchKey,
   type SurfaceMapSelection,
+  type SurfaceSelectionRoute,
   type SurfaceSelectionLayer,
 } from "../app/surface-map-selection";
 import {
@@ -150,6 +151,7 @@ import {
 import type { PlacementObstacle } from "./overlap-badge-placement";
 import { GEOGRAPHIC_ROUTE_OFFSET_STOPS } from "../app/map-line-badges";
 import { overlapChooserSize, streetcarCardSize, streetcarVehicleCardSize } from "./map-chooser-layout";
+import { vehicleOccupancy } from "../app/vehicle-bubbles";
 import { chooserKindFilters, chooserShownImpacts } from "../app/overlap-chooser-rows";
 import { useMapGestureInterruption } from "../hooks/useMapGestureInterruption";
 import {
@@ -228,6 +230,12 @@ export type GeographicNetworkMapProps = {
    * selection style, and framed once.
    */
   surfaceSelection?: SurfaceMapSelection | null;
+  /**
+   * The route whose live vehicles alone are drawn while its View on Map is on
+   * (2026-12-20): its buses too while Bus Routes (or GO Buses) is off, read
+   * wherever they are. Live GPS off still draws none.
+   */
+  vehicleFocus?: Pick<SurfaceSelectionRoute, "layer" | "route"> | null;
   selection?: ImpactSelection;
   onSelectImpact?: (selection: ImpactSelection) => void;
   commutePathPreview?: AccountCommutePathPreview | null;
@@ -460,6 +468,7 @@ export function GeographicNetworkMap({
   onOpenSurfaceRoute,
   onSelectSurfaceStop,
   surfaceSelection = null,
+  vehicleFocus = null,
   selection,
   onSelectImpact,
   commutePathPreview,
@@ -635,6 +644,7 @@ export function GeographicNetworkMap({
           return streetcarVehicleCardSize(viewportWidth, {
             offRoute: Boolean(vehicle && isBusOffRoute(cachedBusCatalog(), vehicle)),
             replacement: Boolean(vehicle?.replacement),
+            occupancy: Boolean(vehicleOccupancy(vehicle?.occupancy)),
             withStop: Boolean(vehicle && callbacksRef.current.onSelectSurfaceStop && busVehicleNearestStop(vehicle)),
           });
         },
@@ -650,6 +660,7 @@ export function GeographicNetworkMap({
             offRoute: Boolean(vehicle && streetcars && distanceToStreetcarRoute(
               streetcars, vehicle.route, [vehicle.longitude, vehicle.latitude],
             ) > STREETCAR_OFF_ROUTE_METERS),
+            occupancy: Boolean(vehicleOccupancy(vehicle?.occupancy)),
             withStop: Boolean(vehicle && streetcars && callbacksRef.current.onSelectSurfaceStop
               && nearestStreetcarStop(streetcars, [vehicle.longitude, vehicle.latitude], [vehicle.route])),
           });
@@ -1820,6 +1831,11 @@ export function GeographicNetworkMap({
       && !vehicleCardOutlives(update, card.key, findStreetcarVehicle, streetcarVehicleState) ? null : card));
   }, []);
   const vehiclesDormant = dormant || viewHandoff === "building";
+  // While a route is shown, only its vehicles: by route number across both TTC
+  // feeds (a replacement bus carries its streetcar route's number), or the GO
+  // route's buses on GO/UP.
+  const ttcFocusRoute = vehicleFocus && vehicleFocus.layer !== "go-bus" ? vehicleFocus.route : null;
+  const goFocusRoute = vehicleFocus?.layer === "go-bus" ? vehicleFocus.route : null;
   const { positions: streetcarPositions, card: streetcarVehicleCard } = useStreetcarVehicles({
     host: surfaceLayerHost,
     loadStatus,
@@ -1828,14 +1844,16 @@ export function GeographicNetworkMap({
     dormant: vehiclesDormant,
     shown: streetcarPositionsShown,
     streetcarCatalog,
+    focusRoute: ttcFocusRoute,
     selectedKey: streetcarCard?.kind === "vehicle" ? streetcarCard.key : null,
     readRef: streetcarPositionsRef,
     onUpdate: closeStreetcarCard,
   });
 
-  // Buses from the bus zoom, for the area around the view.
-  const busVehiclesShown = busesShown && streetcarPositionsShown;
-  const busPositionsWanted = busVehiclesShown && currentZoom >= BUS_VEHICLE_MIN_ZOOM;
+  // Buses from the bus zoom, for the area around the view; a shown route's
+  // buses wherever they are, with or without Bus Routes.
+  const busVehiclesShown = (busesShown || ttcFocusRoute !== null) && streetcarPositionsShown;
+  const busPositionsWanted = busVehiclesShown && (ttcFocusRoute !== null || currentZoom >= BUS_VEHICLE_MIN_ZOOM);
   const closeBusCard = useCallback((update: VehiclePositionsUpdate<BusPositionsRead>) => {
     setStreetcarCard((card) => (card?.kind === "bus-vehicle"
       && !vehicleCardOutlives(update, card.key, findBusVehicle, streetcarVehicleState) ? null : card));
@@ -1852,14 +1870,15 @@ export function GeographicNetworkMap({
     busCatalog,
     busStops,
     streetcarCatalog,
+    focusRoute: ttcFocusRoute,
     selectedKey: streetcarCard?.kind === "bus-vehicle" ? streetcarCard.key : null,
     readRef: busPositionsRef,
     onUpdate: closeBusCard,
   });
 
   // GO buses from the GO bus vehicle zoom; they never feed the train markers or GO/UP rail status.
-  const goBusVehiclesShown = goBusesShown && goBusPositionsShown;
-  const goBusPositionsWanted = goBusVehiclesShown && currentZoom >= GO_BUS_VEHICLE_MIN_ZOOM;
+  const goBusVehiclesShown = (goBusesShown || goFocusRoute !== null) && goBusPositionsShown;
+  const goBusPositionsWanted = goBusVehiclesShown && (goFocusRoute !== null || currentZoom >= GO_BUS_VEHICLE_MIN_ZOOM);
   const closeGoBusCard = useCallback((update: VehiclePositionsUpdate<GoBusPositionsRead>) => {
     setStreetcarCard((card) => (card?.kind === "go-bus-vehicle"
       && !vehicleCardOutlives(update, card.key, findGoBusVehicle, goBusVehicleState) ? null : card));
@@ -1875,6 +1894,7 @@ export function GeographicNetworkMap({
     wanted: goBusPositionsWanted,
     goBusCatalog,
     goBusStops,
+    focusRoute: goFocusRoute,
     selectedKey: streetcarCard?.kind === "go-bus-vehicle" ? streetcarCard.key : null,
     readRef: goBusPositionsRef,
     onUpdate: closeGoBusCard,

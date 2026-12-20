@@ -524,6 +524,8 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     /** The shown stop or route was stepped Back to: the Map View breathes it without the fast flash. */
     surfaceSelectionResumed: returnTrack.resumed,
     routeShownOnMap: derived.routeShownOnMap,
+    /** The route whose live vehicles alone the Map View draws, while its View on Map is on. */
+    vehicleFocus: derived.vehicleFocus,
     routePlace: state.routePlace,
     noticeRestore: state.noticeRestore,
     hasNoticeView: Boolean(state.noticeView),

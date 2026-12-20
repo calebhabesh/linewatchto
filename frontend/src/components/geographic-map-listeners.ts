@@ -12,6 +12,7 @@ import { addMissingBusBadgeImage } from "./geographic-bus-layers.ts";
 import { addMissingGoBusBadgeImage } from "./geographic-go-bus-layers.ts";
 import { addMissingNightBadgeImage } from "./geographic-night-layers.ts";
 import { addMissingStationBayImage } from "./geographic-station-plan-layers.ts";
+import { addMissingVehicleBubbleImage } from "./geographic-vehicle-bubbles.ts";
 import {
   GEOGRAPHIC_POINTER_LAYERS,
   impactBadgeAtPoint,
@@ -185,11 +186,12 @@ export function attachGeographicMapListeners(map: MapLibreMap, host: GeographicM
     map.on("mouseleave", layerId, () => host.hoverAlert(null));
   }
 
-  // Bus route badges (S5, S6) and station plan bay badges (S7) are drawn
-  // when the map first needs them, only for those in view. MapLibre 6 asks
-  // the resolver before drawing; a styleimagemissing listener cannot supply
-  // the image for the request that fired it.
+  // Bus route badges (S5, S6), station plan bay badges (S7) and live vehicle
+  // bubbles are drawn when the map first needs them, only for those in view.
+  // MapLibre 6 asks the resolver before drawing; a styleimagemissing listener
+  // cannot supply the image for the request that fired it.
   map.setMissingStyleImageResolver((id) => {
+    if (addMissingVehicleBubbleImage(map, id)) return;
     if (addMissingBusBadgeImage(map, id) || addMissingGoBusBadgeImage(map, id) || addMissingNightBadgeImage(map, id)) return;
     addMissingStationBayImage(map, id);
   });

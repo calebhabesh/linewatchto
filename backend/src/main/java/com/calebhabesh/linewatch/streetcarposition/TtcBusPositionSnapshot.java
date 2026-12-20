@@ -26,7 +26,9 @@ public record TtcBusPositionSnapshot(
         double longitude,
         Double bearing,
         OffsetDateTime reportedAt,
-        boolean replacement
+        boolean replacement,
+        /** {@link VehicleOccupancy}: not-busy, few-seats or full; null when the report has none. */
+        String occupancy
     ) {
     }
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   GO_BUS_POSITIONS_PATH,
   GO_BUS_POSITIONS_STORAGE_KEY,
+  GO_BUS_VEHICLE_FOCUS_MIN_ZOOM,
   GO_BUS_VEHICLE_MIN_ZOOM,
   findGoBusVehicle,
   getGoBusPositions,
@@ -21,10 +22,9 @@ import { streetcarPositionsDelayMs } from "../src/app/streetcar-positions.ts";
 import { STREETCAR_POSITIONS_STORAGE_KEY } from "../src/app/map-view-layers.ts";
 import {
   GO_BUS_VEHICLE_HALO_LAYER,
-  GO_BUS_VEHICLE_LABEL_LAYER,
   GO_BUS_VEHICLE_LAYER,
   GO_BUS_VEHICLE_SOURCE,
-  goBusVehicleImageId,
+  GO_BUS_VEHICLE_TOP_LAYER,
   installGoBusVehicleLayers,
   removeGoBusVehicleLayers,
   updateGoBusVehicleFilter,
@@ -80,6 +80,20 @@ describe("GO bus positions", () => {
     assert.notEqual(GO_BUS_POSITIONS_PATH, BUS_POSITIONS_PATH);
   });
 
+  it("read one GO route's buses wherever they are while its route is shown", async () => {
+    const urls = [];
+    await getGoBusPositions({
+      area: null,
+      route: "41",
+      apiBaseUrl: "http://api.test",
+      fetcher: async (url) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify(read([bus()]).data), { status: 200 });
+      },
+    });
+    assert.deepEqual(urls, [`http://api.test${GO_BUS_POSITIONS_PATH}?route=41`]);
+  });
+
   it("treat a failed or malformed read as an error, and back off a disabled source", async () => {
     const failed = await getGoBusPositions({ area: null, fetcher: async () => new Response("", { status: 503 }) });
     assert.equal(failed.kind, "error");
@@ -99,14 +113,20 @@ describe("GO bus positions", () => {
     assert.equal(goBusVehicleState(bus(), current, current.receivedAt + 900_000), "expired");
   });
 
-  it("draw a feature per bus with its state, and only redraw when a state or the selection changes", () => {
-    const current = read([bus(), bus({ vehicleId: null, tripId: "t-2", ageSeconds: 400 })]);
-    const data = goBusVehicleFeatures(current, current.receivedAt, "vehicle:2551");
-    assert.deepEqual(data.features.map((feature) => feature.properties), [
-      { key: "vehicle:2551", route: "41", state: "live", selected: true },
-      { key: "trip:t-2", route: "41", state: "stale", selected: false },
+  it("draw a round bubble per bus in its GO route's colours, and only redraw when what is drawn changes", () => {
+    const current = read([bus(), bus({ vehicleId: null, tripId: "t-2", ageSeconds: 400 }), bus({ vehicleId: "9", route: "99" })]);
+    const routes = [{ route: "41", name: "Hamilton / Toronto Express", color: "#a21984", textColor: "#FFFFFF", drawn: true, variants: [], weekdayTrips: 1 }];
+    const data = goBusVehicleFeatures(current, current.receivedAt, "vehicle:2551", { routes });
+    assert.deepEqual(data.features.map(({ properties }) => [properties.key, properties.state, properties.selected, properties.color, properties.bearing]), [
+      ["vehicle:2551", "live", true, "#a21984", -1],
+      ["trip:t-2", "stale", false, "#94a3b8", -1],
+      ["vehicle:9", "live", false, "#00853E", -1],
     ]);
-    const later = goBusVehicleFeatures(current, current.receivedAt + 4_000, "vehicle:2551");
+    assert.equal(data.features[0].properties.badge, "vehicle-bubble:badge:#a21984:#FFFFFF:-:41");
+    assert.equal("occupancy" in data.features[0].properties, false);
+    const focused = goBusVehicleFeatures(current, current.receivedAt, null, { routes, focusRoute: "99" }).features;
+    assert.deepEqual(focused.map(({ properties }) => [properties.key, properties.focused]), [["vehicle:9", true]]);
+    const later = goBusVehicleFeatures(current, current.receivedAt + 4_000, "vehicle:2551", { routes });
     assert.equal(goBusVehicleFeaturesSignature(later), goBusVehicleFeaturesSignature(data));
     assert.equal(goBusVehicleFeatures(read([bus()], { state: "disabled" }), 0).features.length, 0);
     assert.equal(findGoBusVehicle(current, goBusVehicleKey(bus()))?.vehicleId, "2551");
@@ -140,6 +160,7 @@ describe("GO bus positions", () => {
     assert.equal(readGoBusPositionsPreference(null), true);
     assert.equal(readGoBusPositionsPreference({ getItem: () => "off" }), false);
     assert.ok(GO_BUS_VEHICLE_MIN_ZOOM <= GO_BUS_BADGE_MIN_ZOOM);
+    assert.ok(GO_BUS_VEHICLE_FOCUS_MIN_ZOOM < GO_BUS_VEHICLE_MIN_ZOOM);
   });
 
   it("caption the switch with what it shows or why it cannot", () => {
@@ -183,26 +204,23 @@ function createMockMap(existingLayers = []) {
 }
 
 describe("GO bus vehicle layers", () => {
-  it("sit under the train markers and stations, from the GO bus zoom, without turning with a heading", () => {
+  it("sit under the train markers and stations, from the GO bus zoom, a shown route's from its framing zoom", () => {
     const map = createMockMap(["transit-go-bus-stops", "transit-train-markers-halo", "transit-stations-outer"]);
-    installGoBusVehicleLayers(map, { dark: false, activeFilteredLine: null });
-    installGoBusVehicleLayers(map, { dark: false, activeFilteredLine: null });
+    installGoBusVehicleLayers(map, { activeFilteredLine: null });
+    installGoBusVehicleLayers(map, { activeFilteredLine: null });
     const ids = map.layers.map((layer) => layer.id);
     assert.ok(ids.indexOf("transit-go-bus-stops") < ids.indexOf(GO_BUS_VEHICLE_HALO_LAYER));
-    assert.ok(ids.indexOf(GO_BUS_VEHICLE_LABEL_LAYER) < ids.indexOf("transit-train-markers-halo"));
+    assert.ok(ids.indexOf(GO_BUS_VEHICLE_TOP_LAYER) < ids.indexOf("transit-train-markers-halo"));
     assert.equal(ids.filter((id) => id === GO_BUS_VEHICLE_LAYER).length, 1);
     const layer = map.layers.find((item) => item.id === GO_BUS_VEHICLE_LAYER);
-    assert.equal(layer.minzoom, GO_BUS_VEHICLE_MIN_ZOOM);
-    assert.equal(layer.layout["icon-rotate"], undefined);
-    assert.deepEqual(layer.layout["icon-image"], ["concat", "go-bus-vehicle:", ["get", "state"]]);
-    assert.equal(goBusVehicleImageId("stale"), "go-bus-vehicle:stale");
+    assert.equal(layer.minzoom, GO_BUS_VEHICLE_FOCUS_MIN_ZOOM);
   });
 
   it("dim while a line is filtered, and go entirely when turned off", () => {
     const map = createMockMap(["transit-stations-outer"]);
-    installGoBusVehicleLayers(map, { dark: true, activeFilteredLine: null });
+    installGoBusVehicleLayers(map, { activeFilteredLine: null });
     updateGoBusVehicleFilter(map, "regional-lw");
-    assert.deepEqual(map.paint.map((entry) => entry.layer), [GO_BUS_VEHICLE_LAYER, GO_BUS_VEHICLE_LABEL_LAYER]);
+    assert.ok(map.paint.some((entry) => entry.layer === GO_BUS_VEHICLE_LAYER));
     removeGoBusVehicleLayers(map);
     assert.deepEqual(map.layers.map((layer) => layer.id), ["transit-stations-outer"]);
     assert.equal(map.sources[GO_BUS_VEHICLE_SOURCE], undefined);

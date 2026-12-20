@@ -48,8 +48,13 @@ public class GoBusPositionService {
         this.clock = clock;
     }
 
-    /** {@code bounds} null: every bus. */
+    /** Every bus. */
     public PositionsResponse positions(Bounds bounds) {
+        return positions(bounds, null);
+    }
+
+    /** {@code bounds} null: anywhere; {@code route} null: every GO route. */
+    public PositionsResponse positions(Bounds bounds, String route) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (!properties.isEnabled()) return response("disabled", now, null, List.of());
         GoBusPositionSnapshot snapshot;
@@ -66,6 +71,7 @@ public class GoBusPositionService {
         List<Vehicle> vehicles = snapshot.buses().stream()
             .filter(bus -> bus.startsAt() == null || !bus.startsAt().isAfter(now))
             .filter(bus -> bounds == null || bounds.contains(bus.latitude(), bus.longitude()))
+            .filter(bus -> route == null || route.equals(bus.route()))
             .map(bus -> {
                 long age = Math.max(0, Duration.between(bus.reportedAt(), now).toSeconds());
                 if (age > maxAge) return null;
