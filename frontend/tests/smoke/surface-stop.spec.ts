@@ -101,7 +101,7 @@ test.describe("Surface stop departures on the Map View", () => {
     await expect(mapSurface).not.toHaveAttribute("data-surface-selection-layers");
   });
 
-  test("route panel: View on Map with Bus Routes off, a stop's departures in two taps, and Back", async ({ page, isMobile }) => {
+  test("route panel: shown on the map with Bus Routes off, a stop's departures in two taps, and Back", async ({ page, isMobile }) => {
     test.skip(isMobile, "Desktop search entry");
     // Plan 14, U5: the 29 Dufferin, a bus route, with the Buses switch off.
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -121,11 +121,7 @@ test.describe("Surface stop departures on the Map View", () => {
     await expect(route.getByRole("button", { name: "Southbound" })).toHaveAttribute("aria-pressed", "true");
     const stop = route.locator("[data-surface-route-stop='2034']");
     await expect(stop).toContainText("Dufferin St at College St");
-    // Nothing is drawn until the rider asks.
-    await expect(mapSurface).not.toHaveAttribute("data-surface-selection-layers");
-
-    const viewOnMap = route.getByRole("button", { name: "View on Map" });
-    await viewOnMap.click();
+    // A route opens shown on the map (2026-12-20), drawn and framed without a tap.
     await expect(route.getByRole("button", { name: /Shown on Map/ })).toHaveAttribute("aria-pressed", "true");
     await expect(mapSurface).toHaveAttribute("data-surface-selection-layers", /transit-bus-selected-line/, { timeout: 15_000 });
     await expect(busesSwitch).toHaveAttribute("data-checked", "false");
@@ -252,8 +248,9 @@ test.describe("Surface stop departures on the Map View", () => {
     test.skip(isMobile, "Desktop search entry");
     const route = await openRoute(page, "52");
     const mapSurface = page.locator(".geographic-network-map > [role='region']");
+    // The route opens shown; choosing a branch draws that branch.
+    await expect(route.getByRole("button", { name: /Shown on Map/ })).toHaveAttribute("aria-pressed", "true");
     await route.locator('[data-route-variant="52F"]').click();
-    await route.getByRole("button", { name: "View on Map" }).click();
     await expect(mapSurface).toHaveAttribute("data-surface-selection-layers", /transit-bus-selected-line/, { timeout: 15_000 });
     const camera = () => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.getCamera() ?? null);
     await expect.poll(() => page.evaluate(() => window.__linewatchGeographicMapLifecycle?.isMoving())).toBe(false);

@@ -229,6 +229,11 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     });
     assert.equal(routeOpen.state.historyDepth, 1);
     assert.deepEqual(routeOpen.state.searchReturn, { query: "29" });
+    // A route opens shown on the map, so the map frames it and draws only its vehicles.
+    const opened = deriveSurfaceNavigation(routeOpen.state, { activeView: "map", selectedNetwork: "ttc" });
+    assert.equal(opened.routeShownOnMap, true);
+    assert.deepEqual(opened.shownMapSelection, { stopCodes: [], routes: [{ layer: "bus", route: "29" }] });
+    assert.deepEqual(opened.vehicleFocus, { layer: "bus", route: "29" });
 
     // E8: swapping to express keeps searchReturn and historyDepth.
     const swapped = transitionSwapSurfaceRoute(routeOpen.state, { route: TTC_ROUTE_929, activeView: "map" });
@@ -236,6 +241,10 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.deepEqual(swapped.state.searchReturn, { query: "29" });
     assert.equal(swapped.state.historyDepth, 1);
     assert.deepEqual(swapped.effects.history, { type: "none" });
+    assert.deepEqual(
+      deriveSurfaceNavigation(swapped.state, { activeView: "map", selectedNetwork: "ttc" }).vehicleFocus,
+      { layer: "bus", route: "929" },
+    );
 
     // Turn View on Map on for the route.
     const withMap = transitionToggleRouteOnMap(swapped.state, {
@@ -259,6 +268,17 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.equal(stopOpen.state.routeReturn?.stopCode, "2034");
     assert.deepEqual(stopOpen.state.routeReturn?.place, ROUTE_PLACE);
     assert.ok(stopOpen.state.routeReturn?.shown);
+    // The stop opened from a shown route keeps only that route's vehicles on the map.
+    const stopReconciled = reconcileSurfaceNavigation(stopOpen.state, {
+      activeView: "map", selectedNetwork: "ttc", selectedStationId: null, selection: null, mapViewPreference: "geographic",
+    });
+    assert.deepEqual(
+      deriveSurfaceNavigation(stopReconciled, { activeView: "map", selectedNetwork: "ttc" }).vehicleFocus,
+      { layer: "bus", route: "929" },
+    );
+    // Hide ends the focus: every vehicle the layers show comes back.
+    const hidden = transitionToggleRouteOnMap(withMap, { show: false, branch: undefined, activeView: "map", selectedNetwork: "ttc" });
+    assert.equal(deriveSurfaceNavigation(hidden, { activeView: "map", selectedNetwork: "ttc" }).vehicleFocus, null);
 
     // In-app Back from stop steps back to route and consumes 1 history entry.
     const inAppBackToRoute = transitionSurfaceRouteBack(stopOpen.state, {
@@ -300,6 +320,24 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.equal(closedFromStop.state.searchReturn, null);
   });
 
+  it("E7: a GO route from TTC search opens shown once GO/UP commits, drawing only its buses", () => {
+    const cross = transitionOpenRouteFromSearch(INITIAL_SURFACE_NAVIGATION_STATE, {
+      route: GO_ROUTE_31,
+      selectedNetwork: "ttc",
+      activeView: "search",
+      searchQuery: "31",
+      mapViewPreference: "geographic",
+    });
+    assert.equal(cross.effects.requestNetworkSwitch, "regional");
+    const applied = transitionApplySurfaceNetworkChange(cross.state, "regional");
+    assert.equal(applied.state.mapSelection?.owner, "route");
+    const derived = deriveSurfaceNavigation(applied.state, { activeView: "map", selectedNetwork: "regional" });
+    assert.equal(derived.routeShownOnMap, true);
+    assert.deepEqual(derived.vehicleFocus, { layer: "go-bus", route: "31" });
+    // Not on the TTC map: nothing is focused there.
+    assert.equal(deriveSurfaceNavigation(applied.state, { activeView: "map", selectedNetwork: "ttc" }).vehicleFocus, null);
+  });
+
   it("E2: route from map card pushes only if depth is 0 and closes on browser Back", () => {
     const opened = transitionOpenRouteFromMap(INITIAL_SURFACE_NAVIGATION_STATE, {
       route: TTC_ROUTE_29,
@@ -309,6 +347,8 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.ok(opened);
     assert.equal(opened.state.historyDepth, 1);
     assert.deepEqual(opened.effects.history, { type: "push" });
+    assert.equal(opened.state.mapSelection?.owner, "route");
+    assert.equal(opened.state.mapSelection?.view, "status");
 
     // Opening a second map route reuses the open history entry.
     const second = transitionOpenRouteFromMap(opened.state, {

@@ -18,7 +18,7 @@ class TtcStreetcarPositionServiceTest {
 
     private static TtcStreetcarPositionSnapshot.StreetcarPosition car(String id, OffsetDateTime reportedAt) {
         return new TtcStreetcarPositionSnapshot.StreetcarPosition(id, "t-" + id, "504", "King",
-            "East - 504 King towards Broadview Station", 43.6445, -79.399, 90.0, reportedAt);
+            "East - 504 King towards Broadview Station", 43.6445, -79.399, 90.0, reportedAt, VehicleOccupancy.FULL);
     }
 
     private void snapshot(OffsetDateTime header, TtcStreetcarPositionSnapshot.StreetcarPosition... cars) {

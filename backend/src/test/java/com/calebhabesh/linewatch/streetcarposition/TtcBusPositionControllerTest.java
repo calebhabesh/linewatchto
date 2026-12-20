@@ -27,28 +27,29 @@ class TtcBusPositionControllerTest {
             NOW.minusSeconds(20), 120, 120, 300, 15,
             List.of(new BusPositionResponses.Vehicle("6725", "503", "Kingston Rd",
                 "East - 503 Kingston Rd Replacement Bus towards Victoria Park", 43.66, -79.33, 90.0,
-                NOW.minusSeconds(25), 25, false, true)));
+                NOW.minusSeconds(25), 25, false, true, VehicleOccupancy.NOT_BUSY)));
     }
 
     @Test
     void servesBusesInTheRequestedAreaUncached() throws Exception {
-        when(service.positions(any())).thenReturn(live());
+        when(service.positions(any(), any())).thenReturn(live());
 
         mvc.perform(get("/api/surface/buses/positions").param("bbox", "-79.42,43.63,-79.30,43.70"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.state").value("live"))
             .andExpect(jsonPath("$.vehicles[0].vehicleId").value("6725"))
-            .andExpect(jsonPath("$.vehicles[0].replacement").value(true));
-        verify(service).positions(new BusPositionResponses.Bounds(-79.42, 43.63, -79.30, 43.70));
+            .andExpect(jsonPath("$.vehicles[0].replacement").value(true))
+            .andExpect(jsonPath("$.vehicles[0].occupancy").value("not-busy"));
+        verify(service).positions(new BusPositionResponses.Bounds(-79.42, 43.63, -79.30, 43.70), null);
     }
 
     @Test
     void withoutAnAreaServesEveryBus() throws Exception {
-        when(service.positions(isNull())).thenReturn(live());
+        when(service.positions(isNull(), isNull())).thenReturn(live());
 
         mvc.perform(get("/api/surface/buses/positions")).andExpect(status().isOk());
-        verify(service).positions(null);
+        verify(service).positions(null, null);
     }
 
     @Test
@@ -57,6 +58,25 @@ class TtcBusPositionControllerTest {
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/surface/buses/positions").param("bbox", "west,south,east,north"))
             .andExpect(status().isBadRequest());
-        verify(service, never()).positions(any());
+        verify(service, never()).positions(any(), any());
+    }
+
+    @Test
+    void aRouteServesThatRoutesBusesAnywhere() throws Exception {
+        when(service.positions(isNull(), any())).thenReturn(live());
+
+        mvc.perform(get("/api/surface/buses/positions").param("route", "503"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"));
+        verify(service).positions(null, "503");
+    }
+
+    @Test
+    void aMalformedRouteIsRejectedWithoutReadingPositions() throws Exception {
+        mvc.perform(get("/api/surface/buses/positions").param("route", "32;drop"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/surface/buses/positions").param("route", "123456789"))
+            .andExpect(status().isBadRequest());
+        verify(service, never()).positions(any(), any());
     }
 }

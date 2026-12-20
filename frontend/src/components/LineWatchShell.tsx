@@ -3354,6 +3354,7 @@ export function LineWatchShell({
       onSelectSurfaceStop={surfaceNav.selectStop}
       onOpenSurfaceRoute={surfaceNav.openRouteFromMap}
       surfaceSelection={surfaceNav.shownMapSelection}
+      vehicleFocus={surfaceNav.vehicleFocus}
       resumesSurfaceSelection={surfaceNav.surfaceSelectionResumed}
       busesEnabled={busesEnabled}
       onToggleBuses={handleToggleBuses}

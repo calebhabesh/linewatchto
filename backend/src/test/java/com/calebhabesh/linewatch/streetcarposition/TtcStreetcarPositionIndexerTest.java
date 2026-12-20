@@ -36,7 +36,7 @@ class TtcStreetcarPositionIndexerTest {
 
     private static TtcVehiclePositionParser.Vehicle vehicle(String id, String trip, OffsetDateTime reportedAt) {
         return new TtcVehiclePositionParser.Vehicle(id, trip, null, "SCHEDULED", 43.6445, -79.399, 90.0,
-            reportedAt, "s-spadina", "IN_TRANSIT_TO");
+            reportedAt, "s-spadina", "IN_TRANSIT_TO", "FEW_SEATS_AVAILABLE");
     }
 
     @Test
@@ -75,6 +75,18 @@ class TtcStreetcarPositionIndexerTest {
 
         assertThat(snapshot.vehicles()).singleElement()
             .satisfies(car -> assertThat(car.reportedAt()).isEqualTo(HEADER.minusSeconds(20)));
+    }
+
+    @Test
+    void keepsHowBusyTheTtcReportsEachCarInRidersWords() {
+        when(schedule.active()).thenReturn(catalog());
+        TtcVehiclePositionParser.Vehicle unknownLevel = new TtcVehiclePositionParser.Vehicle("4512", "t-504", null,
+            "SCHEDULED", 43.6445, -79.399, 90.0, HEADER.minusSeconds(20), null, null, "STANDING_ROOM_ONLY");
+        TtcStreetcarPositionSnapshot snapshot = indexer.index(new TtcVehiclePositionParser.Feed(HEADER, List.of(
+            vehicle("4508", "t-504", HEADER.minusSeconds(20)), unknownLevel)), HEADER);
+
+        assertThat(snapshot.vehicles()).extracting(TtcStreetcarPositionSnapshot.StreetcarPosition::occupancy)
+            .containsExactly("few-seats", null);
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.streetcarposition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -20,7 +21,7 @@ class TtcBusPositionServiceTest {
 
     private static TtcBusPositionSnapshot.BusPosition bus(String id, double lat, double lng, OffsetDateTime reportedAt) {
         return new TtcBusPositionSnapshot.BusPosition(id, "t-" + id, "29", "Dufferin",
-            "North - 29 Dufferin towards Wilson Station", lat, lng, 0.0, reportedAt, false);
+            "North - 29 Dufferin towards Wilson Station", lat, lng, 0.0, reportedAt, false, VehicleOccupancy.NOT_BUSY);
     }
 
     private void snapshot(OffsetDateTime header, TtcBusPositionSnapshot.BusPosition... buses) {
@@ -89,6 +90,38 @@ class TtcBusPositionServiceTest {
         var response = service.positions(BusPositionResponses.Bounds.parse("-79.42,43.63,-79.36,43.67"));
 
         assertThat(response.vehicles()).extracting(BusPositionResponses.Vehicle::vehicleId).containsExactly("downtown");
+    }
+
+    @Test
+    void aRouteKeepsOnlyItsBusesWhereverTheyAreWithTheirOccupancy() {
+        busProperties.setEnabled(true);
+        TtcBusPositionSnapshot.BusPosition replacement = new TtcBusPositionSnapshot.BusPosition("3216", "t-504c", "504",
+            "King", "East - 504C King Replacement Bus towards Distillery", 43.650, -79.390, 90.0, NOW.minusSeconds(20),
+            true, VehicleOccupancy.FULL);
+        snapshot(NOW.minusSeconds(10),
+            bus("downtown", 43.650, -79.390, NOW.minusSeconds(20)),
+            bus("scarborough", 43.775, -79.257, NOW.minusSeconds(20)),
+            replacement);
+
+        assertThat(service.positions(null, "29").vehicles())
+            .extracting(BusPositionResponses.Vehicle::vehicleId, BusPositionResponses.Vehicle::occupancy)
+            .containsExactly(
+                tuple("downtown", "not-busy"),
+                tuple("scarborough", "not-busy"));
+        // A streetcar route's own buses are the replacement buses standing in for it.
+        assertThat(service.positions(null, "504").vehicles())
+            .extracting(BusPositionResponses.Vehicle::vehicleId).containsExactly("3216");
+        assertThat(service.positions(BusPositionResponses.Bounds.parse("-79.42,43.63,-79.36,43.67"), "29").vehicles())
+            .extracting(BusPositionResponses.Vehicle::vehicleId).containsExactly("downtown");
+    }
+
+    @Test
+    void aRouteFilterTakesOnlyARouteNumber() {
+        assertThat(BusPositionResponses.routeFilter(null)).isNull();
+        assertThat(BusPositionResponses.routeFilter(" ")).isNull();
+        assertThat(BusPositionResponses.routeFilter(" 32 ")).isEqualTo("32");
+        assertThatThrownBy(() -> BusPositionResponses.routeFilter("32,33")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> BusPositionResponses.routeFilter("../x")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

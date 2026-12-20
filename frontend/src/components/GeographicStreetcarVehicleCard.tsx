@@ -18,9 +18,34 @@ import {
   type StreetcarVehicleState,
 } from "../app/streetcar-positions";
 import { StreetcarCardRouteRow } from "./GeographicStreetcarCard";
+import {
+  VEHICLE_OCCUPANCY_FIGURES,
+  VEHICLE_OCCUPANCY_LABELS,
+  vehicleHeadingNote,
+  vehicleOccupancy,
+  type VehicleOccupancy,
+} from "../app/vehicle-bubbles";
 
 /** GO green, for a GO route the catalog does not list. */
 const GO_BUS_BADGE_FALLBACK = "#00853E";
+
+/** The person figure the map's occupancy pills draw, centred on 0,0. */
+const FIGURE_BODY = "M -3.5 4.75 V 1.75 Q -3.5 -0.25 -1.5 -0.25 H 1.5 Q 3.5 -0.25 3.5 1.75 V 4.75 Z";
+
+/** The occupancy pill's three figures, one filled per level, as the map draws them. */
+function OccupancyFigures({ occupancy }: { occupancy: VehicleOccupancy }) {
+  const filled = VEHICLE_OCCUPANCY_FIGURES[occupancy];
+  return (
+    <svg className="streetcar-vehicle-occupancy-figures" viewBox="-14 -6.5 28 13" width="34" height="16" aria-hidden="true">
+      {[-9, 0, 9].map((x, index) => (
+        <g key={x} transform={`translate(${x} 0)`} data-filled={index < filled ? "" : undefined}>
+          <circle cy="-2.75" r="2" />
+          <path d={FIGURE_BODY} />
+        </g>
+      ))}
+    </svg>
+  );
+}
 
 /**
  * What a press on a live streetcar shows (plan 13, S4): its route and
@@ -31,6 +56,7 @@ const GO_BUS_BADGE_FALLBACK = "#00853E";
  * which streetcar route it stands in for. Live GO buses (S9) use
  * `mode="go-bus"`: GO's route colours and name, the destination from the
  * vehicle label, and the bus's next GO stop when GO names one on its route.
+ * A live TTC report says how busy the vehicle is, when the TTC reports it.
  */
 export function GeographicStreetcarVehicleCard({
   mode = "streetcar",
@@ -110,6 +136,7 @@ export function GeographicStreetcarVehicleCard({
   const go = mode === "go-bus";
   let routeName: string;
   let destination: string;
+  let direction = "";
   if ("routeName" in vehicle) {
     const details = parseSurfaceRouteDetails({
       mode: mode === "bus" && !replacement ? "bus" : "streetcar",
@@ -120,6 +147,7 @@ export function GeographicStreetcarVehicleCard({
     });
     routeName = details.displayRouteName;
     destination = details.destinationTarget || details.cleanDestination;
+    direction = details.direction;
   } else {
     routeName = goRoute?.name ?? `Route ${vehicle.route}`;
     destination = vehicle.destination ?? "";
@@ -128,6 +156,8 @@ export function GeographicStreetcarVehicleCard({
     ? { backgroundColor: goRoute?.color ?? GO_BUS_BADGE_FALLBACK, color: goRoute?.textColor ?? "#ffffff" }
     : ttcRouteBadgeStyle(vehicle.route);
   const status = streetcarVehicleStatusLabel(state, ageSeconds);
+  // Only a live TTC report says how busy the vehicle is: a stale one may no longer be true.
+  const occupancy = state === "live" && "occupancy" in vehicle ? vehicleOccupancy(vehicle.occupancy) : null;
   // A stale report is not called live anywhere on the card.
   const noun = go ? "GO Bus" : mode === "bus" ? "Bus" : "Streetcar";
   const title = state === "live" ? `Live ${noun}` : noun;
@@ -146,7 +176,7 @@ export function GeographicStreetcarVehicleCard({
         className="overlap-chooser-surface streetcar-card-surface"
         style={{ maxHeight: size.height }}
         role="dialog"
-        aria-label={`${title}: ${vehicle.route} ${routeName}${destination ? `, ${destination}` : ""}`}
+        aria-label={`${title}: ${vehicle.route} ${routeName}${destination || direction ? `, ${vehicleHeadingNote(direction, destination)}` : ""}`}
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
@@ -174,7 +204,7 @@ export function GeographicStreetcarVehicleCard({
             route={vehicle.route}
             name={routeName}
             badgeStyle={badgeStyle}
-            note={destination}
+            note={vehicleHeadingNote(direction, destination)}
             onOpen={onOpenRoute}
           />
         </div>
@@ -182,6 +212,13 @@ export function GeographicStreetcarVehicleCard({
           <span className="streetcar-vehicle-status-dot" aria-hidden="true" />
           <span>{status}</span>
         </p>
+        {occupancy ? (
+          <p className="streetcar-vehicle-occupancy" data-occupancy={occupancy}>
+            <OccupancyFigures occupancy={occupancy} />
+            <strong>{VEHICLE_OCCUPANCY_LABELS[occupancy]}</strong>
+            <span className="streetcar-vehicle-occupancy-source">Reported by TTC</span>
+          </p>
+        ) : null}
         {replacement ? (
           <p className="streetcar-vehicle-note">Replacement bus for the {vehicle.route} streetcar.</p>
         ) : null}

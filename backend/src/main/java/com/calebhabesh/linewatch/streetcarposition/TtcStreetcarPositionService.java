@@ -41,7 +41,7 @@ public class TtcStreetcarPositionService {
                 if (age > maxAge) return null;
                 return new Vehicle(position.vehicleId(), position.route(), position.routeName(), position.destination(),
                     position.latitude(), position.longitude(), position.bearing(), position.reportedAt(), age,
-                    sourceStale || age > staleAfter);
+                    sourceStale || age > staleAfter, position.occupancy());
             })
             .filter(java.util.Objects::nonNull)
             .toList();

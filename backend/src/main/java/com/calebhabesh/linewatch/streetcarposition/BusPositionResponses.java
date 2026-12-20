@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.streetcarposition;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** The streetcar positions contract (S4) for buses (S8), with replacement buses marked. */
 public final class BusPositionResponses {
@@ -10,7 +11,7 @@ public final class BusPositionResponses {
 
     /**
      * {@code state}: live, stale, unavailable or disabled, as for streetcars. {@code vehicles} holds
-     * only the buses inside the requested area when one was given.
+     * only the buses inside the requested area, and only the requested route's, when they were given.
      */
     public record PositionsResponse(
         String networkId,
@@ -26,7 +27,10 @@ public final class BusPositionResponses {
     ) {
     }
 
-    /** {@code ageSeconds} is measured on the server clock at {@code generatedAt}. */
+    /**
+     * {@code ageSeconds} is measured on the server clock at {@code generatedAt}. {@code occupancy} is how
+     * busy the TTC reports the bus (not-busy, few-seats, full), or null when the report has none.
+     */
     public record Vehicle(
         String vehicleId,
         String route,
@@ -38,8 +42,19 @@ public final class BusPositionResponses {
         OffsetDateTime reportedAt,
         long ageSeconds,
         boolean stale,
-        boolean replacement
+        boolean replacement,
+        String occupancy
     ) {
+    }
+
+    private static final Pattern ROUTE = Pattern.compile("[A-Za-z0-9]{1,8}");
+
+    /** A route number to keep buses on ("32", "504"): null for none; anything else is rejected. */
+    public static String routeFilter(String value) {
+        if (value == null || value.isBlank()) return null;
+        String route = value.strip();
+        if (!ROUTE.matcher(route).matches()) throw new IllegalArgumentException("route must be a route number");
+        return route;
     }
 
     /** An area to keep buses in: west, south, east, north (degrees). */

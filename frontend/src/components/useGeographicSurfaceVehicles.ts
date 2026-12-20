@@ -131,6 +131,26 @@ const readStreetcars: VehiclePositionsFeed<StreetcarPositionsRead> = ({ signal }
 const readBuses: VehiclePositionsFeed<BusPositionsRead> = ({ area, signal }) => getBusPositions({ area, signal });
 const readGoBuses: VehiclePositionsFeed<GoBusPositionsRead> = ({ area, signal }) => getGoBusPositions({ area, signal });
 
+/**
+ * An area feed, or while a route is shown, that route's vehicles wherever
+ * they are (not following the view). A new route starts a new reading.
+ */
+function useFocusedFeed<Read extends VehiclePositionsRead>(
+  areaFeed: VehiclePositionsFeed<Read>,
+  readRoute: (route: string, signal: AbortSignal) => ReturnType<VehiclePositionsFeed<Read>>,
+  focusRoute: string | null,
+  mapRef: RefObject<MapLibreMap | null>,
+): { feed: VehiclePositionsFeed<Read>; mapRef: RefObject<MapLibreMap | null> | undefined } {
+  const feed = useMemo<VehiclePositionsFeed<Read>>(
+    () => (focusRoute === null ? areaFeed : ({ signal }) => readRoute(focusRoute, signal)),
+    [areaFeed, focusRoute, readRoute],
+  );
+  return { feed, mapRef: focusRoute === null ? mapRef : undefined };
+}
+
+const readBusRoute = (route: string, signal: AbortSignal) => getBusPositions({ area: null, route, signal });
+const readGoBusRoute = (route: string, signal: AbortSignal) => getGoBusPositions({ area: null, route, signal });
+
 type VehicleFeedOptions<Read> = {
   host: GeographicLayerHost;
   loadStatus: "loading" | "ready" | "error";
@@ -140,6 +160,8 @@ type VehicleFeedOptions<Read> = {
   dormant?: boolean;
   /** The open card's vehicle on this feed, drawn selected. */
   selectedKey: string | null;
+  /** While a route is shown, only its vehicles are drawn (and, for buses, read). */
+  focusRoute?: string | null;
   readRef: { current: Read | null };
   onUpdate: (update: VehiclePositionsUpdate<Read>) => void;
 };
@@ -155,6 +177,7 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
   streetcarCatalog: StreetcarCatalog | null;
 }) {
   const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, streetcarCatalog } = options;
+  const focusRoute = options.focusRoute ?? null;
   const { read: positions, now } = useVehiclePositions({
     status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "ttc" && Boolean(streetcarCatalog), options.shown),
     feed: readStreetcars,
@@ -163,23 +186,19 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
   });
 
   const data = useMemo(() => (
-    network === "ttc" ? streetcarVehicleFeatures(positions, streetcarCatalog, now, selectedKey) : null
-  ), [network, selectedKey, streetcarCatalog, positions, now]);
+    network === "ttc" ? streetcarVehicleFeatures(positions, streetcarCatalog, now, selectedKey, { focusRoute }) : null
+  ), [network, selectedKey, streetcarCatalog, positions, now, focusRoute]);
 
   useEffect(() => {
     const map = host.map();
     if (dormant || !map || loadStatus !== "ready" || network !== "ttc" || !streetcarCatalog || !data) return;
     if (host.styleLoading() || host.appliedNetwork() !== "ttc") return;
+    // The map installs the car layers empty with the other TTC layers, so every pass sets the data.
     if (hasStreetcarVehicleLayers(map)) {
       setStreetcarVehicleData(map, data);
       return;
     }
-    installStreetcarVehicleLayers(map, {
-      dark: host.dark(),
-      activeFilteredLine: host.activeFilteredLine(),
-      color: streetcarCatalog.routes.find((route) => route.drawn)?.color,
-      data,
-    });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: host.activeFilteredLine(), data });
     installTransitOpacity(map);
   }, [data, dormant, host, loadStatus, network, streetcarCatalog, styleRevision]);
 
@@ -207,7 +226,7 @@ export function useStreetcarVehicles(options: VehicleFeedOptions<StreetcarPositi
 type SignedVehicleLayer<Data> = {
   network: NetworkId;
   has: (map: MapLibreMap) => boolean;
-  install: (map: MapLibreMap, options: { dark: boolean; activeFilteredLine: string | null; data: Data }) => void;
+  install: (map: MapLibreMap, options: { activeFilteredLine: string | null; data: Data }) => void;
   set: (map: MapLibreMap, data: Data) => void;
   remove: (map: MapLibreMap) => void;
   signature: (data: Data) => string;
@@ -233,8 +252,8 @@ const GO_BUS_VEHICLE_LAYER: SignedVehicleLayer<ReturnType<typeof goBusVehicleFea
 
 /**
  * Keeps a signed vehicle layer in step with `data`: removed while not shown;
- * an age tick that changes no vehicle's state or the selection leaves the
- * source alone (about 1,400 TTC buses citywide at peak).
+ * an age tick that changes nothing drawn (no state, place or selection)
+ * leaves the source alone (about 1,400 TTC buses citywide at peak).
  */
 function useSignedVehicleLayer<Data>(
   layer: SignedVehicleLayer<Data>,
@@ -260,7 +279,7 @@ function useSignedVehicleLayer<Data>(
       }
       return;
     }
-    layer.install(map, { dark: host.dark(), activeFilteredLine: host.activeFilteredLine(), data });
+    layer.install(map, { activeFilteredLine: host.activeFilteredLine(), data });
     signatureRef.current = signature;
     installTransitOpacity(map);
   }, [data, dormant, host, layer, loadStatus, shown, styleRevision]);
@@ -284,7 +303,8 @@ export function busVehicleNearestStop(vehicle: BusVehicle): StreetcarStopFeature
 /**
  * Live buses (S8): with Bus Routes and Vehicles on (`shown`), on the TTC
  * network, from the bus zoom (`wanted`). Only the area around the view is
- * read, again when the view leaves it.
+ * read, again when the view leaves it. While a route is shown, only its
+ * buses, read wherever they are.
  */
 export function useBusVehicles(options: VehicleFeedOptions<BusPositionsRead> & {
   mapRef: RefObject<MapLibreMap | null>;
@@ -295,14 +315,19 @@ export function useBusVehicles(options: VehicleFeedOptions<BusPositionsRead> & {
   streetcarCatalog: StreetcarCatalog | null;
 }) {
   const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, busCatalog, busStops, streetcarCatalog } = options;
+  const focusRoute = options.focusRoute ?? null;
+  const reading = useFocusedFeed(readBuses, readBusRoute, focusRoute, options.mapRef);
   const { read: positions, now } = useVehiclePositions({
     status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "ttc", options.wanted),
-    feed: readBuses,
-    mapRef: options.mapRef,
+    feed: reading.feed,
+    mapRef: reading.mapRef,
     readRef: options.readRef,
     onUpdate: options.onUpdate,
   });
-  const data = useMemo(() => busVehicleFeatures(positions, now, selectedKey), [positions, now, selectedKey]);
+  const data = useMemo(
+    () => busVehicleFeatures(positions, now, selectedKey, { focusRoute }),
+    [positions, now, selectedKey, focusRoute],
+  );
   useSignedVehicleLayer(BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, dormant, shown: options.shown, data });
 
   const card = useMemo(() => {
@@ -326,7 +351,8 @@ export function useBusVehicles(options: VehicleFeedOptions<BusPositionsRead> & {
 /**
  * Live GO buses (S9): with GO Buses and the GO/UP Live GPS switch on
  * (`shown`), on GO/UP, from the GO bus vehicle zoom (`wanted`). Read like TTC
- * buses. GO buses never feed the train markers or GO/UP rail status.
+ * buses, a shown GO route's alone. GO buses never feed the train markers or
+ * GO/UP rail status.
  */
 export function useGoBusVehicles(options: VehicleFeedOptions<GoBusPositionsRead> & {
   mapRef: RefObject<MapLibreMap | null>;
@@ -336,14 +362,20 @@ export function useGoBusVehicles(options: VehicleFeedOptions<GoBusPositionsRead>
   goBusStops: GoBusStopCatalog | null;
 }) {
   const { host, loadStatus, styleRevision, network, dormant = false, selectedKey, goBusCatalog, goBusStops } = options;
+  const focusRoute = options.focusRoute ?? null;
+  const reading = useFocusedFeed(readGoBuses, readGoBusRoute, focusRoute, options.mapRef);
   const { read: positions, now } = useVehiclePositions({
     status: vehicleFeedStatus(!dormant && loadStatus === "ready" && network === "regional", options.wanted),
-    feed: readGoBuses,
-    mapRef: options.mapRef,
+    feed: reading.feed,
+    mapRef: reading.mapRef,
     readRef: options.readRef,
     onUpdate: options.onUpdate,
   });
-  const data = useMemo(() => goBusVehicleFeatures(positions, now, selectedKey), [positions, now, selectedKey]);
+  const routes = goBusCatalog?.routes ?? null;
+  const data = useMemo(
+    () => goBusVehicleFeatures(positions, now, selectedKey, { routes, focusRoute }),
+    [positions, now, selectedKey, routes, focusRoute],
+  );
   useSignedVehicleLayer(GO_BUS_VEHICLE_LAYER, { host, loadStatus, styleRevision, dormant, shown: options.shown, data });
 
   const card = useMemo(() => {

@@ -99,6 +99,17 @@ class GoBusPositionServiceTest {
     }
 
     @Test
+    void keepsOnlyTheRequestedRoutesBusesWhereverTheyAre() {
+        when(feeds.go()).thenReturn(feed(String.join(",",
+            bus("2551", "41", 43.65, -79.38, FEED_AT - 20, "14:30:00"),
+            bus("2560", "41", 43.25, -79.87, FEED_AT - 20, "14:30:00"),
+            bus("2570", "40", 43.65, -79.38, FEED_AT - 20, "14:30:00"))));
+
+        assertThat(service.positions(null, "41").vehicles())
+            .extracting(GoBusPositionResponses.Vehicle::vehicleId).containsExactly("2551", "2560");
+    }
+
+    @Test
     void anOldFeedMarksEveryBusStale() {
         when(feeds.go()).thenReturn(feed(bus("2551", "41", 43.65, -79.38, FEED_AT - 20, "14:30:00")));
         now[0] = Instant.ofEpochSecond(FEED_AT + 150);

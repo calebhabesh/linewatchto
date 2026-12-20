@@ -15,12 +15,11 @@ import {
 } from "../src/app/streetcar-positions.ts";
 import {
   STREETCAR_VEHICLE_HALO_LAYER,
-  STREETCAR_VEHICLE_LABEL_LAYER,
   STREETCAR_VEHICLE_LAYER,
   STREETCAR_VEHICLE_MIN_ZOOM,
   STREETCAR_VEHICLE_SOURCE,
+  STREETCAR_VEHICLE_TOP_LAYER,
   installStreetcarVehicleLayers,
-  streetcarVehicleImageId,
   updateStreetcarVehicleFilter,
 } from "../src/components/geographic-streetcar-vehicles.ts";
 import { STREETCAR_LINE_LAYER, STREETCAR_STOP_LAYER } from "../src/components/geographic-streetcar-layers.ts";
@@ -128,6 +127,36 @@ describe("streetcar position features", () => {
     assert.deepEqual(features[0].geometry.coordinates, [-79.4, 43.6441]);
   });
 
+  it("carry the bubble's look: the streetcar icon and badge in the route's colours, and how busy only while live", () => {
+    const current = read([
+      vehicle({ occupancy: "few-seats" }),
+      vehicle({ vehicleId: "4510", ageSeconds: 150, occupancy: "full" }),
+      vehicle({ vehicleId: "4514", route: "304", occupancy: "standing-room" }),
+    ]);
+    const [live, stale, night] = streetcarVehicleFeatures(current, catalog, 1_000_000).features.map((feature) => feature.properties);
+    assert.equal(live.mode, "streetcar");
+    assert.equal(live.color, "#ED1C24");
+    assert.equal(live.occupancy, 2);
+    assert.equal(live.badge, "vehicle-bubble:badge:#ED1C24:#FFFFFF:-:504");
+    // Heading east: the badge moves to the left so the point never runs into it.
+    assert.equal(live.badgeLeft, true);
+    assert.equal(live.pillLow, false);
+    assert.equal(stale.occupancy, undefined);
+    assert.equal(stale.color, "#94a3b8");
+    assert.equal(night.night, true);
+    assert.equal(night.color, "#0054A6");
+    assert.equal(night.occupancy, undefined);
+  });
+
+  it("keep only a shown route's cars, drawn focused", () => {
+    const current = read([vehicle(), vehicle({ vehicleId: "4600", route: "510" })]);
+    const all = streetcarVehicleFeatures(current, catalog, 1_000_000).features;
+    assert.deepEqual(all.map((feature) => feature.properties.focused), [false, false]);
+    const focused = streetcarVehicleFeatures(current, catalog, 1_000_000, null, { focusRoute: "510" }).features;
+    assert.deepEqual(focused.map((feature) => [feature.properties.key, feature.properties.focused]), [["4600", true]]);
+    assert.equal(streetcarVehicleFeatures(current, catalog, 1_000_000, null, { focusRoute: "32" }).features.length, 0);
+  });
+
   it("draw nothing for a disabled or unavailable source", () => {
     assert.equal(streetcarVehicleFeatures(read([vehicle()], { state: "disabled" }), catalog, 1_000_000).features.length, 0);
     assert.equal(streetcarVehicleFeatures(read([vehicle()], { state: "unavailable" }), catalog, 1_000_000).features.length, 0);
@@ -205,42 +234,56 @@ function createMockMap(existingLayers = []) {
 describe("streetcar vehicle layers", () => {
   it("sit above the streetcar lines and stop pills and under station markers, from the default view", () => {
     const map = createMockMap([STREETCAR_LINE_LAYER, STREETCAR_STOP_LAYER, "transit-stations-outer", "transit-station-labels"]);
-    installStreetcarVehicleLayers(map, { dark: true, activeFilteredLine: null });
-    installStreetcarVehicleLayers(map, { dark: true, activeFilteredLine: null });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: null });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: null });
     const ids = map.layers.map((layer) => layer.id);
     assert.deepEqual(ids, [
       STREETCAR_LINE_LAYER, STREETCAR_STOP_LAYER,
-      STREETCAR_VEHICLE_HALO_LAYER, STREETCAR_VEHICLE_LAYER, STREETCAR_VEHICLE_LABEL_LAYER,
+      STREETCAR_VEHICLE_HALO_LAYER, STREETCAR_VEHICLE_LAYER,
+      `${STREETCAR_VEHICLE_LAYER}-icon`, `${STREETCAR_VEHICLE_LAYER}-badge`, STREETCAR_VEHICLE_TOP_LAYER,
       "transit-stations-outer", "transit-station-labels",
     ]);
     assert.ok(STREETCAR_VEHICLE_MIN_ZOOM <= getGeographicDefaultZoom("ttc"));
     assert.equal(map.sources[STREETCAR_VEHICLE_SOURCE].data.features.length, 0);
   });
 
-  it("choose a hollow image for stale cars and a plain one without a heading", () => {
+  it("turn the bubble to the heading, keep the icon upright, and round a bubble without one", () => {
     const map = createMockMap(["transit-stations-outer"]);
-    installStreetcarVehicleLayers(map, { dark: false, activeFilteredLine: null });
-    const layer = map.layers.find((item) => item.id === STREETCAR_VEHICLE_LAYER);
-    const image = createExpression(layer.layout["icon-image"], { type: "resolvedImage", expression: { parameters: ["zoom", "feature"] } }, "layers[0].layout.icon-image");
+    installStreetcarVehicleLayers(map, { activeFilteredLine: null });
+    const body = map.layers.find((item) => item.id === STREETCAR_VEHICLE_LAYER);
+    const image = createExpression(body.layout["icon-image"], { type: "resolvedImage", expression: { parameters: ["zoom", "feature"] } }, "icon-image");
     assert.equal(image.result, "success");
-    const evaluate = (properties) => image.value.evaluate({ zoom: 13 }, { type: "Point", properties });
-    assert.equal(String(evaluate({ state: "live", bearing: 90 })), streetcarVehicleImageId("live", true));
-    assert.equal(String(evaluate({ state: "stale", bearing: -1 })), streetcarVehicleImageId("stale", false));
-    assert.equal(String(evaluate({ state: "live", bearing: 10, night: true })), streetcarVehicleImageId("live", true, true));
-    const opacity = createExpression(layer.paint["icon-opacity"], { type: "number", expression: { interpolated: true, parameters: ["zoom", "feature"] } }, "layers[0].paint.icon-opacity");
-    assert.equal(opacity.value.evaluate({ zoom: 13 }, { type: "Point", properties: { state: "stale" } }), 0.6);
+    const evaluate = (properties) => String(image.value.evaluate({ zoom: 13 }, { type: "Point", properties }));
+    assert.equal(evaluate({ bearing: 90 }), "vehicle-bubble:body:point");
+    assert.equal(evaluate({ bearing: -1 }), "vehicle-bubble:body:round");
+    assert.equal(body.layout["icon-rotation-alignment"], "map");
+    const icon = map.layers.find((item) => item.id === `${STREETCAR_VEHICLE_LAYER}-icon`);
+    assert.equal(icon.layout["icon-rotation-alignment"], "viewport");
+    assert.equal(icon.layout["icon-rotate"], undefined);
+    const opacity = createExpression(body.paint["icon-opacity"], { type: "number", expression: { interpolated: false, parameters: ["zoom", "feature"] } }, "icon-opacity");
+    assert.equal(opacity.result, "success");
+    const at = (zoom, properties) => opacity.value.evaluate({ zoom }, { type: "Point", properties });
+    assert.equal(at(13, { state: "stale", focused: false }), 0.6);
+    assert.equal(at(13, { state: "live", focused: false }), 1);
+    // Below the cars' zoom only a shown route's cars are drawn.
+    assert.equal(at(10, { state: "live", focused: false }), 0);
+    assert.equal(at(10, { state: "live", focused: true }), 1);
   });
 
   it("dim with the streetcar lines while a subway line is filtered", () => {
     const map = createMockMap(["transit-stations-outer"]);
-    installStreetcarVehicleLayers(map, { dark: true, activeFilteredLine: null });
+    installStreetcarVehicleLayers(map, { activeFilteredLine: null });
     updateStreetcarVehicleFilter(map, "line-1");
-    assert.deepEqual(map.paint.map((entry) => entry.layer), [STREETCAR_VEHICLE_LAYER, STREETCAR_VEHICLE_LABEL_LAYER]);
+    assert.deepEqual(map.paint.map((entry) => entry.layer), [
+      STREETCAR_VEHICLE_LAYER, `${STREETCAR_VEHICLE_LAYER}-icon`, `${STREETCAR_VEHICLE_LAYER}-badge`,
+      STREETCAR_VEHICLE_HALO_LAYER, STREETCAR_VEHICLE_TOP_LAYER,
+    ]);
   });
 
-  it("size the card for the off-route note and the next-stop button", () => {
+  it("size the card for the occupancy row, the off-route note and the next-stop button", () => {
     const plain = streetcarVehicleCardSize(1440, { offRoute: false, withStop: false });
     const full = streetcarVehicleCardSize(1440, { offRoute: true, withStop: true });
+    assert.equal(streetcarVehicleCardSize(1440, { offRoute: false, withStop: false, occupancy: true }).height - plain.height, 26);
     assert.equal(plain.width, 300);
     assert.ok(full.height > plain.height);
     assert.ok(streetcarVehicleCardSize(360, { offRoute: true, withStop: true }).width <= 328);

@@ -1,6 +1,7 @@
 /**
  * Live TTC bus positions on the Map View (plan 13, S8).
- * GET /api/surface/buses/positions?bbox=west,south,east,north.
+ * GET /api/surface/buses/positions?bbox=west,south,east,north, or
+ * ?route=32 for one route's buses wherever they are, while its panel is open.
  *
  * The same GPS feed, freshness and stale rules as live streetcars (S4,
  * `streetcar-positions.ts`, whose age and state helpers apply unchanged).
@@ -17,12 +18,14 @@ import {
   type StreetcarPositions,
   type StreetcarVehicle,
 } from "./streetcar-positions.ts";
-import { ttcRouteFamily, type TtcRouteFamily } from "./ttc-route-badge.ts";
+import { ttcRouteBadgeColors, ttcRouteFamily, type TtcRouteFamily } from "./ttc-route-badge.ts";
+import { vehicleBubbleProperties, vehicleBubblesSignature, type VehicleBubbleProperties } from "./vehicle-bubbles.ts";
 
 export const BUS_POSITIONS_PATH = "/api/surface/buses/positions";
 /** Buses draw (and are read) from this zoom: a neighbourhood, not the whole city. */
 export const BUS_VEHICLE_MIN_ZOOM = 13;
-export const BUS_VEHICLE_LABEL_MIN_ZOOM = 15;
+/** While a route's panel is open its buses are read wherever they are, and shown from this zoom (a long route framed on a phone). */
+export const BUS_VEHICLE_FOCUS_MIN_ZOOM = 9;
 /** A bus this far from every drawn line of its route is flagged as off its mapped route. */
 export const BUS_OFF_ROUTE_METERS = 100;
 /** The area read around the view: this much of the view's size again on each side. */
@@ -63,6 +66,8 @@ export function busPositionsAreaCovers(area: BusPositionsArea | null, view: BusP
 export async function getBusPositions(
   options: {
     area: BusPositionsArea | null;
+    /** One route's buses, wherever they are. */
+    route?: string | null;
     fetcher?: typeof fetch;
     apiBaseUrl?: string;
     signal?: AbortSignal;
@@ -70,9 +75,7 @@ export async function getBusPositions(
   },
 ): Promise<BusPositionsResult> {
   const fetcher = options.fetcher ?? fetch;
-  const path = options.area
-    ? `${BUS_POSITIONS_PATH}?bbox=${options.area.map((value) => value.toFixed(2)).join(",")}`
-    : BUS_POSITIONS_PATH;
+  const path = positionsPath(BUS_POSITIONS_PATH, options.area, options.route);
   try {
     const response = await fetcher(apiUrl(path, options.apiBaseUrl), { cache: "no-store", signal: options.signal });
     if (!response.ok) return { kind: "error" };
@@ -85,6 +88,14 @@ export async function getBusPositions(
   }
 }
 
+/** A positions path asking for an area, a route, both, or neither. */
+export function positionsPath(base: string, area: BusPositionsArea | null, route?: string | null): string {
+  const params: string[] = [];
+  if (area) params.push(`bbox=${area.map((value) => value.toFixed(2)).join(",")}`);
+  if (route) params.push(`route=${encodeURIComponent(route)}`);
+  return params.length > 0 ? `${base}?${params.join("&")}` : base;
+}
+
 /** The marker colour family: a replacement bus takes its streetcar route's (regular red). */
 export type BusVehicleFamily = Exclude<TtcRouteFamily, "line-5" | "line-6">;
 
@@ -93,25 +104,25 @@ export function busVehicleFamily(route: string): BusVehicleFamily {
   return family === "line-5" || family === "line-6" ? "regular" : family;
 }
 
-export type BusVehicleFeatureProperties = {
-  key: string;
-  route: string;
-  state: "live" | "stale";
-  /** Clockwise from north; -1 without a heading (drawn without its arrow). */
-  bearing: number;
+export type BusVehicleFeatureProperties = VehicleBubbleProperties & {
   family: BusVehicleFamily;
-  selected: boolean;
 };
 
-/** Map features for the buses still worth drawing; expired reports are left out. */
+/**
+ * Map features for the buses still worth drawing; expired reports are left out.
+ * While a route's panel is open (`focusRoute`), only that route's buses.
+ */
 export function busVehicleFeatures(
   read: BusPositionsRead | null,
   now: number,
   selectedKey: string | null = null,
+  options: { focusRoute?: string | null } = {},
 ): GeoJSON.FeatureCollection<GeoJSON.Point, BusVehicleFeatureProperties> {
   const features: GeoJSON.Feature<GeoJSON.Point, BusVehicleFeatureProperties>[] = [];
+  const focusRoute = options.focusRoute ?? null;
   if (read && (read.data.state === "live" || read.data.state === "stale")) {
     for (const vehicle of read.data.vehicles) {
+      if (focusRoute !== null && vehicle.route !== focusRoute) continue;
       const state = streetcarVehicleState(vehicle, read, now);
       if (state === "expired") continue;
       const key = streetcarVehicleKey(vehicle);
@@ -120,12 +131,18 @@ export function busVehicleFeatures(
         id: key,
         geometry: { type: "Point", coordinates: [vehicle.longitude, vehicle.latitude] },
         properties: {
-          key,
-          route: vehicle.route,
-          state,
-          bearing: typeof vehicle.bearing === "number" && Number.isFinite(vehicle.bearing) ? vehicle.bearing : -1,
+          ...vehicleBubbleProperties({
+            key,
+            route: vehicle.route,
+            state,
+            bearing: vehicle.bearing,
+            mode: "bus",
+            colors: ttcRouteBadgeColors(vehicle.route),
+            occupancy: vehicle.occupancy,
+            focused: focusRoute !== null,
+            selected: key === selectedKey,
+          }),
           family: busVehicleFamily(vehicle.route),
-          selected: key === selectedKey,
         },
       });
     }
@@ -134,17 +151,11 @@ export function busVehicleFeatures(
 }
 
 /**
- * What the map draws of a feature set: each bus's key, state and selection.
- * Ages grow every few seconds but only a state change redraws, so a tick
- * that changes no state skips the map update.
+ * What the map draws of a feature set (`vehicleBubblesSignature`). Ages grow
+ * every few seconds but only a change the map shows redraws: a state, the
+ * selection, or a new position from a read.
  */
-export function busVehicleFeaturesSignature(
-  data: GeoJSON.FeatureCollection<GeoJSON.Point, BusVehicleFeatureProperties>,
-): string {
-  return data.features
-    .map((feature) => `${feature.properties.key}:${feature.properties.state[0]}${feature.properties.selected ? "*" : ""}`)
-    .join("|");
-}
+export const busVehicleFeaturesSignature = vehicleBubblesSignature;
 
 export function findBusVehicle(read: BusPositionsRead | null, key: string): BusVehicle | null {
   return read?.data.vehicles.find((vehicle) => streetcarVehicleKey(vehicle) === key) ?? null;

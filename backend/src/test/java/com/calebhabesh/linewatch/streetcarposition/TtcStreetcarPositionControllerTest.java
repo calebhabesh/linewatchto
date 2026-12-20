@@ -23,7 +23,8 @@ class TtcStreetcarPositionControllerTest {
         when(service.positions()).thenReturn(new StreetcarPositionResponses.PositionsResponse(
             "ttc", "live", "TTC GTFS-RT vehicle positions", now, now.minusSeconds(20), 120, 120, 300, 15,
             List.of(new StreetcarPositionResponses.Vehicle("4508", "504", "King",
-                "East - 504 King towards Broadview Station", 43.6445, -79.399, 90.0, now.minusSeconds(44), 44, false))));
+                "East - 504 King towards Broadview Station", 43.6445, -79.399, 90.0, now.minusSeconds(44), 44, false,
+                VehicleOccupancy.FEW_SEATS))));
 
         mvc.perform(get("/api/surface/streetcars/positions"))
             .andExpect(status().isOk())
@@ -31,6 +32,7 @@ class TtcStreetcarPositionControllerTest {
             .andExpect(jsonPath("$.state").value("live"))
             .andExpect(jsonPath("$.vehicles[0].vehicleId").value("4508"))
             .andExpect(jsonPath("$.vehicles[0].ageSeconds").value(44))
+            .andExpect(jsonPath("$.vehicles[0].occupancy").value("few-seats"))
             .andExpect(jsonPath("$.vehicles[0].nextStop").doesNotExist());
     }
 }

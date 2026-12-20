@@ -24,7 +24,9 @@ public record TtcStreetcarPositionSnapshot(
         double latitude,
         double longitude,
         Double bearing,
-        OffsetDateTime reportedAt
+        OffsetDateTime reportedAt,
+        /** {@link VehicleOccupancy}: not-busy, few-seats or full; null when the report has none. */
+        String occupancy
     ) {
     }
 

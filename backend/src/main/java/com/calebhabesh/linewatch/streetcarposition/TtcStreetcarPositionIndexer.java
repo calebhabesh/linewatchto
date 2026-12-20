@@ -64,7 +64,8 @@ public class TtcStreetcarPositionIndexer {
                 ? vehicle.vehicleId() : "trip:" + vehicle.tripId();
             TtcStreetcarPositionSnapshot.StreetcarPosition position = new TtcStreetcarPositionSnapshot.StreetcarPosition(
                 vehicle.vehicleId(), vehicle.tripId(), route.shortName(), route.longName(), trip.headsign(),
-                vehicle.latitude(), vehicle.longitude(), vehicle.bearing(), vehicle.reportedAt());
+                vehicle.latitude(), vehicle.longitude(), vehicle.bearing(), vehicle.reportedAt(),
+                VehicleOccupancy.fromStatus(vehicle.occupancyStatus()));
             TtcStreetcarPositionSnapshot.StreetcarPosition existing = byVehicle.get(key);
             if (existing == null || existing.reportedAt().isBefore(position.reportedAt())) byVehicle.put(key, position);
         }

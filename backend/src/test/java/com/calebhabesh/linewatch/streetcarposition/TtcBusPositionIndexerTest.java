@@ -37,7 +37,7 @@ class TtcBusPositionIndexerTest {
 
     private static TtcVehiclePositionParser.Vehicle vehicle(String id, String trip, OffsetDateTime reportedAt) {
         return new TtcVehiclePositionParser.Vehicle(id, trip, null, "SCHEDULED", 43.66, -79.435, 0.0,
-            reportedAt, "s-1", "IN_TRANSIT_TO");
+            reportedAt, "s-1", "IN_TRANSIT_TO", "EMPTY");
     }
 
     @Test
@@ -70,7 +70,7 @@ class TtcBusPositionIndexerTest {
     void aBusOutsideTorontoIsNotAPosition() {
         when(schedule.active()).thenReturn(catalog());
         TtcVehiclePositionParser.Vehicle zero = new TtcVehiclePositionParser.Vehicle("8100", "t-29", null,
-            "SCHEDULED", 0, 0, null, HEADER, null, null);
+            "SCHEDULED", 0, 0, null, HEADER, null, null, null);
 
         assertThat(indexer.index(new TtcVehiclePositionParser.Feed(HEADER, List.of(zero)), HEADER).vehicles()).isEmpty();
     }

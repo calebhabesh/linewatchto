@@ -27,6 +27,7 @@ function positions(overrides: { state?: string; vehicles?: unknown[] } = {}) {
       reportedAt: "2026-08-14T15:59:20Z",
       ageSeconds: 40,
       stale: false,
+      occupancy: "few-seats",
     }],
     ...overrides,
   };
@@ -69,11 +70,17 @@ test.describe("Live streetcar positions on the Map View", () => {
 
     await expect(card).toContainText("Live Streetcar");
     await expect(card).toContainText("King");
-    await expect(card).toContainText("To Broadview Station");
+    await expect(card).toContainText("Eastbound to Broadview Station");
     await expect(card.locator(".streetcar-vehicle-status")).toHaveAttribute("data-state", "live");
     await expect(card).toContainText("Live GPS · 40 s ago");
     await expect(card).toContainText("Vehicle 4508");
     await expect(card).not.toContainText("Off its mapped route");
+    // How busy, as the TTC reports it: two of three figures filled.
+    const occupancy = card.locator(".streetcar-vehicle-occupancy");
+    await expect(occupancy).toHaveAttribute("data-occupancy", "few-seats");
+    await expect(occupancy).toContainText("Few Seats");
+    await expect(occupancy).toContainText("Reported by TTC");
+    await expect(occupancy.locator("[data-filled]")).toHaveCount(2);
 
     // The nearest stop on the car's route opens its departures (S3).
     const stopButton = card.getByRole("button", { name: /Nearest Stop Departures/ });
@@ -99,6 +106,8 @@ test.describe("Live streetcar positions on the Map View", () => {
     await expect(card).toContainText("Stale · Last Report 3 min ago");
     await expect(card).not.toContainText("Live GPS");
     await expect(card).not.toContainText("Live Streetcar");
+    // A stale report may no longer say how busy the car is.
+    await expect(card.locator(".streetcar-vehicle-occupancy")).toHaveCount(0);
   });
 
   test("a disabled source draws no cars and is not asked again", async ({ page }) => {

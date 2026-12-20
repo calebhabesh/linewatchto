@@ -127,7 +127,8 @@ test.describe("GO buses on the GO/UP Map View", () => {
     await expect(route).toContainText("Not live service.");
     await expect(route.getByRole("button", { name: /^To / }).first()).toHaveAttribute("aria-pressed", "true");
 
-    await route.getByRole("button", { name: "View on Map" }).click();
+    // A route opens shown on the map (2026-12-20).
+    await expect(route.getByRole("button", { name: /Shown on Map/ })).toHaveAttribute("aria-pressed", "true");
     await expect(mapSurface).toHaveAttribute("data-surface-selection-layers", /selected-line/, { timeout: 15_000 });
     await expect(geoMap).not.toHaveAttribute("data-go-buses", "on");
 

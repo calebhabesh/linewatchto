@@ -26,7 +26,10 @@ public final class StreetcarPositionResponses {
     ) {
     }
 
-    /** {@code ageSeconds} is measured on the server clock at {@code generatedAt}. */
+    /**
+     * {@code ageSeconds} is measured on the server clock at {@code generatedAt}. {@code occupancy} is how
+     * busy the TTC reports the car (not-busy, few-seats, full), or null when the report has none.
+     */
     public record Vehicle(
         String vehicleId,
         String route,
@@ -37,7 +40,8 @@ public final class StreetcarPositionResponses {
         Double bearing,
         OffsetDateTime reportedAt,
         long ageSeconds,
-        boolean stale
+        boolean stale,
+        String occupancy
     ) {
     }
 }

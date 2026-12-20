@@ -107,6 +107,7 @@ public class TtcVehiclePositionParser {
         private String stopId;
         private String currentStatus;
         private String vehicleId;
+        private String occupancyStatus;
 
         void accept(String scope, String key, String value) {
             switch (scope) {
@@ -124,6 +125,7 @@ public class TtcVehiclePositionParser {
                     if ("timestamp".equals(key)) timestamp = parseLong(value);
                     else if ("stop_id".equals(key)) stopId = unquote(value);
                     else if ("current_status".equals(key)) currentStatus = value;
+                    else if ("occupancy_status".equals(key)) occupancyStatus = value;
                 }
                 case "entity/vehicle/vehicle" -> {
                     if ("id".equals(key)) vehicleId = unquote(value);
@@ -136,7 +138,7 @@ public class TtcVehiclePositionParser {
         Vehicle build() {
             if (latitude == null || longitude == null) return null;
             return new Vehicle(vehicleId, tripId, routeId, tripRelationship, latitude, longitude, bearing,
-                epoch(timestamp), stopId, currentStatus);
+                epoch(timestamp), stopId, currentStatus, occupancyStatus);
         }
     }
 
@@ -153,7 +155,9 @@ public class TtcVehiclePositionParser {
         Double bearing,
         OffsetDateTime reportedAt,
         String stopId,
-        String currentStatus
+        String currentStatus,
+        /** The GTFS-RT OccupancyStatus name ("FEW_SEATS_AVAILABLE"); null when the report has none. */
+        String occupancyStatus
     ) {
     }
 }
