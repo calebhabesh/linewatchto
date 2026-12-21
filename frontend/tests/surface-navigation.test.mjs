@@ -18,6 +18,7 @@ import {
   transitionOpenRouteFromMap,
   transitionOpenRouteFromSearch,
   transitionOpenStopDeepLink,
+  transitionOpenStopFromMapCard,
   transitionOpenStopFromRoute,
   transitionOpenStopFromSearch,
   transitionOpenStopFromStation,
@@ -25,6 +26,7 @@ import {
   transitionStopNoticeReturn,
   transitionStopOpenNotice,
   transitionSurfaceBrowserBack,
+  transitionSurfaceCardBack,
   transitionSurfaceDesktopEscape,
   transitionSurfaceNoticeBack,
   transitionSurfaceRouteBack,
@@ -268,13 +270,14 @@ describe("surface navigation transition table (plan 21, H4)", () => {
     assert.equal(stopOpen.state.routeReturn?.stopCode, "2034");
     assert.deepEqual(stopOpen.state.routeReturn?.place, ROUTE_PLACE);
     assert.ok(stopOpen.state.routeReturn?.shown);
-    // The stop opened from a shown route keeps only that route's vehicles on the map.
+    // The stop opened from a shown route keeps only that route's vehicles, and
+    // its stops, on the map: the shown branch's.
     const stopReconciled = reconcileSurfaceNavigation(stopOpen.state, {
       activeView: "map", selectedNetwork: "ttc", selectedStationId: null, selection: null, mapViewPreference: "geographic",
     });
     assert.deepEqual(
       deriveSurfaceNavigation(stopReconciled, { activeView: "map", selectedNetwork: "ttc" }).vehicleFocus,
-      { layer: "bus", route: "929" },
+      { layer: "bus", route: "929", branch: { id: "929A", direction: 1 } },
     );
     // Hide ends the focus: every vehicle the layers show comes back.
     const hidden = transitionToggleRouteOnMap(withMap, { show: false, branch: undefined, activeView: "map", selectedNetwork: "ttc" });
@@ -740,5 +743,81 @@ describe("unified Back and Desktop Escape priority coordinator (plan 21, H4)", (
     assert.equal(resolveDesktopEscapeTarget({ ...base, activeView: "status" }), "none");
     assert.equal(isDesktopEscapeSubView("source-status"), true);
     assert.equal(isDesktopEscapeSubView("commutes"), false);
+  });
+});
+
+describe("stop from a map card (E21, 2026-12-21)", () => {
+  const MAP = { activeView: "map", selectedNetwork: "ttc" };
+  const RECONCILE = { ...MAP, selectedStationId: null, selection: null, mapViewPreference: "geographic" };
+  const CARD = { kind: "bus-vehicle", key: "bus:8123", coordinate: [-79.4, 43.7] };
+
+  it("Back reopens the card, and nothing else, when no route was open", () => {
+    const opened = transitionOpenStopFromMapCard(INITIAL_SURFACE_NAVIGATION_STATE, {
+      stopCode: "2034", card: CARD, title: "29 Dufferin", detail: "Back to Bus 8123", ...MAP,
+    });
+    assert.equal(opened.state.stop?.code, "2034");
+    assert.equal(opened.state.historyDepth, 1);
+    assert.deepEqual(opened.effects.history, { type: "push" });
+    const reconciled = reconcileSurfaceNavigation(opened.state, RECONCILE);
+    const derived = deriveSurfaceNavigation(reconciled, MAP);
+    assert.equal(derived.cardBackFor?.card, CARD);
+    assert.equal(derived.vehicleFocus, null);
+
+    const back = transitionSurfaceCardBack(reconciled, { fromBrowser: false, ...MAP });
+    assert.equal(back.state.stop, null);
+    assert.equal(back.state.cardReturn, null);
+    assert.equal(back.state.route, null);
+    assert.equal(back.state.historyDepth, 0);
+    assert.deepEqual(back.effects.history, { type: "consume", count: 1 });
+    assert.equal(back.effects.reopenMapCard, CARD);
+  });
+
+  it("keeps the shown route's focus while the stop is open, and restores the route on Back", () => {
+    const routeOpen = transitionOpenRouteFromSearch(INITIAL_SURFACE_NAVIGATION_STATE, {
+      route: TTC_ROUTE_29,
+      selectedNetwork: "ttc",
+      activeView: "search",
+      searchQuery: "29",
+      mapViewPreference: "geographic",
+    });
+    const opened = transitionOpenStopFromMapCard(routeOpen.state, {
+      stopCode: "2034", card: CARD, title: "29 Dufferin", detail: "Back to Bus 8123", ...MAP,
+    });
+    assert.equal(opened.state.route, null);
+    assert.equal(opened.state.historyDepth, 2);
+    const reconciled = reconcileSurfaceNavigation(opened.state, RECONCILE);
+    assert.deepEqual(deriveSurfaceNavigation(reconciled, MAP).vehicleFocus, { layer: "bus", route: "29" });
+
+    const back = transitionSurfaceCardBack(reconciled, { fromBrowser: false, ...MAP });
+    assert.equal(back.state.route?.route.route, "29");
+    assert.equal(back.state.historyDepth, 1);
+    assert.equal(back.effects.reopenMapCard, CARD);
+    const restored = deriveSurfaceNavigation(back.state, MAP);
+    assert.equal(restored.routeShownOnMap, true);
+    assert.deepEqual(restored.vehicleFocus, { layer: "bus", route: "29" });
+    // Search Back still waits behind the route.
+    assert.deepEqual(back.state.searchReturn, { query: "29" });
+  });
+
+  it("browser Back takes the same step without consuming history", () => {
+    const opened = transitionOpenStopFromMapCard(INITIAL_SURFACE_NAVIGATION_STATE, {
+      stopCode: "2034", card: CARD, title: "29 Dufferin", detail: "Back to Bus 8123", ...MAP,
+    });
+    const reconciled = reconcileSurfaceNavigation(opened.state, RECONCILE);
+    const back = transitionSurfaceBrowserBack(reconciled, MAP);
+    assert.equal(back.handled, true);
+    assert.equal(back.state.stop, null);
+    assert.deepEqual(back.effects.history, { type: "none" });
+    assert.equal(back.effects.reopenMapCard, CARD);
+  });
+
+  it("another stop drops the way back to the card", () => {
+    const opened = transitionOpenStopFromMapCard(INITIAL_SURFACE_NAVIGATION_STATE, {
+      stopCode: "2034", card: CARD, title: "29 Dufferin", detail: "Back to Bus 8123", ...MAP,
+    });
+    const other = transitionSelectSurfaceStop(opened.state, { stopCode: "4410", view: "map", network: "ttc" });
+    const reconciled = reconcileSurfaceNavigation(other.state, RECONCILE);
+    assert.equal(reconciled.cardReturn, null);
+    assert.equal(deriveSurfaceNavigation(reconciled, MAP).cardBackFor, null);
   });
 });

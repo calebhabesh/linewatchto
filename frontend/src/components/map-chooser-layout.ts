@@ -55,8 +55,8 @@ export function chooserWidthCandidates(requestedWidth: number, viewportWidth: nu
 }
 
 /**
- * The live streetcar card's size (GeographicStreetcarVehicleCard): padding and header, the route row, the
- * status and vehicle lines, the occupancy row, the off-route note, the next-stop button when there is one,
+ * The live streetcar card's size (GeographicStreetcarVehicleCard): padding and header (the vehicle number
+ * fits beside the close button), the route row, the status line, the occupancy row, the off-route note, the next-stop button when there is one,
  * and the source note.
  */
 export function streetcarVehicleCardSize(
@@ -66,7 +66,7 @@ export function streetcarVehicleCardSize(
   const width = Math.max(220, Math.min(STREETCAR_CARD_WIDTH, viewportWidth - 32));
   const compact = viewportWidth <= OVERLAP_CHOOSER_MOBILE_BREAKPOINT;
   const note = compact ? 40 : 22;
-  const height = 24 + 46 + 50 + 44 + (options.occupancy ? 26 : 0)
+  const height = 24 + 46 + 50 + 28 + (options.occupancy ? 26 : 0)
     + (options.offRoute ? note : 0) + (options.replacement ? note : 0)
     + (options.withStop ? 60 : 0)
     + (compact ? 40 : 34);

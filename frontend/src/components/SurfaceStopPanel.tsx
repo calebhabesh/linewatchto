@@ -16,7 +16,7 @@ import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
 import { usePanelClose } from "../hooks/usePanelClose";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { StationDetailHeader } from "./StationDetailHeader";
-import { SurfaceNoticeBackLink, SurfaceRouteBackLink, SurfaceSearchBackLink, type SurfaceNoticeBack, type SurfaceRouteBack, type SurfaceSearchBack } from "./SurfaceRoutePanel";
+import { SurfaceCardBackLink, SurfaceNoticeBackLink, SurfaceRouteBackLink, SurfaceSearchBackLink, type SurfaceCardBack, type SurfaceNoticeBack, type SurfaceRouteBack, type SurfaceSearchBack } from "./SurfaceRoutePanel";
 import { isWellFormedStopCode } from "../app/surface-stop-link";
 import { SurfaceRouteCard } from "./SurfaceConnectionsSection";
 import { SurfaceStopDisruption, SurfaceStopImpacts, useFreshSurfaceNotices } from "./SurfaceStopImpacts";
@@ -33,6 +33,8 @@ type Props = {
   onClose: () => void;
   reducedMotion: boolean;
   /** Set when the stop was opened from a route panel (plan 14, U5). */
+  /** Set when the stop was opened from a map card; its Back comes first. */
+  cardBack?: SurfaceCardBack | null;
   routeBack?: SurfaceRouteBack | null;
   /** Set when the stop was opened from search (U7); a route's Back comes first. */
   searchBack?: SurfaceSearchBack | null;
@@ -55,6 +57,7 @@ export function SurfaceStopPanel({
   onOpenStation,
   onClose,
   reducedMotion,
+  cardBack = null,
   routeBack = null,
   searchBack = null,
   noticeBack = null,
@@ -147,7 +150,7 @@ export function SurfaceStopPanel({
       />
 
       <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto mt-2 md:mt-3.5 pb-3 station-detail-scroll">
-        {routeBack ? <SurfaceRouteBackLink back={routeBack} /> : searchBack ? <SurfaceSearchBackLink back={searchBack} /> : noticeBack ? <SurfaceNoticeBackLink back={noticeBack} /> : null}
+        {cardBack ? <SurfaceCardBackLink back={cardBack} /> : routeBack ? <SurfaceRouteBackLink back={routeBack} /> : searchBack ? <SurfaceSearchBackLink back={searchBack} /> : noticeBack ? <SurfaceNoticeBackLink back={noticeBack} /> : null}
         {data?.stationId && linkedStation && onOpenStation ? (
           <button type="button" className="impact-card-map-btn surface-stop-station-link" onClick={() => onOpenStation(data.stationId as string)}>
             <span>

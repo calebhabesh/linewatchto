@@ -45,6 +45,9 @@ type MotionRuntime = {
   cancelAnimation: (() => void) | null;
 };
 
+/** The Map View's selection sky (its selected-train and vehicle halos), around the train whose card is open. */
+const TRAIN_SELECTED_RING_COLOR = "#38bdf8";
+
 export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
   enabled,
   markers,
@@ -52,6 +55,8 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
   placement,
   stations,
   animate,
+  pressable = false,
+  selectedKey = null,
 }: {
   enabled: boolean;
   markers: EstimatedTrainMarker[];
@@ -61,6 +66,10 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
   /** The network's stations, which markers name. */
   stations: ReadonlyArray<{ id: string; name: string }>;
   animate: boolean;
+  /** Markers take presses (the map's tap path reads `data-marker-key`) and show a pointer. */
+  pressable?: boolean;
+  /** The train whose card is open (its render key): ringed like a selected vehicle. */
+  selectedKey?: string | null;
 }) {
   const segmentById = useMemo(() => new Map(segments.map((segment) => [segment.id, segment])), [segments]);
   const stationName = useMemo(() => {
@@ -81,6 +90,8 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
           placement={placement}
           stationName={stationName}
           animate={animate}
+          pressable={pressable}
+          selected={selectedKey === estimatedTrainMarkerRenderKey(marker)}
         />
       ))}
     </>
@@ -94,6 +105,8 @@ function AnimatedTrainMarker({
   placement,
   stationName,
   animate,
+  pressable,
+  selected,
 }: {
   marker: EstimatedTrainMarker;
   segments: NetworkSegment[];
@@ -101,6 +114,8 @@ function AnimatedTrainMarker({
   placement: MapTrainMarkerPlacement;
   stationName: (stationId: string) => string | undefined;
   animate: boolean;
+  pressable: boolean;
+  selected: boolean;
 }) {
   const groupRef = useRef<SVGGElement>(null);
   const motionRef = useRef<MotionRuntime | null>(null);
@@ -178,9 +193,12 @@ function AnimatedTrainMarker({
       data-train-marker-direction={marker.direction}
       data-train-marker-segment-id={marker.segmentId}
       data-train-marker-travel-direction={placement.travelDirection(marker, segmentById)}
+      data-train-pressable={pressable ? "" : undefined}
+      data-train-selected={selected ? "" : undefined}
       pointerEvents="none"
     >
       <title>{placement.label(marker, stationName)}</title>
+      {selected ? <circle className="estimated-train-marker-selected-ring" r="46" stroke={TRAIN_SELECTED_RING_COLOR} /> : null}
       <path className="estimated-train-marker-shadow" d={TRAIN_MARKER_BODY_PATH} />
       <path className="estimated-train-marker-shadow estimated-train-marker-shadow-mid" d={TRAIN_MARKER_BODY_PATH} />
       <path className="estimated-train-marker-shadow estimated-train-marker-shadow-near" d={TRAIN_MARKER_BODY_PATH} />
@@ -190,6 +208,7 @@ function AnimatedTrainMarker({
         <rect key={window.x} className="estimated-train-marker-window" {...window} />
       ))}
       <path className="estimated-train-marker-arrow" d={TRAIN_MARKER_ARROW_PATH} />
+      {pressable ? <path className="estimated-train-marker-hit" d={TRAIN_MARKER_BODY_PATH} /> : null}
     </g>
   );
 }

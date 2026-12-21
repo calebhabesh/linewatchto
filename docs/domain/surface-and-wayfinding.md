@@ -29,8 +29,8 @@ Tests: `TtcSurfaceStopArrivalServiceTest`, `GoBusStopDepartureServiceTest`, `Ttc
 
 ## Vehicle positions
 
-- Streetcar and TTC bus positions are GPS reports from their own enabled, fresh vehicle-position source, never placements inferred from trip updates or schedules; each has its own flag over the shared feed read. A streetcar shows only on a streetcar trip of the active schedule; a bus only on a bus-route trip or a marked replacement-bus trip, with bus routes on or its route shown. A vehicle without a trip is hidden.
-- A shown route draws only its own vehicles, by route number; Live GPS off draws none.
+- Streetcar and TTC bus positions are GPS reports from their own enabled, fresh vehicle-position source, never placements inferred from trip updates or schedules; each has its own flag. A streetcar shows only on a streetcar trip of the active schedule; a bus only on a bus-route trip or a marked replacement-bus trip, with bus routes on or its route shown. A vehicle without a trip is hidden.
+- A shown route draws only its own vehicles, by route number, even with Live GPS off.
 - Occupancy is the TTC's own report, shown only while live.
 - Each vehicle carries its report age; past its stale limit it shows as stale, never live, and old reports are removed. A vehicle off its route's drawn line shows where it reports, flagged, never snapped to the line.
 - GO bus positions come only from the Metrolinx GO VehiclePosition feed under their own flag (independent of GO train markers), only on the GO/UP Map View with GO bus routes on or its route shown, once the trip's scheduled start has passed; stale after 5 minutes and removed after 15.

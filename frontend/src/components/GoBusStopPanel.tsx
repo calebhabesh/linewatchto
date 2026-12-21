@@ -17,7 +17,7 @@ import { StationDetailHeader } from "./StationDetailHeader";
 import type { SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { surfaceNoticesForStop } from "../app/surface-stop-arrivals";
 import { SurfaceStopDisruption, SurfaceStopImpacts, useFreshSurfaceNotices } from "./SurfaceStopImpacts";
-import { SurfaceNoticeBackLink, SurfaceRouteBackLink, SurfaceSearchBackLink, type SurfaceNoticeBack, type SurfaceRouteBack, type SurfaceSearchBack } from "./SurfaceRoutePanel";
+import { SurfaceCardBackLink, SurfaceNoticeBackLink, SurfaceRouteBackLink, SurfaceSearchBackLink, type SurfaceCardBack, type SurfaceNoticeBack, type SurfaceRouteBack, type SurfaceSearchBack } from "./SurfaceRoutePanel";
 import { isWellFormedStopCode } from "../app/surface-stop-link";
 import { SurfaceRouteCard } from "./SurfaceConnectionsSection";
 
@@ -33,6 +33,8 @@ type Props = {
   onClose: () => void;
   reducedMotion: boolean;
   /** Set when the stop was opened from a route panel (plan 14, U5). */
+  /** Set when the stop was opened from a map card; its Back comes first. */
+  cardBack?: SurfaceCardBack | null;
   routeBack?: SurfaceRouteBack | null;
   /** Set when the stop was opened from search (U7); a route's Back comes first. */
   searchBack?: SurfaceSearchBack | null;
@@ -48,7 +50,7 @@ type Props = {
  * live or schedule icon, and a stale, failed or switched-off source shows no
  * times.
  */
-export function GoBusStopPanel({ stopCode, fallbackName = null, routeColor, onClose, reducedMotion, routeBack = null, searchBack = null, noticeBack = null, onOpenNotice }: Props) {
+export function GoBusStopPanel({ stopCode, fallbackName = null, routeColor, onClose, reducedMotion, cardBack = null, routeBack = null, searchBack = null, noticeBack = null, onOpenNotice }: Props) {
   const [result, setResult] = useState<GoBusStopResult | null>(null);
   const [loadedStopCode, setLoadedStopCode] = useState<string | null>(null);
   const loading = loadedStopCode !== stopCode;
@@ -130,7 +132,7 @@ export function GoBusStopPanel({ stopCode, fallbackName = null, routeColor, onCl
       />
 
       <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto mt-2 md:mt-3.5 pb-3 station-detail-scroll">
-        {routeBack ? <SurfaceRouteBackLink back={routeBack} /> : searchBack ? <SurfaceSearchBackLink back={searchBack} /> : noticeBack ? <SurfaceNoticeBackLink back={noticeBack} /> : null}
+        {cardBack ? <SurfaceCardBackLink back={cardBack} /> : routeBack ? <SurfaceRouteBackLink back={routeBack} /> : searchBack ? <SurfaceSearchBackLink back={searchBack} /> : noticeBack ? <SurfaceNoticeBackLink back={noticeBack} /> : null}
         <SurfaceStopDisruption notices={stopNotices} stopId={data?.stopCode ?? null} reducedMotion={reducedMotion} now={now} />
         {!result ? (
           <div className="surface-stop-message" role="status">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type RefObject } from "react";
-import { Map as MapLibreMap, AttributionControl, getVersion, prewarm, setWorkerUrl, type StyleSpecification, type VectorTileSource } from "maplibre-gl";
+import { Map as MapLibreMap, AttributionControl, getVersion, prewarm, setWorkerUrl, type PaddingOptions, type StyleSpecification, type VectorTileSource } from "maplibre-gl";
 import { installTilePrefetch, type PrefetchSource, type TilePrefetchHandle } from "./map-tile-prefetch";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AlertCircle, RefreshCw, Layers, Locate, ZoomIn, ZoomOut } from "lucide-react";
@@ -41,7 +41,8 @@ import {
   projectCommutePreviewParts,
   getPointAlongPolyline,
 } from "../app/geographic-overlays";
-import type { EstimatedTrainMarker } from "../app/train-markers";
+import { estimatedTrainMarkerRenderKey, type EstimatedTrainMarker } from "../app/train-markers";
+import { EstimatedTrainCard } from "./EstimatedTrainCard";
 import { mapStationAlertImpacts } from "./map-overlays/redundant-station-impacts";
 import { setMapImpactHover, subscribePanelImpactHover, type PanelImpactHover } from "./map-overlays/panel-impact-hover";
 import {
@@ -101,6 +102,11 @@ import {
   type SurfaceSelectionRoute,
   type SurfaceSelectionLayer,
 } from "../app/surface-map-selection";
+import type { SurfaceReturnCard } from "../app/surface-navigation";
+import { cachedRouteStops, loadRouteStops } from "../app/surface-route-stops";
+import { cachedSurfaceSearchIndex, loadSurfaceSearchIndex } from "../app/surface-search-index";
+import { routeStopMarkers } from "../app/route-stop-markers";
+import { applyRouteStopLayers } from "./geographic-route-stop-layers";
 import {
   cachedStreetcarCatalog,
   nearestStreetcarStop,
@@ -179,7 +185,7 @@ import {
   geographicImpactBadgeScale,
   updateGeographicImpactFeatureState,
 } from "./geographic-map-operations.ts";
-import { getLinkFeatures } from "../app/geographic-catalog";
+import { getLinkFeatures, isGeographicStationFeature } from "../app/geographic-catalog";
 import { impactTargetPress, type GeographicMapPress, type GeographicOverlapChooserState } from "./geographic-map-press";
 import { attachGeographicMapListeners, type GeographicMapListeners } from "./geographic-map-listeners";
 import { useGeographicSurfaceLayers, type GeographicSurfaceLayerHost } from "./useGeographicSurfaceLayers";
@@ -232,10 +238,25 @@ export type GeographicNetworkMapProps = {
   surfaceSelection?: SurfaceMapSelection | null;
   /**
    * The route whose live vehicles alone are drawn while its View on Map is on
-   * (2026-12-20): its buses too while Bus Routes (or GO Buses) is off, read
-   * wherever they are. Live GPS off still draws none.
+   * (2026-12-20), read wherever they are, even with Bus Routes, GO Buses or
+   * Live GPS off.
    */
-  vehicleFocus?: Pick<SurfaceSelectionRoute, "layer" | "route"> | null;
+  vehicleFocus?: SurfaceSelectionRoute | null;
+  /**
+   * A card's Nearest Stop Departures: opens the stop with Back to the card
+   * (E21). Without it the stop opens with no way back.
+   */
+  onOpenStopFromMapCard?: (stopCode: string, card: SurfaceReturnCard, back: { title: string; detail: string }) => void;
+  /** The card a stop was opened from: its vehicle keeps its ring while the stop is open. */
+  heldMapCard?: SurfaceReturnCard | null;
+  /** Back to a card: reopened once for each new object. */
+  mapCardReopen?: { card: SurfaceReturnCard } | null;
+  /** A train card's next station: opens the station with Back to the card. */
+  onOpenStationFromTrainCard?: (stationId: string, trainKey: string, back: { title: string; detail: string }) => void;
+  /** The train whose card opened the station that is open: it keeps its ring. */
+  heldTrainKey?: string | null;
+  /** Back to a train card: reopened once for each new object. */
+  trainCardReopen?: { trainKey: string } | null;
   selection?: ImpactSelection;
   onSelectImpact?: (selection: ImpactSelection) => void;
   commutePathPreview?: AccountCommutePathPreview | null;
@@ -394,7 +415,9 @@ type GeographicStreetcarCardState =
   /** A live bus (S8). */
   | { kind: "bus-vehicle"; key: string; coordinate: [number, number] }
   /** A live GO bus (S9), on GO/UP. */
-  | { kind: "go-bus-vehicle"; key: string; coordinate: [number, number] };
+  | { kind: "go-bus-vehicle"; key: string; coordinate: [number, number] }
+  /** An estimated train, by its train key (estimatedTrainMarkerRenderKey), where it was pressed. */
+  | { kind: "train"; key: string; coordinate: [number, number] };
 
 let workerPoolPrewarmed = false;
 
@@ -469,6 +492,12 @@ export function GeographicNetworkMap({
   onSelectSurfaceStop,
   surfaceSelection = null,
   vehicleFocus = null,
+  onOpenStopFromMapCard,
+  heldMapCard = null,
+  mapCardReopen = null,
+  onOpenStationFromTrainCard,
+  heldTrainKey = null,
+  trainCardReopen = null,
   selection,
   onSelectImpact,
   commutePathPreview,
@@ -610,6 +639,23 @@ export function GeographicNetworkMap({
   const streetcarPositionsRef = useRef<StreetcarPositionsRead | null>(null);
   const busPositionsRef = useRef<BusPositionsRead | null>(null);
   const goBusPositionsRef = useRef<GoBusPositionsRead | null>(null);
+  // A card's stop button: the stop opens with Back to this card when the shell
+  // keeps it (E21). The view it was pressed in is kept for that Back.
+  const cardCameraRef = useRef<{ center: [number, number]; zoom: number; bearing: number; pitch: number; padding: PaddingOptions } | null>(null);
+  const openStopFromCard = (card: GeographicStreetcarCardState, stopCode: string, back: { title: string; detail: string }) => {
+    setStreetcarCard(null);
+    const map = mapRef.current;
+    if (onOpenStopFromMapCard) {
+      cardCameraRef.current = map
+        ? { center: map.getCenter().toArray() as [number, number], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() }
+        : null;
+      onOpenStopFromMapCard(stopCode, card, back);
+    } else {
+      onSelectSurfaceStop?.(stopCode);
+    }
+  };
+  // While a stop opened from a vehicle's card is open, that vehicle stays marked.
+  const markedCard = streetcarCard ?? (heldMapCard as GeographicStreetcarCardState | null);
   // One card is open at a time; the alert chooser and the streetcar card share
   // its placement and follower.
   const chooserAnchor = useMemo(() => {
@@ -620,6 +666,12 @@ export function GeographicNetworkMap({
           kindFilter: Boolean(chooserKindFilters(overlapChooser.impacts)),
         }),
         alert: overlapChooser,
+      };
+    }
+    if (streetcarCard?.kind === "train") {
+      return {
+        coordinate: streetcarCard.coordinate,
+        size: (viewportWidth: number) => streetcarVehicleCardSize(viewportWidth, { offRoute: false, withStop: true }),
       };
     }
     if (streetcarCard?.kind === "go-bus-vehicle") {
@@ -921,10 +973,10 @@ export function GeographicNetworkMap({
       {
         enabled: Boolean(estimatedTrainsEnabled && isOnline),
         isOnline,
-        selectedTrainId: selection?.id,
+        selectedTrainId: streetcarCard?.kind === "train" ? streetcarCard.key : heldTrainKey ?? selection?.id,
       },
     )
-    : EMPTY_OVERLAY_COLLECTION), [catalog, estimatedTrainMarkers, estimatedTrainsEnabled, isOnline, selection?.id]);
+    : EMPTY_OVERLAY_COLLECTION), [catalog, estimatedTrainMarkers, estimatedTrainsEnabled, heldTrainKey, isOnline, selection?.id, streetcarCard]);
 
   // A cross-network commute draws whole: the other network's part comes from its own catalog.
   const otherPartNetworks = useMemo(
@@ -1056,6 +1108,11 @@ export function GeographicNetworkMap({
         });
         return;
       }
+      case "train":
+        setOverlapChooser(null);
+        setHoveredOverlapImpact(null);
+        setStreetcarCard({ kind: "train", key: press.trainKey, coordinate: press.coordinate });
+        return;
       case "surface-stop":
         setOverlapChooser(null);
         setHoveredOverlapImpact(null);
@@ -1776,6 +1833,130 @@ export function GeographicNetworkMap({
     }
   }, [dormant, isMapActive, loadStatus]);
 
+  // An open route's stops (2026-12-21), from its stop file and the network's
+  // search index, each loaded once; drawn whenever the route's line is (its
+  // View on Map), whatever the switches say. A stop opened from the route
+  // shows alone, as the stop does.
+  const [routeStopFilesRevision, setRouteStopFilesRevision] = useState(0);
+  const routeLineDrawn = Boolean(vehicleFocus && surfaceSelection?.routes.some((route) => (
+    route.layer === vehicleFocus.layer && route.route === vehicleFocus.route
+  )));
+  const focusLayer = routeLineDrawn ? vehicleFocus?.layer ?? null : null;
+  const focusRouteName = vehicleFocus?.route ?? null;
+  const focusBranchId = vehicleFocus?.branch?.id ?? null;
+  const focusNetwork: NetworkId | null = focusLayer ? (focusLayer === "go-bus" ? "regional" : "ttc") : null;
+  useEffect(() => {
+    if (dormant || !focusLayer || !focusNetwork) return;
+    if (cachedRouteStops(focusLayer) && cachedSurfaceSearchIndex(focusNetwork)) return;
+    let active = true;
+    Promise.all([loadRouteStops(focusLayer), loadSurfaceSearchIndex(focusNetwork)]).then(
+      () => { if (active) setRouteStopFilesRevision((value) => value + 1); },
+      () => {
+        // No stops drawn; the route panel says its list did not load.
+      },
+    );
+    return () => { active = false; };
+  }, [dormant, focusLayer, focusNetwork]);
+  const routeStops = useMemo(() => {
+    if (!focusLayer || !focusRouteName || !focusNetwork || routeStopFilesRevision < 0) return null;
+    const file = cachedRouteStops(focusLayer);
+    const index = cachedSurfaceSearchIndex(focusNetwork);
+    if (!file || !index) return null;
+    return routeStopMarkers(file.routes[focusRouteName], focusRouteName, focusBranchId, (code) => {
+      const at = index.stopByCode.get(code);
+      return at === undefined ? null : index.stops[at];
+    });
+  }, [focusLayer, focusRouteName, focusBranchId, focusNetwork, routeStopFilesRevision]);
+  const selectedStopCodesKey = (mapSurfaceSelection?.stopCodes ?? []).join(" ");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (dormant || !map || loadStatus !== "ready" || isStyleLoadingRef.current) return;
+    applyRouteStopLayers(map, focusNetwork === network ? routeStops : null, {
+      selectedStopCodes: selectedStopCodesKey ? selectedStopCodesKey.split(" ") : [],
+    });
+    const container = containerRef.current;
+    if (container) {
+      if (focusNetwork === network && routeStops?.length) container.dataset.routeStops = String(routeStops.length);
+      else delete container.dataset.routeStops;
+    }
+  }, [dormant, focusNetwork, loadStatus, network, routeStops, selectedStopCodesKey, styleRevision]);
+
+  // Back to a card (E21): the map returns to the view the stop was opened
+  // from, and the card opens again where its vehicle is now. A route Back
+  // restores is already where the rider left it, so it is not framed again.
+  // Before the framing below, which runs in the same commit.
+  const reopenedCardRef = useRef(mapCardReopen);
+  useEffect(() => {
+    if (!mapCardReopen || mapCardReopen === reopenedCardRef.current) return;
+    reopenedCardRef.current = mapCardReopen;
+    const card = mapCardReopen.card as GeographicStreetcarCardState;
+    const vehicle = card.kind === "vehicle"
+      ? findStreetcarVehicle(streetcarPositionsRef.current, card.key)
+      : card.kind === "bus-vehicle"
+        ? findBusVehicle(busPositionsRef.current, card.key)
+        : card.kind === "go-bus-vehicle" ? findGoBusVehicle(goBusPositionsRef.current, card.key) : null;
+    const coordinate: [number, number] = vehicle ? [vehicle.longitude, vehicle.latitude] : card.coordinate;
+    setOverlapChooser(null);
+    setStreetcarCard({ ...card, coordinate });
+    const map = mapRef.current;
+    const saved = cardCameraRef.current;
+    cardCameraRef.current = null;
+    if (!map) return;
+    if (saved) {
+      selectionFlight.cancel("surface");
+      lastFramedSurfaceSelectionRef.current = surfaceSelectionKeyValue;
+      map.easeTo({ ...saved, duration: reducedMotionRef.current ? 0 : 450 });
+    } else if (!map.getBounds().contains(coordinate)) {
+      map.easeTo({ center: coordinate, duration: reducedMotionRef.current ? 0 : 450 });
+    }
+  }, [mapCardReopen, selectionFlight, surfaceSelectionKeyValue]);
+
+  // A train card's next station (2026-12-21): the station opens with Back to
+  // the card, and that Back returns to this view, as a stop's does.
+  const openStationFromTrainCard = (trainKey: string, stationId: string, back: { title: string; detail: string }) => {
+    const map = mapRef.current;
+    setStreetcarCard(null);
+    if (!onOpenStationFromTrainCard) {
+      onSelectStationId?.(stationId);
+      return;
+    }
+    cardCameraRef.current = map
+      ? { center: map.getCenter().toArray() as [number, number], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() }
+      : null;
+    onOpenStationFromTrainCard(stationId, trainKey, back);
+  };
+  // Back to a train card: it opens again where the train is now, and the map
+  // returns to the view the station was opened from.
+  const [seenTrainCardReopen, setSeenTrainCardReopen] = useState(trainCardReopen);
+  if (trainCardReopen !== seenTrainCardReopen) {
+    setSeenTrainCardReopen(trainCardReopen);
+    const feature = trainCardReopen
+      ? trainMarkers.features.find((candidate) => candidate.properties?.trainKey === trainCardReopen.trainKey)
+      : null;
+    if (trainCardReopen && feature?.geometry.type === "Point") {
+      setOverlapChooser(null);
+      setStreetcarCard({ kind: "train", key: trainCardReopen.trainKey, coordinate: feature.geometry.coordinates as [number, number] });
+    }
+  }
+  useEffect(() => {
+    const saved = cardCameraRef.current;
+    const map = mapRef.current;
+    if (!trainCardReopen || !saved || !map) return;
+    cardCameraRef.current = null;
+    map.easeTo({ ...saved, duration: reducedMotionRef.current ? 0 : 450 });
+  }, [trainCardReopen]);
+  // The open train card's train, as it is now; a train no longer estimated shows no card.
+  const trainCardMarker = streetcarCard?.kind === "train"
+    ? estimatedTrainMarkers.find((marker) => estimatedTrainMarkerRenderKey(marker) === streetcarCard.key) ?? null
+    : null;
+  const stationNameById = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const feature of catalog?.features ?? []) {
+      if (isGeographicStationFeature(feature)) names.set(feature.properties.stationId, feature.properties.name);
+    }
+    return names;
+  }, [catalog]);
+
   // The camera moves whether or not the selection's layer is switched on.
   useEffect(() => {
     if (dormant) return;
@@ -1831,9 +2012,9 @@ export function GeographicNetworkMap({
       && !vehicleCardOutlives(update, card.key, findStreetcarVehicle, streetcarVehicleState) ? null : card));
   }, []);
   const vehiclesDormant = dormant || viewHandoff === "building";
-  // While a route is shown, only its vehicles: by route number across both TTC
-  // feeds (a replacement bus carries its streetcar route's number), or the GO
-  // route's buses on GO/UP.
+  // While a route is shown, only its vehicles, whatever the vehicle and layer
+  // switches say: by route number across both TTC feeds (a replacement bus
+  // carries its streetcar route's number), or the GO route's buses on GO/UP.
   const ttcFocusRoute = vehicleFocus && vehicleFocus.layer !== "go-bus" ? vehicleFocus.route : null;
   const goFocusRoute = vehicleFocus?.layer === "go-bus" ? vehicleFocus.route : null;
   const { positions: streetcarPositions, card: streetcarVehicleCard } = useStreetcarVehicles({
@@ -1842,17 +2023,18 @@ export function GeographicNetworkMap({
     styleRevision,
     network,
     dormant: vehiclesDormant,
-    shown: streetcarPositionsShown,
+    // No streetcar carries a bus route's number; night routes can be either.
+    shown: streetcarPositionsShown || (ttcFocusRoute !== null && vehicleFocus?.layer !== "bus"),
     streetcarCatalog,
     focusRoute: ttcFocusRoute,
-    selectedKey: streetcarCard?.kind === "vehicle" ? streetcarCard.key : null,
+    selectedKey: markedCard?.kind === "vehicle" ? markedCard.key : null,
     readRef: streetcarPositionsRef,
     onUpdate: closeStreetcarCard,
   });
 
   // Buses from the bus zoom, for the area around the view; a shown route's
   // buses wherever they are, with or without Bus Routes.
-  const busVehiclesShown = (busesShown || ttcFocusRoute !== null) && streetcarPositionsShown;
+  const busVehiclesShown = (busesShown && streetcarPositionsShown) || ttcFocusRoute !== null;
   const busPositionsWanted = busVehiclesShown && (ttcFocusRoute !== null || currentZoom >= BUS_VEHICLE_MIN_ZOOM);
   const closeBusCard = useCallback((update: VehiclePositionsUpdate<BusPositionsRead>) => {
     setStreetcarCard((card) => (card?.kind === "bus-vehicle"
@@ -1871,13 +2053,13 @@ export function GeographicNetworkMap({
     busStops,
     streetcarCatalog,
     focusRoute: ttcFocusRoute,
-    selectedKey: streetcarCard?.kind === "bus-vehicle" ? streetcarCard.key : null,
+    selectedKey: markedCard?.kind === "bus-vehicle" ? markedCard.key : null,
     readRef: busPositionsRef,
     onUpdate: closeBusCard,
   });
 
   // GO buses from the GO bus vehicle zoom; they never feed the train markers or GO/UP rail status.
-  const goBusVehiclesShown = (goBusesShown || goFocusRoute !== null) && goBusPositionsShown;
+  const goBusVehiclesShown = (goBusesShown && goBusPositionsShown) || goFocusRoute !== null;
   const goBusPositionsWanted = goBusVehiclesShown && (goFocusRoute !== null || currentZoom >= GO_BUS_VEHICLE_MIN_ZOOM);
   const closeGoBusCard = useCallback((update: VehiclePositionsUpdate<GoBusPositionsRead>) => {
     setStreetcarCard((card) => (card?.kind === "go-bus-vehicle"
@@ -1895,7 +2077,7 @@ export function GeographicNetworkMap({
     goBusCatalog,
     goBusStops,
     focusRoute: goFocusRoute,
-    selectedKey: streetcarCard?.kind === "go-bus-vehicle" ? streetcarCard.key : null,
+    selectedKey: markedCard?.kind === "go-bus-vehicle" ? markedCard.key : null,
     readRef: goBusPositionsRef,
     onUpdate: closeGoBusCard,
   });
@@ -2792,10 +2974,7 @@ export function GeographicNetworkMap({
               ? busCardRows(busCatalog!, streetcarCard.routes)
               : streetcarCardRows(streetcarCatalog!, streetcarCard.routes)}
           nearestStop={streetcarCard.nearestStop}
-          onOpenStop={(stopCode) => {
-            setStreetcarCard(null);
-            onSelectSurfaceStop?.(stopCode);
-          }}
+          onOpenStop={(stopCode, back) => openStopFromCard(streetcarCard, stopCode, back)}
           onOpenRoute={onOpenSurfaceRoute ? (route) => openCardRoute(route, streetcarCard.mode) : undefined}
           periodLabel={streetcarSchedulePeriodLabel((streetcarCard.mode === "go-bus"
             ? goBusCatalog!
@@ -2823,10 +3002,9 @@ export function GeographicNetworkMap({
           ageSeconds={streetcarVehicleCard.ageSeconds}
           offRoute={streetcarVehicleCard.offRoute}
           nearestStop={streetcarVehicleCard.nearestStop}
-          onOpenStop={onSelectSurfaceStop ? (stopCode) => {
-            setStreetcarCard(null);
-            onSelectSurfaceStop(stopCode);
-          } : undefined}
+          onOpenStop={onSelectSurfaceStop || onOpenStopFromMapCard
+            ? (stopCode, back) => { if (streetcarCard) openStopFromCard(streetcarCard, stopCode, back); }
+            : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
           layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
@@ -2851,10 +3029,9 @@ export function GeographicNetworkMap({
           ageSeconds={busVehicleCard.ageSeconds}
           offRoute={busVehicleCard.offRoute}
           nearestStop={busVehicleCard.nearestStop}
-          onOpenStop={onSelectSurfaceStop ? (stopCode) => {
-            setStreetcarCard(null);
-            onSelectSurfaceStop(stopCode);
-          } : undefined}
+          onOpenStop={onSelectSurfaceStop || onOpenStopFromMapCard
+            ? (stopCode, back) => { if (streetcarCard) openStopFromCard(streetcarCard, stopCode, back); }
+            : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
           layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}
@@ -2880,10 +3057,31 @@ export function GeographicNetworkMap({
           ageSeconds={goBusVehicleCard.ageSeconds}
           offRoute={false}
           nearestStop={goBusVehicleCard.stop?.stop ?? null}
-          onOpenStop={onSelectSurfaceStop ? (stopCode) => {
+          onOpenStop={onSelectSurfaceStop || onOpenStopFromMapCard
+            ? (stopCode, back) => { if (streetcarCard) openStopFromCard(streetcarCard, stopCode, back); }
+            : undefined}
+          selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
+          layout={activeChooserLayout.layout}
+          follower={overlapChooserFollower}
+          followAnchor={activeChooserLayout.followAnchor}
+          viewportSize={activeChooserLayout.viewportSize}
+          reducedMotion={reducedMotion}
+          onClose={(restoreFocus) => {
             setStreetcarCard(null);
-            onSelectSurfaceStop(stopCode);
-          } : undefined}
+            if (restoreFocus) containerRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      ) : null}
+
+      {trainCardMarker && !overlapChooser && activeChooserLayout ? (
+        <EstimatedTrainCard
+          key={streetcarCard?.kind === "train" ? streetcarCard.key : undefined}
+          marker={trainCardMarker}
+          regional={network === "regional"}
+          stationName={(stationId) => stationNameById.get(stationId)}
+          onOpenStation={onSelectStationId || onOpenStationFromTrainCard
+            ? (stationId, back) => openStationFromTrainCard(estimatedTrainMarkerRenderKey(trainCardMarker), stationId, back)
+            : undefined}
           selectionKey={selection ? `${selection.kind}:${selection.id}:${selectionAttentionGeneration}` : selectedStationId ? `station:${selectedStationId}` : commutePathPreview ? `commute:${commutePathPreview.id}:${commutePathPreview.legId}` : null}
           layout={activeChooserLayout.layout}
           follower={overlapChooserFollower}

@@ -2175,6 +2175,61 @@ test("renders regional estimated train markers from the network-scoped endpoint"
   expect(await originalDisruptionOverlay!.evaluate((node) => node.isConnected)).toBe(true);
 });
 
+test("a pressed estimated train opens its card, its next station, and Back to the card", async ({ page, request }) => {
+  await setStubMode(request, "regional-live");
+  await page.goto("/");
+  const networkSelector = page.getByRole("group", { name: "Select transit network" });
+  await networkSelector.getByRole("button", { name: "GO/UP", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Interactive GO and UP map" })).toBeVisible();
+  await estimatedTrainToggle(page).click();
+  const hit = page.locator('[data-marker-key="regional-ki:vehicle:cab-3775"] .estimated-train-marker-hit');
+  await expect(hit).toBeAttached();
+  const trainPoint = async () => {
+    const box = await hit.boundingBox();
+    expect(box).not.toBeNull();
+    return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+  };
+  // The map runs under the desktop sidebar, where this train starts: drag it into the open map.
+  const open = await page.evaluate(() => {
+    const map = document.querySelector("[data-system-map=regional] .system-map-viewport")!.getBoundingClientRect();
+    const sidebar = document.querySelector(".desktop-sidebar-container")?.getBoundingClientRect();
+    const left = sidebar && sidebar.width > 0 ? Math.max(map.left, sidebar.right) : map.left;
+    return { left, right: map.right, top: map.top, bottom: map.bottom, x: (left + map.right) / 2, y: (map.top + map.bottom) / 2 };
+  });
+  const start = await trainPoint();
+  if (start.x < open.left + 60 || start.x > open.right - 60 || start.y < open.top + 160 || start.y > open.bottom - 160) {
+    const from = { x: open.x, y: open.y + 60 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + open.x - start.x, from.y + open.y - start.y, { steps: 12 });
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await expect.poll(async () => {
+      const point = await trainPoint();
+      return Math.hypot(point.x - open.x, point.y - open.y);
+    }).toBeLessThan(80);
+  }
+  // The station and alert targets sit above the train plane: the shared tap path still gives the press to the train.
+  const point = await trainPoint();
+  await page.mouse.click(point.x, point.y);
+  const card = page.locator("[data-train-card]");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Estimated Train");
+  await expect(card).toContainText("Kitchener");
+  await expect(card).toContainText("Next Station: Weston");
+  await expect(card).toContainText("Not an exact location.");
+  await expect(card.locator(".streetcar-vehicle-status")).toHaveAttribute("data-state", "estimated");
+  await expect(page.locator('[data-marker-key="regional-ki:vehicle:cab-3775"]')).toHaveAttribute("data-train-selected", "");
+
+  await card.locator("[data-train-card-station]").click();
+  const back = page.locator("[data-card-back]").filter({ visible: true });
+  await expect(back).toContainText("Back to Train cab-3775");
+  await expect(card).toHaveCount(0);
+  await back.click();
+  await expect(card).toBeVisible();
+  await expect(page.locator("[data-card-back]")).toHaveCount(0);
+});
+
 test("renders the seeded dashboard API payload", async ({ page, request, isMobile }) => {
   await setStubMode(request, "seeded");
   await openDashboardMenu(page, isMobile);

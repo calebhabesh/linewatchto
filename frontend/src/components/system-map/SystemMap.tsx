@@ -88,7 +88,10 @@ import type { StationSummary } from "../../app/station-data";
 import type { ImpactSelection, MapImpact, MapImpactKind } from "../../app/linewatch-data";
 import { chooserKindFilters, chooserShownImpacts } from "../../app/overlap-chooser-rows";
 import type { AccountCommutePathPreview } from "../../app/commute-data";
-import type { EstimatedTrainMarker } from "../../app/train-markers";
+import { estimatedTrainMarkerRenderKey, type EstimatedTrainMarker } from "../../app/train-markers";
+import type { MapPoint } from "../../app/map-geometry";
+import { EstimatedTrainCard } from "../EstimatedTrainCard";
+import { streetcarVehicleCardSize } from "../map-chooser-layout";
 import type { NetworkId } from "../../app/regional-data";
 import type { MapViewPreference } from "../../app/visual-preferences";
 import type { MapCameraStore } from "../map-camera/camera-store";
@@ -152,6 +155,12 @@ export type SystemMapProps = {
    * of its impacts' details): its ring breathes without the fast flash.
    */
   resumesStation?: boolean;
+  /** An estimated train's card opens its next station, with Back to the card (2026-12-21). */
+  onOpenStationFromTrainCard?: (stationId: string, trainKey: string, back: { title: string; detail: string }) => void;
+  /** The train whose card opened the open station: it keeps its ring. */
+  heldTrainKey?: string | null;
+  /** Back to a train card: reopened once for each new object. */
+  trainCardReopen?: { trainKey: string } | null;
 };
 
 const NO_TRAIN_MARKERS: EstimatedTrainMarker[] = [];
@@ -229,6 +238,9 @@ function SystemMapComponent({
   inheritsSelection = false,
   viewSwitching = false,
   resumesStation = false,
+  onOpenStationFromTrainCard,
+  heldTrainKey = null,
+  trainCardReopen = null,
 }: SystemMapProps) {
   const { manifest, geometry, overlayPlane } = map;
   const {
@@ -718,6 +730,8 @@ function SystemMapComponent({
     endMapPointerHover();
     handleWheel(event);
   }, [endMapPointerHover, handleWheel]);
+  const selectTrainRef = useRef<(trainKey: string | null) => void>(() => {});
+  const selectTrainFromTap = useCallback((trainKey: string | null) => selectTrainRef.current(trainKey), []);
   const tapHandlers = useMapTaps({
     camera: {
       handlePointerDown,
@@ -729,6 +743,7 @@ function SystemMapComponent({
     },
     onSelectStationId,
     onSelectImpact,
+    onSelectTrain: selectTrainFromTap,
     onPress: endPressedMapHover,
   });
   const clearMapHover = useCallback(() => {
@@ -744,12 +759,68 @@ function SystemMapComponent({
   );
   const [expandedOverlapBadgeId, setExpandedOverlapBadgeId] = useState<string | null>(null);
   const expandedOverlapBadge = overlapBadges.find((badge) => badge.markerId === expandedOverlapBadgeId) ?? null;
+  // An estimated train's card (2026-12-21): where the train was when pressed,
+  // with what it shows read from the train as it is now. One card at a time,
+  // so it and the overlap chooser share the chooser placement.
+  const [openTrain, setOpenTrain] = useState<{ key: string; position: MapPoint } | null>(null);
+  const trainSegmentById = useMemo(() => new Map(trainMarkerSegments.map((segment) => [segment.id, segment])), [trainMarkerSegments]);
+  const trainPosition = useCallback((trainKey: string): MapPoint | null => {
+    const marker = estimatedTrainMarkers.find((candidate) => estimatedTrainMarkerRenderKey(candidate) === trainKey);
+    return marker ? map.trainMarkers.placement.frame(marker, trainSegmentById)?.point ?? null : null;
+  }, [estimatedTrainMarkers, map, trainSegmentById]);
+  const selectTrain = useCallback((trainKey: string | null) => {
+    const position = trainKey ? trainPosition(trainKey) : null;
+    if (!trainKey || !position) {
+      setOpenTrain(null);
+      return;
+    }
+    clearMapHover();
+    setExpandedOverlapBadgeId(null);
+    setOpenTrain({ key: trainKey, position });
+  }, [clearMapHover, setOpenTrain, trainPosition]);
+  useLayoutEffect(() => {
+    selectTrainRef.current = selectTrain;
+  }, [selectTrain]);
+  // A train no longer estimated shows no card.
+  const openTrainMarker = openTrain
+    ? estimatedTrainMarkers.find((candidate) => estimatedTrainMarkerRenderKey(candidate) === openTrain.key) ?? null
+    : null;
+  const stationNameById = useMemo(() => new Map(stationList.map((station) => [station.id, station.name])), [stationList]);
+  // The view a train card's station was opened from, for Back to the card.
+  const trainCardCameraRef = useRef<ReturnType<typeof readCamera> | null>(null);
+  const openStationFromTrain = useCallback((trainKey: string, stationId: string, back: { title: string; detail: string }) => {
+    setOpenTrain(null);
+    if (!onOpenStationFromTrainCard) {
+      onSelectStationId(stationId);
+      return;
+    }
+    trainCardCameraRef.current = readCamera();
+    onOpenStationFromTrainCard(stationId, trainKey, back);
+  }, [onOpenStationFromTrainCard, onSelectStationId, readCamera, setOpenTrain]);
+  const reopenedTrainCardRef = useRef(trainCardReopen);
+  useEffect(() => {
+    if (!trainCardReopen || trainCardReopen === reopenedTrainCardRef.current) return;
+    reopenedTrainCardRef.current = trainCardReopen;
+    const saved = trainCardCameraRef.current;
+    trainCardCameraRef.current = null;
+    if (saved) animateTransformTo(saved);
+    selectTrain(trainCardReopen.trainKey);
+  }, [animateTransformTo, selectTrain, trainCardReopen]);
+  const trainMarkerScale = map.trainMarkers.placement.scale;
+  const trainCardBadge = openTrain && openTrainMarker ? {
+    id: `train:${openTrain.key}`,
+    position: openTrain.position,
+    size: { width: 80 * trainMarkerScale, height: 80 * trainMarkerScale },
+    impactCount: 0,
+    affectedOutlines: [],
+    cardSize: (viewportWidth: number) => streetcarVehicleCardSize(viewportWidth, { offRoute: false, withStop: true }),
+  } : null;
   const stage = useMemo(
     () => meetStageTransform(manifest.viewBox, manifest.stage.width, manifest.stage.height),
     [manifest.stage.height, manifest.stage.width, manifest.viewBox],
   );
   const expandedOverlapChooser = useMapOverlapChooser({
-    badge: expandedOverlapBadge && {
+    badge: trainCardBadge ?? (expandedOverlapBadge && {
       id: expandedOverlapBadge.markerId,
       position: expandedOverlapBadge.position,
       // Badges draw at the map's badge scale (MapOverlapIndicator's visualScale).
@@ -760,7 +831,7 @@ function SystemMapComponent({
       impactCount: expandedOverlapBadge.impacts.length,
       kindFilter: Boolean(chooserKindFilters(expandedOverlapBadge.impacts)),
       affectedOutlines: expandedOverlapBadge.affectedOutlines,
-    },
+    }),
     stage,
     cameraStore,
     readCamera,
@@ -961,6 +1032,8 @@ function SystemMapComponent({
                 placement={map.trainMarkers.placement}
                 stations={dataStations}
                 animate={!mapEffectMotionPaused}
+                pressable
+                selectedKey={openTrain?.key ?? heldTrainKey}
               />
             </g>
             <g aria-label="Cardinal North Compass" transform={`translate(${manifest.compass.x}, ${manifest.compass.y})`}>
@@ -1031,6 +1104,7 @@ function SystemMapComponent({
                   onToggle={() => {
                     clearMapHover();
                     setExpandedOverlapBadgeId(badge.markerId === expandedOverlapBadgeId ? null : badge.markerId);
+                    setOpenTrain(null);
                   }}
                   onHoverChange={badge.markerId === expandedOverlapBadgeId
                     ? undefined
@@ -1049,7 +1123,24 @@ function SystemMapComponent({
             data-map-center-feedback={manifest.id}
           />
         ) : null}
-        {expandedOverlapBadge && expandedOverlapChooser ? (
+        {openTrain && openTrainMarker && expandedOverlapChooser?.badgeId === `train:${openTrain.key}` ? (
+          <EstimatedTrainCard
+            key={openTrain.key}
+            marker={openTrainMarker}
+            regional={manifest.network === "regional"}
+            stationName={(stationId) => stationNameById.get(stationId)}
+            onOpenStation={(stationId, back) => openStationFromTrain(openTrain.key, stationId, back)}
+            selectionKey={selection ? `${selection.kind}:${selection.id}` : selectedStationId ? `station:${selectedStationId}` : null}
+            layout={expandedOverlapChooser.layout}
+            follower={chooserFollower}
+            followAnchor={expandedOverlapChooser.followAnchor}
+            viewportSize={mapViewportSize}
+            viewportOrientation={viewportOrientation}
+            reducedMotion={reducedMotion}
+            onClose={() => setOpenTrain(null)}
+          />
+        ) : null}
+        {expandedOverlapBadge && expandedOverlapChooser && !openTrain ? (
           <MapOverlapChooser
             key={expandedOverlapBadge.markerId}
             markerId={expandedOverlapBadge.markerId}

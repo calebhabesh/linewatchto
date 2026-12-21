@@ -59,6 +59,7 @@ import {
 } from "../app/regional-trip-changes";
 import { CountPill } from "./CountPill";
 import { StationDetailHeader } from "./StationDetailHeader";
+import { SurfaceCardBackLink, type SurfaceCardBack } from "./MapCardBackLink";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
 import { usePanelClose } from "../hooks/usePanelClose";
@@ -87,6 +88,8 @@ import { RegionalArrivalDelayBadge } from "./RegionalArrivalDelayBadge";
 type Props = {
   station: StationSummary;
   onClose: () => void;
+  /** A station opened from an estimated train's card: Back to that card. */
+  cardBack?: SurfaceCardBack | null;
   onSelectImpact: (selection: NonNullable<ImpactSelection>) => void;
   authenticated: boolean;
   saved: boolean;
@@ -223,6 +226,7 @@ function noticeCategoryLabel(cat: string) {
 export function RegionalStationDetailPanel({
   station,
   onClose,
+  cardBack = null,
   onSelectImpact,
   authenticated,
   saved,
@@ -558,6 +562,7 @@ export function RegionalStationDetailPanel({
         onToggleSaved={toggleSaved}
         onClose={requestClose}
       />
+      {cardBack ? <div className="station-detail-card-back"><SurfaceCardBackLink back={cardBack} /></div> : null}
 
       <div className="station-detail-body-wrapper w-full min-w-0 max-w-full flex-1 min-h-0 flex flex-col">
         <div

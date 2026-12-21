@@ -86,6 +86,9 @@ describe("stop links (plan 14, U7)", () => {
 describe("back to search (plan 14, U7)", () => {
   it("steps back one panel at a time: stop → route → search", () => {
     assert.equal(surfaceBackStep({ stopOpen: true, routeOpen: false, routeReturn: true, searchReturn: true }), "route");
+    // A stop opened from a map card goes back to the card first (E21).
+    assert.equal(surfaceBackStep({ stopOpen: true, routeOpen: false, routeReturn: false, searchReturn: true, cardReturn: true }), "card");
+    assert.equal(surfaceBackStep({ stopOpen: false, routeOpen: true, routeReturn: false, searchReturn: true, cardReturn: true }), "search");
     assert.equal(surfaceBackStep({ stopOpen: false, routeOpen: true, routeReturn: false, searchReturn: true }), "search");
     assert.equal(surfaceBackStep({ stopOpen: true, routeOpen: false, routeReturn: false, searchReturn: true }), "search");
     assert.equal(surfaceBackStep({ stopOpen: true, routeOpen: false, routeReturn: false, searchReturn: false }), null);

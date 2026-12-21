@@ -74,6 +74,8 @@ type Props = {
   nearbyStopCodes?: readonly string[];
   /** Set when the route was opened from search (U7): Back returns to the results. */
   searchBack?: SurfaceSearchBack | null;
+  /** Holds where the list is while the panel is open, for a stop opened from the map (E1 on the route). */
+  placeRef?: { current: (() => SurfaceRoutePanelPlace) | null };
 };
 
 const NO_STOPS: readonly string[] = [];
@@ -134,6 +136,7 @@ export function SurfaceRoutePanel({
   initialPlace = null,
   nearbyStopCodes = NO_STOPS,
   searchBack = null,
+  placeRef,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<HTMLDivElement | null>(null);
@@ -236,6 +239,13 @@ export function SurfaceRoutePanel({
     variant: variant?.id,
     scrollTop: scrollRef.current?.scrollTop ?? 0,
     filter,
+  });
+  useEffect(() => {
+    if (!placeRef) return;
+    placeRef.current = place;
+    return () => {
+      if (placeRef.current === place) placeRef.current = null;
+    };
   });
 
   const filterTokens = routeStopFilterTokens(filter);
@@ -557,6 +567,8 @@ export function SurfaceRouteBackLink({ back }: { back: SurfaceRouteBack }) {
     </button>
   );
 }
+
+export { SurfaceCardBackLink, type SurfaceCardBack } from "./MapCardBackLink";
 
 export type SurfaceNoticeBack = { title: string; onBack: () => void };
 

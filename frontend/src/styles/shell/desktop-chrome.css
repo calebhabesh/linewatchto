@@ -2477,7 +2477,8 @@
   width: 100%;
 }
 
-.desktop-sidebar-container .station-detail-panel [data-station-submenu-nav] {
+.desktop-sidebar-container .station-detail-panel [data-station-submenu-nav],
+.desktop-sidebar-container .station-detail-panel .station-detail-card-back {
   box-sizing: border-box;
   padding-left: 16px;
   padding-right: 16px;

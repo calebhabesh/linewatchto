@@ -17,6 +17,8 @@
  * (`addMissingVehicleBubbleImage`), so only the colours and route numbers in
  * view are drawn. The art is the same in both themes. Layer ids start with
  * `transit-`, so a network switch removes them with the other transit layers.
+ * New reports glide in (geographic-vehicle-glide.ts); a correction fades
+ * through `glideFade`.
  */
 
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
@@ -27,6 +29,7 @@ import {
   type VehicleBubbleProperties,
 } from "../app/vehicle-bubbles.ts";
 import { setTransitPaintProperty } from "./geographic-network-transition.ts";
+import { disposeVehicleGlide, vehicleGlideFor } from "./geographic-vehicle-glide.ts";
 
 const PIXEL_RATIO = 2;
 const BODY_FILL = "#f8fafc";
@@ -106,13 +109,16 @@ function dim(activeFilteredLine: string | null): number {
   return activeFilteredLine ? 0.25 : 1;
 }
 
+/** A correction's fade out and in while it glides; 1 at rest. */
+const GLIDE_FADE = ["coalesce", ["get", "glideFade"], 1];
+
 /**
  * Stale reports are faded; every part dims while a subway or rail line is
  * filtered. Below the feed's own zoom only a focused route's vehicles show.
  */
 export function vehicleBubbleOpacity(ids: Pick<VehicleBubbleLayerIds, "minZoom">, activeFilteredLine: string | null): unknown[] {
   const factor = dim(activeFilteredLine);
-  const shown = ["case", ["==", ["get", "state"], "stale"], 0.6 * factor, factor];
+  const shown = ["*", ["case", ["==", ["get", "state"], "stale"], 0.6 * factor, factor], GLIDE_FADE];
   return ["step", ["zoom"], ["case", ["get", "focused"], shown, 0], ids.minZoom, shown];
 }
 
@@ -122,8 +128,8 @@ export function vehiclePillOpacity(activeFilteredLine: string | null): unknown[]
   return [
     "step", ["zoom"],
     0,
-    VEHICLE_FOCUSED_PILL_MIN_ZOOM, ["case", ["get", "focused"], factor, 0],
-    VEHICLE_PILL_MIN_ZOOM, factor,
+    VEHICLE_FOCUSED_PILL_MIN_ZOOM, ["case", ["get", "focused"], ["*", factor, GLIDE_FADE], 0],
+    VEHICLE_PILL_MIN_ZOOM, ["*", factor, GLIDE_FADE],
   ];
 }
 
@@ -149,6 +155,8 @@ export function installVehicleBubbleLayers(
   } else {
     map.addSource(ids.source, { type: "geojson", data: options.data ?? EMPTY });
   }
+  // A new source (or a style reload) draws its vehicles where they are.
+  if (options.data || !source) vehicleGlideFor(map, ids.source).reset(options.data ?? EMPTY);
   const { before } = options;
   const minzoom = ids.focusMinZoom;
   const opacity = vehicleBubbleOpacity(ids, options.activeFilteredLine);
@@ -255,8 +263,10 @@ export function installVehicleBubbleLayers(
   }
 }
 
+/** Draws a feed's vehicles, each one that moved gliding from where it is drawn. */
 export function setVehicleBubbleData(map: MapLibreMap, ids: VehicleBubbleLayerIds, data: GeoJSON.FeatureCollection): void {
-  (map.getSource(ids.source) as GeoJSONSource | undefined)?.setData(data);
+  if (!map.getSource(ids.source)) return;
+  vehicleGlideFor(map, ids.source).set(data);
 }
 
 /** Vehicles dim with the other surface layers while a line is filtered. */
@@ -281,6 +291,7 @@ export function removeVehicleBubbleLayers(map: MapLibreMap, ids: VehicleBubbleLa
     if (map.getLayer(layer)) map.removeLayer(layer);
   }
   if (map.getSource(ids.source)) map.removeSource(ids.source);
+  disposeVehicleGlide(map, ids.source);
 }
 
 /** The vehicle under a press, if any: its disc, badge or pill (a little forgiving: vehicles are small and move). */

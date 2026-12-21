@@ -1,4 +1,5 @@
 import type { SurfaceMapSelection, SurfaceSelectionRoute } from "../app/surface-map-selection";
+import type { SurfaceReturnCard } from "../app/surface-navigation";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataProvider, type DashboardData } from "../app/DataContext";
 import { mapViewFocusKey } from "../app/map-view-focus";
@@ -97,7 +98,13 @@ type NetworkMapProps = SystemMapShellProps & {
   /** Map View only: stops or a route an open panel shows (plan 14, U4). */
   surfaceSelection?: SurfaceMapSelection | null;
   /** Map View only: the route whose live vehicles alone it draws, while its View on Map is on. */
-  vehicleFocus?: Pick<SurfaceSelectionRoute, "layer" | "route"> | null;
+  vehicleFocus?: SurfaceSelectionRoute | null;
+  /** Map View only: a map card's stop button, opening the stop with Back to the card. */
+  onOpenStopFromMapCard?: (stopCode: string, card: SurfaceReturnCard, back: { title: string; detail: string }) => void;
+  /** Map View only: the card a stop was opened from, kept marked while the stop is open. */
+  heldMapCard?: SurfaceReturnCard | null;
+  /** Map View only: Back to a card; the map reopens it once per object. */
+  mapCardReopen?: { card: SurfaceReturnCard } | null;
   /** Map View only: that stop or route was stepped Back to, so it breathes without the fast flash. */
   resumesSurfaceSelection?: boolean;
   /** Map View only: TTC buses (plan 13, S5), the rider's toggle. */
@@ -129,6 +136,9 @@ export function NetworkMap({
   onOpenSurfaceRoute,
   surfaceSelection = null,
   vehicleFocus = null,
+  onOpenStopFromMapCard,
+  heldMapCard = null,
+  mapCardReopen = null,
   resumesSurfaceSelection = false,
   busesEnabled = false,
   onToggleBuses,
@@ -414,6 +424,12 @@ export function NetworkMap({
               onOpenSurfaceRoute={onOpenSurfaceRoute}
               surfaceSelection={surfaceSelection}
               vehicleFocus={vehicleFocus}
+              onOpenStopFromMapCard={onOpenStopFromMapCard}
+              heldMapCard={heldMapCard}
+              mapCardReopen={mapCardReopen}
+              onOpenStationFromTrainCard={props.onOpenStationFromTrainCard}
+              heldTrainKey={props.heldTrainKey}
+              trainCardReopen={props.trainCardReopen}
               resumesSurfaceSelection={resumesSurfaceSelection}
               selection={props.selection}
               onSelectImpact={(next) => {
