@@ -40,7 +40,7 @@ import {
   resolveTravelDirectionFromDisplay,
 } from "./map-alert-selector.ts";
 import { ALL_LINE_COLORS } from "./geographic-config.ts";
-import type { EstimatedTrainMarker } from "./train-markers.ts";
+import { estimatedTrainMarkerRenderKey, type EstimatedTrainMarker } from "./train-markers.ts";
 import { getOverlapBadgeKey } from "../components/map-overlap-svg.ts";
 
 export { getImpactPriority };
@@ -192,6 +192,8 @@ type ProjectedTrainMarkerFeature = {
   };
   properties: {
     markerId: string;
+    /** The train across snapshots (its id names its next station): what a pressed marker's card follows. */
+    trainKey: string;
     lineId: string;
     lineColor: string;
     direction: string;
@@ -1473,6 +1475,7 @@ export function projectEstimatedTrainMarkers(
         },
         properties: {
           markerId: marker.id,
+          trainKey: estimatedTrainMarkerRenderKey(marker),
           lineId: marker.lineId,
           lineColor: ALL_LINE_COLORS[marker.lineId] ?? "#888888",
           direction: marker.direction,
@@ -1488,7 +1491,8 @@ export function projectEstimatedTrainMarkers(
           isSelected: Boolean(
             options?.selectedTrainId &&
               (marker.id === options.selectedTrainId ||
-                marker.vehicleId === options.selectedTrainId),
+                marker.vehicleId === options.selectedTrainId ||
+                estimatedTrainMarkerRenderKey(marker) === options.selectedTrainId),
           ),
         },
       });
@@ -1567,6 +1571,7 @@ export function projectEstimatedTrainMarkers(
       },
       properties: {
         markerId: marker.id,
+        trainKey: estimatedTrainMarkerRenderKey(marker),
         lineId: marker.lineId,
         lineColor: ALL_LINE_COLORS[marker.lineId] ?? "#888888",
         direction: marker.direction,
@@ -1582,7 +1587,8 @@ export function projectEstimatedTrainMarkers(
         isSelected: Boolean(
           options?.selectedTrainId &&
             (marker.id === options.selectedTrainId ||
-              marker.vehicleId === options.selectedTrainId),
+              marker.vehicleId === options.selectedTrainId ||
+              estimatedTrainMarkerRenderKey(marker) === options.selectedTrainId),
         ),
       },
     });

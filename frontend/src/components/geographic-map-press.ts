@@ -38,6 +38,7 @@ import {
 } from "./geographic-go-bus-layers.ts";
 import { NIGHT_PRESS_LAYERS, NIGHT_STOP_SELECTION_TARGET } from "./geographic-night-layers.ts";
 import { surfaceSelectionStopCodeAtPoint, surfaceSelectionStopLayers } from "./geographic-surface-selection-layers.ts";
+import { ROUTE_STOP_PRESS_LAYERS, routeStopCodeAtPoint } from "./geographic-route-stop-layers.ts";
 import { getOverlapBadgeDimensions, MAP_BADGE_DISPLAY_SCALE } from "./map-overlap-svg.ts";
 
 /**
@@ -78,8 +79,21 @@ export type GeographicSurfaceRoutesPress = {
 /** Badges take presses no smaller than this, so a single-circle badge stays pressable at low zoom. */
 export const GEOGRAPHIC_IMPACT_BADGE_MIN_HIT_DIAMETER_PX = 44;
 
+const TRAIN_MARKER_LAYER = "transit-train-markers-symbol";
+
+/** The estimated train drawn under a point: the topmost, nearest first. */
+export function trainMarkerAtPoint(map: MapLibreMap, point: ScreenPoint): { trainKey: string; coordinate: [number, number] } | null {
+  if (!map.getLayer(TRAIN_MARKER_LAYER)) return null;
+  const features = map.queryRenderedFeatures([[point.x - 4, point.y - 4], [point.x + 4, point.y + 4]], { layers: [TRAIN_MARKER_LAYER] });
+  const feature = features[0];
+  const trainKey = feature?.properties?.trainKey;
+  if (typeof trainKey !== "string" || !trainKey || feature.geometry.type !== "Point") return null;
+  return { trainKey, coordinate: feature.geometry.coordinates as [number, number] };
+}
+
 /** Layers a press acts on; the cursor shows a pointer over them. */
 export const GEOGRAPHIC_POINTER_LAYERS = [
+  TRAIN_MARKER_LAYER,
   "transit-planned-station-selection",
   "transit-impact-badges",
   "transit-station-impacts",
@@ -93,6 +107,7 @@ export const GEOGRAPHIC_POINTER_LAYERS = [
   GO_BUS_HIT_LAYER,
   GO_BUS_STOP_LAYER,
   STATION_PLAN_BAY_LAYER,
+  ...ROUTE_STOP_PRESS_LAYERS,
   ...[STREETCAR_SELECTION_TARGET, BUS_SELECTION_TARGET, NIGHT_STOP_SELECTION_TARGET, GO_BUS_SELECTION_TARGET]
     .flatMap((target) => surfaceSelectionStopLayers(target.prefix)),
 ];
@@ -272,6 +287,8 @@ export type GeographicMapPress =
   | { kind: "station"; stationId: string }
   /** A live streetcar (S4), bus (S8) or GO bus (S9): its card. */
   | { kind: "vehicle"; card: "vehicle" | "bus-vehicle" | "go-bus-vehicle"; key: string }
+  /** An estimated train marker: its card, where the marker is drawn. */
+  | { kind: "train"; trainKey: string; coordinate: [number, number] }
   | { kind: "surface-stop"; stopCode: string }
   | ({ kind: "surface-routes" } & GeographicSurfaceRoutesPress)
   /** The empty map: clears the selection and filters. */
@@ -280,9 +297,9 @@ export type GeographicMapPress =
   | { kind: "none" };
 
 /**
- * Resolves a press, front to back: an overlap badge, a station, a live
- * vehicle (streetcars over buses over GO buses), a stop (a station plan's bus
- * bay over streetcar stops over bus stops), then a surface line's routes
+ * Resolves a press, front to back: an overlap badge, a station, an estimated
+ * train, a live vehicle (streetcars over buses over GO buses), a stop (a station plan's bus
+ * bay over an open route's stops over streetcar stops over bus stops), then a surface line's routes
  * (streetcar over bus over night over GO bus) unless an alert drawn there
  * takes the press, else the empty map.
  */
@@ -299,6 +316,9 @@ export function resolveGeographicMapPress(
   const stationId = stationAtPoint(map, point, overlays);
   if (stationId) return { kind: "station", stationId };
 
+  const train = trainMarkerAtPoint(map, point);
+  if (train) return { kind: "train", ...train };
+
   const streetcarKey = streetcarVehicleKeyAtPoint(map, point);
   if (streetcarKey) return { kind: "vehicle", card: "vehicle", key: streetcarKey };
   const busKey = busVehicleKeyAtPoint(map, point);
@@ -307,6 +327,7 @@ export function resolveGeographicMapPress(
   if (goBusKey) return { kind: "vehicle", card: "go-bus-vehicle", key: goBusKey };
 
   const stopCode = stationBayStopCodeAtPoint(map, point)
+    ?? routeStopCodeAtPoint(map, point)
     ?? streetcarStopCodeAtPoint(map, point) ?? busStopCodeAtPoint(map, point)
     ?? surfaceSelectionStopCodeAtPoint(map, point, NIGHT_STOP_SELECTION_TARGET.prefix)
     ?? goBusStopCodeAtPoint(map, point);

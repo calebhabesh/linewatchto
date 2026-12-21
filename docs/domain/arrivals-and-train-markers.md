@@ -13,7 +13,7 @@ Tests: `ArrivalServiceTest`, `RegionalArrivalServiceTest`, `RegionalTrainMarkerS
 
 ## Estimated train markers
 
-- Markers are conservative schematic placements on reviewed adjacent links, never physical train positions: on authored SVG corridors in Diagram mode, and at the same segment progress along the link's published track in Map View.
+- Markers are conservative schematic placements on reviewed adjacent links, never physical train positions, as their cards say: on authored SVG corridors in Diagram mode, and at the same segment progress along the link's published track in Map View.
 - TTC markers are hidden during closed subway hours despite fresh Trip Updates. Regional markers need their own enabled, fresh keyed provider; UP also needs a matching direction-consistent TripUpdates trip. Ambiguous or contradictory records are omitted.
 - A regional marker's progress comes from its next stop's predicted arrival in the same TripUpdates snapshot station arrivals read, so both say due together. Clients advance timed markers by the clock between snapshots, never backward and never past the station before the feed reports the train there. Markers without a prediction keep a coarse placement and are not advanced.
 

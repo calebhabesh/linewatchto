@@ -90,7 +90,8 @@ export function GeographicStreetcarVehicleCard({
   ageSeconds: number;
   offRoute: boolean;
   nearestStop?: StreetcarStopFeature | BusStopFeature | GoBusStopFeature | null;
-  onOpenStop?: (stopCode: string) => void;
+  /** Opens the stop; `back` words its Back link to this card. */
+  onOpenStop?: (stopCode: string, back: { title: string; detail: string }) => void;
   /** Opens the route's panel: its stops, notices and schedule. */
   onOpenRoute?: (route: string) => void;
   selectionKey: string | null;
@@ -186,8 +187,9 @@ export function GeographicStreetcarVehicleCard({
         }}
       >
         <div className="overlap-chooser-header">
-          <div className="overlap-chooser-header-title">
+          <div className="overlap-chooser-header-title streetcar-vehicle-header-title">
             <strong>{title}</strong>
+            {vehicle.vehicleId ? <span className="streetcar-vehicle-header-id">Vehicle {vehicle.vehicleId}</span> : null}
           </div>
           <button
             ref={closeRef}
@@ -225,12 +227,14 @@ export function GeographicStreetcarVehicleCard({
         {offRoute ? (
           <p className="streetcar-vehicle-note">Off its mapped route; shown where it reports.</p>
         ) : null}
-        {vehicle.vehicleId ? <p className="streetcar-vehicle-id">Vehicle {vehicle.vehicleId}</p> : null}
         {nearestStop?.properties.stopCode && onOpenStop ? (
           <button
             type="button"
             className="streetcar-card-stop"
-            onClick={() => onOpenStop(nearestStop.properties.stopCode as string)}
+            onClick={() => onOpenStop(nearestStop.properties.stopCode as string, {
+              title: `${vehicle.route} ${routeName}`,
+              detail: `Back to ${noun}${vehicle.vehicleId ? ` ${vehicle.vehicleId}` : ""}`,
+            })}
           >
             <span className="streetcar-card-stop-code">{nearestStop.properties.stopCode}</span>
             <span className="streetcar-card-stop-copy">

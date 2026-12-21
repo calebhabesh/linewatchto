@@ -4,9 +4,29 @@
   transition: opacity 160ms ease;
 }
 
-.estimated-train-marker-layer *,
+.estimated-train-marker-layer *:not(.estimated-train-marker-hit),
 .estimated-train-marker {
   pointer-events: none !important;
+}
+
+/* A pressable marker (2026-12-21): a hit area a little wider than the body,
+   over the glyph, takes the press (also through the station and alert
+   targets above it: map-overlays/useMapTaps.ts); the rest stays inert. */
+.estimated-train-marker-layer .estimated-train-marker[data-train-pressable] .estimated-train-marker-hit {
+  cursor: pointer;
+  fill: transparent;
+  pointer-events: all;
+  stroke: transparent;
+  /* 4 units past the body: short of the line's centre, so the station dot it
+     dwells beside keeps its own presses. */
+  stroke-width: 8;
+}
+
+/* The train whose card is open: the Map View's selected-train ring (its
+   colour is the Map View's selection sky, set on the circle). */
+.estimated-train-marker-selected-ring {
+  fill: none;
+  stroke-width: 5;
 }
 
 .estimated-train-marker {

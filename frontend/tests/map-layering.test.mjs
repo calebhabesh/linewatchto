@@ -653,7 +653,9 @@ describe("asset-backed map layering", () => {
     assert.doesNotMatch(globalCss, /\.estimated-train-marker-layer\[data-muted/);
     assert.doesNotMatch(ttcMapRendererSource, /MapTrainMarkerLayer[^>]*muted=/);
     assert.match(globalCss, /\.estimated-train-marker-layer\s*\{[^}]*pointer-events:\s*none\s*!important;/s);
-    assert.match(globalCss, /\.estimated-train-marker-layer \*,[\s\S]*?\.estimated-train-marker\s*\{[^}]*pointer-events:\s*none\s*!important;/s);
+    // Inert but for a pressable marker's hit area (2026-12-21).
+    assert.match(globalCss, /\.estimated-train-marker-layer \*:not\(\.estimated-train-marker-hit\),[\s\S]*?\.estimated-train-marker\s*\{[^}]*pointer-events:\s*none\s*!important;/s);
+    assert.match(globalCss, /\.estimated-train-marker\[data-train-pressable\] \.estimated-train-marker-hit\s*\{[^}]*pointer-events:\s*all;/s);
     assert.match(ttcTrainMarkerLayerSource, /data-train-marker-travel-direction=\{placement\.travelDirection\(marker, segmentById\)\}[\s\S]*?pointerEvents="none"/);
     assert.match(interactiveMapSource, /animate=\{!mapEffectMotionPaused\}/);
     assert.match(interactiveMapSource, /mapEffectMotionPaused = reducedMotion \|\| !pageVisible/);

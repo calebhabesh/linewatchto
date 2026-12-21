@@ -990,6 +990,16 @@ button.surface-route-variant:hover {
   justify-content: flex-start;
 }
 
+/* A station opened from an estimated train's card: Back sits under the name. */
+.station-detail-card-back {
+  flex-shrink: 0;
+  margin-top: 10px;
+}
+
+.station-detail-card-back .surface-stop-station-link {
+  margin-bottom: 0;
+}
+
 /* A notice title can run long; the stop's departures stay in view. */
 .surface-notice-back-link > svg {
   flex-shrink: 0;

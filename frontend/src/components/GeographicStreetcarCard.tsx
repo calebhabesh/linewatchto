@@ -70,7 +70,8 @@ export function GeographicStreetcarCard({
   mode?: "streetcar" | "bus" | "go-bus" | "night";
   rows: Pick<StreetcarCardRow, "route" | "name" | "color" | "textColor" | "replacementBuses">[];
   nearestStop?: { properties: { stopCode?: string; name: string } } | null;
-  onOpenStop?: (stopCode: string) => void;
+  /** Opens the stop; `back` words its Back link to this card. */
+  onOpenStop?: (stopCode: string, back: { title: string; detail: string }) => void;
   /** Opens the route's panel: its stops, notices and schedule. */
   onOpenRoute?: (route: string) => void;
   periodLabel: string;
@@ -183,7 +184,10 @@ export function GeographicStreetcarCard({
           <button
             type="button"
             className="streetcar-card-stop"
-            onClick={() => onOpenStop(nearestStop.properties.stopCode as string)}
+            onClick={() => onOpenStop(nearestStop.properties.stopCode as string, {
+              title: rows.length === 1 ? `${rows[0].route} ${rows[0].name}` : rows.map((row) => row.route).join(" · "),
+              detail: `Back to ${title}`,
+            })}
           >
             <span className="streetcar-card-stop-code">{nearestStop.properties.stopCode}</span>
             <span className="streetcar-card-stop-copy">

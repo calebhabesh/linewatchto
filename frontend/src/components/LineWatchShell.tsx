@@ -865,6 +865,25 @@ export function LineWatchShell({
     }
   }, [navSelectStationId]);
 
+  // A station opened from an estimated train's card (2026-12-21): its panel
+  // offers Back to the card, which the map opens again where the train is now.
+  const [trainCardReturn, setTrainCardReturn] = useState<{ trainKey: string; stationId: string; title: string; detail: string } | null>(null);
+  const [trainCardReopen, setTrainCardReopen] = useState<{ trainKey: string } | null>(null);
+  const openStationFromTrainCard = useCallback((stationId: string, trainKey: string, back: { title: string; detail: string }) => {
+    setTrainCardReturn({ trainKey, stationId, ...back });
+    handleSelectStationId(stationId);
+  }, [handleSelectStationId]);
+  const trainCardReturnOpen = trainCardReturn !== null && trainCardReturn.stationId === selectedStationId;
+  const stationTrainCardBack = useMemo(() => (trainCardReturnOpen && trainCardReturn ? {
+    title: trainCardReturn.title,
+    detail: trainCardReturn.detail,
+    onBack: () => {
+      setTrainCardReturn(null);
+      setTrainCardReopen({ trainKey: trainCardReturn.trainKey });
+      closeSelectedStation(trainCardReturn.stationId);
+    },
+  } : null), [closeSelectedStation, trainCardReturn, trainCardReturnOpen]);
+
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -1198,6 +1217,7 @@ export function LineWatchShell({
       onToggleMap={surfaceNav.toggleRouteOnMap}
       onOpenRoute={surfaceNav.swapRoute}
       onOpenStop={surfaceNav.openStopFromRoute}
+      placeRef={surfaceNav.routePanelPlaceRef}
       onOpenNotice={surfaceNav.openNoticeFromRoute}
     />
   ) : selectedSurfaceStopCode && selectedNetwork === "regional" ? (
@@ -1214,6 +1234,7 @@ export function LineWatchShell({
       }}
       onClose={surfaceNav.closeStopPanel}
       reducedMotion={reducedMotion}
+      cardBack={surfaceNav.stopCardBack}
       routeBack={surfaceNav.stopRouteBack}
       searchBack={surfaceNav.searchBack}
       noticeBack={surfaceNav.stopNoticeBack}
@@ -1235,6 +1256,7 @@ export function LineWatchShell({
       }}
       onClose={surfaceNav.closeStopPanel}
       reducedMotion={reducedMotion}
+      cardBack={surfaceNav.stopCardBack}
       routeBack={surfaceNav.stopRouteBack}
       searchBack={surfaceNav.searchBack}
       noticeBack={surfaceNav.stopNoticeBack}
@@ -2977,6 +2999,7 @@ export function LineWatchShell({
         updating={stationLoading && Boolean(visibleStationResult?.data)}
         selectedStationName={stationSummaries.find((station) => station.id === selectedStationId)?.name}
         onClose={() => closeSelectedStation(selectedStationId)}
+        cardBack={stationTrainCardBack}
         onSelectImpact={handleStationSelectImpact}
         restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
         onRestorePositionApplied={clearStationPanelRestore}
@@ -3001,6 +3024,7 @@ export function LineWatchShell({
         accessibilityFresh={!displayData.snapshot && accessibilityOutageResult?.fresh === true}
         reducedMotion={reducedMotion}
         onClose={() => closeSelectedStation(selectedStationId)}
+        cardBack={stationTrainCardBack}
         onSelectImpact={handleStationSelectImpact}
         restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
         onRestorePositionApplied={clearStationPanelRestore}
@@ -3351,10 +3375,16 @@ export function LineWatchShell({
       onSelectImpact={handleMapSelectImpact}
       onSelectStationId={handleSelectStationId}
       selectedSurfaceStopCode={selectedSurfaceStopCode}
-      onSelectSurfaceStop={surfaceNav.selectStop}
+      onSelectSurfaceStop={surfaceNav.selectStopOnMap}
       onOpenSurfaceRoute={surfaceNav.openRouteFromMap}
       surfaceSelection={surfaceNav.shownMapSelection}
       vehicleFocus={surfaceNav.vehicleFocus}
+      onOpenStopFromMapCard={surfaceNav.openStopFromMapCard}
+      onOpenStationFromTrainCard={openStationFromTrainCard}
+      heldTrainKey={trainCardReturnOpen ? trainCardReturn?.trainKey ?? null : null}
+      trainCardReopen={trainCardReopen}
+      heldMapCard={surfaceNav.heldMapCard}
+      mapCardReopen={surfaceNav.mapCardReopen}
       resumesSurfaceSelection={surfaceNav.surfaceSelectionResumed}
       busesEnabled={busesEnabled}
       onToggleBuses={handleToggleBuses}

@@ -31,6 +31,7 @@ import {
   transitionOpenRouteFromMap,
   transitionOpenRouteFromSearch,
   transitionOpenStopDeepLink,
+  transitionOpenStopFromMapCard,
   transitionOpenStopFromRoute,
   transitionOpenStopFromSearch,
   transitionOpenStopFromStation,
@@ -39,6 +40,7 @@ import {
   transitionStopOpenNotice,
   transitionSurfaceBrowserBack,
   transitionSurfaceDesktopEscape,
+  transitionSurfaceCardBack,
   transitionSurfaceNoticeBack,
   transitionSurfaceRouteBack,
   transitionSurfaceSearchBack,
@@ -50,6 +52,7 @@ import {
   type SurfaceBrowserBackDisposition,
   type SurfaceNavigationEffects,
   type SurfaceNavigationState,
+  type SurfaceReturnCard,
   type SurfaceTransitionResult,
 } from "../app/surface-navigation";
 import type { SurfaceNoticePlace } from "../components/SurfaceNoticesPanel";
@@ -102,6 +105,8 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
   const { activeView, selectedStationId, selection } = nav;
 
   const [state, setState] = useState<SurfaceNavigationState>(INITIAL_SURFACE_NAVIGATION_STATE);
+  // The map card Back reopens: a new object for each Back, so the map reopens it once.
+  const [mapCardReopen, setMapCardReopen] = useState<{ card: SurfaceReturnCard } | null>(null);
   const stateRef = useRef<SurfaceNavigationState>(state);
   const optionsRef = useRef(options);
   useLayoutEffect(() => {
@@ -217,6 +222,9 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     if (effects.restoreMapDrilldown) {
       current.nav.restoreMapDrilldownOrigin(effects.restoreMapDrilldown);
     }
+    if (effects.reopenMapCard) {
+      setMapCardReopen({ card: effects.reopenMapCard });
+    }
     if (effects.loadStretches) {
       const { notice, selection: shown } = effects.loadStretches;
       const network = current.selectedNetwork;
@@ -315,6 +323,40 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     commit(transitionOpenStopFromRoute(stateRef.current, {
       stopCode,
       place,
+      activeView: current.nav.activeViewRef.current,
+      selectedNetwork: current.selectedNetwork,
+    }));
+  }, [commit]);
+
+  // The open route panel's place, while one is open: a stop pressed on the
+  // map then opens as one from its list would, with Back to the route (E9).
+  const routePanelPlaceRef = useRef<(() => SurfaceRoutePanelPlace) | null>(null);
+  const selectStopOnMap = useCallback((stopCode: string | null) => {
+    const place = routePanelPlaceRef.current?.();
+    if (stopCode && place) {
+      const current = optionsRef.current;
+      const fromRoute = transitionOpenStopFromRoute(stateRef.current, {
+        stopCode,
+        place,
+        activeView: current.nav.activeViewRef.current,
+        selectedNetwork: current.selectedNetwork,
+      });
+      // No route on this view: an ordinary map stop (E1).
+      if (fromRoute.state !== stateRef.current) {
+        commit(fromRoute);
+        return;
+      }
+    }
+    selectStop(stopCode);
+  }, [commit, selectStop]);
+
+  const openStopFromMapCard = useCallback((stopCode: string, card: SurfaceReturnCard, back: { title: string; detail: string }) => {
+    const current = optionsRef.current;
+    commit(transitionOpenStopFromMapCard(stateRef.current, {
+      stopCode,
+      card,
+      title: back.title,
+      detail: back.detail,
       activeView: current.nav.activeViewRef.current,
       selectedNetwork: current.selectedNetwork,
     }));
@@ -431,6 +473,15 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     }));
   }, [commit]);
 
+  const returnToCard = useCallback(() => {
+    const current = optionsRef.current;
+    commit(transitionSurfaceCardBack(stateRef.current, {
+      fromBrowser: false,
+      activeView: current.nav.activeViewRef.current,
+      selectedNetwork: current.selectedNetwork,
+    }));
+  }, [commit]);
+
   const returnToSearch = useCallback(() => {
     commit(transitionSurfaceSearchBack(stateRef.current, { fromBrowser: false }));
   }, [commit]);
@@ -494,6 +545,10 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
       }
     : null;
 
+  const stopCardBack = derived.cardBackFor
+    ? { title: derived.cardBackFor.title, detail: derived.cardBackFor.detail, onBack: returnToCard }
+    : null;
+
   const searchBack = state.searchReturn
     ? { query: state.searchReturn.query, onBack: returnToSearch }
     : null;
@@ -531,6 +586,11 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     hasNoticeView: Boolean(state.noticeView),
     pastNoticePreviewId: derived.pastNoticePreviewId,
     stopRouteBack,
+    stopCardBack,
+    /** The map card a stop was opened from, kept marked on the map while the stop is open. */
+    heldMapCard: derived.cardBackFor?.card ?? null,
+    /** Set by Back to the card: the map reopens this card once. */
+    mapCardReopen,
     searchBack,
     stopNoticeBack,
     pastNoticeChip,
@@ -546,6 +606,9 @@ export function useSurfaceNavigation(options: UseSurfaceNavigationOptions) {
     openRouteFromMap,
     swapRoute,
     openStopFromRoute,
+    openStopFromMapCard,
+    selectStopOnMap,
+    routePanelPlaceRef,
     toggleRouteOnMap,
     openStopDeepLink,
     applyNetworkChange,

@@ -52,14 +52,18 @@ async function servePositions(page: Page, body: ReturnType<typeof positions>, ro
   return () => areas;
 }
 
-async function openCamera(page: Page, { zoom = 16, buses = "on" }: { zoom?: number; buses?: "on" | "off" } = {}) {
-  await page.addInitScript(({ bus, zoom, buses }) => {
+async function openCamera(
+  page: Page,
+  { zoom = 16, buses = "on", liveGps = "on" }: { zoom?: number; buses?: "on" | "off"; liveGps?: "on" | "off" } = {},
+) {
+  await page.addInitScript(({ bus, zoom, buses, liveGps }) => {
     localStorage.setItem("linewatch-map-view-v1", "geographic");
     localStorage.setItem("linewatch-map-view-buses-v1", buses);
+    localStorage.setItem("linewatch-map-view-streetcar-positions-v1", liveGps);
     localStorage.setItem("linewatch-geographic-map-viewport-v1:ttc", JSON.stringify({
       version: 2, lng: bus.lng, lat: bus.lat, zoom, savedAt: Date.now(),
     }));
-  }, { bus: BUS, zoom, buses });
+  }, { bus: BUS, zoom, buses, liveGps });
   await page.goto("/");
   await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
 }
@@ -108,7 +112,15 @@ test.describe("Live bus positions on the Map View", () => {
     expect(stopCode).toMatch(/^\d+$/);
     await stopButton.click();
     await expect(card).toHaveCount(0);
-    await expect(page.locator(`[data-surface-stop-panel='${stopCode}']`)).toBeVisible();
+    const stopPanel = page.locator(`[data-surface-stop-panel='${stopCode}']`);
+    await expect(stopPanel).toBeVisible();
+    // Not a dead end (2026-12-21): Back reopens the bus's card.
+    const back = stopPanel.locator("[data-card-back]");
+    await expect(back).toContainText("Back to Bus 8100");
+    await back.click();
+    await expect(stopPanel).toHaveCount(0);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Vehicle 8100");
   });
 
   test("a replacement bus says which streetcar route it stands in for", async ({ page }) => {
@@ -144,10 +156,10 @@ test.describe("Live bus positions on the Map View", () => {
     expect(areas()).toHaveLength(1);
   });
 
-  test("an opened route draws only its buses, read wherever they are, even with bus routes off", async ({ page }) => {
+  test("an opened route draws only its buses, read wherever they are, even with bus routes and Live GPS off", async ({ page }) => {
     const routes: string[] = [];
     const areas = await servePositions(page, positions({ vehicles: [bus(), bus({ vehicleId: "8200", route: "63", latitude: BUS.lat + 0.002 })] }), routes);
-    await openCamera(page, { buses: "off" });
+    await openCamera(page, { buses: "off", liveGps: "off" });
     await page.waitForTimeout(2_000);
     expect(areas()).toHaveLength(0);
     // Opening the 29 from search shows it on the map, and with it only its buses.
@@ -159,6 +171,8 @@ test.describe("Live bus positions on the Map View", () => {
     expect(new Set(routes)).toEqual(new Set(["29"]));
     expect(areas()).toHaveLength(0);
     await expect(page.locator(".geographic-network-map")).not.toHaveAttribute("data-buses", "on");
+    // Its stops draw with its line (2026-12-21).
+    await expect.poll(async () => Number(await page.locator("[data-route-stops]").getAttribute("data-route-stops") ?? 0), { timeout: 20_000 }).toBeGreaterThan(20);
   });
 
   test("nothing is read with bus routes off, or below the bus zoom", async ({ page }) => {

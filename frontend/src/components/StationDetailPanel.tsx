@@ -64,6 +64,7 @@ import { DelayIcon } from "./DelayIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { ArrivalTileSourceIndicator } from "./ArrivalTileSourceIndicator";
 import { StationDetailHeader } from "./StationDetailHeader";
+import { SurfaceCardBackLink, type SurfaceCardBack } from "./MapCardBackLink";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
 import { usePanelClose } from "../hooks/usePanelClose";
@@ -83,6 +84,8 @@ type Props = {
   updating?: boolean;
   selectedStationName?: string;
   onClose: () => void;
+  /** A station opened from an estimated train's card: Back to that card. */
+  cardBack?: SurfaceCardBack | null;
   onSelectImpact?: (selection: ImpactSelection) => void;
   /** Opens a surface stop's departures (a bay sign's stop number in Surface Connections). */
   onOpenSurfaceStop?: (stopCode: string) => void;
@@ -334,7 +337,7 @@ function arrivalSourceTitle(arrivals: StationArrival[]) {
   return sources.length > 0 ? `Source: ${sources.join(" / ")}` : "Source unavailable";
 }
 
-export function StationDetailPanel({ stationResult, loading, updating, selectedStationName, onClose, onSelectImpact, onOpenSurfaceStop, initialSection, initialNoticeId, onInitialSectionShown, restorePosition, onRestorePositionApplied, reducedMotion, authenticated = false, saved = false, savePending = false, onToggleSaved, onRequestSignIn }: Props) {
+export function StationDetailPanel({ stationResult, loading, updating, selectedStationName, onClose, onSelectImpact, onOpenSurfaceStop, initialSection, initialNoticeId, onInitialSectionShown, restorePosition, onRestorePositionApplied, reducedMotion, authenticated = false, saved = false, savePending = false, onToggleSaved, onRequestSignIn, cardBack = null }: Props) {
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, snapshot } = useDashboardData();
   const subwayOperatingState = useSubwayOperatingState();
   const rawStation = stationResult?.data ?? null;
@@ -573,6 +576,7 @@ export function StationDetailPanel({ stationResult, loading, updating, selectedS
         }}
         onClose={requestClose}
       />
+      {cardBack ? <div className="station-detail-card-back"><SurfaceCardBackLink back={cardBack} /></div> : null}
 
       <div className={`station-detail-body-wrapper w-full min-w-0 max-w-full flex-1 min-h-0 flex flex-col transition-all duration-200 ${updating ? "station-detail-body-updating" : ""}`}>
         <div

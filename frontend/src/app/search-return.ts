@@ -44,19 +44,23 @@ export function createSearchPlaceStore() {
 
 export const searchPlaceStore = createSearchPlaceStore();
 
-export type SurfaceBackStep = "route" | "search" | null;
+export type SurfaceBackStep = "card" | "route" | "search" | null;
 
 /**
  * What one Back does while a surface stop or route panel is open: a stop
- * opened from a route panel goes back to that route; a stop or route opened
- * from search goes back to search. Anything else is not ours to handle.
+ * opened from a map card (a vehicle's, or a line's routes) goes back to that
+ * card; a stop opened from a route panel goes back to that route; a stop or
+ * route opened from search goes back to search. Anything else is not ours to
+ * handle.
  */
 export function surfaceBackStep(state: {
   stopOpen: boolean;
   routeOpen: boolean;
   routeReturn: boolean;
   searchReturn: boolean;
+  cardReturn?: boolean;
 }): SurfaceBackStep {
+  if (state.stopOpen && state.cardReturn) return "card";
   if (state.stopOpen && state.routeReturn) return "route";
   if ((state.stopOpen || state.routeOpen) && state.searchReturn) return "search";
   return null;

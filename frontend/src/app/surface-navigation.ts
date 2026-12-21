@@ -11,7 +11,7 @@
  *
  * | #   | Entry path                               | History pushed | State set / preserved                                    | View / map / network effect                     |
  * | --- | ---------------------------------------- | -------------- | -------------------------------------------------------- | ----------------------------------------------- |
- * | E1  | Map tap on stop                          | 0              | `stop` on current view & network                         | Clear station & impact; expand sidebar; sheet   |
+ * | E1  | Map tap on stop                          | 0              | `stop` on current view & network; E9 while a route's open| Clear station & impact; expand sidebar; sheet   |
  * | E2  | Map tap on route card                    | +1 if depth=0  | `route` + its `mapSelection` on current view; clears stop| Clear station & impact; expand sidebar          |
  * | E3  | Station bay → stop                       | 0              | `stop` on `"map"`                                        | Drilldown to `"map"`; clear station & impact    |
  * | E4  | Search / Near Me / Recent → stop (same)  | +1 (depth=1)   | `stop` on `"map"`, `searchReturn` if from `"search"`     | Close search UI; Map View; drilldown to `"map"` |
@@ -31,6 +31,7 @@
  * | E18 | Stop Impacts → View Details (other ntc)  | +1 (self/nav)  | `stopNoticeReturn` (no `alertId`); keeps route/search/nv | Opens notice in `"surface-notices"`             |
  * | E19 | Stop Impacts → View Details (rail alert) | +1 (impact)    | `stopNoticeReturn` (`alertId`); keeps route/search/nv    | Opens GO/UP rail alert card                     |
  * | E20 | Route Impacts → View Details             | +1 (nav/alert) | Leaves route panel (reconciliation clears route)         | Opens rail alert copy or `"surface-notices"`    |
+ * | E21 | Map card (vehicle, line) → stop          | +1 (depth+=1)  | `stop`, `cardReturn` (card + any shown route); keeps srch| Clears route & map selection; sheet; sidebar    |
  *
  * ============================================================================
  * TRANSITION TABLE — EXITS (BACK, BROWSER BACK, DESKTOP ESCAPE, CLOSE)
@@ -45,6 +46,7 @@
  * | Past notice from Alert History (`historyId`) | Notice Back (`back: true`)  | Consumes 1 depth -> Notice Back (`back:true`)| Notice Back          | N/A (chip has Back only)        |
  * | Notice card from Stop (`stopNoticeReturn`)   | Return to Stop (same/sub)   | Same view: restores stop; other: fallthrough | Return to Stop       | Panel Close (clears return)     |
  * | Rail alert from Stop (`stopNoticeReturn.aid`)| Primary Back -> effect open | Primary Back -> reconciliation reopens stop  | Primary -> reopen    | Primary Close (clears return)   |
+ * | Stop from Map card (`cardReturn`)            | Card Back (reopens the card)| Consumes 1 depth -> `surfaceBackStep="card"` | Not handled (pass)   | Close all (consumes full depth) |
  * | Stop from Route (`routeReturn`, opt search)  | Route Back (keeps search)   | Consumes 1 depth -> `surfaceBackStep="route"`| Not handled (pass)   | Close all (consumes full depth) |
  * | Stop from Search (`searchReturn`, no route)  | Search Back (restores place)| Consumes 1 depth -> `surfaceBackStep="search"`| Not handled (pass)  | Close all (consumes full depth) |
  * | Route from Search (`searchReturn`)           | Search Back (restores place)| Consumes 1 depth -> `surfaceBackStep="search"`| Not handled (pass)  | Close all (consumes full depth) |
@@ -54,7 +56,8 @@
  * Opening a route (E2, E6, E7, E8) turns its View on Map on: the map frames
  * it and, while it is shown (or its stop opened from it, `routeReturn.shown`),
  * draws only its live vehicles (`vehicleFocus`). Hide or closing the route
- * ends both.
+ * ends both. A stop opened from a map card while a route was shown keeps that
+ * focus, and Back from it brings back the route with the card.
  */
 
 import type { ActiveView } from "./navigation-transitions.ts";
@@ -115,6 +118,26 @@ export interface SurfaceRouteReturn {
   stopCode: string;
 }
 
+/**
+ * A map card a stop was opened from (E21): Back reopens it. The map owns the
+ * card's shape; navigation only keeps it.
+ */
+export type SurfaceReturnCard = { readonly kind: string };
+
+export interface SurfaceCardReturn {
+  card: SurfaceReturnCard;
+  /** The Back link's words: what the card showed, and where Back goes. */
+  title: string;
+  detail: string;
+  view: ActiveView;
+  network: NetworkId;
+  stopCode: string;
+  /** The route panel open beside the card, reopened on Back. */
+  route: SurfaceSearchRoute | null;
+  /** What that route's View on Map was drawing; it stays drawn while the stop is open. */
+  shown: SurfaceSelectionRoute | null;
+}
+
 export interface PendingSurfaceOpen {
   network: NetworkId;
   stopCode?: string;
@@ -129,6 +152,7 @@ export interface SurfaceNavigationState {
   stopNoticeReturn: SurfaceStopNoticeReturn | null;
   mapSelection: SurfaceMapSelectionState | null;
   routeReturn: SurfaceRouteReturn | null;
+  cardReturn: SurfaceCardReturn | null;
   routePlace: SurfaceRoutePanelPlace | null;
   searchReturn: { query: string } | null;
   pendingOpen: PendingSurfaceOpen | null;
@@ -143,6 +167,7 @@ export const INITIAL_SURFACE_NAVIGATION_STATE: SurfaceNavigationState = {
   stopNoticeReturn: null,
   mapSelection: null,
   routeReturn: null,
+  cardReturn: null,
   routePlace: null,
   searchReturn: null,
   pendingOpen: null,
@@ -166,6 +191,8 @@ export interface SurfaceNavigationEffects {
   setActiveView?: ActiveView;
   clearNoticeListFilters?: boolean;
   restoreSearchPlace?: { fallbackQuery: string };
+  /** Reopen the map card a stop was opened from (Back, E21). */
+  reopenMapCard?: SurfaceReturnCard;
   ensureDesktopSidebarOpen?: boolean;
   prepareStopSheet?: boolean;
   recordPwaEngagement?: boolean;
@@ -193,9 +220,13 @@ export interface DerivedSurfaceNavigation {
   visibleRoute: SurfaceSearchRoute | null;
   shownMapSelection: SurfaceMapSelection | null;
   routeShownOnMap: boolean;
-  /** The route whose live vehicles alone the map draws, while its View on Map is on. */
+  /**
+   * The route whose live vehicles alone the map draws, and whose stops it
+   * marks, while its View on Map is on (and while a stop opened from it is).
+   */
   vehicleFocus: SurfaceSelectionRoute | null;
   routeBackFor: SurfaceRouteReturn | null;
+  cardBackFor: SurfaceCardReturn | null;
   pastNoticePreviewId: string | null;
   pastNoticeTitle: string | null;
   mobileNoticeStrip: { notice: SurfaceNoticeDetail; routeIds: string[] } | null;
@@ -234,8 +265,15 @@ export function deriveSurfaceNavigation(
     && state.routeReturn.route.network === env.selectedNetwork
     ? state.routeReturn
     : null;
-  const focused = routeShownOnMap ? shownMapSelection?.routes[0] ?? null : routeBackFor?.shown ?? null;
-  const vehicleFocus = focused ? { layer: focused.layer, route: focused.route } : null;
+  const cardBackFor = state.cardReturn
+    && state.cardReturn.stopCode === selectedStopCode
+    && state.cardReturn.network === env.selectedNetwork
+    ? state.cardReturn
+    : null;
+  const focused = routeShownOnMap
+    ? shownMapSelection?.routes[0] ?? null
+    : routeBackFor?.shown ?? cardBackFor?.shown ?? null;
+  const vehicleFocus = focused;
   const pastNoticePreviewId = state.noticeView?.historyPreviewId ?? null;
   const pastNoticeTitle = state.noticeView?.historyPreviewId && state.mapSelection?.owner === "notice"
     ? state.noticeView.notice.title
@@ -258,6 +296,7 @@ export function deriveSurfaceNavigation(
     routeShownOnMap,
     vehicleFocus,
     routeBackFor,
+    cardBackFor,
     pastNoticePreviewId,
     pastNoticeTitle,
     mobileNoticeStrip,
@@ -283,6 +322,7 @@ export function reconcileSurfaceNavigation(
     stopNoticeReturn,
     mapSelection,
     routeReturn,
+    cardReturn,
     searchReturn,
     historyDepth,
   } = state;
@@ -343,6 +383,10 @@ export function reconcileSurfaceNavigation(
   if (routeReturn && !stopNoticeReturn && stop?.code !== routeReturn.stopCode) {
     routeReturn = null;
   }
+  // 5b. Card Back likewise, for a stop opened from a map card.
+  if (cardReturn && !stopNoticeReturn && stop?.code !== cardReturn.stopCode) {
+    cardReturn = null;
+  }
 
   // 6. Notice View ends once both its map selection and stop (and any stop-notice detour) are gone.
   if (noticeView && mapSelection?.owner !== "notice" && !stop && !stopNoticeReturn) {
@@ -368,6 +412,7 @@ export function reconcileSurfaceNavigation(
     && stopNoticeReturn === state.stopNoticeReturn
     && mapSelection === state.mapSelection
     && routeReturn === state.routeReturn
+    && cardReturn === state.cardReturn
     && routePlace === state.routePlace
     && searchReturn === state.searchReturn
     && pendingOpen === state.pendingOpen
@@ -384,6 +429,7 @@ export function reconcileSurfaceNavigation(
     stopNoticeReturn,
     mapSelection,
     routeReturn,
+    cardReturn,
     routePlace,
     searchReturn,
     pendingOpen,
@@ -476,6 +522,7 @@ export function transitionOpenStopFromSearch(
       stop: { code: options.stopCode, view: "map", network: options.network },
       route: null,
       routeReturn: null,
+      cardReturn: null,
       searchReturn,
       pendingOpen: null,
       historyDepth: 1,
@@ -539,6 +586,7 @@ export function transitionOpenRouteFromSearch(
       route: { route: options.route, view: "map" },
       mapSelection: routeMapSelection(options.route, "map"),
       routeReturn: null,
+      cardReturn: null,
       routePlace: null,
       searchReturn,
       pendingOpen: null,
@@ -574,6 +622,7 @@ export function transitionApplySurfaceNetworkChange(
         noticeView: null,
         stopNoticeReturn: null,
         routeReturn: null,
+        cardReturn: null,
         routePlace: null,
       },
     };
@@ -601,6 +650,7 @@ export function transitionOpenRouteFromMap(
       mapSelection: routeMapSelection(options.route, options.activeView),
       noticeView: null,
       routeReturn: null,
+      cardReturn: null,
       routePlace: null,
       searchReturn: null,
       historyDepth: needsPush ? 1 : state.historyDepth,
@@ -626,6 +676,7 @@ export function transitionSwapSurfaceRoute(
       mapSelection: routeMapSelection(options.route, options.activeView),
       routePlace: null,
       routeReturn: null,
+      cardReturn: null,
     },
     effects: NO_SURFACE_EFFECTS,
   };
@@ -660,6 +711,54 @@ export function transitionOpenStopFromRoute(
         place: options.place,
         shown: derived.routeShownOnMap ? derived.shownMapSelection?.routes[0] ?? null : null,
         stopCode: options.stopCode,
+      },
+      historyDepth: state.historyDepth + 1,
+    },
+    effects: {
+      history: { type: "push" },
+      clearRailSelection: true,
+      prepareStopSheet: true,
+      ensureDesktopSidebarOpen: true,
+      recordPwaEngagement: true,
+    },
+  };
+}
+
+/**
+ * E21: a stop opened from a map card (a live vehicle's nearest stop, or a
+ * line's). Saves the card, and any route shown beside it, for Back.
+ */
+export function transitionOpenStopFromMapCard(
+  state: SurfaceNavigationState,
+  options: {
+    stopCode: string;
+    card: SurfaceReturnCard;
+    title: string;
+    detail: string;
+    activeView: ActiveView;
+    selectedNetwork: NetworkId;
+  },
+): SurfaceTransitionResult {
+  const derived = deriveSurfaceNavigation(state, {
+    activeView: options.activeView,
+    selectedNetwork: options.selectedNetwork,
+  });
+  return {
+    state: {
+      ...state,
+      stop: { code: options.stopCode, view: options.activeView, network: options.selectedNetwork },
+      route: null,
+      routePlace: null,
+      routeReturn: null,
+      cardReturn: {
+        card: options.card,
+        title: options.title,
+        detail: options.detail,
+        view: options.activeView,
+        network: options.selectedNetwork,
+        stopCode: options.stopCode,
+        route: derived.visibleRoute,
+        shown: derived.routeShownOnMap ? derived.shownMapSelection?.routes[0] ?? null : null,
       },
       historyDepth: state.historyDepth + 1,
     },
@@ -770,6 +869,7 @@ function buildShowNoticeTransition(
         stop: { code: options.target.stopCodes[0], view: options.view, network: options.network },
         route: null,
         routeReturn: null,
+        cardReturn: null,
         mapSelection: null,
         noticeView,
         stopNoticeReturn: null,
@@ -800,6 +900,7 @@ function buildShowNoticeTransition(
       stop: null,
       route: null,
       routeReturn: null,
+      cardReturn: null,
       noticeView,
       stopNoticeReturn: null,
       mapSelection: { selection: shown, owner: "notice", view: options.view, network: options.network },
@@ -989,7 +1090,7 @@ export function transitionAttachNoticeStretches(
 export function isSurfaceReturn(previous: SurfaceNavigationState, next: SurfaceNavigationState): boolean {
   if (next.stop && next.stop !== previous.stop && next.stop === previous.stopNoticeReturn?.stop) return true;
   return Boolean(!next.stop && next.route && next.route.route !== previous.route?.route
-    && previous.routeReturn && next.route.route === previous.routeReturn.route);
+    && (previous.routeReturn?.route ?? previous.cardReturn?.route) === next.route.route);
 }
 
 /** E17 / E18 / E19: Stop Impacts card View Details inside a surface stop panel. */
@@ -1058,6 +1159,7 @@ export function transitionCloseSurfacePanels(
       mapSelection: null,
       routePlace: null,
       routeReturn: null,
+      cardReturn: null,
       searchReturn: null,
       historyDepth: 0,
     },
@@ -1085,6 +1187,7 @@ export function transitionSurfaceRouteBack(
       ...state,
       stop: null,
       routeReturn: null,
+      cardReturn: null,
       routePlace: back.place,
       route: { route: back.route, view: back.view },
       mapSelection: back.shown
@@ -1093,6 +1196,37 @@ export function transitionSurfaceRouteBack(
       historyDepth: consumed.remaining,
     },
     effects: { history: consumed.history },
+  };
+}
+
+/** Back from a stop opened from a map card (in-app Back or browser Back): the card, and any route beside it. */
+export function transitionSurfaceCardBack(
+  state: SurfaceNavigationState,
+  options: { fromBrowser: boolean; activeView: ActiveView; selectedNetwork: NetworkId },
+): SurfaceTransitionResult {
+  const back = deriveSurfaceNavigation(state, {
+    activeView: options.activeView,
+    selectedNetwork: options.selectedNetwork,
+  }).cardBackFor;
+  if (!back) return { state, effects: NO_SURFACE_EFFECTS };
+
+  const consumed = options.fromBrowser
+    ? { history: { type: "none" as const }, remaining: state.historyDepth }
+    : consumeEffect(1, state.historyDepth);
+
+  return {
+    state: {
+      ...state,
+      stop: null,
+      cardReturn: null,
+      routePlace: null,
+      route: back.route ? { route: back.route, view: back.view } : null,
+      mapSelection: back.route && back.shown
+        ? { selection: { stopCodes: [], routes: [back.shown] }, owner: "route", view: back.view, network: back.network }
+        : null,
+      historyDepth: consumed.remaining,
+    },
+    effects: { history: consumed.history, reopenMapCard: back.card },
   };
 }
 
@@ -1116,6 +1250,7 @@ export function transitionSurfaceSearchBack(
       mapSelection: null,
       routePlace: null,
       routeReturn: null,
+      cardReturn: null,
       searchReturn: null,
       historyDepth: consumed.remaining,
     },
@@ -1377,7 +1512,18 @@ export function transitionSurfaceBrowserBack(
     routeOpen,
     routeReturn: Boolean(derived.routeBackFor),
     searchReturn: Boolean(state.searchReturn),
+    cardReturn: Boolean(derived.cardBackFor),
   });
+  if (step === "card") {
+    return {
+      handled: true,
+      ...transitionSurfaceCardBack(decremented, {
+        fromBrowser: true,
+        activeView: options.activeView,
+        selectedNetwork: options.selectedNetwork,
+      }),
+    };
+  }
   if (step === "route") {
     return {
       handled: true,

@@ -117,9 +117,10 @@ const REGIONAL_TRAIN_MARKER_REFRESH_MS = 10_000;
 const TTC_TRAIN_MARKER_RETENTION_MS = 30_000;
 const REGIONAL_TRAIN_MARKER_RETENTION_MS = 90_000;
 const MAX_TRAIN_MARKER_SKIPPED_SEGMENTS = 4;
-const MIN_TRAIN_MARKER_MOTION_MS = 650;
-const MAX_TRAIN_MARKER_MOTION_MS = 1_200;
-const TRAIN_MARKER_CORRECTION_FADE_MS = 500;
+// The marker motion rhythm, which live vehicle bubbles share (geographic-vehicle-glide.ts).
+export const MIN_TRAIN_MARKER_MOTION_MS = 650;
+export const MAX_TRAIN_MARKER_MOTION_MS = 1_200;
+export const TRAIN_MARKER_CORRECTION_FADE_MS = 500;
 const estimatedTrainMarkerAnimations = new Map<number, EstimatedTrainMarkerAnimation>();
 let nextEstimatedTrainMarkerAnimationId = 1;
 let estimatedTrainMarkerAnimationFrame: number | null = null;

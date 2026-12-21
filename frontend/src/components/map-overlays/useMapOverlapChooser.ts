@@ -39,6 +39,8 @@ export type MapChooserBadge = {
   kindFilter?: boolean;
   /** The visible overlays of the badge's alerts; the card keeps them uncovered. */
   affectedOutlines: ConnectorOutline[];
+  /** Another card at this anchor (an estimated train's): its size, in place of the chooser's. */
+  cardSize?: (viewportWidth: number) => { width: number; height: number };
 };
 
 export type MapOverlapChooserPlacement = {
@@ -130,7 +132,8 @@ export function useMapOverlapChooser({
       {
         position: badge.position,
         size: badge.size,
-        chooserSize: overlapChooserSize(badge.impactCount, viewportSize.width, { kindFilter: badge.kindFilter }),
+        chooserSize: badge.cardSize?.(viewportSize.width)
+          ?? overlapChooserSize(badge.impactCount, viewportSize.width, { kindFilter: badge.kindFilter }),
         affectedOutlines: badge.affectedOutlines,
       },
       camera,
