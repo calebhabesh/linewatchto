@@ -5,6 +5,8 @@ import { flushSync } from "react-dom";
 import type { NetworkId } from "../app/regional-data";
 
 export const NetworkSwitchContext = createContext<NetworkId | null>(null);
+/** Optional callback for warming the target network's data & badges on hover, focus, or pointerdown. */
+export const NetworkWarmContext = createContext<((network: NetworkId) => void) | null>(null);
 
 export function NetworkSelector({
   network,
@@ -22,12 +24,16 @@ export function NetworkSelector({
   ariaLabel?: string;
 }) {
   const requestedNetwork = useContext(NetworkSwitchContext);
+  const warmNetwork = useContext(NetworkWarmContext);
   const externalNetwork = requestedNetwork ?? network;
   const [choice, setChoice] = useState({ externalNetwork, displayedNetwork: externalNetwork });
   if (choice.externalNetwork !== externalNetwork) {
     setChoice({ externalNetwork, displayedNetwork: externalNetwork });
   }
   const displayedNetwork = choice.externalNetwork === externalNetwork ? choice.displayedNetwork : externalNetwork;
+  const warmIfOther = (target: NetworkId) => {
+    if (target !== displayedNetwork) warmNetwork?.(target);
+  };
   const chooseNetwork = (next: NetworkId) => {
     // Paint the small control independently of the map's React work.
     flushSync(() => setChoice({ externalNetwork, displayedNetwork: next }));
@@ -44,6 +50,9 @@ export function NetworkSelector({
       <button
         type="button"
         aria-pressed={displayedNetwork === "ttc"}
+        onPointerEnter={() => warmIfOther("ttc")}
+        onPointerDown={() => warmIfOther("ttc")}
+        onFocus={() => warmIfOther("ttc")}
         onClick={() => chooseNetwork("ttc")}
         className="network-selector-btn network-btn-ttc"
       >
@@ -54,6 +63,9 @@ export function NetworkSelector({
       <button
         type="button"
         aria-pressed={displayedNetwork === "regional"}
+        onPointerEnter={() => warmIfOther("regional")}
+        onPointerDown={() => warmIfOther("regional")}
+        onFocus={() => warmIfOther("regional")}
         onClick={() => chooseNetwork("regional")}
         className="network-selector-btn network-btn-regional"
       >

@@ -3,6 +3,7 @@
 import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { NetworkId } from "../app/dashboard-contract";
+import { desktopNetworkSwitchFadeTargets } from "../app/desktop-sidebar-state";
 import { mapViewOpenedBefore, requestMapViewBuild } from "../app/map-view-build-ahead";
 import type { RasterMapDensity, RasterMapTheme } from "../app/map-raster-manifest";
 import { startMapSurfaceTransition, type MapFadeController } from "../app/map-surface-transition";
@@ -222,6 +223,7 @@ export function useNetworkMapSwitch({ selectedNetwork, mapView, isDark, highCont
     const transition = startMapSurfaceTransition(surface, {
       reducedMotion,
       waitForReady: geographic,
+      companions: () => desktopNetworkSwitchFadeTargets(surface),
       fade: geographic ? {
         fade: (...args) => geographicFadeRef.current?.fade(...args) ?? Promise.resolve(),
         reset: () => geographicFadeRef.current?.reset(),

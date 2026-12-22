@@ -23,6 +23,7 @@ import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
+import { useClientNow } from "../hooks/useClientNow";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
 import { CommuteImpactTag } from "./CommuteImpactTag";
@@ -54,10 +55,10 @@ const noticeLabels: Record<string, string> = {
   "trip-cancelled": "Cancelled Trip",
 };
 
-function ServiceList({ children, rail = false }: { children: ReactNode; rail?: boolean }) {
+function ServiceList({ children, rail = false, layoutKey }: { children: ReactNode; rail?: boolean; layoutKey?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   // Each line's spine ends on its last advisory heading, or runs the length of its incident cards.
-  useAdvisoryTrunkEnds(ref, '.current-service-line[data-has-spine="true"]');
+  useAdvisoryTrunkEnds(ref, '.current-service-line[data-has-spine="true"]', layoutKey);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -130,7 +131,7 @@ function desktopContentHeight(panel: HTMLElement): number {
 }
 
 export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatus, onCategory, onNotices, commutesByImpact, savedStationImpactIds }: Props) {
-  const [now, setNow] = useState(0);
+  const now = useClientNow();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -138,13 +139,6 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
   const dragStartHeight = useRef<number>(COLLAPSED_LIST_HEIGHT);
   const currentHeightRef = useRef<number>(COLLAPSED_LIST_HEIGHT);
   const dragMoved = useRef(false);
-
-  useEffect(() => {
-    const update = () => setNow(Date.now());
-    const frame = requestAnimationFrame(update);
-    const timer = window.setInterval(update, 30_000);
-    return () => { cancelAnimationFrame(frame); window.clearInterval(timer); };
-  }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -226,6 +220,11 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
   const surfaceRows = notices?.fresh && now > 0
     ? currentSurfaceNotices(notices.notices, now, data.networkId ?? "ttc")
     : [];
+  const railSpineLayoutKey = [
+    data.networkId ?? "ttc",
+    affectedLines.map((item) => `${item.line.id}:${item.rows.length}:${item.upcoming.length}:${item.otherAdvisories}`).join(","),
+    remainingLines.map((item) => `${item.line.id}:${item.upcoming.length}:${item.otherAdvisories}`).join(","),
+  ].join("|");
   const visibleNoticeCount = Math.min(surfaceRows.length, 3);
 
   return <section
@@ -285,7 +284,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
           )}
         </h3>
         {data.snapshot && <p className="p-2 text-xs">Current status unknown.{data.snapshot?.savedAt != null ? " Saved reports follow; service may have changed." : " Connect for service information."}</p>}
-        <ServiceList rail>
+        <ServiceList rail layoutKey={railSpineLayoutKey}>
           {affectedLines.map((item) => (
             <div key={item.line.id} className="current-service-line current-service-line--affected" data-has-spine="true" {...lineGroupWash(item.line.id)}>
               <AdvisorySpine lineId={item.line.id} />

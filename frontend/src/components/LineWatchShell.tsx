@@ -12,7 +12,8 @@ import { shellViewportOffsetTop } from "../app/visual-viewport-offset";
 import { NetworkMap } from "./NetworkMap";
 import { useNetworkMapSwitch } from "../hooks/useNetworkMapSwitch";
 import { resolveSelectionAttentionAnchor, type SelectionAttentionAnchor } from "../app/selection-attention-key";
-import { NetworkSelector, NetworkSwitchContext } from "./NetworkSelector";
+import { NetworkSelector, NetworkSwitchContext, NetworkWarmContext } from "./NetworkSelector";
+import { areNetworkLineBadgesPreloaded, preloadNetworkLineBadges } from "./TransitLineBadge";
 import SquishSwitch from "./SquishSwitch";
 const RegionalStationDetailPanel = preloadablePanel(() => import("./RegionalStationDetailPanel").then((mod) => mod.RegionalStationDetailPanel));
 const ActiveAlertsPanel = preloadablePanel(() => import("./ActiveAlertsPanel").then((mod) => mod.ActiveAlertsPanel));
@@ -73,7 +74,6 @@ import { serviceConnectionNotice, serviceOperatingNotice } from "../app/shell-se
 import { DesktopNoticeBanner, type DesktopNotice } from "./DesktopNoticeBanner";
 import {
   useDashboardSession,
-  dashboardRefreshIntervalMs,
   isRetryingDashboard,
 } from "../hooks/useDashboardSession";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
@@ -103,6 +103,7 @@ import { useSavedCommutes } from "../hooks/useSavedCommutes";
 import { useSavedStations } from "../hooks/useSavedStations";
 import { useTtcStationDetail } from "../hooks/useTtcStationDetail";
 import { useNetworkServiceFeeds } from "../hooks/useNetworkServiceFeeds";
+import { markClientHydrated } from "../hooks/useClientNow";
 import { useTorontoClock } from "../hooks/useTorontoClock";
 import { MOBILE_VIEWPORT_QUERY, useMobilePerformanceMode } from "../hooks/useMobilePerformanceMode";
 import { usePushNotificationSettings } from "../hooks/usePushNotificationSettings";
@@ -297,7 +298,6 @@ export function LineWatchShell({
     regionalData,
     dashboards: effectiveDashboards,
     dashboardRequestState,
-    dashboardRequestStates,
     dashboardAvailabilityNotice,
     snapshotClock,
     connectionOffline,
@@ -306,6 +306,8 @@ export function LineWatchShell({
     verifiedAt,
     sessionVerified,
     fetchDashboard,
+    isNetworkDashboardFresh,
+    isNetworkDashboardRetrying,
   } = useDashboardSession({
     initialData,
     selectedNetwork,
@@ -416,6 +418,7 @@ export function LineWatchShell({
 
   const [isMobile, setIsMobile] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState<boolean>(false);
+  const [desktopStatusFromNetworkSwitch, setDesktopStatusFromNetworkSwitch] = useState<boolean>(false);
   const [windowWidth, setWindowWidth] = useState<number>(1200);
   const [mobileInspectorDetent, setMobileInspectorDetent] = useState<MobileInspectorDetent>("details-focus");
   const [mapLayoutSignal, setMapLayoutSignal] = useState(0);
@@ -1181,6 +1184,8 @@ export function LineWatchShell({
     announcementCount,
     hasUnseenTtcUpdates,
     markTtcUpdatesSeen,
+    isNetworkFeedsFresh,
+    prepareNetworkFeeds,
   } = useNetworkServiceFeeds({
     selectedNetwork,
     closedMapPeek,
@@ -1956,22 +1961,78 @@ export function LineWatchShell({
     setStationSearchQuery("");
     if (!isMobile) announceDesktop(networkSwitchAnnouncement(network));
     const nextView = viewAfterNetworkSwitch({ isMobile, activeView, openedPendingSurface });
-    if (nextView !== "keep") setActiveView(nextView);
+    if (nextView !== "keep") {
+      if (!isMobile && nextView === "status" && (activeView !== "status" && activeView !== "map" || selectedStationId || selectedSurfaceStopCode || visibleSurfaceRoute)) {
+        setDesktopStatusFromNetworkSwitch(true);
+      }
+      setActiveView(nextView);
+    }
     setMapPresentationMode("standard");
     setMobileInspectorDetent(pendingStationSelection ? "details-focus" : "map-focus");
   };
+
+  useEffect(() => {
+    markClientHydrated();
+  }, []);
+
+  const warmNetworkData = useCallback((network: NetworkId) => {
+    if (offlineShell) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (!isNetworkDashboardFresh(network) && !isNetworkDashboardRetrying(network)) {
+      void fetchDashboard(network);
+    }
+    if (!isNetworkFeedsFresh(network)) {
+      void prepareNetworkFeeds(network);
+    }
+    void preloadNetworkLineBadges(network);
+  }, [
+    fetchDashboard,
+    isNetworkDashboardFresh,
+    isNetworkDashboardRetrying,
+    isNetworkFeedsFresh,
+    offlineShell,
+    prepareNetworkFeeds,
+  ]);
+
+  // Warm the other network's dashboard, sidebar service feeds, and line badge
+  // icons once the initial map is ready and the browser idles, so switching
+  // map modes renders the destination sidebar completely on the first frame.
+  useEffect(() => {
+    if (!initialMapReady || offlineShell) return;
+    const otherNetwork: NetworkId = selectedNetwork === "ttc" ? "regional" : "ttc";
+    const warm = () => warmNetworkData(otherNetwork);
+    const idleCallback = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(warm, { timeout: 600 }) : null;
+    const timer = idleCallback === null ? window.setTimeout(warm, 150) : null;
+    return () => {
+      if (idleCallback !== null) window.cancelIdleCallback(idleCallback);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [initialMapReady, offlineShell, selectedNetwork, warmNetworkData]);
 
   const handleNetworkChange = (network: NetworkId) => {
     const previousNetwork = selectedNetwork;
     switchNetwork(network, {
       density: mobileMapPerformanceMode ? "mobile" : "balanced",
       verifyStatus: () => {
-        const checkedAt = verifiedAt[network];
+        if (connectionOffline || offlineShell || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          return Promise.resolve();
+        }
+        const dashboardFresh = isNetworkDashboardFresh(network);
+        const feedsFresh = isNetworkFeedsFresh(network);
+        const badgesReady = areNetworkLineBadgesPreloaded(network);
+        if (dashboardFresh && feedsFresh && badgesReady) {
+          return Promise.resolve();
+        }
         return verifyNetworkStatus({
-          retrying: isRetryingDashboard(dashboardRequestStates[network]),
-          fresh: sessionVerified[network] && checkedAt !== null
-            && Date.now() - checkedAt < dashboardRefreshIntervalMs(),
-          fetch: () => fetchDashboard(network),
+          retrying: isNetworkDashboardRetrying(network),
+          fresh: dashboardFresh && feedsFresh && badgesReady,
+          fetch: () => Promise.all([
+            dashboardFresh ? Promise.resolve() : fetchDashboard(network),
+            feedsFresh ? Promise.resolve() : prepareNetworkFeeds(network),
+            badgesReady ? Promise.resolve() : preloadNetworkLineBadges(network),
+          ]),
         });
       },
       apply: () => applyNetworkChange(network),
@@ -3075,6 +3136,7 @@ export function LineWatchShell({
       onRequestSignIn={() => openAuthChoice("register")}
       savedCommutes={accountCommutes}
       surfaceSearchEnabled
+      prefetchedSurfaceNotices={!displayData.snapshot && currentServiceNotices?.networkId === selectedNetwork ? currentServiceNotices.data : null}
       onOpenDestination={(view) => {
         if (view === "go-bus-notices" || view === "surface-notices") {
           openServiceNotices(view);
@@ -3175,9 +3237,13 @@ export function LineWatchShell({
     };
 
     const desktopKey = desktopSidebarKey({ selectedStationId, selectedSurfaceStopCode, activeView });
+    if (desktopStatusFromNetworkSwitch && desktopKey !== "status") {
+      setDesktopStatusFromNetworkSwitch(false);
+    }
+    const enteredByNetworkSwitch = desktopStatusFromNetworkSwitch && desktopKey === "status";
 
     return (
-      <div key={desktopKey} className="desktop-view-content-wrapper" data-active-view={activeView} data-nav-direction={navDirection}>
+      <div key={desktopKey} className="desktop-view-content-wrapper" data-active-view={activeView} data-nav-direction={navDirection} data-entered-by-network-switch={enteredByNetworkSwitch ? "true" : undefined}>
         {renderDesktopActivePanel()}
       </div>
     );
@@ -3423,6 +3489,7 @@ export function LineWatchShell({
     <DataProvider data={displayData}>
       <AffectedCommutesContext.Provider value={affectedCommutes}>
       <NetworkSwitchContext.Provider value={networkSwitchTarget ?? selectedNetwork}>
+      <NetworkWarmContext.Provider value={warmNetworkData}>
       <div
         style={shellViewportStyle}
         data-active-view={activeView}
@@ -4074,6 +4141,7 @@ export function LineWatchShell({
         {desktopLiveAnnouncement}
       </div>
     </div>
+      </NetworkWarmContext.Provider>
       </NetworkSwitchContext.Provider>
       </AffectedCommutesContext.Provider>
     </DataProvider>

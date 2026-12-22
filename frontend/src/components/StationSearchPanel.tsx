@@ -49,7 +49,7 @@ import {
   isStationPpudoAvailable,
 } from "../app/station-data";
 import { stationImpactKindsByStation } from "../app/station-impact-types";
-import { getSurfaceNotices, isGoBusNotice, type SurfaceNoticeDetail } from "../app/surface-notice-data";
+import { getSurfaceNotices, isGoBusNotice, type SurfaceNoticeDetail, type SurfaceNoticeResponse } from "../app/surface-notice-data";
 import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { ImpactCardMapButton } from "./ImpactCardFields";
 import { commuteStatusText, type AccountSavedCommute } from "../app/commute-data";
@@ -109,6 +109,8 @@ type Props = {
   onRequestSignIn: () => void;
   savedCommutes: AccountSavedCommute[];
   surfaceSearchEnabled: boolean;
+  /** Preloaded notices for `currentNetwork` from the shell so network switches render immediately. */
+  prefetchedSurfaceNotices?: SurfaceNoticeResponse | null;
   onOpenDestination: (view: GlobalDestinationView) => void;
   onOpenSavedCommute: (commuteId: string) => void;
   onOpenSurfaceNotice: (notice: SurfaceNoticeDetail) => void;
@@ -471,6 +473,7 @@ export function StationSearchPanel({
   onRequestSignIn,
   savedCommutes,
   surfaceSearchEnabled,
+  prefetchedSurfaceNotices = null,
   onOpenDestination,
   onOpenSavedCommute,
   onOpenSurfaceNotice,
@@ -546,8 +549,17 @@ export function StationSearchPanel({
     () => searchSavedCommutes(savedCommutes, query, undefined, commuteStatusText),
     [query, savedCommutes],
   );
-  const [surfaceNotices, setSurfaceNotices] = useState<SurfaceNoticeDetail[]>([]);
+  const [fetchedSurfaceNotices, setFetchedSurfaceNotices] = useState<{
+    network: NetworkId;
+    notices: SurfaceNoticeDetail[];
+  } | null>(null);
   const surfaceNoticesRequestedNetworkRef = useRef<NetworkId | null>(null);
+  const surfaceNotices = useMemo(() => {
+    if (prefetchedSurfaceNotices) {
+      return prefetchedSurfaceNotices.fresh ? prefetchedSurfaceNotices.notices : [];
+    }
+    return fetchedSurfaceNotices?.network === currentNetwork ? fetchedSurfaceNotices.notices : [];
+  }, [currentNetwork, fetchedSurfaceNotices, prefetchedSurfaceNotices]);
   // Stops and routes from the search index (plan 14, U3), loaded the first
   // time search opens. "Show All" builds more rows only for its own group.
   const surfaceIndexes = useSurfaceSearchIndexes(open && Boolean(onOpenSurfaceStop));
@@ -638,18 +650,21 @@ export function StationSearchPanel({
   }, [query, searchShown]);
 
   useEffect(() => {
-    if (!open || !surfaceSearchEnabled || surfaceNoticesRequestedNetworkRef.current === currentNetwork) return;
+    if (!open || !surfaceSearchEnabled || prefetchedSurfaceNotices || surfaceNoticesRequestedNetworkRef.current === currentNetwork) return;
 
     let active = true;
     surfaceNoticesRequestedNetworkRef.current = currentNetwork;
     void getSurfaceNotices({ limit: 100, networkId: currentNetwork }).then((result) => {
       if (!active) return;
-      setSurfaceNotices(result.data.fresh ? result.data.notices : []);
+      setFetchedSurfaceNotices({
+        network: currentNetwork,
+        notices: result.data.fresh ? result.data.notices : [],
+      });
     });
     return () => {
       active = false;
     };
-  }, [currentNetwork, open, surfaceSearchEnabled]);
+  }, [currentNetwork, open, prefetchedSurfaceNotices, surfaceSearchEnabled]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
