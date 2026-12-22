@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /** The advisory headings a line's spine branches to ("Upcoming", "Other Advisories"). */
 export const TRUNK_END_ATTRIBUTE = "data-trunk-end";
@@ -53,20 +53,29 @@ export function advisorySpinePath(
  * into the group's AdvisorySpine. Cards between headings vary in height and the copy column's
  * offset changes with breakpoints, so the spine is measured, not set in CSS.
  */
-export function useAdvisoryTrunkEnds(containerRef: RefObject<HTMLElement | null>, groupSelector: string) {
+export function useAdvisoryTrunkEnds(
+  containerRef: RefObject<HTMLElement | null>,
+  groupSelector: string,
+  layoutKey?: string,
+) {
+  const observeRef = useRef<(() => void) | null>(null);
+
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const update = () => {
-      container.querySelectorAll<HTMLElement>(groupSelector).forEach((group) => {
+      const groups = Array.from(container.querySelectorAll<HTMLElement>(groupSelector));
+      // Measure every group in one pass before mutating any SVG path to avoid interleaved reflows.
+      const writes: Array<{ path: SVGPathElement; d: string }> = [];
+      for (const group of groups) {
         const path = group.querySelector<SVGPathElement>(`:scope > svg[${SPINE_ATTRIBUTE}] > path`);
-        if (!path) return;
+        if (!path) continue;
         const badge = group.querySelector<HTMLElement>(`[${SPINE_START_ATTRIBUTE}]`);
         const ends = Array.from(group.querySelectorAll<HTMLElement>(`[${TRUNK_END_ATTRIBUTE}]`));
         const cards = group.querySelector<HTMLElement>(`[${SPINE_END_ATTRIBUTE}]`);
         if (!badge || (!ends.length && !cards)) {
-          path.removeAttribute("d");
-          return;
+          writes.push({ path, d: "" });
+          continue;
         }
         const groupBox = group.getBoundingClientRect();
         const badgeBox = badge.getBoundingClientRect();
@@ -79,10 +88,14 @@ export function useAdvisoryTrunkEnds(containerRef: RefObject<HTMLElement | null>
           return { x: round(box.left - groupBox.left - SPINE_HEADING_GAP), y: round(box.top + box.height / 2 - groupBox.top) };
         });
         const trunkEnd = cards ? round(cards.getBoundingClientRect().bottom - groupBox.top) : undefined;
-        const d = advisorySpinePath(start, headings, trunkEnd);
+        writes.push({ path, d: advisorySpinePath(start, headings, trunkEnd) });
+      }
+      for (const { path, d } of writes) {
+        const current = path.getAttribute("d") ?? "";
+        if (current === d) continue;
         if (d) path.setAttribute("d", d);
         else path.removeAttribute("d");
-      });
+      }
     };
     const resize = new ResizeObserver(update);
     const observe = () => {
@@ -91,12 +104,27 @@ export function useAdvisoryTrunkEnds(containerRef: RefObject<HTMLElement | null>
       container.querySelectorAll<HTMLElement>(groupSelector).forEach((group) => resize.observe(group));
       update();
     };
+    observeRef.current = observe;
     const mutations = new MutationObserver(observe);
-    mutations.observe(container, { childList: true, subtree: true });
+    mutations.observe(container, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-has-spine"],
+    });
     observe();
     return () => {
+      observeRef.current = null;
       resize.disconnect();
       mutations.disconnect();
     };
   }, [containerRef, groupSelector]);
+
+  // Re-measure synchronously inside React's commit (including flushSync network swaps)
+  // before the browser paints, without tearing down observers.
+  useLayoutEffect(() => {
+    if (layoutKey !== undefined) {
+      observeRef.current?.();
+    }
+  }, [layoutKey]);
 }

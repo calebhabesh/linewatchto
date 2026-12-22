@@ -1384,6 +1384,13 @@
   width: 100%;
 }
 
+.desktop-status-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
 .desktop-status-network-switcher {
   display: flex;
   margin-bottom: 4px;

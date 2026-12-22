@@ -258,6 +258,8 @@ export type DashboardSession = {
   syncing: boolean;
   sessionVerified: Record<NetworkId, boolean>;
   fetchDashboard: (networkId: NetworkId) => Promise<void>;
+  isNetworkDashboardFresh: (networkId: NetworkId) => boolean;
+  isNetworkDashboardRetrying: (networkId: NetworkId) => boolean;
 };
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -274,6 +276,7 @@ export function useDashboardSession({
     ttc: "ready",
     regional: "ready",
   });
+  const dashboardRequestStatesRef = useRef(dashboardRequestStates);
   const [sessionVerified, setSessionVerified] = useState<Record<NetworkId, boolean>>({
     ttc: false,
     regional: false,
@@ -283,7 +286,10 @@ export function useDashboardSession({
     sessionVerifiedRef.current = sessionVerified;
   }, [sessionVerified]);
 
-  const dashboardRefreshInFlightRef = useRef<Record<NetworkId, boolean>>({ ttc: false, regional: false });
+  const dashboardRefreshInFlightRef = useRef<Record<NetworkId, Promise<void> | null>>({ ttc: null, regional: null });
+  const dashboardFirstAttemptRef = useRef<Record<NetworkId, Promise<void> | null>>({ ttc: null, regional: null });
+  const dashboardFirstAttemptFailedRef = useRef<Record<NetworkId, boolean>>({ ttc: false, regional: false });
+  const lastCheckedAtRef = useRef<Record<NetworkId, number | null>>({ ttc: null, regional: null });
   const regionalScenarioActiveRef = useRef(Boolean(regionalScenario && regionalScenario !== "none"));
   const [connectionOffline, setConnectionOffline] = useState(offlineShell);
   const [snapshotClock, setSnapshotClock] = useState(() => Date.now());
@@ -291,6 +297,11 @@ export function useDashboardSession({
   const verifiedAtRef = useRef(verifiedAt);
   // Set when the tab is hidden; cleared by the next refresh outcome or grace timeout.
   const [resumeSyncPending, setResumeSyncPending] = useState(false);
+
+  const updateDashboardRequestState = useCallback((networkId: NetworkId, state: DashboardRequestState) => {
+    dashboardRequestStatesRef.current = { ...dashboardRequestStatesRef.current, [networkId]: state };
+    setDashboardRequestStates((current) => (current[networkId] === state ? current : { ...current, [networkId]: state }));
+  }, []);
 
   // Connectivity tracking and snapshot clock tick.
   useEffect(() => {
@@ -361,84 +372,142 @@ export function useDashboardSession({
     setVerifiedAt(restored);
   }, [initialData, offlineShell]);
 
-  const fetchDashboard = useCallback(async (networkId: NetworkId) => {
+  const fetchDashboard = useCallback((networkId: NetworkId): Promise<void> => {
     if (
       (typeof document !== "undefined" && document.visibilityState !== "visible")
-      || dashboardRefreshInFlightRef.current[networkId]
       || (networkId === "regional" && regionalScenarioActiveRef.current)
     ) {
-      return;
+      return Promise.resolve();
     }
 
-    dashboardRefreshInFlightRef.current[networkId] = true;
-    const isInitial = !sessionVerifiedRef.current[networkId];
+    const activeFirstAttempt = dashboardFirstAttemptRef.current[networkId];
+    if (activeFirstAttempt) {
+      return activeFirstAttempt;
+    }
+    if (dashboardRefreshInFlightRef.current[networkId]) {
+      // Attempt 1 already failed and retry backoff is sleeping; do not spawn a
+      // duplicate loop or block a network switch on retry backoff.
+      return Promise.resolve();
+    }
 
-    try {
-      const { payload, reliability } = await retryDashboardRefresh(
-        () => isInitial
-          ? getDashboardRefresh(networkId, { deferReliability: true })
-          : getDashboardRefresh(networkId),
-        // A retry is still an in-progress refresh. Report a connection issue
-        // only if every attempt fails in the catch below.
-        () => {},
-      );
-
-      // An in-flight response can finish after connectivity was lost. It must
-      // not re-verify the view or recreate a snapshot cleared while offline.
-      if (typeof navigator !== "undefined" && !navigator.onLine) return;
-
-      const next = networkId === "regional"
-        ? regionalDashboardDataFromApi(payload as RegionalDashboardApiResponse, reliability ?? undefined)
-        : dashboardDataFromApi(payload, reliability ?? undefined);
-
-      if (canSaveDashboard(next)) {
-        const now = Date.now();
-        try {
-          if (typeof window !== "undefined") {
-            saveDashboardSnapshot(window.localStorage, next, now);
-          }
-        } catch {
-          /* Storage denied. */
-        }
-
-        verifiedAtRef.current = { ...verifiedAtRef.current, [networkId]: now };
-        setVerifiedAt(verifiedAtRef.current);
-        setSnapshotClock(now);
-        setSessionVerified((current) => ({ ...current, [networkId]: true }));
-        if (networkId === "regional") setRegionalData(next);
-        else setTtcData(next);
-        setDashboardRequestStates((current) => ({ ...current, [networkId]: "ready" }));
-        setResumeSyncPending(false);
-
-        if (isInitial) {
-          void getReliabilitySnapshot(networkId).then((deferredReliability) => {
-            if (!deferredReliability) return;
-            const update = (current: DashboardData): DashboardData => ({
-              ...current,
-              reliability: deferredReliability,
-            });
-            if (networkId === "regional") setRegionalData(update);
-            else setTtcData(update);
-          });
-        }
-      } else if (verifiedAtRef.current[networkId] !== null) {
-        // A valid unavailable response must not overwrite the last real observation. The
-        // server is reachable, so this is the source being unavailable, not a reconnect.
-        setDashboardRequestStates((current) => ({ ...current, [networkId]: "source-unavailable" }));
-        setResumeSyncPending(false);
-      } else {
-        setSessionVerified((current) => ({ ...current, [networkId]: true }));
-        if (networkId === "regional") setRegionalData(next);
-        else setTtcData(next);
-        setDashboardRequestStates((current) => ({ ...current, [networkId]: "ready" }));
+    dashboardFirstAttemptFailedRef.current[networkId] = false;
+    let resolveFirstAttempt!: () => void;
+    const firstAttempt = new Promise<void>((resolve) => {
+      resolveFirstAttempt = resolve;
+    });
+    const finishFirstAttempt = () => {
+      if (dashboardFirstAttemptRef.current[networkId] === firstAttempt) {
+        dashboardFirstAttemptRef.current[networkId] = null;
       }
-    } catch {
-      setDashboardRequestStates((current) => ({ ...current, [networkId]: "reconnecting" }));
-      setResumeSyncPending(false);
-    } finally {
-      dashboardRefreshInFlightRef.current[networkId] = false;
-    }
+      resolveFirstAttempt();
+    };
+    dashboardFirstAttemptRef.current[networkId] = firstAttempt;
+
+    const promise = (async () => {
+      const isInitial = !sessionVerifiedRef.current[networkId];
+
+      try {
+        const { payload, reliability } = await retryDashboardRefresh(
+          () => isInitial
+            ? getDashboardRefresh(networkId, { deferReliability: true })
+            : getDashboardRefresh(networkId),
+          // A retry is still an in-progress refresh. Report a connection issue
+          // only if every attempt fails in the catch below, while letting any
+          // pending network switch proceed instead of waiting out retry backoff.
+          () => {
+            dashboardFirstAttemptFailedRef.current[networkId] = true;
+            finishFirstAttempt();
+          },
+        );
+
+        // An in-flight response can finish after connectivity was lost. It must
+        // not re-verify the view or recreate a snapshot cleared while offline.
+        if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+        const next = networkId === "regional"
+          ? regionalDashboardDataFromApi(payload as RegionalDashboardApiResponse, reliability ?? undefined)
+          : dashboardDataFromApi(payload, reliability ?? undefined);
+
+        const now = Date.now();
+        lastCheckedAtRef.current = { ...lastCheckedAtRef.current, [networkId]: now };
+        dashboardFirstAttemptFailedRef.current[networkId] = false;
+
+        if (canSaveDashboard(next)) {
+          try {
+            if (typeof window !== "undefined") {
+              saveDashboardSnapshot(window.localStorage, next, now);
+            }
+          } catch {
+            /* Storage denied. */
+          }
+
+          verifiedAtRef.current = { ...verifiedAtRef.current, [networkId]: now };
+          sessionVerifiedRef.current = { ...sessionVerifiedRef.current, [networkId]: true };
+          setVerifiedAt(verifiedAtRef.current);
+          setSnapshotClock(now);
+          setSessionVerified(sessionVerifiedRef.current);
+          if (networkId === "regional") setRegionalData(next);
+          else setTtcData(next);
+          updateDashboardRequestState(networkId, "ready");
+          setResumeSyncPending(false);
+
+          if (isInitial) {
+            void getReliabilitySnapshot(networkId).then((deferredReliability) => {
+              if (!deferredReliability) return;
+              const update = (current: DashboardData): DashboardData => ({
+                ...current,
+                reliability: deferredReliability,
+              });
+              if (networkId === "regional") setRegionalData(update);
+              else setTtcData(update);
+            });
+          }
+        } else if (verifiedAtRef.current[networkId] !== null) {
+          // A valid unavailable response must not overwrite the last real observation. The
+          // server is reachable, so this is the source being unavailable, not a reconnect.
+          updateDashboardRequestState(networkId, "source-unavailable");
+          setResumeSyncPending(false);
+        } else {
+          sessionVerifiedRef.current = { ...sessionVerifiedRef.current, [networkId]: true };
+          setSessionVerified(sessionVerifiedRef.current);
+          if (networkId === "regional") setRegionalData(next);
+          else setTtcData(next);
+          updateDashboardRequestState(networkId, "ready");
+        }
+      } catch {
+        dashboardFirstAttemptFailedRef.current[networkId] = true;
+        updateDashboardRequestState(networkId, "reconnecting");
+        setResumeSyncPending(false);
+      } finally {
+        finishFirstAttempt();
+      }
+    })();
+
+    const tracked = promise.finally(() => {
+      if (dashboardRefreshInFlightRef.current[networkId] === tracked) {
+        dashboardRefreshInFlightRef.current[networkId] = null;
+      }
+    });
+
+    dashboardRefreshInFlightRef.current[networkId] = tracked;
+    return firstAttempt;
+  }, [updateDashboardRequestState]);
+
+  const isNetworkDashboardFresh = useCallback((networkId: NetworkId) => {
+    if (networkId === "regional" && regionalScenarioActiveRef.current) return true;
+    const checkedAt = lastCheckedAtRef.current[networkId] ?? verifiedAtRef.current[networkId];
+    return sessionVerifiedRef.current[networkId]
+      && checkedAt !== null
+      && Date.now() - checkedAt < dashboardRefreshIntervalMs();
   }, []);
+
+  const isNetworkDashboardRetrying = useCallback(
+    (networkId: NetworkId) => (
+      isRetryingDashboard(dashboardRequestStatesRef.current[networkId])
+      || dashboardFirstAttemptFailedRef.current[networkId]
+    ),
+    [],
+  );
 
   // Single consolidated network polling effect.
   useEffect(() => {
@@ -527,5 +596,7 @@ export function useDashboardSession({
     syncing,
     sessionVerified,
     fetchDashboard,
+    isNetworkDashboardFresh,
+    isNetworkDashboardRetrying,
   };
 }

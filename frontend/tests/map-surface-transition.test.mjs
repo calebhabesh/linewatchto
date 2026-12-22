@@ -111,3 +111,81 @@ test('geographic layer replacement waits for rendered sources before fading in',
   assert.deepEqual(fades, [0, 1]);
   assert.equal(animations.length, 0);
 });
+
+test('companion elements crossfade in lockstep with the map and clean up on finish, cancel, and reduced motion', async () => {
+  function fakeCompanion() {
+    const calls = [];
+    return {
+      calls,
+      animate(keyframes, options) {
+        const record = { keyframes, options, paused: false, played: false, cancelled: false };
+        calls.push(record);
+        return {
+          pause() { record.paused = true; },
+          play() { record.played = true; record.paused = false; },
+          cancel() { record.cancelled = true; },
+        };
+      },
+    };
+  }
+
+  // 1. Synchronized 100ms out -> midpoint update -> paused while waiting -> 150ms in.
+  const { surface, animations } = mapSurface();
+  const sidebarBody = fakeCompanion();
+  let updates = 0;
+  const transition = startMapSurfaceTransition(surface, {
+    prepare: async () => {},
+    update: () => updates++,
+    waitForReady: true,
+    companions: () => [sidebarBody],
+  });
+  await tick();
+  assert.equal(sidebarBody.calls.length, 1);
+  assert.deepEqual(sidebarBody.calls[0].keyframes, [{ opacity: 1 }, { opacity: 0 }]);
+  assert.equal(sidebarBody.calls[0].options.duration, 100);
+  assert.equal(sidebarBody.calls[0].paused, false);
+  animations[0].complete();
+  await tick();
+  assert.equal(updates, 1);
+  // Incoming fade is attached and paused at opacity 0 until mapReady resolves.
+  assert.equal(sidebarBody.calls.length, 2);
+  assert.equal(sidebarBody.calls[0].cancelled, true);
+  assert.deepEqual(sidebarBody.calls[1].keyframes, [{ opacity: 0 }, { opacity: 1 }]);
+  assert.equal(sidebarBody.calls[1].options.duration, 150);
+  assert.equal(sidebarBody.calls[1].paused, true);
+  assert.equal(sidebarBody.calls[1].played, false);
+  transition.mapReady();
+  await tick();
+  assert.equal(sidebarBody.calls[1].played, true);
+  assert.equal(sidebarBody.calls[1].paused, false);
+  animations[1].complete();
+  await transition.finished;
+  assert.equal(sidebarBody.calls[1].cancelled, true);
+
+  // 2. Cancelling mid-fade cancels companion animations immediately.
+  const { surface: surface2 } = mapSurface();
+  const cancelledCompanion = fakeCompanion();
+  const midFade = startMapSurfaceTransition(surface2, {
+    prepare: async () => {},
+    update: () => {},
+    companions: () => [cancelledCompanion],
+  });
+  await tick();
+  assert.equal(cancelledCompanion.calls.length, 1);
+  assert.equal(cancelledCompanion.calls[0].cancelled, false);
+  midFade.cancel();
+  assert.equal(cancelledCompanion.calls[0].cancelled, true);
+  await midFade.finished;
+
+  // 3. Reduced motion skips companion animations entirely.
+  const { surface: surface3 } = mapSurface();
+  const stillCompanion = fakeCompanion();
+  const reduced = startMapSurfaceTransition(surface3, {
+    prepare: async () => {},
+    update: () => {},
+    reducedMotion: true,
+    companions: () => [stillCompanion],
+  });
+  await reduced.finished;
+  assert.equal(stillCompanion.calls.length, 0);
+});

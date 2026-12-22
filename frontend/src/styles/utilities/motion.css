@@ -397,6 +397,12 @@
   animation: panel-container-root 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* A view mounted directly by a TTC ⇄ GO/UP switch stays free of the panel-container
+   slide/scale entrance for its lifetime; its body crossfades in lockstep with the map. */
+.desktop-view-content-wrapper[data-entered-by-network-switch="true"]:not([data-closing="true"]) {
+  animation: none;
+}
+
 @keyframes panel-container-root {
   from {
     opacity: 0;

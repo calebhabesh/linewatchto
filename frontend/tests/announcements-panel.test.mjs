@@ -23,7 +23,7 @@ describe("TTC announcements navigation", () => {
 
   it("badges TTC Related with active system messages counted from the full list", () => {
     // A limit trims entries before they are counted: limit 0 kept the badge at zero.
-    assert.match(shellSource, /setAnnouncementCount\(countActiveTtcSystemMessages\(res\.data\)\)/);
+    assert.match(shellSource, /announcementCount\s*=\s*countActiveTtcSystemMessages\(/);
     assert.doesNotMatch(shellSource, /getTtcAnnouncements\(\{[^}]*limit/);
   });
 

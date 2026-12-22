@@ -48,11 +48,88 @@ export function transitLineBadgeColors(lineId: string) {
   return FALLBACK_COLORS[assetId] ?? { backgroundColor: "#64748b", color: "#ffffff" };
 }
 
+const NETWORK_BADGE_LINE_IDS: Record<"ttc" | "regional", readonly string[]> = {
+  ttc: ["line-1", "line-2", "line-4", "line-5", "line-6"],
+  regional: [
+    "regional-br",
+    "regional-ki",
+    "regional-le",
+    "regional-lw",
+    "regional-mi",
+    "regional-rh",
+    "regional-st",
+    "regional-up",
+  ],
+};
+
+const preloadedBadgeImages = new Map<string, HTMLImageElement>();
+const preloadedBadgeNetworks = new Set<"ttc" | "regional">();
+const badgePreloadPromises = new Map<"ttc" | "regional", Promise<void>>();
+
 export function transitLineBadgeSrc(lineId: string) {
   const assetId = regionalBadgeAssetId(lineId);
   return LINE_NAMES[assetId]
     ? `/assets/linewatch/${assetId}-legend.svg?v=3`
     : null;
+}
+
+export function networkLineBadgeSrcs(network: "ttc" | "regional"): string[] {
+  return NETWORK_BADGE_LINE_IDS[network]
+    .map((lineId) => transitLineBadgeSrc(lineId))
+    .filter((src): src is string => Boolean(src));
+}
+
+export function areNetworkLineBadgesPreloaded(network: "ttc" | "regional"): boolean {
+  return preloadedBadgeNetworks.has(network);
+}
+
+/**
+ * Preloads and decodes all line badge SVGs for a network so switching map modes
+ * paints every sidebar and legend line badge on the very first frame.
+ */
+export function preloadNetworkLineBadges(network: "ttc" | "regional"): Promise<void> {
+  if (typeof window === "undefined" || preloadedBadgeNetworks.has(network)) {
+    return Promise.resolve();
+  }
+  const inFlight = badgePreloadPromises.get(network);
+  if (inFlight) return inFlight;
+
+  const srcs = networkLineBadgeSrcs(network);
+  const loadOne = (src: string) => new Promise<boolean>((resolve) => {
+    const existing = preloadedBadgeImages.get(src);
+    if (existing?.complete && existing.naturalWidth > 0) {
+      resolve(true);
+      return;
+    }
+    const img = new window.Image();
+    img.decoding = "sync";
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (ok) preloadedBadgeImages.set(src, img);
+      else preloadedBadgeImages.delete(src);
+      resolve(ok);
+    };
+    img.onload = () => finish(true);
+    img.onerror = () => finish(false);
+    img.src = src;
+    if (typeof img.decode === "function") {
+      void img.decode().then(() => finish(true), () => finish(img.complete && img.naturalWidth > 0));
+    } else if (img.complete) {
+      finish(img.naturalWidth > 0);
+    }
+  });
+
+  const promise = Promise.all(srcs.map(loadOne)).then((results) => {
+    if (results.every(Boolean)) {
+      preloadedBadgeNetworks.add(network);
+    }
+    badgePreloadPromises.delete(network);
+  });
+
+  badgePreloadPromises.set(network, promise);
+  return promise;
 }
 
 type TransitLineBadgeProps = {
@@ -116,6 +193,7 @@ export function TransitLineBadge({
       title={decorative ? undefined : label}
       width={size}
       height={size}
+      loading="eager"
       className={`transit-line-badge ${className}`.trim()}
       style={{
         "--transit-line-badge-size": `${size}px`,

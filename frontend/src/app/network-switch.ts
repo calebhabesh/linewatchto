@@ -30,7 +30,7 @@ export function networkSwitchAnnouncement(network: NetworkId): string {
  * interval is used as it is; otherwise the switch waits for a fresh check, but no more than
  * `timeoutMs`, so a slow source still switches with unknown-status ribs.
  */
-export function verifyNetworkStatus({ retrying, fresh, fetch, timeoutMs = 400 }: {
+export function verifyNetworkStatus({ retrying, fresh, fetch, timeoutMs = 800 }: {
   retrying: boolean;
   fresh: boolean;
   fetch: () => Promise<unknown>;

@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { NetworkId } from "../app/dashboard-contract";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { NetworkId } from "../app/dashboard-contract.ts";
 import {
   type AccessibilityOutageResponse,
   getAccessibilityOutages,
-} from "../app/accessibility-outage-data";
-import { countActiveTtcSystemMessages, getTtcAnnouncements } from "../app/announcement-data";
-import { getRegionalTripChanges } from "../app/regional-trip-changes";
+} from "../app/accessibility-outage-data.ts";
+import { countActiveTtcSystemMessages, getTtcAnnouncements } from "../app/announcement-data.ts";
+import { getRegionalTripChanges } from "../app/regional-trip-changes.ts";
 import {
   fallbackStationSummaries,
   getStationSummaries,
   type StationSummary,
-} from "../app/station-data";
-import { getSurfaceNotices, type SurfaceNoticeResponse } from "../app/surface-notice-data";
+} from "../app/station-data.ts";
+import { getSurfaceNotices, type SurfaceNoticeResponse } from "../app/surface-notice-data.ts";
 import {
   hasUnseenTtcUpdates,
   newTtcUpdateIds,
@@ -21,10 +21,99 @@ import {
   ttcUpdateIds,
   withShownTtcUpdates,
   writeSeenTtcUpdateIds,
-} from "../app/ttc-updates-seen";
-import { dashboardRefreshIntervalMs } from "./useDashboardSession";
+} from "../app/ttc-updates-seen.ts";
+import { dashboardRefreshIntervalMs } from "./useDashboardSession.ts";
 
 type OperatingStatus = "open" | "closed" | "unknown";
+
+export type NetworkFeedEntry = {
+  accessibilityOutages: AccessibilityOutageResponse | null;
+  surfaceNotices: SurfaceNoticeResponse | null;
+  surfaceNoticeCount: number | null;
+  regionalTripChangeCount: number | null;
+  announcementCount: number | null;
+  currentTtcUpdateIds: string[] | null;
+  fetchedAt: number | null;
+};
+
+export type NetworkFeedsStore = Record<NetworkId, NetworkFeedEntry>;
+
+export function emptyNetworkFeedEntry(): NetworkFeedEntry {
+  return {
+    accessibilityOutages: null,
+    surfaceNotices: null,
+    surfaceNoticeCount: null,
+    regionalTripChangeCount: null,
+    announcementCount: null,
+    currentTtcUpdateIds: null,
+    fetchedAt: null,
+  };
+}
+
+export function createEmptyNetworkFeedsStore(): NetworkFeedsStore {
+  return {
+    ttc: emptyNetworkFeedEntry(),
+    regional: emptyNetworkFeedEntry(),
+  };
+}
+
+export function isNetworkFeedFresh(
+  entry: NetworkFeedEntry,
+  now: number,
+  refreshIntervalMs: number,
+): boolean {
+  return entry.fetchedAt !== null && now - entry.fetchedAt < refreshIntervalMs;
+}
+
+/**
+ * Derives the active network's sidebar and rail feed props strictly from that
+ * network's own slot so switching networks never flashes cleared counts or the
+ * previous network's notices.
+ */
+export function selectNetworkFeedsView(
+  store: NetworkFeedsStore,
+  selectedNetwork: NetworkId,
+  seenTtcUpdateIds: readonly string[] | null,
+) {
+  const entry = store[selectedNetwork];
+  return {
+    accessibilityOutageState: entry.accessibilityOutages
+      ? { networkId: selectedNetwork, data: entry.accessibilityOutages }
+      : null,
+    currentServiceNotices: entry.surfaceNotices
+      ? { networkId: selectedNetwork, data: entry.surfaceNotices }
+      : null,
+    surfaceNoticeCount: entry.surfaceNoticeCount,
+    regionalTripChangeCount: selectedNetwork === "regional" ? store.regional.regionalTripChangeCount : null,
+    announcementCount: selectedNetwork === "ttc" ? store.ttc.announcementCount : null,
+    hasUnseenTtcUpdates: selectedNetwork === "ttc"
+      ? hasUnseenTtcUpdates(store.ttc.currentTtcUpdateIds, seenTtcUpdateIds)
+      : false,
+  };
+}
+
+/**
+ * Deduplicates per-network feed refreshes so an idle warm, switcher hover warm,
+ * and pre-switch preparation share one in-flight promise instead of issuing
+ * duplicate fetches or returning before the in-flight request commits.
+ */
+export function createNetworkFeedLoader(load: (network: NetworkId) => Promise<void>) {
+  const inFlight: Record<NetworkId, Promise<void> | null> = { ttc: null, regional: null };
+  return {
+    load(network: NetworkId): Promise<void> {
+      const existing = inFlight[network];
+      if (existing) return existing;
+      const promise = load(network).finally(() => {
+        if (inFlight[network] === promise) inFlight[network] = null;
+      });
+      inFlight[network] = promise;
+      return promise;
+    },
+    isInFlight(network: NetworkId): boolean {
+      return inFlight[network] !== null;
+    },
+  };
+}
 
 function browserStorage(): Storage | null {
   try {
@@ -38,8 +127,11 @@ function browserStorage(): Storage | null {
  * Per-network service feeds beside the dashboard: accessibility outages, surface
  * notices, GO trip-change and TTC announcement counts, whether TTC.ca has posted
  * Updates this browser hasn't shown yet, and the TTC station list.
- * They refresh on the dashboard cadence and pause while a closed network's
- * closed screen is showing.
+ *
+ * Each network keeps its own cached slot so switching between TTC and GO/UP
+ * never wipes the other network's data, and `prepareNetworkFeeds` allows the
+ * shell to warm and await the destination network's sidebar data before
+ * switching so the sidebar renders in final form on the very first frame.
  */
 export function useNetworkServiceFeeds({
   selectedNetwork,
@@ -53,67 +145,99 @@ export function useNetworkServiceFeeds({
   regionalStatus: OperatingStatus;
 }) {
   const [ttcStationSummaries, setTtcStationSummaries] = useState<StationSummary[]>(fallbackStationSummaries.stations);
-  const [accessibilityOutageState, setAccessibilityOutageState] = useState<{
-    networkId: NetworkId;
-    data: AccessibilityOutageResponse;
-  } | null>(null);
-  const [currentServiceNotices, setCurrentServiceNotices] = useState<{ networkId: NetworkId; data: SurfaceNoticeResponse } | null>(null);
-  const [surfaceNoticeCount, setSurfaceNoticeCount] = useState<number | null>(null);
-  const [regionalTripChangeCount, setRegionalTripChangeCount] = useState<number | null>(null);
-  const [announcementCount, setAnnouncementCount] = useState<number | null>(null);
-  const [currentTtcUpdateIds, setCurrentTtcUpdateIds] = useState<string[] | null>(null);
+  const [feedsByNetwork, setFeedsByNetwork] = useState<NetworkFeedsStore>(createEmptyNetworkFeedsStore);
   const [seenTtcUpdateIds, setSeenTtcUpdateIds] = useState<string[] | null>(null);
 
-  const fetchAccessibilityOutages = useCallback(async () => {
-    const networkId = selectedNetwork;
-    try {
-      const res = await getAccessibilityOutages(undefined, { networkId });
-      setAccessibilityOutageState({ networkId, data: res.data });
-    } catch (err) {
+  const feedsRef = useRef<NetworkFeedsStore>(feedsByNetwork);
+  const ttcStationsLoadedRef = useRef(false);
+
+  const commitNetworkFeeds = useCallback((network: NetworkId, entry: NetworkFeedEntry) => {
+    feedsRef.current = { ...feedsRef.current, [network]: entry };
+    setFeedsByNetwork((current) => ({ ...current, [network]: entry }));
+  }, []);
+
+  const loaderRef = useRef<ReturnType<typeof createNetworkFeedLoader> | null>(null);
+
+  const loadNetworkFeeds = useCallback(async (network: NetworkId) => {
+    const accessibilityPromise = getAccessibilityOutages(undefined, { networkId: network }).catch((err) => {
       console.error("Failed to fetch accessibility outages:", err);
-    }
-  }, [selectedNetwork]);
-
-  const fetchSurfaceNoticesCount = useCallback(async () => {
-    try {
-      const res = await getSurfaceNotices({ networkId: selectedNetwork });
-      setCurrentServiceNotices({ networkId: selectedNetwork, data: res.data });
-      if (res.source === "backend" && res.data.fresh) {
-        setSurfaceNoticeCount(res.data.categories.reduce((total, category) => total + category.count, 0));
-      } else {
-        setSurfaceNoticeCount(null);
-      }
-    } catch (err) {
+      return null;
+    });
+    const surfacePromise = getSurfaceNotices({ networkId: network }).catch((err) => {
       console.error("Failed to fetch surface notices count:", err);
-    }
-  }, [selectedNetwork]);
+      return null;
+    });
 
-  const fetchRegionalTripChangeCount = useCallback(async () => {
-    if (selectedNetwork !== "regional") {
-      setRegionalTripChangeCount(null);
+    if (network === "regional") {
+      const tripChangesPromise = getRegionalTripChanges({ limit: 0 }).catch((err) => {
+        console.error("Failed to fetch regional trip change count:", err);
+        return null;
+      });
+      const [accessibilityRes, surfaceRes, tripChangesRes] = await Promise.all([
+        accessibilityPromise,
+        surfacePromise,
+        tripChangesPromise,
+      ]);
+
+      const previous = feedsRef.current.regional;
+      const surfaceNoticeCount = surfaceRes
+        ? (surfaceRes.source === "backend" && surfaceRes.data.fresh
+            ? surfaceRes.data.categories.reduce((total, category) => total + category.count, 0)
+            : null)
+        : previous.surfaceNoticeCount;
+      const regionalTripChangeCount = tripChangesRes
+        ? (tripChangesRes.source === "backend" && tripChangesRes.data.fresh ? tripChangesRes.data.totalCount : null)
+        : previous.regionalTripChangeCount;
+      const checkedOnline = typeof navigator === "undefined" || navigator.onLine;
+
+      commitNetworkFeeds("regional", {
+        accessibilityOutages: accessibilityRes ? accessibilityRes.data : previous.accessibilityOutages,
+        surfaceNotices: surfaceRes ? surfaceRes.data : previous.surfaceNotices,
+        surfaceNoticeCount,
+        regionalTripChangeCount,
+        announcementCount: null,
+        currentTtcUpdateIds: null,
+        fetchedAt: checkedOnline ? Date.now() : null,
+      });
       return;
     }
-    try {
-      const res = await getRegionalTripChanges({ limit: 0 });
-      setRegionalTripChangeCount(res.source === "backend" && res.data.fresh ? res.data.totalCount : null);
-    } catch (err) {
-      console.error("Failed to fetch regional trip change count:", err);
-      setRegionalTripChangeCount(null);
-    }
-  }, [selectedNetwork]);
 
-  const fetchAnnouncementCount = useCallback(async () => {
-    if (selectedNetwork !== "ttc") {
-      setAnnouncementCount(null);
-      setCurrentTtcUpdateIds(null);
-      return;
+    const announcementPromise = getTtcAnnouncements().catch((err) => {
+      console.error("Failed to fetch TTC announcements count:", err);
+      return null;
+    });
+    const stationsPromise = !ttcStationsLoadedRef.current
+      ? getStationSummaries().catch(() => null)
+      : Promise.resolve(null);
+
+    const [accessibilityRes, surfaceRes, announcementRes, stationsRes] = await Promise.all([
+      accessibilityPromise,
+      surfacePromise,
+      announcementPromise,
+      stationsPromise,
+    ]);
+
+    if (stationsRes) {
+      const result = stationsRes;
+      if (result.source === "backend") {
+        ttcStationsLoadedRef.current = true;
+      }
+      setTtcStationSummaries(result.data.stations);
     }
-    try {
-      // The full list (the backend's cached read): a limit would cut entries before they're counted.
-      const res = await getTtcAnnouncements();
-      if (res.source === "backend" && res.data.fresh) {
-        setAnnouncementCount(countActiveTtcSystemMessages(res.data));
-        const updateIds = ttcUpdateIds(res.data);
+
+    const previous = feedsRef.current.ttc;
+    const surfaceNoticeCount = surfaceRes
+      ? (surfaceRes.source === "backend" && surfaceRes.data.fresh
+          ? surfaceRes.data.categories.reduce((total, category) => total + category.count, 0)
+          : null)
+      : previous.surfaceNoticeCount;
+
+    let announcementCount = previous.announcementCount;
+    let currentTtcUpdateIds = previous.currentTtcUpdateIds;
+    if (announcementRes) {
+      if (announcementRes.source === "backend" && announcementRes.data.fresh) {
+        announcementCount = countActiveTtcSystemMessages(announcementRes.data);
+        const updateIds = ttcUpdateIds(announcementRes.data);
         const storage = browserStorage();
         let seen = readSeenTtcUpdateIds(storage);
         // First sight in this browser: today's posts are the baseline, not news. An
@@ -122,17 +246,51 @@ export function useNetworkServiceFeeds({
           seen = updateIds;
           writeSeenTtcUpdateIds(storage, seen);
         }
-        setCurrentTtcUpdateIds(updateIds);
+        currentTtcUpdateIds = updateIds;
         setSeenTtcUpdateIds(seen);
       } else {
-        setAnnouncementCount(null);
-        setCurrentTtcUpdateIds(null);
+        announcementCount = null;
+        currentTtcUpdateIds = null;
       }
-    } catch (err) {
-      console.error("Failed to fetch TTC announcements count:", err);
     }
-  }, [selectedNetwork]);
 
+    const checkedOnline = typeof navigator === "undefined" || navigator.onLine;
+
+    commitNetworkFeeds("ttc", {
+      accessibilityOutages: accessibilityRes ? accessibilityRes.data : previous.accessibilityOutages,
+      surfaceNotices: surfaceRes ? surfaceRes.data : previous.surfaceNotices,
+      surfaceNoticeCount,
+      regionalTripChangeCount: null,
+      announcementCount,
+      currentTtcUpdateIds,
+      fetchedAt: checkedOnline ? Date.now() : null,
+    });
+  }, [commitNetworkFeeds]);
+
+  const isNetworkFeedsFresh = useCallback((network: NetworkId) => (
+    isNetworkFeedFresh(feedsRef.current[network], Date.now(), dashboardRefreshIntervalMs())
+  ), []);
+
+  const refreshNetworkFeeds = useCallback((network: NetworkId) => {
+    if (!loaderRef.current) {
+      loaderRef.current = createNetworkFeedLoader(loadNetworkFeeds);
+    }
+    return loaderRef.current.load(network);
+  }, [loadNetworkFeeds]);
+
+  const prepareNetworkFeeds = useCallback((network: NetworkId) => {
+    if (isNetworkFeedsFresh(network)) return Promise.resolve();
+    return refreshNetworkFeeds(network);
+  }, [isNetworkFeedsFresh, refreshNetworkFeeds]);
+
+  // Initial and active-network hydration: if the network was already warmed or
+  // prepared before switching, reuse it immediately with zero redundant requests.
+  useEffect(() => {
+    if (isNetworkFeedsFresh(selectedNetwork)) return;
+    void refreshNetworkFeeds(selectedNetwork);
+  }, [selectedNetwork, isNetworkFeedsFresh, refreshNetworkFeeds]);
+
+  // Periodic background refresh for the active network on the dashboard cadence.
   useEffect(() => {
     if (selectedNetwork === "ttc" && subwayStatus === "closed" && !closedMapPeek) {
       return;
@@ -141,78 +299,32 @@ export function useNetworkServiceFeeds({
       return;
     }
 
-    const refreshDashboardData = () => {
-      if (document.visibilityState !== "visible") {
-        return;
-      }
-
-      fetchAccessibilityOutages();
-      fetchSurfaceNoticesCount();
-      fetchRegionalTripChangeCount();
-      fetchAnnouncementCount();
+    const refreshActive = () => {
+      if (document.visibilityState !== "visible") return;
+      void refreshNetworkFeeds(selectedNetwork);
     };
 
-    const interval = window.setInterval(refreshDashboardData, dashboardRefreshIntervalMs());
+    const interval = window.setInterval(refreshActive, dashboardRefreshIntervalMs());
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        fetchAccessibilityOutages();
-        fetchSurfaceNoticesCount();
-        fetchRegionalTripChangeCount();
-        fetchAnnouncementCount();
+        void refreshNetworkFeeds(selectedNetwork);
+      }
+    };
+    const handleOnline = () => {
+      if (document.visibilityState === "visible") {
+        void refreshNetworkFeeds(selectedNetwork);
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", handleOnline);
 
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", handleOnline);
     };
-  }, [closedMapPeek, selectedNetwork, subwayStatus, regionalStatus, fetchAccessibilityOutages, fetchSurfaceNoticesCount, fetchRegionalTripChangeCount, fetchAnnouncementCount]);
-
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (selectedNetwork === "regional") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAccessibilityOutageState(null);
-      setSurfaceNoticeCount(null);
-      setRegionalTripChangeCount(null);
-      setAnnouncementCount(null);
-      setCurrentTtcUpdateIds(null);
-      const timer = window.setTimeout(() => {
-        if (!cancelled) {
-          fetchAccessibilityOutages();
-          fetchSurfaceNoticesCount();
-          fetchRegionalTripChangeCount();
-        }
-      }, 300);
-      return () => {
-        cancelled = true;
-        window.clearTimeout(timer);
-      };
-    }
-
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      getStationSummaries().then((result) => {
-        if (!cancelled) {
-          setTtcStationSummaries(result.data.stations);
-        }
-      });
-
-      fetchAccessibilityOutages();
-      fetchSurfaceNoticesCount();
-      fetchRegionalTripChangeCount();
-      fetchAnnouncementCount();
-    }, 300);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [selectedNetwork, fetchAccessibilityOutages, fetchSurfaceNoticesCount, fetchRegionalTripChangeCount, fetchAnnouncementCount]);
+  }, [closedMapPeek, selectedNetwork, subwayStatus, regionalStatus, refreshNetworkFeeds]);
 
   /**
    * The TTC Related panel reports the Updates posts it showed; they stop counting
@@ -227,14 +339,14 @@ export function useNetworkServiceFeeds({
     return newTtcUpdateIds(shownIds, seenBefore);
   }, []);
 
+  const activeFeeds = selectNetworkFeedsView(feedsByNetwork, selectedNetwork, seenTtcUpdateIds);
+
   return {
     ttcStationSummaries,
-    accessibilityOutageState,
-    currentServiceNotices,
-    surfaceNoticeCount,
-    regionalTripChangeCount,
-    announcementCount,
-    hasUnseenTtcUpdates: hasUnseenTtcUpdates(currentTtcUpdateIds, seenTtcUpdateIds),
+    ...activeFeeds,
     markTtcUpdatesSeen,
+    isNetworkFeedsFresh,
+    prepareNetworkFeeds,
+    refreshNetworkFeeds,
   };
 }

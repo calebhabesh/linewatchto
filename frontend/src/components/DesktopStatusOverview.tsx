@@ -5,7 +5,7 @@ import { IncidentFacts, IncidentPostedTime } from "./IncidentDetails";
 import { IncidentTiming } from "./IncidentTiming";
 import { ServiceFreshnessBadge } from "./ServiceFreshnessBadge";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -33,6 +33,7 @@ import type { ImpactCommute } from "../app/commute-data";
 import { CommuteImpactTag } from "./CommuteImpactTag";
 import { usePanelImpactHover } from "../hooks/usePanelImpactHover";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
+import { useClientNow } from "../hooks/useClientNow";
 import { SurfaceCategoryIcon } from "./SurfaceCategoryIcon";
 import { NetworkSelector } from "./NetworkSelector";
 import { CurrentServiceRouteBadges } from "./CurrentServiceRouteBadges";
@@ -117,19 +118,12 @@ export function DesktopStatusOverview({
     availability,
   } = dashboardData;
 
-  const [now, setNow] = useState(0);
+  const now = useClientNow();
   // Hovering a card raises its alert on the map, the same alert a press selects.
   const hoverProps = usePanelImpactHover();
   // Each line's spine ends on its last advisory heading, or runs the length of its
   // incident cards. The section is always rendered; the list mounts once data arrives.
   const railSectionRef = useRef<HTMLElement>(null);
-  useAdvisoryTrunkEnds(railSectionRef, '.desktop-status-rail-line-group[data-has-spine="true"], .desktop-status-remaining-group[data-has-spine="true"]');
-  useEffect(() => {
-    const update = () => setNow(Date.now());
-    update();
-    const timer = window.setInterval(update, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const regional = networkId === "regional";
   const reducedSpeedZoneCount = countReducedSpeedZones(reducedSpeedZones);
@@ -157,6 +151,17 @@ export function DesktopStatusOverview({
     lineUnclearNoticeCounts(networkId, dashboardData.lineStatuses, surfaceNotices),
   );
 
+  const spineLayoutKey = [
+    networkId,
+    qualifyingLines.map((item) => `${item.line.id}:${item.rows.length}:${item.upcoming.length}:${item.otherAdvisories}`).join(","),
+    remainingLines.map((item) => `${item.line.id}:${item.upcoming.length}:${item.otherAdvisories}`).join(","),
+  ].join("|");
+  useAdvisoryTrunkEnds(
+    railSectionRef,
+    '.desktop-status-rail-line-group[data-has-spine="true"], .desktop-status-remaining-group[data-has-spine="true"]',
+    spineLayoutKey,
+  );
+
   const selectUpcoming = (lineId: string) => (closureId: string) => {
     if (onSelectImpact) onSelectImpact({ kind: "planned-closure", id: closureId });
     else onOpenCategory("closures", lineId);
@@ -182,6 +187,7 @@ export function DesktopStatusOverview({
         </div>
       )}
 
+      <div className="desktop-status-body">
       {/* Header Row: Current Service + Live pill */}
       <div className="desktop-status-header-row">
         <h2 className="desktop-status-title">Current Service</h2>
@@ -688,6 +694,7 @@ export function DesktopStatusOverview({
           )}
         </div>
       </section>
+      </div>
     </div>
   );
 }

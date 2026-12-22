@@ -422,3 +422,356 @@ test("keeps desktop map mounted and interactive beside open panels and renders s
   );
   expect(surfaceAfterRegional).toBe("initial-surface");
 });
+
+test.describe("seamless network mode sidebar readiness", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("renders complete sidebar contents on the first frame across TTC and GO/UP switches without loading flashes or layout shifts", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "Desktop sidebar readiness applies only to desktop");
+    await installDismissedTransientUi(page);
+    await setStubMode(request, "regional-live");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Populate TTC surface notices and accessibility outages too (the default stub
+    // leaves TTC notices empty), so both TTC and GO/UP have full preview cards and
+    // non-zero badges to verify zero layout shift in both directions.
+    await page.route((url) => url.pathname === "/api/surface-notices" && url.searchParams.get("network") !== "regional", async (route) => {
+      await route.fulfill({
+        json: {
+          generatedAt: "2026-08-14T15:55:00Z",
+          fresh: true,
+          source: "TTC Live Alerts + GTFS-RT",
+          categories: [{ category: "detour", label: "Detours", count: 4 }],
+          notices: [
+            {
+              id: "ttc-notice-504",
+              category: "detour",
+              routeType: "Streetcar",
+              routeIds: ["504"],
+              title: "504 King detour via Queen St",
+              description: "Detouring around track work.",
+              location: "King St W at Spadina Ave",
+              stopIds: [],
+              stops: [],
+              direction: "Both Ways",
+              cause: "Construction",
+              startAt: null,
+              endAt: null,
+              updatedAt: "2026-08-14T15:50:00Z",
+              url: null,
+              source: "TTC Live Alerts + GTFS-RT",
+            },
+            {
+              id: "ttc-notice-29",
+              category: "detour",
+              routeType: "Bus",
+              routeIds: ["29"],
+              title: "29 Dufferin detour",
+              description: "Use temporary stops.",
+              location: "Dufferin St at Bloor St W",
+              stopIds: [],
+              stops: [],
+              direction: "Both Ways",
+              cause: "Construction",
+              startAt: null,
+              endAt: null,
+              updatedAt: "2026-08-14T15:51:00Z",
+              url: null,
+              source: "TTC Live Alerts + GTFS-RT",
+            },
+          ],
+        },
+      });
+    });
+
+    await page.route((url) => url.pathname === "/api/accessibility-outages" && url.searchParams.get("network") !== "regional", async (route) => {
+      await route.fulfill({
+        json: {
+          generatedAt: "2026-08-14T15:55:00Z",
+          fresh: true,
+          source: "TTC Live Alerts",
+          assetTypes: [{ assetType: "elevator", label: "Elevator outages", count: 3, lines: [] }],
+          groups: [],
+        },
+      });
+    });
+
+    // Simulate realistic prod API latency on GO/UP endpoints so any early switch
+    // before sidebar feeds arrive would visibly flash "Loading notices..." or 0 counts.
+    await page.route((url) => (
+      (url.pathname === "/api/dashboard" && url.searchParams.get("network") === "regional")
+      || (url.pathname === "/api/surface-notices" && url.searchParams.get("network") === "regional")
+      || (url.pathname === "/api/accessibility-outages" && url.searchParams.get("network") === "regional")
+      || url.pathname === "/api/regional/trip-changes"
+    ), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      await route.continue();
+    });
+
+    await page.goto("/");
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    // Wait until initial TTC sidebar notices have rendered.
+    const sidebar = page.locator("#desktop-sidebar-container");
+    await expect(sidebar.locator(".desktop-status-surface-list .current-service-notice").first()).toBeVisible();
+
+    const startSwitchProbe = (expectedNetwork: "ttc" | "regional") => page.evaluate((target) => {
+      const shell = document.querySelector<HTMLElement>(".linewatch-shell")!;
+      const sidebarEl = document.getElementById("desktop-sidebar-container")!;
+      const capture = () => {
+        const overview = sidebarEl.querySelector<HTMLElement>(".desktop-status-overview");
+        if (!overview) return null;
+        const categories = overview.querySelector<HTMLElement>(".desktop-status-categories-section");
+        const badgeText = overview.querySelector<HTMLElement>(".desktop-status-header-row .mobile-service-sheet-recessed-badge")?.textContent?.trim() ?? "";
+        const emptyText = overview.querySelector<HTMLElement>(".desktop-status-surface-list .current-service-empty")?.textContent?.trim() ?? "";
+        const noticeCount = overview.querySelectorAll(".desktop-status-surface-list .current-service-notice").length;
+        const accessBadge = overview.querySelector<HTMLElement>(".desktop-status-info-badge--accessibility")?.textContent?.trim() ?? "";
+        const surfaceBadge = overview.querySelector<HTMLElement>(".desktop-status-info-badge--surface")?.textContent?.trim() ?? "";
+        const tripCount = overview.querySelector<HTMLElement>(".trip-changes .mobile-status-peek-count-circle-value")?.textContent?.trim() ?? null;
+        const emptySpines = Array.from(overview.querySelectorAll<SVGPathElement>('[data-has-spine="true"] > svg[data-advisory-spine] > path'))
+          .filter((path) => !(path.getAttribute("d") ?? "").trim()).length;
+        return {
+          network: shell.dataset.network,
+          badgeText,
+          emptyText,
+          noticeCount,
+          accessBadge,
+          surfaceBadge,
+          tripCount,
+          emptySpines,
+          categoriesTop: categories ? Math.round(categories.getBoundingClientRect().top) : null,
+        };
+      };
+      const samples: Array<NonNullable<ReturnType<typeof capture>>> = [];
+      const record = () => {
+        if (shell.dataset.network !== target) return;
+        const snap = capture();
+        if (snap) samples.push(snap);
+      };
+      const observer = new MutationObserver(record);
+      observer.observe(shell, { attributes: true, attributeFilter: ["data-network"] });
+      observer.observe(sidebarEl, { childList: true, subtree: true, characterData: true, attributes: true });
+      const w = window as unknown as { __sidebarSwitchProbe?: { stop: () => typeof samples } };
+      w.__sidebarSwitchProbe = {
+        stop: () => {
+          record();
+          observer.disconnect();
+          return samples;
+        },
+      };
+    }, expectedNetwork);
+
+    const stopSwitchProbe = () => page.evaluate(() => {
+      const w = window as unknown as {
+        __sidebarSwitchProbe?: {
+          stop: () => Array<{
+            network: string | undefined;
+            badgeText: string;
+            emptyText: string;
+            noticeCount: number;
+            accessBadge: string;
+            surfaceBadge: string;
+            tripCount: string | null;
+            emptySpines: number;
+            categoriesTop: number | null;
+          }>;
+        };
+      };
+      return w.__sidebarSwitchProbe?.stop() ?? [];
+    });
+
+    // 1. Switch TTC -> GO/UP from Status.
+    await startSwitchProbe("regional");
+    await sidebar.getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 450)));
+    const toRegional = await stopSwitchProbe();
+    expect(toRegional.length).toBeGreaterThan(0);
+    const regionalFinal = toRegional[toRegional.length - 1];
+    expect(regionalFinal.noticeCount).toBeGreaterThan(0);
+    expect(Number(regionalFinal.accessBadge)).toBeGreaterThan(0);
+    expect(Number(regionalFinal.surfaceBadge)).toBeGreaterThan(0);
+    expect(Number(regionalFinal.tripCount)).toBeGreaterThan(0);
+    // Every single frame after data-network became "regional" must already match the settled state.
+    for (const frame of toRegional) {
+      expect(frame.badgeText).toBe("LIVE");
+      expect(frame.emptyText).not.toContain("Loading notices");
+      expect(frame.noticeCount).toBe(regionalFinal.noticeCount);
+      expect(frame.accessBadge).toBe(regionalFinal.accessBadge);
+      expect(frame.surfaceBadge).toBe(regionalFinal.surfaceBadge);
+      expect(frame.tripCount).toBe(regionalFinal.tripCount);
+      expect(frame.emptySpines).toBe(0);
+      expect(frame.categoriesTop).toBe(regionalFinal.categoriesTop);
+    }
+
+    // 2. Return switch GO/UP -> TTC from Status (must reuse cached TTC feeds with zero shift).
+    await startSwitchProbe("ttc");
+    await sidebar.getByRole("button", { name: "TTC", exact: true }).click();
+    await waitForNetworkTransition(page, "ttc");
+    await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 450)));
+    const toTtc = await stopSwitchProbe();
+    expect(toTtc.length).toBeGreaterThan(0);
+    const ttcFinal = toTtc[toTtc.length - 1];
+    expect(ttcFinal.noticeCount).toBeGreaterThan(0);
+    expect(Number(ttcFinal.accessBadge)).toBeGreaterThan(0);
+    expect(Number(ttcFinal.surfaceBadge)).toBeGreaterThan(0);
+    for (const frame of toTtc) {
+      expect(frame.badgeText).toBe("LIVE");
+      expect(frame.emptyText).not.toContain("Loading notices");
+      expect(frame.noticeCount).toBe(ttcFinal.noticeCount);
+      expect(frame.accessBadge).toBe(ttcFinal.accessBadge);
+      expect(frame.surfaceBadge).toBe(ttcFinal.surfaceBadge);
+      expect(frame.emptySpines).toBe(0);
+      expect(frame.categoriesTop).toBe(ttcFinal.categoriesTop);
+    }
+
+    // 3. Switch from a non-Status panel (Delays -> GO/UP Status): DesktopStatusOverview mounts
+    // fresh and must already have live clock + ready feeds on frame 1 (no "Loading notices...").
+    await page.locator('[data-dest="delays"]').click();
+    await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
+    await startSwitchProbe("regional");
+    await page.getByRole("group", { name: "Map network switcher" }).getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 450)));
+    const fromDelaysToRegional = await stopSwitchProbe();
+    expect(fromDelaysToRegional.length).toBeGreaterThan(0);
+    const fromDelaysFinal = fromDelaysToRegional[fromDelaysToRegional.length - 1];
+    expect(fromDelaysFinal.noticeCount).toBeGreaterThan(0);
+    for (const frame of fromDelaysToRegional) {
+      expect(frame.badgeText).toBe("LIVE");
+      expect(frame.emptyText).not.toContain("Loading notices");
+      expect(frame.noticeCount).toBe(fromDelaysFinal.noticeCount);
+      expect(frame.accessBadge).toBe(fromDelaysFinal.accessBadge);
+      expect(frame.surfaceBadge).toBe(fromDelaysFinal.surfaceBadge);
+      expect(frame.tripCount).toBe(fromDelaysFinal.tripCount);
+      expect(frame.emptySpines).toBe(0);
+    }
+  });
+
+  test("crossfades desktop sidebar body in lockstep with the system map while keeping the switcher opaque", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "Desktop sidebar crossfade applies only to desktop");
+    await installDismissedTransientUi(page);
+    await setStubMode(request, "regional-live");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      localStorage.setItem("linewatch-map-view-v1", "diagram");
+      type FadeEvent = { target: string; duration: number; from: unknown; to: unknown; started: number };
+      const w = window as unknown as {
+        __sidebarCoherenceProbe?: FadeEvent[];
+        __wrapperCssAnimations?: string[];
+      };
+      w.__sidebarCoherenceProbe = [];
+      w.__wrapperCssAnimations = [];
+      document.addEventListener("animationstart", (event) => {
+        if (event.target instanceof HTMLElement && event.target.classList.contains("desktop-view-content-wrapper")) {
+          w.__wrapperCssAnimations!.push(event.animationName);
+        }
+      }, true);
+      const originalAnimate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (Array.isArray(keyframes) && keyframes.some((frame) => frame.opacity !== undefined)) {
+          let target: string | null = null;
+          if (this.classList.contains("map-stage")) target = "map";
+          else if (this.classList.contains("desktop-status-body")) target = "sidebar-body";
+          else if (this.classList.contains("desktop-status-network-switcher") || this.classList.contains("desktop-sidebar-header")) {
+            target = "forbidden-chrome";
+          }
+          if (target) {
+            w.__sidebarCoherenceProbe!.push({
+              target,
+              duration: typeof options === "number" ? options : Number(options?.duration),
+              from: keyframes[0]?.opacity,
+              to: keyframes[keyframes.length - 1]?.opacity,
+              started: performance.now(),
+            });
+          }
+        }
+        return originalAnimate.call(this, keyframes, options);
+      };
+    });
+
+    await page.goto("/");
+    await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
+    const sidebar = page.locator("#desktop-sidebar-container");
+
+    // Switch TTC -> GO/UP -> TTC and verify map and sidebar body fade in lockstep.
+    for (const target of ["regional", "ttc"] as const) {
+      await page.evaluate(() => {
+        const w = window as unknown as { __sidebarCoherenceProbe?: unknown[]; __wrapperCssAnimations?: string[] };
+        w.__sidebarCoherenceProbe = [];
+        w.__wrapperCssAnimations = [];
+      });
+      await sidebar.getByRole("button", { name: target === "regional" ? "GO/UP" : "TTC", exact: true }).click();
+      await waitForNetworkTransition(page, target);
+      // Confirm no trailing panel-container-root plop animation starts after the fade finishes.
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+      const { events, wrapperCssAnimations } = await page.evaluate(() => {
+        const w = window as unknown as {
+          __sidebarCoherenceProbe?: Array<{ target: string; duration: number; from: number; to: number; started: number }>;
+          __wrapperCssAnimations?: string[];
+        };
+        return {
+          events: w.__sidebarCoherenceProbe ?? [],
+          wrapperCssAnimations: w.__wrapperCssAnimations ?? [],
+        };
+      });
+      expect(wrapperCssAnimations).toEqual([]);
+      expect(events.filter((event) => event.target === "forbidden-chrome")).toEqual([]);
+      const mapFades = events.filter((event) => event.target === "map");
+      const sidebarFades = events.filter((event) => event.target === "sidebar-body");
+      expect(mapFades.map((event) => [event.from, event.to, event.duration])).toEqual([
+        [1, 0, 100],
+        [0, 1, 150],
+      ]);
+      expect(sidebarFades.map((event) => [event.from, event.to, event.duration])).toEqual([
+        [1, 0, 100],
+        [0, 1, 150],
+      ]);
+      // Outgoing and incoming fades start together on the same tick.
+      expect(Math.abs(sidebarFades[0].started - mapFades[0].started)).toBeLessThan(20);
+      expect(Math.abs(sidebarFades[1].started - mapFades[1].started)).toBeLessThan(20);
+
+      // Resting state: sidebar body and switcher are at opacity 1 with no running animations.
+      const resting = await sidebar.evaluate((el) => {
+        const body = el.querySelector<HTMLElement>(".desktop-status-body")!;
+        const switcher = el.querySelector<HTMLElement>(".desktop-status-network-switcher")!;
+        return {
+          bodyOpacity: getComputedStyle(body).opacity,
+          switcherOpacity: getComputedStyle(switcher).opacity,
+          bodyAnimations: body.getAnimations().length,
+        };
+      });
+      expect(resting).toEqual({ bodyOpacity: "1", switcherOpacity: "1", bodyAnimations: 0 });
+    }
+
+    // Switching from another panel (Delays -> GO/UP Status) mounts Status without
+    // replaying panel-container-root or panel-container-forward.
+    await page.locator('[data-dest="delays"]').click();
+    await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      const w = window as unknown as { __sidebarCoherenceProbe?: unknown[]; __wrapperCssAnimations?: string[] };
+      w.__sidebarCoherenceProbe = [];
+      w.__wrapperCssAnimations = [];
+    });
+    await page.getByRole("group", { name: "Map network switcher" }).getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const fromPanelAnimations = await page.evaluate(() => (
+      (window as unknown as { __wrapperCssAnimations?: string[] }).__wrapperCssAnimations ?? []
+    ));
+    expect(fromPanelAnimations).toEqual([]);
+
+    // Reduced motion swaps cleanly with zero sidebar fade animations.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      (window as unknown as { __sidebarCoherenceProbe?: unknown[] }).__sidebarCoherenceProbe = [];
+    });
+    await sidebar.getByRole("button", { name: "TTC", exact: true }).click();
+    await waitForNetworkTransition(page, "ttc");
+    const reducedEvents = await page.evaluate(() => (
+      (window as unknown as { __sidebarCoherenceProbe?: unknown[] }).__sidebarCoherenceProbe ?? []
+    ));
+    expect(reducedEvents).toEqual([]);
+  });
+});

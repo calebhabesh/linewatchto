@@ -506,6 +506,54 @@ export function measureDesktopMapInsets(
   return { top, bottom };
 }
 
+const KEPT_ACROSS_NETWORK_PANEL_SELECTOR =
+  ":scope > .station-search-panel, :scope > .my-stations-panel, :scope > .commute-panel, :scope > .desktop-more-panel";
+
+/**
+ * Desktop sidebar and nav-rail elements whose contents change with the transit
+ * network (TTC ⇄ GO/UP). They crossfade in lockstep with the map's 100ms out /
+ * 150ms in transition while the sidebar header, TTC/GO/UP switcher, persistent
+ * rail icons, and cross-network panels stay still at opacity 1.
+ */
+export function desktopNetworkSwitchFadeTargets(surface: HTMLElement | null): HTMLElement[] {
+  if (!surface || typeof window === "undefined" || window.innerWidth < 768) return [];
+  const shell = surface.closest<HTMLElement>(".linewatch-shell");
+  if (!shell) return [];
+
+  const targets: HTMLElement[] = [];
+  const sidebar = shell.querySelector<HTMLElement>(".desktop-sidebar-container");
+  if (
+    sidebar
+    && !sidebar.classList.contains("desktop-sidebar-container--collapsed")
+    && window.getComputedStyle(sidebar).display !== "none"
+  ) {
+    const statusBody = sidebar.querySelector<HTMLElement>(".desktop-status-body");
+    if (statusBody) {
+      targets.push(statusBody);
+    } else {
+      const viewWrapper = sidebar.querySelector<HTMLElement>(".desktop-view-content-wrapper");
+      if (viewWrapper && !viewWrapper.querySelector(KEPT_ACROSS_NETWORK_PANEL_SELECTOR)) {
+        targets.push(viewWrapper);
+      }
+    }
+  }
+
+  const rail = shell.querySelector<HTMLElement>(".desktop-nav-rail");
+  if (rail && window.getComputedStyle(rail).display !== "none") {
+    for (const selector of [".desktop-rail-notice-shortcuts", ".desktop-rail-alert-shortcuts"]) {
+      const group = rail.querySelector<HTMLElement>(selector);
+      if (group) targets.push(group);
+    }
+  }
+
+  const accentStrip = shell.querySelector<HTMLElement>(".desktop-sidebar-accent-strip");
+  if (accentStrip && window.getComputedStyle(accentStrip).display !== "none") {
+    targets.push(accentStrip);
+  }
+
+  return targets;
+}
+
 export type DesktopRailDestination =
   | "status"
   | "alerts"
