@@ -447,6 +447,8 @@ test("fixed mobile pinch zoom keeps one stable camera surface across both networ
   await page.getByRole("group", { name: "Select transit network" })
     .getByRole("button", { name: "GO/UP", exact: true })
     .click();
+  // The warmed GO/UP map is ready before the switch fades it in.
+  await waitForNetworkTransition(page, "regional");
   await exerciseFixedPinch("regional");
 });
 

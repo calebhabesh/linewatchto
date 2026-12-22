@@ -2031,6 +2031,9 @@ test("advances a timed regional marker toward its next station between polls", a
     if (typeof RealDate === "function" && RealDate.prototype instanceof Object && "now" in RealDate) {
       window.Date = RealDate;
     }
+    // The setup's dismissal used the frozen date, which has expired by the real clock:
+    // the install prompt would cover the train toggle on phones.
+    window.localStorage.setItem("linewatch-pwa-install-dismissed-at-v1", String(Date.now()));
   });
   await setStubMode(request, "regional-timed-trains");
   await page.goto("/");
@@ -3096,6 +3099,11 @@ test("disruption rails stay static across TTC and regional maps", async ({ page,
     .getByRole("button", { name: "GO/UP", exact: true })
     .click();
   await waitForNetworkTransition(page, "regional");
+  // GO/UP was preloaded in the stub's earlier mode, which has none; its rails come with the retry.
+  for (const id of ["regional-demo-delay", "regional-demo-planned"]) {
+    await expect(page.locator(`[data-system-map=regional] .overlay-segment-group[data-map-impact-id="${id}"] > .asset-alert-path`).first())
+      .toBeAttached({ timeout: 15_000 });
+  }
 
   const regionalRails = await page.locator("[data-system-map=regional]").evaluate((root) => {
     const delay = root.querySelector<SVGPathElement>(
