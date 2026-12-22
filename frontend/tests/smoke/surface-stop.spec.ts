@@ -6,6 +6,9 @@ import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 const STOP = { code: "100", lng: -79.400771, lat: 43.638947 };
 
 test.describe("Surface stop departures on the Map View", () => {
+  // The Map View is drawn without a GPU on GitHub, where these take 15-35 s.
+  test.describe.configure({ timeout: 60_000 });
+
   test.beforeEach(async ({ page, request }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
