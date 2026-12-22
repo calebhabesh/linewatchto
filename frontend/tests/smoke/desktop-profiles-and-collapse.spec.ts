@@ -647,6 +647,69 @@ test.describe("seamless network mode sidebar readiness", () => {
     }
   });
 
+  const isRegionalFeed = (url: URL) => url.pathname === "/api/regional/trip-changes"
+    || (["/api/surface-notices", "/api/accessibility-outages"].includes(url.pathname) && url.searchParams.get("network") === "regional");
+
+  test("retries GO/UP feeds on the switch after their preload failed", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "Desktop sidebar readiness applies only to desktop");
+    await installDismissedTransientUi(page);
+    await setStubMode(request, "regional-live");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let failing = true;
+    let failures = 0;
+    await page.route(isRegionalFeed, async (route) => {
+      if (!failing) return route.continue();
+      await route.fulfill({ status: 503, json: {} });
+      failures++;
+    });
+    await page.goto("/");
+    await expect.poll(() => failures).toBeGreaterThanOrEqual(3);
+    failing = false;
+
+    const sidebar = page.locator("#desktop-sidebar-container");
+    await sidebar.getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    await expect(sidebar.locator(".desktop-status-surface-list .current-service-notice").first()).toBeVisible();
+    await expect(sidebar.locator(".desktop-status-info-badge--accessibility")).not.toHaveText("0");
+  });
+
+  test("never shows expired GO/UP feeds while their replacement is slow", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "Desktop sidebar readiness applies only to desktop");
+    await installDismissedTransientUi(page);
+    await setStubMode(request, "regional-live");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      const realNow = Date.now.bind(Date);
+      const w = window as unknown as { __clockSkew: number };
+      w.__clockSkew = 0;
+      Date.now = () => realNow() + w.__clockSkew;
+    });
+    let release = () => {};
+    let held: Promise<void> | null = null;
+    await page.route(isRegionalFeed, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/");
+    const sidebar = page.locator("#desktop-sidebar-container");
+    const notices = sidebar.locator(".desktop-status-surface-list .current-service-notice");
+    const switchTo = async (name: "GO/UP" | "TTC") => {
+      await sidebar.getByRole("button", { name, exact: true }).click();
+      await waitForNetworkTransition(page, name === "TTC" ? "ttc" : "regional");
+    };
+    await switchTo("GO/UP");
+    await expect(notices.first()).toBeVisible();
+    await switchTo("TTC");
+
+    held = new Promise((resolve) => { release = resolve; });
+    await page.evaluate(() => { (window as unknown as { __clockSkew: number }).__clockSkew = 2 * 60 * 60 * 1000; });
+    await switchTo("GO/UP");
+    await expect(notices).toHaveCount(0);
+    await expect(sidebar.locator(".desktop-status-surface-list")).toContainText("Loading notices");
+    release();
+    await expect(notices.first()).toBeVisible();
+  });
+
   test("crossfades desktop sidebar body in lockstep with the system map while keeping the switcher opaque", async ({ page, request, isMobile }) => {
     test.skip(isMobile, "Desktop sidebar crossfade applies only to desktop");
     await installDismissedTransientUi(page);
@@ -749,6 +812,10 @@ test.describe("seamless network mode sidebar readiness", () => {
     // replaying panel-container-root or panel-container-forward.
     await page.locator('[data-dest="delays"]').click();
     await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
+    // Delays plays its own entrance; let it be recorded before clearing the log for the switch.
+    await expect.poll(() => page.evaluate(() => (
+      (window as unknown as { __wrapperCssAnimations?: string[] }).__wrapperCssAnimations ?? []
+    ))).toContain("panel-container-root");
     await page.evaluate(() => {
       const w = window as unknown as { __sidebarCoherenceProbe?: unknown[]; __wrapperCssAnimations?: string[] };
       w.__sidebarCoherenceProbe = [];
