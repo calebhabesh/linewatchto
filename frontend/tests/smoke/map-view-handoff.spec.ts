@@ -21,10 +21,12 @@ const layer = (page: Page, view: "diagram" | "geographic") => page.locator(`[dat
 /** A switch has finished: the one active layer left is this view's (the other may remain parked out of sight). */
 async function settled(page: Page, view: "diagram" | "geographic") {
   // One check, not three in turn: those passed before a switch began, or mid-sweep.
+  // The wait is long for GitHub's GPU-less runners, where drawing the Map View
+  // can hold the page for over 5 s.
   await expect.poll(() => page.evaluate(() => {
     const active = [...document.querySelectorAll("[data-map-view-layer]:not([data-map-view-parked])")];
     return active.length === 1 && !active[0].hasAttribute("data-map-view-handoff") ? active[0].getAttribute("data-map-view-layer") : null;
-  })).toBe(view);
+  }), { timeout: 15_000 }).toBe(view);
 }
 
 /**
@@ -655,12 +657,13 @@ test.describe("System Map and Map View switch", () => {
       numbers(reframed).forEach((value, index) => expect(Math.abs(value - numbers(framed)[index])).toBeLessThan(2));
     });
 
-    test("pointing at the toggle prepares a parked Map View on a newly selected alert", async ({ page }) => {
+    /** Parks the Map View on one alert, selects another, and points at the toggle to prepare it on that one. */
+    async function prepareParkedMapView(page: Page) {
       const framed = (id: string) => page.evaluate(id => (window.__linewatchGeographicMapLifecycle?.events ?? [])
         .some(event => event.type === "focus" && Boolean(event.detail?.includes(id))), id);
       await selectAlert(page);
       await toggle(page).hover();
-      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true", { timeout: 15_000 });
       expect(await framed(alertId)).toBe(true);
       await page.mouse.move(700, 600);
       await viewAlert(page, otherAlertId).click();
@@ -669,8 +672,20 @@ test.describe("System Map and Map View switch", () => {
       // Parked, it does nothing about a new selection until the rider goes for the toggle.
       expect(await framed(otherAlertId)).toBe(false);
       await toggle(page).hover();
-      await expect.poll(() => framed(otherAlertId)).toBe(true);
-      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
+      await expect.poll(() => framed(otherAlertId), { timeout: 15_000 }).toBe(true);
+      await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true", { timeout: 15_000 });
+    }
+
+    test("pointing at the toggle prepares a parked Map View on a newly selected alert", async ({ page }) => {
+      test.slow(); // Drawn without a GPU on GitHub.
+      await prepareParkedMapView(page);
+      await toggle(page).click();
+      await settled(page, "geographic");
+      expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
+    });
+
+    test("a Map View prepared at the toggle comes up in place", { tag: "@frame-timing" }, async ({ page }) => {
+      await prepareParkedMapView(page);
       expectMapViewInPlace(await switchView(page, "geographic"), 13);
     });
 
@@ -720,6 +735,7 @@ test.describe("System Map and Map View switch", () => {
     }
 
     test("a commute's View Alert on the Map View lands on the alert, then flashes", async ({ page }) => {
+      test.slow(); // Drawn without a GPU on GitHub.
       await page.route("**/api/account/commutes", async (route) => {
         if (route.request().method() !== "GET") return route.fallback();
         const response = await route.fetch();
@@ -743,18 +759,22 @@ test.describe("System Map and Map View switch", () => {
       await page.getByRole("button", { name: "Demo Account", exact: true }).click();
       const button = page.getByRole("button", { name: /^View .* on the map for Morning commute$/ }).first();
       await expect(button).toBeVisible();
-      const run = await button.evaluate((element, id) => new Promise<{ flashed: number | null; lastMoved: number }>((resolve) => {
+      const run = await button.evaluate((element, id) => new Promise<{ flashed: number | null; lastMoved: number; framesToFlash: number }>((resolve) => {
         const started = performance.now();
         let flashed: number | null = null;
         let lastMoved = 0;
+        let framesToFlash = 0;
         const check = () => {
           const now = performance.now() - started;
-          if (window.__linewatchGeographicMapLifecycle!.isMoving()) lastMoved = now;
+          if (window.__linewatchGeographicMapLifecycle!.isMoving()) {
+            lastMoved = now;
+            framesToFlash = 0;
+          } else if (flashed === null) framesToFlash += 1;
           const glow = [...document.querySelectorAll(`[data-impact-card-id="${id}"]`)]
             .flatMap((card) => card.getAnimations({ subtree: true }))
             .find((animation) => (animation as CSSAnimation).animationName === "selection-card-glow");
           if (glow && flashed === null) flashed = now;
-          if (now > 4000) resolve({ flashed, lastMoved });
+          if (now > 4000) resolve({ flashed, lastMoved, framesToFlash });
           else requestAnimationFrame(check);
         };
         (element as HTMLElement).click();
@@ -764,7 +784,8 @@ test.describe("System Map and Map View switch", () => {
       expect(run.lastMoved).toBeGreaterThan(200);
       expect(run.flashed).not.toBeNull();
       expect(run.flashed! - run.lastMoved).toBeGreaterThan(-50);
-      expect(run.flashed! - run.lastMoved).toBeLessThan(400);
+      // Without a GPU one frame can take over 500 ms, so there it is counted in frames.
+      expect(run.flashed! - run.lastMoved < 400 || run.framesToFlash <= 3, JSON.stringify(run)).toBe(true);
       expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
     });
 
