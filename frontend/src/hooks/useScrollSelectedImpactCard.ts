@@ -78,7 +78,8 @@ export function useScrollSelectedImpactCard(
       card.classList.remove("highlight-active-card");
       void card.offsetWidth;
       card.classList.add("highlight-active-card");
-      if (elapsedMs !== 0 && typeof card.getAnimations === "function") {
+      // Even when the flash starts this instant: left alone, the glow would start a few frames late.
+      if (typeof card.getAnimations === "function") {
         const animation = card.getAnimations({ subtree: true }).find((candidate) => (
           (candidate as CSSAnimation).animationName === "selection-card-glow"
         ));

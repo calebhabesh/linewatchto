@@ -286,15 +286,19 @@ test("service sheet enters with slide-up animation when returning to map view", 
   await page.locator('.mobile-bottom-nav-item[data-nav-key="status"]').click();
   await sheet.waitFor({ state: "detached" });
 
+  // Recorded in the page: the slide can finish before a check from the test reaches it.
+  await page.evaluate(() => {
+    const seen = window as unknown as { __sheetEntered?: boolean };
+    document.addEventListener("animationstart", (event) => {
+      const target = event.target as Element;
+      if (event.animationName === "mobile-service-sheet-enter" && target.matches(".mobile-service-sheet[data-entering=true]")) seen.__sheetEntered = true;
+    }, true);
+  });
+
   // Return to Map view
   await page.locator('.mobile-bottom-nav-item[data-nav-key="map"]').click();
   await sheet.waitFor({ state: "attached" });
-  await expect(sheet).toHaveAttribute("data-entering", "true");
-
-  const runningAnimation = await sheet.evaluate(el =>
-    el.getAnimations().some(a => a instanceof CSSAnimation && a.animationName === "mobile-service-sheet-enter" && a.playState === "running")
-  );
-  expect(runningAnimation).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __sheetEntered?: boolean }).__sheetEntered)).toBe(true);
 
   // After animation settles, data-entering is cleared
   await expect(sheet).not.toHaveAttribute("data-entering", "true");
