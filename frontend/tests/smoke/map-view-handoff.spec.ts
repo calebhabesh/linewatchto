@@ -769,6 +769,8 @@ test.describe("System Map and Map View switch", () => {
     });
 
     test("a station stays framed as the maps change, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
+      // The stub's station list has no Finch; without it the app keeps its built-in list.
+      await page.route("**/api/stations", (route) => route.abort());
       await page.goto(`${previewUrl}&network=ttc&station=finch`);
       await expect(page.locator(".station-detail-panel")).toBeVisible();
       await expect(page.locator("[data-system-map=ttc] [data-map-selected-station-id=finch]")).toBeAttached();

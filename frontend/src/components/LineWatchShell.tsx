@@ -243,12 +243,16 @@ function viewForSavedCommuteImpact(
 }
 
 function focusStationDetailWhenOpen() {
-  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+  // The panel's code may still be loading just after the page opens, so wait for it
+  // for a while, and leave focus alone once the rider has moved it elsewhere.
+  const deadline = performance.now() + 5_000;
+  const focusWhenOpen = () => {
+    if (document.activeElement !== document.body && document.activeElement !== null) return;
     const panel = document.querySelector<HTMLElement>(".station-detail-panel:not([data-closing])");
-    if (panel && (document.activeElement === document.body || document.activeElement === null)) {
-      panel.focus({ preventScroll: true });
-    }
-  }));
+    if (panel) panel.focus({ preventScroll: true });
+    else if (performance.now() < deadline) window.requestAnimationFrame(focusWhenOpen);
+  };
+  window.requestAnimationFrame(() => window.requestAnimationFrame(focusWhenOpen));
 }
 
 // Closing the account dialog steps back over its history entry, which lands on

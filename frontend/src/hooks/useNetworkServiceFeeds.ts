@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { NetworkId } from "../app/dashboard-contract.ts";
 import {
   type AccessibilityOutageResponse,
@@ -34,6 +34,8 @@ export type NetworkFeedEntry = {
   announcementCount: number | null;
   currentTtcUpdateIds: string[] | null;
   fetchedAt: number | null;
+  /** A feed failed on the last load, so the next switch or warm tries again. */
+  needsRetry: boolean;
 };
 
 export type NetworkFeedsStore = Record<NetworkId, NetworkFeedEntry>;
@@ -47,6 +49,7 @@ export function emptyNetworkFeedEntry(): NetworkFeedEntry {
     announcementCount: null,
     currentTtcUpdateIds: null,
     fetchedAt: null,
+    needsRetry: false,
   };
 }
 
@@ -62,7 +65,24 @@ export function isNetworkFeedFresh(
   now: number,
   refreshIntervalMs: number,
 ): boolean {
-  return entry.fetchedAt !== null && now - entry.fetchedAt < refreshIntervalMs;
+  return !entry.needsRetry && entry.fetchedAt !== null && now - entry.fetchedAt < refreshIntervalMs;
+}
+
+/**
+ * Whether a cached entry is too old to show as current on returning to its network.
+ * One missed refresh is allowed, so a slightly late refresh does not flash a loading state.
+ */
+export function isNetworkFeedExpired(
+  entry: NetworkFeedEntry,
+  now: number,
+  refreshIntervalMs: number,
+): boolean {
+  return entry.fetchedAt !== null && now - entry.fetchedAt >= refreshIntervalMs * 2;
+}
+
+/** True when any feed threw or fell back instead of reaching the backend. */
+export function networkFeedsNeedRetry(results: ReadonlyArray<{ source: "backend" | "fallback" } | null>): boolean {
+  return results.some((result) => result?.source !== "backend");
 }
 
 /**
@@ -198,6 +218,7 @@ export function useNetworkServiceFeeds({
         announcementCount: null,
         currentTtcUpdateIds: null,
         fetchedAt: checkedOnline ? Date.now() : null,
+        needsRetry: networkFeedsNeedRetry([accessibilityRes, surfaceRes, tripChangesRes]),
       });
       return;
     }
@@ -264,6 +285,7 @@ export function useNetworkServiceFeeds({
       announcementCount,
       currentTtcUpdateIds,
       fetchedAt: checkedOnline ? Date.now() : null,
+      needsRetry: networkFeedsNeedRetry([accessibilityRes, surfaceRes, announcementRes]),
     });
   }, [commitNetworkFeeds]);
 
@@ -282,6 +304,14 @@ export function useNetworkServiceFeeds({
     if (isNetworkFeedsFresh(network)) return Promise.resolve();
     return refreshNetworkFeeds(network);
   }, [isNetworkFeedsFresh, refreshNetworkFeeds]);
+
+  // Data kept from an earlier visit may have expired while its replacement is slow.
+  // Drop it before the switched network paints, so old notices never show as live.
+  useLayoutEffect(() => {
+    if (isNetworkFeedExpired(feedsRef.current[selectedNetwork], Date.now(), dashboardRefreshIntervalMs())) {
+      commitNetworkFeeds(selectedNetwork, emptyNetworkFeedEntry());
+    }
+  }, [commitNetworkFeeds, selectedNetwork]);
 
   // Initial and active-network hydration: if the network was already warmed or
   // prepared before switching, reuse it immediately with zero redundant requests.

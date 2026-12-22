@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import {
   createEmptyNetworkFeedsStore,
   createNetworkFeedLoader,
+  isNetworkFeedExpired,
   isNetworkFeedFresh,
+  networkFeedsNeedRetry,
   selectNetworkFeedsView,
 } from "../src/hooks/useNetworkServiceFeeds.ts";
 
@@ -105,6 +107,24 @@ describe("per-network service feed store", () => {
     assert.equal(isNetworkFeedFresh(createEmptyNetworkFeedsStore().ttc, 50_000, 30_000), false);
     assert.equal(isNetworkFeedFresh(entry, 79_999, 30_000), true);
     assert.equal(isNetworkFeedFresh(entry, 80_000, 30_000), false);
+  });
+
+  it("does not count a failed load as fresh, so the next switch retries it", () => {
+    const backend = { source: "backend" };
+    assert.equal(networkFeedsNeedRetry([backend, backend, backend]), false);
+    assert.equal(networkFeedsNeedRetry([backend, { source: "fallback" }, backend]), true);
+    assert.equal(networkFeedsNeedRetry([backend, null, backend]), true);
+
+    const failed = { ...createEmptyNetworkFeedsStore().regional, fetchedAt: 50_000, needsRetry: true };
+    assert.equal(isNetworkFeedFresh(failed, 50_001, 30_000), false);
+  });
+
+  it("expires cached feeds after two refresh intervals", () => {
+    const empty = createEmptyNetworkFeedsStore().regional;
+    const entry = { ...empty, fetchedAt: 50_000 };
+    assert.equal(isNetworkFeedExpired(empty, 500_000, 30_000), false);
+    assert.equal(isNetworkFeedExpired(entry, 109_999, 30_000), false);
+    assert.equal(isNetworkFeedExpired(entry, 110_000, 30_000), true);
   });
 
   it("deduplicates concurrent in-flight loads per network and allows independent networks in parallel", async () => {
