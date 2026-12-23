@@ -744,10 +744,13 @@
 
 .account-method-divider {
   background: currentColor;
+  border-radius: 999px;
   flex: 0 0 auto;
   height: 12px;
   opacity: 0.4;
-  width: 1px;
+  /* Draws 1.5px wide. A 1.5px width would snap to 1px or 2px on standard screens. */
+  transform: scaleX(0.75);
+  width: 2px;
 }
 
 /* The Notifications card colours every span in it (.dark .notification-settings-prompt
