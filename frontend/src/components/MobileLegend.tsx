@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { ImpactKind } from "../app/linewatch-data";
 import { useDashboardData } from "../app/DataContext";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
+import { lineScheduleGap } from "../app/line-schedule";
+import { NoServiceIcon } from "./NoServiceIcon";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 
 const TTC_LINES = [
@@ -32,7 +34,7 @@ type MobileLegendImpact = {
   label: string;
 };
 
-type MobileLegendTone = "affected" | "good" | "unknown";
+type MobileLegendTone = "affected" | "good" | "no-service" | "unknown";
 
 function networkLineId(lineId: string, isRegional: boolean) {
   if (!isRegional) return lineId;
@@ -98,7 +100,7 @@ export function MobileLegend({
   onLineClick?: (lineId: string) => void;
 }) {
   const legendRef = useRef<HTMLDivElement>(null);
-  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, snapshot } = useDashboardData();
+  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, lineStatuses, snapshot } = useDashboardData();
   const isRegional = mode === "regional";
   const lines = isRegional ? REGIONAL_LINES : TTC_LINES;
   const lineSummaries = lines.map((line) => {
@@ -110,9 +112,10 @@ export function MobileLegend({
       ? 0
       : countReducedSpeedZones(reducedSpeedZones.filter((impact) => impact.lineId === dataLineId));
     const closureCount = plannedClosures.filter((impact) => impact.lineId === dataLineId).length;
+    const scheduleGap = lineScheduleGap(lineStatuses.find((status) => status.id === dataLineId)?.schedule);
     const tone: MobileLegendTone = snapshot ? "unknown" : alertCount + delayCount + zoneCount + closureCount > 0
       ? "affected"
-      : "good";
+      : scheduleGap ? "no-service" : "good";
 
     if (alertCount > 0) impacts.push({ count: alertCount, kind: "suspension", label: "suspension" });
     if (delayCount > 0) impacts.push({ count: delayCount, kind: "delay", label: "delay" });
@@ -122,16 +125,20 @@ export function MobileLegend({
     return {
       ...line,
       dataLineId,
+      notScheduled: scheduleGap !== null,
       impacts,
       totalCount: impacts.reduce((total, impact) => total + impact.count, 0),
       tone,
     };
   });
   const affectedLineCount = lineSummaries.filter((line) => line.totalCount > 0).length;
+  const unscheduledLineCount = lineSummaries.filter((line) => line.notScheduled).length;
   const legendLabel = snapshot
     ? "Transit line legend, current status unknown"
     : affectedLineCount === 0
-    ? "Transit line legend, all lines have regular service"
+    ? unscheduledLineCount > 0
+      ? `Transit line legend, no service impacts, ${unscheduledLineCount} ${unscheduledLineCount === 1 ? "line" : "lines"} with no scheduled service`
+      : "Transit line legend, all lines have regular service"
     : `Transit line legend, ${affectedLineCount} ${affectedLineCount === 1 ? "line has" : "lines have"} service impacts`;
   const modifierClasses = `${
     isRegional ? "mobile-legend-pill--regional" : ""
@@ -173,13 +180,13 @@ export function MobileLegend({
                 key={line.id}
                 className={`mobile-legend-line-row service-tone-${line.tone}`}
                 onClick={() => onLineClick?.(line.dataLineId)}
-                aria-label={`View all service impacts for ${line.name}: ${snapshot ? "current status unknown" : impactDescription || "normal service"}`}
+                aria-label={`View all service impacts for ${line.name}: ${snapshot ? "current status unknown" : impactDescription || (line.notScheduled ? "no scheduled service" : "normal service")}`}
               >
                 <span className="mobile-legend-line-name">{line.name}</span>
                 <span className="mobile-legend-line-status" aria-hidden="true">
                   {snapshot ? <span>Unknown</span> : line.totalCount > 0 ? (
                     <strong className="service-tone-affected">{line.totalCount}</strong>
-                  ) : (
+                  ) : line.notScheduled ? <NoServiceIcon size={12} /> : (
                     <span className="mobile-legend-regular-label">Normal</span>
                   )}
                 </span>

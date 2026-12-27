@@ -455,6 +455,22 @@
   color: #cbd5e1;
 }
 
+/* No trains scheduled: the yellow of NoServiceIcon. */
+.desktop-legend-route-badge.service-tone-no-service,
+.mobile-legend-route-badge.service-tone-no-service {
+  --desktop-legend-ring-color: var(--no-service);
+  --mobile-legend-ring-color: var(--no-service);
+}
+.service-tone-no-service > .mobile-legend-status-rib {
+  background: var(--no-service);
+  box-shadow: none;
+}
+.desktop-legend-line-button.service-tone-no-service .desktop-legend-status-chip {
+  background: var(--no-service);
+  border-color: var(--no-service);
+  color: var(--no-service-ink);
+}
+
 /* ==========================================================================
    Section 4: Unified Service Sheet Notice Row (Desktop & Mobile)
    ========================================================================== */

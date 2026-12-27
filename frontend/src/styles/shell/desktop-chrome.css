@@ -2008,7 +2008,9 @@
 }
 
 .desktop-status-remaining-state {
+  align-items: flex-end;
   display: inline-flex;
+  flex-direction: column;
   margin-left: auto;
 }
 

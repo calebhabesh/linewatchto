@@ -146,6 +146,12 @@
   --status-planned-ink: #2563eb;
   --status-planned-soft: rgba(59, 130, 246, 0.1);
   --status-planned-border: rgba(59, 130, 246, 0.24);
+  /* Service Notices: information, in a colour no status or line-status check uses. */
+  --service-notice: #0d9aa8;
+  --service-notice-ink: #0b6b78;
+  /* No trains scheduled (NoServiceIcon). */
+  --no-service: #fbbf24;
+  --no-service-ink: #000000;
   --status-speed-zone: var(--impact-rsz);
   --status-speed-zone-ink: var(--impact-rsz-ink);
   --status-speed-zone-soft: var(--impact-rsz-soft);

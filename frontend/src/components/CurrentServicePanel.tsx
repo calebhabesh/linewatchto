@@ -20,7 +20,7 @@ import {
 import { lineServiceNoticeCounts, lineUnclearNoticeCounts } from "../app/line-advisories";
 import { LineBadge } from "./ImpactCardFields";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
-import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineNotScheduledStatus, LineServiceStatus, LineStatusNote, LineSpeedZonePill, lineGroupWash, type LineNoticeView } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { useAdvisoryTrunkEnds } from "../hooks/useAdvisoryTrunkEnds";
 import { useClientNow } from "../hooks/useClientNow";
@@ -379,7 +379,9 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                   <div className="current-service-line-copy-main">
                     <span className="current-service-line-name">{line.name}</span>
                     <span className="current-service-line-state">
-                    {presentation.qualifiers?.length ? (
+                    {presentation.state === "not-scheduled" ? (
+                      <LineNotScheduledStatus presentation={presentation} />
+                    ) : presentation.qualifiers?.length ? (
                       <LineServiceStatus presentation={presentation} />
                     ) : presentation.isNormal ? (
                       <span className="current-service-normal-label">
@@ -397,6 +399,7 @@ export function CurrentServicePanel({ data, notices, onNotice, onImpact, onStatu
                         <span>{presentation.label}</span>
                       </span>
                     )}
+                    <LineStatusNote presentation={presentation} />
                     </span>
                   </div>
                 </button>

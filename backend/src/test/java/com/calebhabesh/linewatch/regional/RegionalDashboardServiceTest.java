@@ -57,6 +57,28 @@ class RegionalDashboardServiceTest {
     }
 
     @Test
+    void theTimetablesPlanGoesWithEachLineWithoutChangingItsStatus() {
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        when(alertStore.findActiveAlerts()).thenReturn(List.of());
+        RegionalServiceDays serviceDays = mock(RegionalServiceDays.class);
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 7, 28);
+        var off = new com.calebhabesh.linewatch.status.StatusResponses.LineScheduleDto(
+            today, false, today.plusDays(1), false, List.of());
+        when(serviceDays.today()).thenReturn(java.util.Map.of("regional-mi", off));
+        RegionalDashboardService scheduled =
+            new RegionalDashboardService(alertStore, runStore, freshness, properties, serviceDays, CLOCK);
+
+        assertThat(scheduled.dashboard().status().lines()).allSatisfy(line -> {
+            assertThat(line.status()).isEqualTo("normal");
+            assertThat(line.schedule()).isEqualTo(line.id().equals("regional-mi") ? off : null);
+        });
+
+        // A stale source claims nothing, the timetable included.
+        when(freshness.remainingFreshness(any())).thenReturn(Optional.empty());
+        assertThat(scheduled.dashboard().status().lines()).allSatisfy(line -> assertThat(line.schedule()).isNull());
+    }
+
+    @Test
     void generalLocationsUseFullLineNamesWithoutInventingStationBounds() {
         when(freshness.remainingFreshness(any())).thenReturn(Optional.of(Duration.ofMinutes(5)));
         when(alertStore.findActiveAlerts()).thenReturn(RegionalNetworkCatalog.routes().stream()

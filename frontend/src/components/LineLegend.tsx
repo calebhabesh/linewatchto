@@ -1,9 +1,10 @@
 "use client";
 
 import React, { type CSSProperties } from "react";
-import { Check, Info } from "lucide-react";
+import { Check, Info, X } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
+import { lineScheduleGap } from "../app/line-schedule";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { MapBadgeVectorLabel } from "./MapOverlapIndicator";
 import { transitLineBadgeColors } from "./TransitLineBadge";
@@ -87,7 +88,7 @@ export function LineLegend({
   onReducedSpeedZoneClick?: (lineId: string) => void;
   onLineClick: (lineId: string) => void;
 }) {
-  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, snapshot } = useDashboardData();
+  const { activeAlerts, delays, reducedSpeedZones, plannedClosures, lineStatuses, snapshot } = useDashboardData();
   const isRegional = mode === "regional";
 
   const dataLineIdFor = (lineId: string) => (isRegional
@@ -119,8 +120,9 @@ export function LineLegend({
     const { alertCount, delayCount, rszCount, closureCount } = impactCountsFor(line.id);
 
     const totalImpactCount = alertCount + delayCount + rszCount + closureCount;
-    const statusDescription = totalImpactCount > 0 ? `${totalImpactCount} service impacts` : "regular service";
-    const tone = snapshot ? "unknown" : totalImpactCount > 0 ? "affected" : "good";
+    const scheduleGap = lineScheduleGap(lineStatuses.find((status) => status.id === dataLineId)?.schedule);
+    const statusDescription = totalImpactCount > 0 ? `${totalImpactCount} service impacts` : scheduleGap ? scheduleGap.label.toLowerCase() : "regular service";
+    const tone = snapshot ? "unknown" : totalImpactCount > 0 ? "affected" : scheduleGap ? "no-service" : "good";
 
     const buttons: React.ReactNode[] = [];
 
@@ -365,7 +367,7 @@ export function LineLegend({
                 <Info size={13} strokeWidth={2.5} />
                 <span>{totalImpactCount}</span>
               </>
-            ) : (
+            ) : scheduleGap ? <X size={13} strokeWidth={3} /> : (
               <Check size={13} strokeWidth={3} />
             )}
           </span>

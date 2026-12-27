@@ -1,3 +1,4 @@
+import { NO_SCHEDULED_SERVICE, nextTrainsLabel } from "./line-schedule.ts";
 import type { AccountCommuteFirstAffectedTrip, AccountCommuteNextTrip } from "./commute-data.ts";
 
 const TORONTO = "America/Toronto";
@@ -54,6 +55,26 @@ export function formatNextTrip(trip: AccountCommuteNextTrip | null | undefined, 
 /** "Today", "Tomorrow", "Mon" within the week, else "Mon, Dec 7 ·" (a time follows). */
 function tripDay(start: number, days: number) {
   return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 7 ? weekdayFormat.format(start) : `${dateFormat.format(start)} ·`;
+}
+
+/**
+ * Set when the timetable plans no trains on the day of the leg's next trip: "No Scheduled Service Tomorrow",
+ * "No Scheduled Service Mon, Dec 28", and when they are back. A plan, never a disruption. Null for a trip already
+ * over (the response is due a refresh).
+ */
+export function tripWithoutTrains(
+  trip: Pick<AccountCommuteNextTrip, "startsAt" | "endsAt" | "noTrains"> | null | undefined,
+  now: number = Date.now(),
+): { label: string; next: string | null } | null {
+  if (!trip?.noTrains) return null;
+  const start = Date.parse(trip.startsAt);
+  if (!Number.isFinite(start) || !(Date.parse(trip.endsAt) > now)) return null;
+  const days = torontoDayNumber(start) - torontoDayNumber(now);
+  const day = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : dateFormat.format(start);
+  return {
+    label: `${NO_SCHEDULED_SERVICE} ${day}`,
+    next: nextTrainsLabel(dayKeyFormat.format(now), trip.noTrains.nextServiceDate),
+  };
 }
 
 export type FirstAffectedTripText = {

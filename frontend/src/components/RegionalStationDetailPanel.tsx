@@ -1,5 +1,7 @@
 "use client";
 
+import { stationScheduleGaps } from "../app/line-schedule";
+import { ScheduleGapNote } from "./ScheduleGapNote";
 import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "../app/alert-categories";
 
 import { AlertCircle, AlertTriangle, ArrowRight, BadgeInfo, Bus, ChevronDown, ConciergeBell, Construction, ExternalLink, FileText, GitMerge, LoaderCircle, Train, Wifi } from "lucide-react";
@@ -270,6 +272,7 @@ export function RegionalStationDetailPanel({
   const arrivalSnapshot = arrivalsLoading || dashboard.snapshot
     ? emptyRegionalArrivalSnapshot(station.id)
     : arrivalState.data;
+  const scheduleGaps = stationScheduleGaps(dashboard.lineStatuses, station.id, arrivalSnapshot.arrivals);
   const routes = REGIONAL_ROUTE_DEFINITIONS.filter((route) => station.lineIds.includes(route.id));
   const impacts = useMemo(() => {
     const related = new Map<string, RegionalStationImpact>();
@@ -905,6 +908,10 @@ export function RegionalStationDetailPanel({
                                   onToggle={() => togglePin(section.lineId)}
                                 />
                               </div>
+
+                              {scheduleGaps.has(section.lineId) ? (
+                                <ScheduleGapNote gap={scheduleGaps.get(section.lineId)!} className="station-arrival-schedule-gap" />
+                              ) : null}
 
                               <div className="flex flex-col gap-2.5">
                                 {section.groups.map((group, groupIndex) => {

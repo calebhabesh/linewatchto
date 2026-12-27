@@ -1,3 +1,4 @@
+import { RUSH_HOUR_ONLY, lineScheduleGap } from "./line-schedule.ts";
 import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "./alert-categories.ts";
 import { suppliedAlertCause } from "./alert-cause.ts";
 import { commutesByTripTimes, type ImpactCommute } from "./commute-data.ts";
@@ -369,6 +370,7 @@ export function currentServiceIncidentPresentation(row: CurrentServiceRow, now =
 
 export type LineStatusPresentationState =
   | "normal"
+  | "not-scheduled"
   | "reduced-speed-zones"
   | "running"
   | "closed"
@@ -387,12 +389,15 @@ export type LineStatusPresentation = {
   /** GO/UP Service Notices, listed beside Reduced Speed Zones; information only, so a line keeps its green "Normal Service". */
   serviceNoticeCount?: number;
   advisoryCount?: number;
+  /** The timetable's word under the label: when the next trains are, or that they run at rush hour only. */
+  note?: string;
   qualifiers?: { kind: "reduced-speed-zones" | "planned-closure" | "unclear-notices"; label: string }[];
 };
 
 export function lineStatusDescription(presentation: LineStatusPresentation): string {
   return [
     presentation.label,
+    ...(presentation.note ? [presentation.note] : []),
     ...(presentation.qualifiers ?? []).map(({ label }) => label),
     ...(presentation.advisoryCount ? [`+ ${lineAdvisoryCountLabel(presentation.advisoryCount)}`] : []),
   ].join(", ");
@@ -415,9 +420,10 @@ export function withUpcomingListedSeparately(presentation: LineStatusPresentatio
  * Unclear Notice qualifier, and follows lines with other advisories; its status is never set by it.
  */
 function withServiceNotices(presentation: LineStatusPresentation, count: number, unclear = 0): LineStatusPresentation {
-  if (!count || !["normal", "running", "reduced-speed-zones"].includes(presentation.state)) return presentation;
+  if (!count || !["normal", "not-scheduled", "running", "reduced-speed-zones"].includes(presentation.state)) return presentation;
   const counted = { ...presentation, serviceNoticeCount: count, advisoryCount: (presentation.advisoryCount ?? 0) + count };
-  if (unclear <= 0) return counted;
+  // A line with no trains today claims no all-clear for a notice to take back.
+  if (unclear <= 0 || presentation.state === "not-scheduled") return counted;
   return {
     ...counted,
     state: presentation.state === "normal" ? "running" : presentation.state,
@@ -508,6 +514,19 @@ export function getLineStatusPresentation(
 
   const rszList = (data.reducedSpeedZones ?? []).filter((rsz) => rsz.lineId === line.id);
   const closureCount = (summary.upcoming ?? []).filter((closure) => closure.lineId === line.id).length;
+  // The timetable, not a disruption: a reported one has returned above, or has its own card.
+  const gap = lineScheduleGap(line.schedule);
+  if (gap) {
+    return {
+      state: "not-scheduled",
+      label: gap.label,
+      isNormal: false,
+      hasRsz: false,
+      advisoryCount: closureCount || undefined,
+      qualifiers: closureCount > 0 ? [{ kind: "planned-closure", label: "Advisory Planned" }] : undefined,
+    };
+  }
+  const note = line.schedule?.rushHourOnly ? RUSH_HOUR_ONLY : undefined;
   if (rszList.length > 0 || closureCount > 0) {
     const rszCount = countReducedSpeedZones(rszList);
     const qualifiers: NonNullable<LineStatusPresentation["qualifiers"]> = [];
@@ -516,6 +535,7 @@ export function getLineStatusPresentation(
     return {
       state: rszList.length > 0 ? "reduced-speed-zones" : "running",
       label: "Normal Service",
+      note,
       isNormal: false,
       hasRsz: rszList.length > 0,
       rszCount: rszList.length > 0 ? rszCount : undefined,
@@ -527,6 +547,7 @@ export function getLineStatusPresentation(
   return {
     state: "normal",
     label: "Normal Service",
+    note,
     isNormal: true,
     hasRsz: false,
   };
@@ -538,7 +559,8 @@ function remainingLineRank(presentation: LineStatusPresentation, upcoming: Plann
   if (presentation.state === "delay") return 1;
   if (upcoming.length > 0) return 2;
   if (presentation.hasRsz) return 3;
-  return presentation.isNormal ? 5 : 4;
+  // No trains today is as planned, so the line stays in its place among those running normally.
+  return presentation.isNormal || presentation.state === "not-scheduled" ? 5 : 4;
 }
 
 /** When a line's first dated upcoming work starts; undated work follows dated work. */

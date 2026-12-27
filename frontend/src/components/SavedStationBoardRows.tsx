@@ -1,9 +1,11 @@
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Star } from "lucide-react";
 import type { BoardRow, BoardTile } from "../app/saved-station-board";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 import { ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
 import { InlineCount } from "./InlineCount";
+import { ScheduleGapNote } from "./ScheduleGapNote";
+import type { ScheduleGap } from "../app/line-schedule";
 
 /**
  * A station board's arrival rows (plan 19): consecutive rows of a line share a
@@ -18,6 +20,7 @@ export function SavedStationBoardRows({
   expanded,
   stationName,
   showPlatform,
+  scheduleGaps,
   onToggleExpanded,
   onTogglePin,
 }: {
@@ -28,6 +31,8 @@ export function SavedStationBoardRows({
   stationName: string;
   /** GO/UP rows end in the next train's platform. */
   showPlatform: boolean;
+  /** Lines with no trains here today: their tiles show a later day's times, so the line says which. */
+  scheduleGaps?: ReadonlyMap<string, ScheduleGap>;
   onToggleExpanded: () => void;
   /** Stars a line: the station panel's line pin. */
   onTogglePin: (lineId: string) => void;
@@ -42,8 +47,8 @@ export function SavedStationBoardRows({
   return (
     <div className="saved-station-board-rows">
       {lines.map((line, lineIndex) => (
+        <Fragment key={`${line.lineId}-${lineIndex}`}>
         <div
-          key={`${line.lineId}-${lineIndex}`}
           className="saved-station-board-line"
           data-arrival-line-section={line.lineId}
           data-pinned-line={line.rows[0].pinned ? "true" : "false"}
@@ -96,6 +101,10 @@ export function SavedStationBoardRows({
             </div>
           ))}
         </div>
+        {scheduleGaps?.has(line.lineId)
+          ? <ScheduleGapNote gap={scheduleGaps.get(line.lineId)!} className="saved-station-board-schedule-gap" />
+          : null}
+        </Fragment>
       ))}
       {extraCount > 0 ? (
         <button type="button" className="saved-station-board-more" onClick={onToggleExpanded} aria-expanded={expanded}>

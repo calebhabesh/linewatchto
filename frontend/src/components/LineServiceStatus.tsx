@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Megaphone, Plus } from "lucide-react";
+import { NoServiceIcon } from "./NoServiceIcon";
 import { SPINE_ATTRIBUTE } from "../hooks/useAdvisoryTrunkEnds";
 import { lineAdvisoryCountLabel, type LineStatusPresentation } from "../app/current-service";
 import { serviceNoticeLabel } from "../app/line-advisories";
@@ -62,7 +63,7 @@ export function LineAdvisorySummary({ count }: { count: number }) {
   );
 }
 
-/** A line advisory pill's colour: speed zone amber, or neutral for Service Notices. */
+/** A line advisory pill's colour: speed zone amber, or teal for Service Notices. */
 export type LineServicePillTone = "speed-zone" | "service-notices";
 
 /**
@@ -127,6 +128,21 @@ export function LineNoticePills({ lineName, serviceNotices = 0, onOpen }: {
       onOpen={() => onOpen("line-service-notices")}
     />
   );
+}
+
+/** A line with no trains today. Its panel says when they are back (ScheduleGapNote). */
+export function LineNotScheduledStatus({ presentation }: { presentation: LineStatusPresentation }) {
+  return (
+    <span className="line-service-not-scheduled">
+      <NoServiceIcon />
+      <strong>{presentation.label}</strong>
+    </span>
+  );
+}
+
+/** The timetable's word under a line's status: "Rush Hour Only". */
+export function LineStatusNote({ presentation }: { presentation: LineStatusPresentation }) {
+  return presentation.note ? <span className="line-service-status-note">{presentation.note}</span> : null;
 }
 
 export function LineServiceStatus({ presentation }: { presentation: LineStatusPresentation }) {

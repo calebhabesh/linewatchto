@@ -224,6 +224,45 @@ class RegionalGtfsScheduleImportIntegrationTest {
     }
 
     @Test
+    void serviceDaysReadWhichDaysALineAndStationHaveTrainsFromTheActiveImport() {
+        LocalDate sunday = LocalDate.parse("2026-12-27");
+        LocalDate tuesday = LocalDate.parse("2026-12-29");
+        repository.replace(new RegionalGtfsScheduleImport(
+            "go", "https://example.test/go.zip", sunday, tuesday, List.of(),
+            List.of(
+                new RegionalGtfsScheduleImport.ServiceException("HOL", sunday, 1),
+                new RegionalGtfsScheduleImport.ServiceException("WK", tuesday, 1)
+            ),
+            List.of(
+                new RegionalGtfsScheduleImport.Departure("milton", "regional-mi", "WK", "M1", "", "MI - Union Station GO", 21_600, "", 1),
+                new RegionalGtfsScheduleImport.Departure("union", "regional-mi", "WK", "M1", "", "MI - Union Station GO", 25_200, "", 2),
+                new RegionalGtfsScheduleImport.Departure("union", "regional-mi", "WK", "M2", "", "MI - Milton GO", 56_400, "", 1),
+                new RegionalGtfsScheduleImport.Departure("milton", "regional-mi", "WK", "M2", "", "MI - Milton GO", 60_000, "", 2),
+                new RegionalGtfsScheduleImport.Departure("oakville", "regional-lw", "HOL", "L1", "", "LW - Union Station GO", 43_200, "", 1),
+                new RegionalGtfsScheduleImport.Departure("union", "regional-lw", "HOL", "L1", "", "LW - Union Station GO", 45_000, "", 2)
+            )
+        ), java.time.OffsetDateTime.parse("2026-12-23T12:00:00Z"));
+
+        assertThat(repository.stationServices(37_800, 52_200))
+            .filteredOn(row -> row.stationId().equals("union"))
+            .extracting(RegionalGtfsScheduleRepository.StationService::lineId,
+                RegionalGtfsScheduleRepository.StationService::towardUnion,
+                RegionalGtfsScheduleRepository.StationService::midday)
+            .containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple("regional-mi", true, false),
+                org.assertj.core.groups.Tuple.tuple("regional-mi", false, false),
+                org.assertj.core.groups.Tuple.tuple("regional-lw", true, true));
+
+        var onSunday = new RegionalServiceDays(repository, java.time.Clock.fixed(
+            java.time.Instant.parse("2026-12-27T17:00:00Z"), java.time.ZoneOffset.UTC)).today();
+        assertThat(onSunday.get("regional-mi").runsToday()).isFalse();
+        assertThat(onSunday.get("regional-mi").nextServiceDate()).isEqualTo(tuesday);
+        var onTuesday = new RegionalServiceDays(repository, java.time.Clock.fixed(
+            java.time.Instant.parse("2026-12-29T17:00:00Z"), java.time.ZoneOffset.UTC)).today();
+        assertThat(onTuesday.get("regional-mi").rushHourOnly()).isTrue();
+    }
+
+    @Test
     void activeTimetableKeepsDatedTripsInStopOrderAcrossBothImports() {
         LocalDate monday = LocalDate.parse("2026-11-30");
         LocalDate saturday = LocalDate.parse("2026-12-05");

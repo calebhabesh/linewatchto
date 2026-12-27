@@ -1,6 +1,7 @@
 package com.calebhabesh.linewatch.commute;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -194,15 +195,26 @@ public final class CommuteResponses {
      * The leg's trip under way, else its next one (Toronto trip times), and the matches that reach
      * it ({@code impactIds}, SavedCommuteTripTimes.meetsOccurrence). A trip stays under way for one
      * typical trip after its times end ({@code lastArrivalAt}), for a rider who set off at the end of
-     * them. Null when the leg has no days.
+     * them. Null when the leg has no days. {@code noTrains} is set when the timetable plans no trains
+     * for a GO/UP part of the route that day.
      */
     public record NextTripResponse(
-        Instant startsAt, Instant endsAt, Instant lastArrivalAt, boolean allDay, List<String> impactIds
+        Instant startsAt, Instant endsAt, Instant lastArrivalAt, boolean allDay, List<String> impactIds,
+        NoTrainsResponse noTrains
     ) {
+        public NextTripResponse(
+            Instant startsAt, Instant endsAt, Instant lastArrivalAt, boolean allDay, List<String> impactIds
+        ) {
+            this(startsAt, endsAt, lastArrivalAt, allDay, impactIds, null);
+        }
+
         public NextTripResponse {
             impactIds = impactIds == null ? List.of() : List.copyOf(impactIds);
         }
     }
+
+    /** The trip's day has no scheduled trains on the route; {@code nextServiceDate} is the next day that has. */
+    public record NoTrainsResponse(LocalDate date, LocalDate nextServiceDate) {}
 
     /**
      * A GO/UP line's notice a rider of it would want to know of, that is no alert: {@code kind}

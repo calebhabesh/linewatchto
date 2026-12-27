@@ -26,7 +26,7 @@ import { TransitLineBadge } from "./TransitLineBadge";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { GoodServiceCheckIcon } from "./CurrentServicePanel";
 import type { StatusCategoryView } from "../app/status-categories";
-import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineServiceStatus, LineSpeedZonePill, lineGroupWash } from "./LineServiceStatus";
+import { AdvisorySpine, LineAdvisorySummary, LineNoticePills, LineNotScheduledStatus, LineServiceStatus, LineStatusNote, LineSpeedZonePill, lineGroupWash } from "./LineServiceStatus";
 import { UpcomingAdvisoryCards } from "./UpcomingAdvisoryCards";
 import { CardDetailsCue } from "./CardDetailsCue";
 import type { ImpactCommute } from "../app/commute-data";
@@ -359,7 +359,9 @@ export function DesktopStatusOverview({
                     <div className="desktop-status-remaining-main">
                       <span className="desktop-status-line-name">{line.name}</span>
                       <span className="desktop-status-remaining-state">
-                      {presentation.qualifiers?.length ? (
+                      {presentation.state === "not-scheduled" ? (
+                        <LineNotScheduledStatus presentation={presentation} />
+                      ) : presentation.qualifiers?.length ? (
                         <LineServiceStatus presentation={presentation} />
                       ) : presentation.isNormal ? (
                         <span className="desktop-status-remaining-status desktop-status-remaining-status--normal">
@@ -377,6 +379,7 @@ export function DesktopStatusOverview({
                           <span>{presentation.label}</span>
                         </span>
                       )}
+                      <LineStatusNote presentation={presentation} />
                       </span>
                     </div>
                   </div>

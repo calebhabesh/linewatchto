@@ -83,21 +83,31 @@ public final class RegionalTimetable {
         return Optional.ofNullable(lastDate);
     }
 
+    /** The services that run on a date: by calendar, less the ones removed and plus the ones added that day. */
+    static Set<String> activeServices(
+        LocalDate date,
+        Collection<ServiceCalendar> calendars,
+        Map<String, Integer> exceptionsThatDay
+    ) {
+        Set<String> active = new HashSet<>();
+        for (ServiceCalendar calendar : calendars) {
+            if (calendar.days().contains(date.getDayOfWeek())
+                && (calendar.start() == null || !date.isBefore(calendar.start()))
+                && (calendar.end() == null || !date.isAfter(calendar.end()))) {
+                active.add(calendar.serviceKey());
+            }
+        }
+        exceptionsThatDay.forEach((service, type) -> {
+            if (type == 1) active.add(service);
+            if (type == 2) active.remove(service);
+        });
+        return active;
+    }
+
     /** Trips scheduled on a service date. */
     public List<Trip> tripsOn(LocalDate date) {
         return tripsByDate.computeIfAbsent(date, ignored -> {
-            Set<String> active = new HashSet<>();
-            for (ServiceCalendar calendar : calendars) {
-                if (calendar.days().contains(date.getDayOfWeek())
-                    && (calendar.start() == null || !date.isBefore(calendar.start()))
-                    && (calendar.end() == null || !date.isAfter(calendar.end()))) {
-                    active.add(calendar.serviceKey());
-                }
-            }
-            exceptions.getOrDefault(date, Map.of()).forEach((service, type) -> {
-                if (type == 1) active.add(service);
-                if (type == 2) active.remove(service);
-            });
+            Set<String> active = activeServices(date, calendars, exceptions.getOrDefault(date, Map.of()));
             List<Trip> trips = new ArrayList<>();
             for (String service : active) {
                 trips.addAll(tripsByService.getOrDefault(service, List.of()));

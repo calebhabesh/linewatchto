@@ -24,12 +24,14 @@ import type { StationNotice } from "../app/station-data";
 import { CommuteEndpoints } from "./CommuteEndpoints";
 import { CommuteLegSwitch } from "./CommuteLegSwitch";
 import { AccountNetworkBadge, StationToStation } from "./CommuteRouteLabel";
+import { NoServiceIcon } from "./NoServiceIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { NotificationEventIcon, SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { matchedImpactTitle } from "../app/commute-alert-groups.ts";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
-import { formatNextTrip } from "../app/commute-next-trip.ts";
+import { formatNextTrip, tripWithoutTrains } from "../app/commute-next-trip.ts";
+import { NO_SCHEDULED_SERVICE } from "../app/line-schedule.ts";
 import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts, crossNetworkTimingNote } from "../app/commute-timing.ts";
 import {
   commuteLegParts,
@@ -104,6 +106,7 @@ function cardToneForLegTone(tone: CommuteLegTone) {
       return "ok";
     case "unavailable":
     case "live":
+    case "unscheduled":
       return "neutral";
     case "maybe":
       return "warning";
@@ -119,11 +122,14 @@ function cardToneForLegTone(tone: CommuteLegTone) {
  */
 /**
  * How a direction's tab is drawn. Planned work alone is coming, not on now: the tab looks as the next
- * trip stands (clear, or blocked when the work reaches it), and its chip says the work is coming.
+ * trip stands (clear, or blocked when the work reaches it), and its chip says the work is coming. A trip on a
+ * day with no scheduled trains is grey, as an alert outside the trip times is: neither disrupted nor clear.
  */
 function legTabLook(status: CommuteLegStatus) {
+  if (status.tone === "unscheduled") return "live";
   if (status.tone !== "planned") return status.tone;
-  return status.plannedNext ? "danger" : "clear";
+  if (status.plannedNext) return "danger";
+  return status.noTrains ? "live" : "clear";
 }
 
 /**
@@ -140,7 +146,8 @@ function LegStatusBadge({ status: { tone, affectingCount: count, liveCount: live
           <span className="commute-leg-badge-day">{plannedDay ?? count}</span>
           {plannedDay && count > 1 ? <span className="commute-leg-badge-more">{`+${count - 1}`}</span> : null}
         </span>
-      ) : count > 0 ? <span className="commute-leg-badge" aria-hidden="true">{count}</span> : null}
+      ) : count > 0 ? <span className="commute-leg-badge" aria-hidden="true">{count}</span>
+        : tone === "unscheduled" ? <NoServiceIcon className="commute-leg-unscheduled-icon" size={14} /> : null}
       {live > 0 ? <span className={`commute-leg-live-dot${mayAffect ? " is-maybe" : ""}`} aria-hidden="true" /> : null}
     </>
   );
@@ -166,6 +173,8 @@ function LegStatusIcon({ tone, className }: { tone: CommuteLegTone; className?: 
       return <ExclaimAlertIcon className={`${iconClass} is-exclaim`} />;
     case "live":
       return <Clock className={iconClass} size={14} strokeWidth={2.5} aria-hidden="true" />;
+    case "unscheduled":
+      return <NoServiceIcon className={iconClass} size={14} />;
     case "planned":
       return <PlannedClosureIcon className={iconClass} size={14} strokeWidth={2.25} aria-hidden="true" />;
     case "unavailable":
@@ -259,7 +268,7 @@ function legTripHeadline(leg: AccountCommuteLeg) {
     estimate,
     severity,
     tripOpen,
-    clockTone: tripOpen && severity === "good" ? "typical" as const : severity,
+    clockTone: (tripOpen || tripWithoutTrains(leg.nextTrip)) && severity === "good" ? "typical" as const : severity,
     headline: formatTravelTimeHeadline(estimate, condition),
     // Only an unreliable time's context names the stretch.
     stretch: estimate.status === "unreliable" ? condition?.stretch ?? null : null,
@@ -280,6 +289,7 @@ function nextTripVerdict(leg: AccountCommuteLeg, impactIds: readonly string[]) {
   const blocking = matches.some((impact) => !impact.locationUnknown && (impact.kind === "suspension"
     || impact.serviceEffect === "limited-service" || (impact.kind === "planned-closure" && impact.status === "current")));
   if (!blocking && live.some(impactMayAffectTrip)) return { label: "May Be Affected", tone: "warning" };
+  if (matches.length === 0 && tripWithoutTrains(leg.nextTrip)) return { label: NO_SCHEDULED_SERVICE, tone: "neutral" };
   if (matches.length === 0) return live.some(impactLeavesTripOpen) ? null : { label: "Clear", tone: "ok" };
   const tone = blocking ? "danger" : matches.some((impact) => impact.status === "current") ? "warning" : "planned";
   return { label: matches.length === 1 ? matchedImpactTitle(matches[0]) : `${matches.length} Disruptions`, tone };
@@ -348,7 +358,9 @@ function CommuteTripSummary({ commute, leg, basisOpen, onToggleBasis }: {
   const impactsUnknown = leg.impact.status === "unavailable";
   const nextTrip = formatNextTrip(leg.nextTrip);
   const nextTripStatus = nextTrip && leg.nextTrip && !impactsUnknown ? nextTripVerdict(leg, leg.nextTrip.impactIds) : null;
-  const tone = impactsUnknown || (tripOpen && estimate.status === "standard") ? "neutral" : estimate.status === "standard" ? "ok" : estimate.status === "estimated" ? "warning" : "danger";
+  // No trains on the next trip's day: the time is still the typical one, but nothing is on schedule.
+  const noTrains = impactsUnknown || estimate.status !== "standard" ? null : tripWithoutTrains(leg.nextTrip);
+  const tone = impactsUnknown || ((tripOpen || noTrains) && estimate.status === "standard") ? "neutral" : estimate.status === "standard" ? "ok" : estimate.status === "estimated" ? "warning" : "danger";
   // An estimate's extra time joins the headline; a typical time, what blocks the route, or
   // unknown impacts keep their own line.
   const extraInline = !impactsUnknown && estimate.status === "estimated";
@@ -378,7 +390,7 @@ function CommuteTripSummary({ commute, leg, basisOpen, onToggleBasis }: {
             ? toTitleCase(leg.impact.statusLabel)
             : stretch
               ? <>{stretch.effect}: <IncidentStationSpan location={stretch.location} direction={stretch.direction} /></>
-              : headline.context}
+              : noTrains?.next ?? headline.context}
         </p>
       )}
       {typical || parts ? (
