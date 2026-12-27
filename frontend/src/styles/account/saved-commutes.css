@@ -190,6 +190,7 @@
 
 .commute-card .saved-commute-status-pill.tone-filtered,
 .commute-card .saved-commute-status-pill.tone-live,
+.commute-card .saved-commute-status-pill.tone-unscheduled,
 .commute-card .saved-commute-status-pill.tone-unavailable {
   background: rgba(100, 116, 139, 0.14);
   color: var(--quiet);
@@ -197,6 +198,7 @@
 
 .dark .commute-card .saved-commute-status-pill.tone-filtered,
 .dark .commute-card .saved-commute-status-pill.tone-live,
+.dark .commute-card .saved-commute-status-pill.tone-unscheduled,
 .dark .commute-card .saved-commute-status-pill.tone-unavailable {
   background: rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
@@ -1293,6 +1295,10 @@
 /* A direction's count after its name (LegStatusBadge): a small number tinted in its own tone,
    only when alerts reach its trips. On the selected tab's glider and the one-way banner it turns
    white-tinted. */
+.commute-leg-unscheduled-icon {
+  flex: none;
+}
+
 .commute-leg-toggle [data-leg-tone="danger"],
 .commute-single-leg-banner[data-leg-tone="danger"],
 .commute-leg-toggle [data-leg-tone="planned"],
@@ -1822,6 +1828,11 @@
   letter-spacing: 0.03em;
   line-height: 15px;
   padding: 2px 7px;
+}
+
+.saved-commute-next-trip-status.tone-neutral {
+  background: color-mix(in srgb, var(--quiet) 14%, transparent);
+  color: var(--quiet);
 }
 
 .saved-commute-next-trip-status.tone-ok {

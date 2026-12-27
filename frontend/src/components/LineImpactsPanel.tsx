@@ -6,7 +6,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SurfaceNoticesPanel } from "./SurfaceNoticesPanel";
 import { getSurfaceNotices, type SurfaceNoticeResponse } from "../app/surface-notice-data";
 import { matchesNoticeFilters } from "../app/notice-filters";
-import { Search, Megaphone } from "lucide-react";
+import { Clock, Search, Megaphone } from "lucide-react";
+import { RUSH_HOUR_ONLY, lineScheduleGap } from "../app/line-schedule";
+import { ScheduleGapNote } from "./ScheduleGapNote";
 import { lineServiceNotices } from "../app/line-advisories";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactSelection } from "../app/linewatch-data";
@@ -120,6 +122,7 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
   const totalCount = counts.alerts + counts.delays + counts["reduced-speed-zones"] + counts.closures;
   const noticeTotal = counts.notices;
   const totalEntries = totalCount + noticeTotal;
+  const scheduleGap = lineScheduleGap(line?.schedule);
   const lineName = line?.name ?? transitLineName(lineId) ?? "Transit Line";
   const visibleCategories = (Object.keys(CATEGORY_LABELS) as Array<Exclude<LineImpactCategory, "all">>)
     .filter((key) => dashboard.networkId === "ttc" ? key !== "notices" : key !== "reduced-speed-zones");
@@ -173,6 +176,15 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
 
       {tapNotice && !tapNoticeDismissed ? (
         <NotificationTapNotice notice={tapNotice} onDismiss={() => setTapNoticeDismissed(true)} />
+      ) : null}
+
+      {scheduleGap ? (
+        <ScheduleGapNote gap={scheduleGap} className="line-impact-schedule-gap" />
+      ) : line?.schedule?.rushHourOnly ? (
+        <p className="schedule-gap-note line-impact-schedule-gap">
+          <Clock size={14} aria-hidden="true" />
+          <span className="schedule-gap-note-text"><strong>{RUSH_HOUR_ONLY}</strong> <span>To Union in the morning, from Union in the afternoon</span></span>
+        </p>
       ) : null}
 
       <div ref={filtersRef} className="line-impact-category-filters" data-compact-chips={compactFilters ? "" : undefined} role="group" aria-label={`Filter ${lineName} impacts by alert type`}>

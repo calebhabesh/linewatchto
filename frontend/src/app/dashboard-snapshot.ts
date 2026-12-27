@@ -61,6 +61,8 @@ export function snapshotDashboard(data: DashboardData, savedAt: number | null,
     snapshot: { savedAt, reason },
     generatedAt: { ...data.generatedAt, live: false },
     lineStatuses: data.lineStatuses.map((line) => ({ ...line, status: "ready",
+      // A saved day's timetable is not today's.
+      schedule: null,
       statusLabel: "Current Status Unknown",
       summary: hasSnapshot
         ? `Last reported: ${line.statusLabel}. Service may have changed.`

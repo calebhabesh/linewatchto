@@ -65,7 +65,7 @@
   column-gap: 8px;
   row-gap: 2px;
 }
-.current-service-line-state { display: inline-flex; margin-left: auto; }
+.current-service-line-state { align-items: flex-end; display: inline-flex; flex-direction: column; margin-left: auto; }
 .current-service-line-name { color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.25; min-width: 0; }
 /* An affected line: its badge and name head the group; its cards hang below on the spine. */
 .current-service-line.current-service-line--affected { flex-direction: column; align-items: stretch; gap: 6px; }
@@ -677,6 +677,46 @@
   white-space: nowrap;
 }
 
+.line-service-not-scheduled {
+  align-items: center;
+  color: var(--text);
+  display: inline-flex;
+  gap: 8px;
+  line-height: 1.3;
+}
+
+.line-service-not-scheduled strong {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.line-service-status-note {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.schedule-gap-note {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 6px;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.schedule-gap-note strong { font-weight: 700; }
+
+/* Wraps between its two parts, never inside the date. */
+.schedule-gap-note-text { column-gap: 8px; display: flex; flex-wrap: wrap; }
+.line-impact-schedule-gap { margin: 8px 16px; }
+/* Clear of the track spine under the line's badge. */
+.station-arrival-schedule-gap { margin-left: 32px; }
+
 .line-service-advisory-count {
   align-items: center;
   color: #9f596c;
@@ -794,8 +834,8 @@
 .mobile-service-sheet .current-service-line + .current-service-line[data-line-wash] { margin-top: 8px; }
 
 /* A line's advisory pills under Other Advisories (LineServicePill), in Current Service and the
-   desktop sidebar alike: Reduced Speed Zones take amber, and Service Notices stay neutral, as they
-   never change a line's status. Each tone sets the pill's colours; the shape is shared. */
+   desktop sidebar alike: Reduced Speed Zones take amber, and Service Notices take teal, a colour no
+   status uses, as they are worth reading but never change a line's status. Each tone sets the pill's colours; the shape is shared. */
 .line-service-pill-button {
   align-items: center;
   background: transparent;
@@ -863,19 +903,11 @@
 }
 
 .line-service-pill[data-tone="service-notices"] {
-  --line-service-pill-fill: rgba(100, 116, 139, 0.1);
-  --line-service-pill-border: rgba(100, 116, 139, 0.32);
-  --line-service-pill-ink: #475569;
-  --line-service-pill-hover-fill: rgba(100, 116, 139, 0.18);
-  --line-service-pill-hover-border: rgba(100, 116, 139, 0.5);
-}
-
-.dark .line-service-pill[data-tone="service-notices"] {
-  --line-service-pill-fill: rgba(148, 163, 184, 0.14);
-  --line-service-pill-border: rgba(148, 163, 184, 0.34);
-  --line-service-pill-ink: #cbd5e1;
-  --line-service-pill-hover-fill: rgba(148, 163, 184, 0.22);
-  --line-service-pill-hover-border: rgba(148, 163, 184, 0.5);
+  --line-service-pill-fill: color-mix(in srgb, var(--service-notice) 10%, transparent);
+  --line-service-pill-border: color-mix(in srgb, var(--service-notice) 34%, transparent);
+  --line-service-pill-ink: var(--service-notice-ink);
+  --line-service-pill-hover-fill: color-mix(in srgb, var(--service-notice) 18%, transparent);
+  --line-service-pill-hover-border: color-mix(in srgb, var(--service-notice) 55%, transparent);
 }
 
 @container (max-width: 320px) {

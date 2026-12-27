@@ -635,6 +635,42 @@ class SavedCommuteServiceTest {
     }
 
     @Test
+    void theNextTripSaysWhenItsOwnDayHasNoScheduledTrains() {
+        RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
+        RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);
+        com.calebhabesh.linewatch.regional.RegionalServiceDays serviceDays =
+            mock(com.calebhabesh.linewatch.regional.RegionalServiceDays.class);
+        SavedCommuteService regionalService = new SavedCommuteService(
+            commuteRepository, stationRepository, commutePathService, commuteImpactService,
+            regionalPathService, regionalImpactService, null, serviceDays, clock
+        );
+        CommuteResponses.PathResponse path = new CommuteResponses.PathResponse(
+            "available", List.of("milton", "union"), List.of("segment-mi"), List.of(),
+            List.of("regional-mi"), List.of(), 3600, "regional-topology-estimate", "Default regional route"
+        );
+        SavedCommuteEntity commute = SavedCommuteEntity.create(
+            "commute_1", account, "Work", "regional", "milton", "union", false, Instant.parse("2026-06-05T14:00:00Z"));
+        // Weekdays 7:00-9:30 AM: on Friday morning after it, the next trip is Monday's.
+        commute.updateNotificationRule(true, 62, 420, 570, true, false, true, false, true, false, true,
+            Instant.parse("2026-06-05T14:05:00Z"));
+        java.time.LocalDate monday = java.time.LocalDate.of(2026, 6, 8);
+        CommuteResponses.NoTrainsResponse none = new CommuteResponses.NoTrainsResponse(monday, monday.plusDays(1));
+        when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
+        when(regionalPathService.path(any(com.calebhabesh.linewatch.commute.CommuteRouteRequest.class))).thenReturn(path);
+        when(regionalImpactService.impactFor(path)).thenReturn(new CommuteResponses.ImpactResponse(
+            "clear", "clear", "Clear", "No fresh regional impacts match this route.", List.of()));
+        when(serviceDays.withoutTrains(any(), any())).thenReturn(Optional.empty());
+        when(serviceDays.withoutTrains(path, monday)).thenReturn(Optional.of(none));
+
+        CommuteResponses.CommuteLegResponse leg = regionalService.list(account).commutes().getFirst().outboundLeg();
+
+        assertThat(leg.nextTrip().noTrains()).isEqualTo(none);
+        // The timetable is not a disruption: the leg's impacts stay as they are.
+        assertThat(leg.impact().status()).isEqualTo("clear");
+        assertThat(leg.nextTrip().impactIds()).isEmpty();
+    }
+
+    @Test
     void createsNetworkScopedRegionalCommuteWithRouteNotificationRules() {
         RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
         RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);

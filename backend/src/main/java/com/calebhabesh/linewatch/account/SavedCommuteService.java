@@ -6,6 +6,7 @@ import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.regional.RegionalCommuteImpactService;
 import com.calebhabesh.linewatch.regional.RegionalCommuteLineNotices;
 import com.calebhabesh.linewatch.regional.RegionalCommutePathService;
+import com.calebhabesh.linewatch.regional.RegionalServiceDays;
 import com.calebhabesh.linewatch.regional.RegionalNetworkCatalog;
 import com.calebhabesh.linewatch.station.StationEntity;
 import com.calebhabesh.linewatch.station.StationRepository;
@@ -40,6 +41,7 @@ public class SavedCommuteService {
     private final RegionalCommutePathService regionalCommutePathService;
     private final RegionalCommuteImpactService regionalCommuteImpactService;
     private final RegionalCommuteLineNotices regionalLineNotices;
+    private final RegionalServiceDays regionalServiceDays;
     private final Clock clock;
 
     @Autowired
@@ -50,11 +52,13 @@ public class SavedCommuteService {
         CommuteImpactService commuteImpactService,
         RegionalCommutePathService regionalCommutePathService,
         RegionalCommuteImpactService regionalCommuteImpactService,
-        RegionalCommuteLineNotices regionalLineNotices
+        RegionalCommuteLineNotices regionalLineNotices,
+        RegionalServiceDays regionalServiceDays
     ) {
         this(
             commuteRepository, stationRepository, commutePathService, commuteImpactService,
-            regionalCommutePathService, regionalCommuteImpactService, regionalLineNotices, Clock.systemUTC()
+            regionalCommutePathService, regionalCommuteImpactService, regionalLineNotices, regionalServiceDays,
+            Clock.systemUTC()
         );
     }
 
@@ -91,6 +95,22 @@ public class SavedCommuteService {
         RegionalCommuteLineNotices regionalLineNotices,
         Clock clock
     ) {
+        this(commuteRepository, stationRepository, commutePathService, commuteImpactService,
+            regionalCommutePathService, regionalCommuteImpactService, regionalLineNotices, null, clock);
+    }
+
+    SavedCommuteService(
+        SavedCommuteRepository commuteRepository,
+        StationRepository stationRepository,
+        CommutePathService commutePathService,
+        CommuteImpactService commuteImpactService,
+        RegionalCommutePathService regionalCommutePathService,
+        RegionalCommuteImpactService regionalCommuteImpactService,
+        RegionalCommuteLineNotices regionalLineNotices,
+        RegionalServiceDays regionalServiceDays,
+        Clock clock
+    ) {
+        this.regionalServiceDays = regionalServiceDays;
         this.commuteRepository = commuteRepository;
         this.stationRepository = stationRepository;
         this.commutePathService = commutePathService;
@@ -423,7 +443,27 @@ public class SavedCommuteService {
                 .forEach(impactIds::add);
         }
         return new CommuteResponses.NextTripResponse(
-            trip.startsAt(), trip.endsAt(), trip.endsAt().plusSeconds(travelSeconds), legWindow.startMinute() == null, impactIds);
+            trip.startsAt(), trip.endsAt(), trip.endsAt().plusSeconds(travelSeconds), legWindow.startMinute() == null, impactIds,
+            noTrains(parts, trip, legWindow.startMinute() == null));
+    }
+
+    /**
+     * Whether the timetable plans no trains for a GO/UP part of the leg on the trip's day: a weekday rider's
+     * next trip can fall on a holiday. All-day trip times start at midnight, still the day before's service,
+     * so they go by their date.
+     */
+    private CommuteResponses.NoTrainsResponse noTrains(
+        List<SavedCommuteRoutes.Part> parts,
+        SavedCommuteNotificationSchedule.Occurrence trip,
+        boolean allDay
+    ) {
+        if (regionalServiceDays == null) return null;
+        java.time.LocalDate date = allDay ? trip.date() : RegionalServiceDays.serviceDate(trip.startsAt());
+        return parts.stream()
+            .filter(part -> part.regional() && !SavedCommuteRoutes.walkOnly(part))
+            .map(part -> regionalServiceDays.withoutTrains(part.path(), date).orElse(null))
+            .filter(java.util.Objects::nonNull)
+            .findFirst().orElse(null);
     }
 
     private static int travelSeconds(CommuteResponses.PathResponse path) {

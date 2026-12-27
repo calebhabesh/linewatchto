@@ -474,13 +474,9 @@ public class RegionalGtfsScheduleRepository {
         ));
     }
 
-    /**
-     * The active GO and UP imports as dated trips (stops in order, catalog station ids) with their
-     * service calendars, for timetable routing of commutes. Read once per import pair; about
-     * 250,000 departures.
-     */
-    public RegionalTimetable loadActiveTimetable() {
-        List<RegionalTimetable.ServiceCalendar> calendars = jdbc.query("""
+    /** calendar.txt of the active GO and UP imports. */
+    public List<RegionalTimetable.ServiceCalendar> activeCalendars() {
+        return jdbc.query("""
             select service.import_id, service.service_id, service.monday, service.tuesday, service.wednesday,
                    service.thursday, service.friday, service.saturday, service.sunday,
                    service.start_date, service.end_date
@@ -500,7 +496,11 @@ public class RegionalGtfsScheduleRepository {
                     rs.getLong("import_id") + ":" + rs.getString("service_id"), days,
                     rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class));
             });
-        List<RegionalTimetable.ServiceException> exceptions = jdbc.query("""
+    }
+
+    /** calendar_dates.txt of the active GO and UP imports. */
+    public List<RegionalTimetable.ServiceException> activeExceptions() {
+        return jdbc.query("""
             select service_exception.import_id, service_exception.service_id,
                    service_exception.service_date, service_exception.exception_type
             from regional_gtfs_service_exceptions service_exception
@@ -510,7 +510,46 @@ public class RegionalGtfsScheduleRepository {
                 rs.getLong("import_id") + ":" + rs.getString("service_id"),
                 rs.getObject("service_date", LocalDate.class),
                 rs.getInt("exception_type")));
+    }
 
+    /**
+     * One service's trains at one station of a line, by whether they run toward Union Station:
+     * the first and last departure (GTFS service-day seconds). The service key starts with its import's id.
+     */
+    public record StationService(
+        String lineId, String stationId, String serviceKey, boolean towardUnion, int firstSeconds, int lastSeconds,
+        boolean midday
+    ) {}
+
+    /**
+     * Which services call at which stations over the active imports: enough to say which days a line or
+     * station has trains, in a few thousand rows where the whole timetable is about 250,000.
+     * {@code midday} marks a departure between the two given times.
+     */
+    public List<StationService> stationServices(int middayFromSeconds, int middayToSeconds) {
+        return jdbc.query("""
+            select departure.line_id, departure.station_id, departure.import_id, departure.service_id,
+                   departure.direction like '%Union Station%' as toward_union,
+                   min(departure.departure_seconds) as first_seconds,
+                   max(departure.departure_seconds) as last_seconds,
+                   bool_or(departure.departure_seconds between :middayFrom and :middayTo) as midday
+            from regional_gtfs_departures departure
+            join regional_gtfs_schedule_imports import
+              on import.id = departure.import_id and import.active = true
+            group by departure.line_id, departure.station_id, departure.import_id, departure.service_id, toward_union
+            """, Map.of("middayFrom", middayFromSeconds, "middayTo", middayToSeconds), (rs, row) -> new StationService(
+            rs.getString("line_id"), rs.getString("station_id"),
+            rs.getLong("import_id") + ":" + rs.getString("service_id"), rs.getBoolean("toward_union"),
+            rs.getInt("first_seconds"), rs.getInt("last_seconds"), rs.getBoolean("midday")
+        ));
+    }
+
+    /**
+     * The active GO and UP imports as dated trips (stops in order, catalog station ids) with their
+     * service calendars, for timetable routing of commutes. Read once per import pair; about
+     * 250,000 departures.
+     */
+    public RegionalTimetable loadActiveTimetable() {
         List<RegionalTimetable.Trip> trips = new java.util.ArrayList<>();
         String[] current = {null, null, null};
         List<String> stations = new java.util.ArrayList<>();
@@ -550,7 +589,7 @@ public class RegionalGtfsScheduleRepository {
                 }
             });
         flush.run();
-        return RegionalTimetable.of(trips, calendars, exceptions);
+        return RegionalTimetable.of(trips, activeCalendars(), activeExceptions());
     }
 
     public Optional<ActiveImport> activeImport(String sourceSystem) {

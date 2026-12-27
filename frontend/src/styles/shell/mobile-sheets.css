@@ -260,6 +260,17 @@
     color: var(--ok);
   }
 
+  .mobile-line-status-not-scheduled {
+    align-items: center;
+    color: var(--text);
+    display: inline-flex;
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    gap: 4px;
+    margin-left: auto;
+  }
+
   .mobile-line-status-number {
     align-items: center;
     border-radius: 999px;

@@ -1,6 +1,6 @@
 // Types only: commute-data.ts imports this module, so a value import back would be circular.
 import type { AccountCommuteFirstAffectedTrip, AccountCommuteLeg, AccountCommuteLegId, AccountMatchedImpact } from "./commute-data.ts";
-import { formatFirstAffectedTrip, type FirstAffectedTripText } from "./commute-next-trip.ts";
+import { tripWithoutTrains, formatFirstAffectedTrip, type FirstAffectedTripText } from "./commute-next-trip.ts";
 
 type ReachingImpact = Pick<AccountMatchedImpact, "status" | "tripReach" | "outsideTripTimes" | "locationUnknown">;
 
@@ -69,12 +69,13 @@ export function groupLegImpacts(impacts: readonly AccountMatchedImpact[]) {
 /**
  * How one direction of a commute stands, worst first: service blocked (red), delays or slow zones
  * (orange), an alert on now that may still be on for the next trip (amber), planned work that reaches a trip (red: it stops trains),
- * unknown (grey), an alert on now with no trip near (grey: nothing is known of the next trip), clear
+ * unknown (grey), an alert on now with no trip near (grey: nothing is known of the next trip), a next trip on a
+ * day the timetable has no trains (grey: neither disrupted nor clear), clear
  * only because filters hide alerts (grey), clear.
  */
-export type CommuteLegTone = "danger" | "warning" | "maybe" | "planned" | "unavailable" | "live" | "filtered" | "clear";
+export type CommuteLegTone = "danger" | "warning" | "maybe" | "planned" | "unavailable" | "live" | "unscheduled" | "filtered" | "clear";
 
-const TONE_ORDER: readonly CommuteLegTone[] = ["danger", "warning", "maybe", "planned", "unavailable", "live", "filtered", "clear"];
+const TONE_ORDER: readonly CommuteLegTone[] = ["danger", "warning", "maybe", "planned", "unavailable", "live", "unscheduled", "filtered", "clear"];
 
 export type CommuteLegStatus = {
   legId: AccountCommuteLegId;
@@ -83,7 +84,7 @@ export type CommuteLegStatus = {
   /**
    * Short Title Case state: "Suspended", "Closure in Effect", "Limited Service", "Affected", "May Be Affected",
    * "Planned Work" (with how soon its first trip is when known: "Planned Work Tomorrow", "Planned Work in 3
-   * Days"), "Suspension Outside Trip Times", "Clear".
+   * Days"), "Suspension Outside Trip Times", "No Scheduled Service Tomorrow", "Clear".
    */
   label: string;
   /** Matches that reach this direction's trips: the tab's count. */
@@ -103,6 +104,8 @@ export type CommuteLegStatus = {
   plannedDay: string | null;
   /** For planned work only: it reaches the next trip (or the one under way), so that trip is not clear. */
   plannedNext: boolean;
+  /** The next trip is on a day with no scheduled trains, so the direction is never drawn as clear. */
+  noTrains: boolean;
 };
 
 function blocksService(impact: AccountMatchedImpact) {
@@ -137,6 +140,7 @@ function liveNoun(impacts: readonly AccountMatchedImpact[]) {
  */
 export function commuteLegStatus(leg: AccountCommuteLeg): CommuteLegStatus {
   const { affecting, live, outside, ignored } = groupLegImpacts(leg.impact.matchedImpacts);
+  const noTrains = tripWithoutTrains(leg.nextTrip);
   const base = {
     legId: leg.id,
     toStationName: leg.toStationName,
@@ -147,6 +151,7 @@ export function commuteLegStatus(leg: AccountCommuteLeg): CommuteLegStatus {
     liveNoun: null,
     plannedDay: null,
     plannedNext: false,
+    noTrains: noTrains !== null,
   };
   if (leg.impact.status === "unavailable") {
     return { ...base, tone: "unavailable", label: leg.path.status === "available" ? "Status Unknown" : "Route Unavailable" };
@@ -166,6 +171,7 @@ export function commuteLegStatus(leg: AccountCommuteLeg): CommuteLegStatus {
   if (open.length > 0) {
     return { ...base, tone: "live", label: `${liveNoun(open)} Outside Trip Times`, liveNoun: liveNoun(open) };
   }
+  if (noTrains) return { ...base, tone: "unscheduled", label: noTrains.label };
   if (ignored.some((impact) => impact.status === "current" && !impactIsLiveOutsideTrip(impact))) return { ...base, tone: "filtered", label: "Clear by Filters" };
   return { ...base, tone: "clear", label: "Clear" };
 }
@@ -206,9 +212,14 @@ export function upcomingWorkOnTrips(
   return entries.sort((a, b) => Date.parse(a.trip.startsAt) - Date.parse(b.trip.startsAt));
 }
 
+/** Nothing reaches the direction's trips, yet it is not clear: an alert outside them, or no trains that day. */
+function commuteLegIsQuiet(status: CommuteLegStatus) {
+  return status.tone === "live" || status.tone === "unscheduled";
+}
+
 /** Something reaches the direction's trips, or may, or cannot be known. */
 export function commuteLegIsFlagged(status: CommuteLegStatus) {
-  return status.tone !== "live" && !commuteLegIsClear(status);
+  return !commuteLegIsQuiet(status) && !commuteLegIsClear(status);
 }
 
 export function commuteLegIsClear(status: CommuteLegStatus) {
@@ -233,18 +244,21 @@ export type CommuteStatusPill = {
  * with upcoming work outside its trip times reads "Clear for Your Trips", as the card does.
  * An alert on now with no trip near shows only when nothing else does: "Suspension Outside Trip
  * Times", naming the direction when it is on one of two ("Suspension to Union, Outside Trip Times").
+ * A next trip on a day with no scheduled trains shows the same way ("No Scheduled Service Tomorrow").
  * A one-way commute names its state alone.
  */
 export function commuteStatusPills(statuses: readonly CommuteLegStatus[]): CommuteStatusPill[] {
   const allLegIds = statuses.map((status) => status.legId);
   const flagged = statuses.filter(commuteLegIsFlagged);
-  const live = statuses.filter((status) => status.tone === "live");
-  if (flagged.length === 0 && live.length > 0) {
-    return live.length === statuses.length && live.every((status) => status.label === live[0].label)
-      ? [{ tone: "live", text: live[0].label, legIds: allLegIds }]
-      : live.map((status) => ({
-        tone: "live",
-        text: `${status.liveNoun} to ${status.toStationName}, Outside Trip Times`,
+  const quiet = statuses.filter(commuteLegIsQuiet);
+  if (flagged.length === 0 && quiet.length > 0) {
+    return quiet.length === statuses.length && quiet.every((status) => status.label === quiet[0].label)
+      ? [{ tone: quiet[0].tone, text: quiet[0].label, legIds: allLegIds }]
+      : quiet.map((status) => ({
+        tone: status.tone,
+        text: status.tone === "unscheduled"
+          ? `${status.label} to ${status.toStationName}`
+          : `${status.liveNoun} to ${status.toStationName}, Outside Trip Times`,
         legIds: [status.legId],
       }));
   }
@@ -325,6 +339,7 @@ const TONE_RANK: Record<CommuteLegTone, number> = {
   planned: 3,
   unavailable: 2,
   live: 1,
+  unscheduled: 1,
   // Clear by filters is clear: nothing the rider asked about reaches the trips.
   filtered: 0,
   clear: 0,

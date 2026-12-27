@@ -219,6 +219,8 @@ export type AccountCommuteNextTrip = {
   /** The trip times cover whole days, so there is no one trip to name. */
   allDay: boolean;
   impactIds: string[];
+  /** The timetable plans no GO/UP trains on the route that day; `nextServiceDate` is the next day that has some. */
+  noTrains?: { date: string; nextServiceDate?: string | null } | null;
 };
 
 /**

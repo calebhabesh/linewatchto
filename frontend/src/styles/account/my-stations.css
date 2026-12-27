@@ -851,6 +851,13 @@
   position: relative;
 }
 
+/* Under its line's rows, whose tiles show a later day's times. */
+.saved-station-board-schedule-gap {
+  margin: 2px 0 4px var(--board-lead);
+}
+
+.saved-station-board-schedule-gap + .saved-station-board-line { margin-top: 8px; }
+
 .saved-station-board-marker {
   align-items: center;
   display: flex;

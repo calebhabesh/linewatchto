@@ -86,6 +86,20 @@ export type LineStatus = {
   updatedAgo: string;
   /** Retained for older API snapshots; no longer rendered after retiring Possible Impacts. */
   advisories?: LineAdvisory[];
+  /** What the GO/UP timetable plans for the line today; missing on TTC and when no timetable covers the day. */
+  schedule?: LineSchedule | null;
+};
+
+export type LineSchedule = {
+  /** The service day, "2026-12-27"; GO/UP days turn over at 3 AM. */
+  serviceDate: string;
+  runsToday: boolean;
+  /** The next day the line has trains, only when it has none today. */
+  nextServiceDate?: string | null;
+  /** Trains into Union in the morning and out in the afternoon only. */
+  rushHourOnly: boolean;
+  /** Stations its trains skip all day though the line runs. */
+  stationsWithoutTrains?: { stationId: string; nextServiceDate?: string | null }[];
 };
 
 /** Legacy GO/UP advisory shape from earlier snapshots. */

@@ -190,7 +190,7 @@ describe("account UI source", () => {
     // More planned work than the first trip's: "+2" after a rule, never another chip.
     assert.match(savedCommuteCardSource, /\{plannedDay && count > 1 \? <span className="commute-leg-badge-more">\{`\+\$\{count - 1\}`\}<\/span> : null\}/);
     assert.match(globalCss, /\.commute-leg-badge-more::before \{[^}]*width: 1px;/);
-    assert.match(savedCommuteCardSource, /function legTabLook[\s\S]*?status\.plannedNext \? "danger" : "clear"/);
+    assert.match(savedCommuteCardSource, /function legTabLook[\s\S]*?if \(status\.plannedNext\) return "danger";\s*return status\.noTrains \? "live" : "clear"/);
     assert.match(savedCommuteCardSource, /data-selected-state=\{legTabLook\(selectedLegStatus\)\}/);
     assert.match(globalCss, /\.commute-leg-toggle\[data-selected-state="clear"\] button\[aria-selected="true"\] \.commute-leg-badge\.is-planned,[^{]*\{[^}]*background: #dc2626;/);
     assert.match(globalCss, /\.commute-leg-badge\s*\{(?=[^}]*background:\s*color-mix\(in srgb, var\(--leg-tone\) 20%, transparent\);)[^}]*\}/s);
@@ -319,7 +319,7 @@ describe("account UI source", () => {
     // The walk between networks stays labelled as an estimate with the timing note closed.
     assert.match(savedCommuteCardSource, /part\.label === "Walk" && isCrossNetworkCommute\(commute\) \? "Est\. Walk"/);
     // Unknown impacts are never called on schedule.
-    assert.match(savedCommuteCardSource, /impactsUnknown\s*\? toTitleCase\(leg\.impact\.statusLabel\)\s*: stretch\s*\? <>\{stretch\.effect\}: <IncidentStationSpan [^>]*\/><\/>\s*: headline\.context/);
+    assert.match(savedCommuteCardSource, /impactsUnknown\s*\? toTitleCase\(leg\.impact\.statusLabel\)\s*: stretch\s*\? <>\{stretch\.effect\}: <IncidentStationSpan [^>]*\/><\/>\s*: noTrains\?\.next \?\? headline\.context/);
     assert.match(savedCommuteCardSource, /className="saved-commute-timing-info-toggle"[\s\S]*?aria-expanded=\{basisOpen\}/);
     assert.match(savedCommuteCardSource, /className="saved-commute-timing-note" hidden=\{!basisOpen\}/);
     assert.match(globalCss, /\.commute-card \.saved-commute-timing-note\[hidden\]\s*\{[^}]*display:\s*none;/s);

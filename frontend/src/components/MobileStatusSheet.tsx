@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import { AlertTriangle, ChevronRight, CircleCheck, Construction, Megaphone, X, Bus, TrainFront } from "lucide-react";
+import { lineScheduleGap } from "../app/line-schedule";
 import { PanelIconButton } from "./PanelIconButton";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { useDashboardData } from "../app/DataContext";
 import { DelayIcon } from "./DelayIcon";
+import { NoServiceIcon } from "./NoServiceIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import type { NetworkId } from "../app/regional-data";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
@@ -139,6 +141,7 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
             const lineClosures = plannedClosures.filter((closure) => closure.lineId === line.id);
             // A notice that does not say how it affects trains sets no status, but the line is not an all-clear.
             const lineUnclear = unclearNoticeCounts?.get(line.id) ?? 0;
+            const scheduleGap = lineScheduleGap(line.schedule);
             const clear = lineAlerts.length === 0 && lineDelays.length === 0 && lineRsz.length === 0 && lineClosures.length === 0
               && lineUnclear === 0;
 
@@ -153,7 +156,12 @@ export function MobileStatusSheet({ dataSource = "backend", onOpenCategory, onCl
                   <TransitLineBadge lineId={line.id} lineNumber={line.number} lineName={line.name} size={30} className="mobile-line-status-number" />
                   <span className="mobile-line-status-copy">
                     <strong>{line.name}</strong>
-                    {clear ? (
+                    {clear && scheduleGap ? (
+                      <span role="img" className="mobile-line-status-not-scheduled" aria-label={scheduleGap.label}>
+                        <NoServiceIcon />
+                        <span aria-hidden="true">{scheduleGap.label}</span>
+                      </span>
+                    ) : clear ? (
                       <span className="mobile-line-status-clear" aria-label={clearServiceStatusLabel(presentationState)}>
                         <CircleCheck size={16} strokeWidth={2.7} className="good-service-check-badge" aria-hidden="true" />
                       </span>

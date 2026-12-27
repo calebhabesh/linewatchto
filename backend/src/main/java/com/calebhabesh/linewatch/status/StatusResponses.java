@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.status;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -15,8 +16,36 @@ public final class StatusResponses {
      */
     public record LineStatusDto(
         String id, String number, String name, String route, String color, String status, String statusLabel,
-        String summary, String updatedAgo, List<LineAdvisoryDto> advisories
+        String summary, String updatedAgo, List<LineAdvisoryDto> advisories, LineScheduleDto schedule
+    ) {
+        public LineStatusDto(
+            String id, String number, String name, String route, String color, String status, String statusLabel,
+            String summary, String updatedAgo, List<LineAdvisoryDto> advisories
+        ) {
+            this(id, number, name, route, color, status, statusLabel, summary, updatedAgo, advisories, null);
+        }
+
+        public LineStatusDto withSchedule(LineScheduleDto value) {
+            return new LineStatusDto(id, number, name, route, color, status, statusLabel, summary, updatedAgo,
+                advisories, value);
+        }
+    }
+
+    /**
+     * What the published timetable plans for a GO/UP line on {@code serviceDate} (GO/UP days turn over at
+     * 3 AM). It is the plan, never a disruption, so {@code status} does not change with it. Null on TTC, and
+     * when no active timetable covers the day.
+     *
+     * @param nextServiceDate the next day the line has trains; set only when it has none today
+     * @param rushHourOnly its trains run into Union Station in the morning and out in the afternoon only
+     * @param stationsWithoutTrains stations its trains skip all day though the line runs
+     */
+    public record LineScheduleDto(
+        LocalDate serviceDate, boolean runsToday, LocalDate nextServiceDate, boolean rushHourOnly,
+        List<StationWithoutTrainsDto> stationsWithoutTrains
     ) {}
+
+    public record StationWithoutTrainsDto(String stationId, LocalDate nextServiceDate) {}
 
     /** A GO/UP advisory as its line lists it: the notice's title and text, with its window when dated. */
     public record LineAdvisoryDto(

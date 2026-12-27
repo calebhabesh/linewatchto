@@ -402,3 +402,46 @@ describe("upcoming planned work on a direction's trips", () => {
     }
   });
 });
+
+describe("a next trip on a day with no scheduled trains", () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  const start = Date.now() + DAY;
+  const day = (offset) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(Date.now() + offset * DAY);
+  const nextTrip = (impactIds = []) => ({
+    startsAt: new Date(start).toISOString(), endsAt: new Date(start + HOUR).toISOString(),
+    allDay: false, impactIds, noTrains: { date: day(1), nextServiceDate: day(2) },
+  });
+  const commute = (outboundLeg, returnLeg) => ({ id: "c", label: "Work", createdAt: "2026-12-01T00:00:00Z", outboundLeg, returnLeg, watchReturnTrip: Boolean(returnLeg) });
+
+  it("is neither clear nor affected, and names the day", () => {
+    const status = commuteLegStatus(toUnion([], { nextTrip: nextTrip() }));
+    assert.equal(status.tone, "unscheduled");
+    assert.equal(status.label, "No Scheduled Service Tomorrow");
+    assert.equal(status.affectingCount, 0);
+    assert.deepEqual(summarizeSavedCommuteStatuses([commute(toUnion([], { nextTrip: nextTrip() }))]), { clear: 0, affectedNow: 0 });
+  });
+
+  it("names the direction only when the two differ", () => {
+    const off = { nextTrip: nextTrip() };
+    assert.deepEqual(pillTexts([toUnion([], off), toFinch([], off)]), ["No Scheduled Service Tomorrow"]);
+    assert.deepEqual(pillTexts([toUnion([], off), toFinch([])]), ["No Scheduled Service Tomorrow to Union"]);
+    assert.deepEqual(pillTexts([toUnion([], off), toFinch([match({ kind: "suspension" })])]), ["Suspended to Finch"]);
+  });
+
+  it("never hides an alert, nor an unknown status", () => {
+    const off = { nextTrip: nextTrip() };
+    assert.equal(commuteLegStatus(toUnion([match({ kind: "suspension" })], off)).tone, "danger");
+    const planned = commuteLegStatus(toUnion([match({ kind: "planned-closure", status: "planned" })], off));
+    assert.equal(planned.tone, "planned");
+    assert.equal(planned.noTrains, true);
+    const unknown = toUnion([], off);
+    unknown.impact.status = "unavailable";
+    assert.equal(commuteLegStatus(unknown).tone, "unavailable");
+  });
+
+  it("is dropped once the trip is over", () => {
+    const past = { ...nextTrip(), startsAt: new Date(Date.now() - 2 * HOUR).toISOString(), endsAt: new Date(Date.now() - HOUR).toISOString() };
+    assert.equal(commuteLegStatus(toUnion([], { nextTrip: past })).tone, "clear");
+  });
+});

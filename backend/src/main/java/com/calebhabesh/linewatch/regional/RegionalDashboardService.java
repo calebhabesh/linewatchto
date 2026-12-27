@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -34,20 +35,35 @@ public class RegionalDashboardService {
     private final RegionalIngestionRunStore runStore;
     private final RegionalIngestionFreshness freshness;
     private final MetrolinxProperties properties;
+    private final RegionalServiceDays serviceDays;
     private final Clock clock;
 
+    @Autowired
     public RegionalDashboardService(
+        RegionalAlertStore alertStore,
+        RegionalIngestionRunStore runStore,
+        RegionalIngestionFreshness freshness,
+        MetrolinxProperties properties,
+        RegionalServiceDays serviceDays,
+        Clock clock
+    ) {
+        this.serviceDays = serviceDays;
+        this.alertStore = alertStore;
+        this.runStore = runStore;
+        this.freshness = freshness;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    /** Without a timetable: no line says which days it runs. */
+    RegionalDashboardService(
         RegionalAlertStore alertStore,
         RegionalIngestionRunStore runStore,
         RegionalIngestionFreshness freshness,
         MetrolinxProperties properties,
         Clock clock
     ) {
-        this.alertStore = alertStore;
-        this.runStore = runStore;
-        this.freshness = freshness;
-        this.properties = properties;
-        this.clock = clock;
+        this(alertStore, runStore, freshness, properties, null, clock);
     }
 
     public DashboardResponses.DashboardResponse dashboard() {
@@ -196,8 +212,11 @@ public class RegionalDashboardService {
                 "succeeded " + relativeAge(latestRun == null ? null : latestRun.completedAt())
             )
             : new StatusResponses.GeneratedAtDto("Unavailable", "Regional source unavailable", false, "not configured or stale");
+        Map<String, StatusResponses.LineScheduleDto> schedules = fresh && serviceDays != null
+            ? serviceDays.today() : Map.of();
         List<StatusResponses.LineStatusDto> lines = RegionalNetworkCatalog.routes().stream()
-            .map(route -> lineStatus(route, alerts, fresh, alertCoverageIncomplete))
+            .map(route -> lineStatus(route, alerts, fresh, alertCoverageIncomplete)
+                .withSchedule(schedules.get(route.id())))
             .toList();
         return new StatusResponses.StatusResponse(generated, lines);
     }

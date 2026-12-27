@@ -10,6 +10,7 @@ import { AlertCircle, Bookmark, Building2, CalendarClock, Check, ChevronDown, Ch
 import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
+import { stationScheduleGaps } from "../app/line-schedule";
 import type { AccountSavedStation } from "../app/saved-station-data";
 import type { AccountState } from "../app/auth-data";
 import { impactDirectionLabel } from "../app/entire-line";
@@ -464,6 +465,9 @@ function SavedStationRow({
     if (rows.length === 0) return { state: "message", message: "No Arrivals Available", tone: "empty" };
     return { state: "rows", ...shownRows(rows) };
   })();
+  const scheduleGaps = regional
+    ? stationScheduleGaps(dashboard.lineStatuses, saved.station.id, regionalArrivalResult?.data.arrivals)
+    : undefined;
   const demoFallback = !regional && detailResult?.source === "fallback";
 
   const badges = boardHeaderBadges(saved.station.lineIds);
@@ -661,6 +665,7 @@ function SavedStationRow({
             expanded={allDepartures}
             stationName={saved.station.name}
             showPlatform={regional}
+            scheduleGaps={scheduleGaps}
             onToggleExpanded={() => setAllDepartures((value) => !value)}
             onTogglePin={togglePin}
           />
