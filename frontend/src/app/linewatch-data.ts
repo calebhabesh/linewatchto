@@ -96,10 +96,12 @@ export type LineSchedule = {
   runsToday: boolean;
   /** The next day the line has trains, only when it has none today. */
   nextServiceDate?: string | null;
+  /** Today is a weekend day, and it has no trains on the coming weekends either. */
+  noWeekendService?: boolean;
   /** Trains into Union in the morning and out in the afternoon only. */
   rushHourOnly: boolean;
   /** Stations its trains skip all day though the line runs. */
-  stationsWithoutTrains?: { stationId: string; nextServiceDate?: string | null }[];
+  stationsWithoutTrains?: { stationId: string; nextServiceDate?: string | null; noWeekendService?: boolean }[];
 };
 
 /** Legacy GO/UP advisory shape from earlier snapshots. */

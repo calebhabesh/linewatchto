@@ -123,6 +123,14 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
   const noticeTotal = counts.notices;
   const totalEntries = totalCount + noticeTotal;
   const scheduleGap = lineScheduleGap(line?.schedule);
+  const scheduleNote = scheduleGap ? (
+    <ScheduleGapNote gap={scheduleGap} iconSize={16} />
+  ) : line?.schedule?.rushHourOnly ? (
+    <p className="schedule-gap-note">
+      <Clock size={16} aria-hidden="true" />
+      <span className="schedule-gap-note-text"><strong>{RUSH_HOUR_ONLY}</strong> <span>To Union mornings, from Union afternoons</span></span>
+    </p>
+  ) : null;
   const lineName = line?.name ?? transitLineName(lineId) ?? "Transit Line";
   const visibleCategories = (Object.keys(CATEGORY_LABELS) as Array<Exclude<LineImpactCategory, "all">>)
     .filter((key) => dashboard.networkId === "ttc" ? key !== "notices" : key !== "reduced-speed-zones");
@@ -167,24 +175,17 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
         icon={<TransitLineBadge lineId={lineId} lineNumber={line?.number} lineName={line?.name} size={28} className="shrink-0" />}
         onBack={onBack}
         onClose={onClose}
-        metadata={
+        className={scheduleNote ? "line-impact-heading--noted" : ""}
+        metadata={<>
+          {scheduleNote}
           <span className="line-impact-total-badge shrink-0 rounded-full px-2 py-0.5 text-xs font-bold">
             {totalCount} {totalCount === 1 ? "Service Impact" : "Service Impacts"}{noticeTotal > 0 ? ` · ${noticeTotal} ${noticeTotal === 1 ? "Notice" : "Notices"}` : ""}
           </span>
-        }
+        </>}
       />
 
       {tapNotice && !tapNoticeDismissed ? (
         <NotificationTapNotice notice={tapNotice} onDismiss={() => setTapNoticeDismissed(true)} />
-      ) : null}
-
-      {scheduleGap ? (
-        <ScheduleGapNote gap={scheduleGap} className="line-impact-schedule-gap" />
-      ) : line?.schedule?.rushHourOnly ? (
-        <p className="schedule-gap-note line-impact-schedule-gap">
-          <Clock size={14} aria-hidden="true" />
-          <span className="schedule-gap-note-text"><strong>{RUSH_HOUR_ONLY}</strong> <span>To Union in the morning, from Union in the afternoon</span></span>
-        </p>
       ) : null}
 
       <div ref={filtersRef} className="line-impact-category-filters" data-compact-chips={compactFilters ? "" : undefined} role="group" aria-label={`Filter ${lineName} impacts by alert type`}>

@@ -420,7 +420,7 @@
   flex-direction: column;
   flex-shrink: 0;
   gap: 8px;
-  padding: 10px var(--mobile-sheet-gutter, 16px) 10px;
+  padding: 10px var(--mobile-sheet-gutter, 16px);
 }
 
 .surface-notices-controls + .surface-notices-scroll,

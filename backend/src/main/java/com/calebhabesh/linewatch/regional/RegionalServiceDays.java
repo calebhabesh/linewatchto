@@ -4,6 +4,7 @@ import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.regional.RegionalGtfsScheduleRepository.StationService;
 import com.calebhabesh.linewatch.status.StatusResponses;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -37,6 +38,8 @@ public class RegionalServiceDays {
     private static final int DAY_STARTS_AT_HOUR = 3;
     /** How far ahead the next day with trains is looked for. */
     private static final int LOOKAHEAD_DAYS = 21;
+    /** Weekend days ahead the timetable must cover: more than the rest of this weekend and the next. */
+    private static final int MIN_WEEKEND_DAYS = 4;
     static final int MIDDAY_FROM_SECONDS = 10 * 3600 + 1800;
     static final int MIDDAY_TO_SECONDS = 14 * 3600 + 1800;
 
@@ -114,7 +117,8 @@ public class RegionalServiceDays {
                 // A line the timetable never lists is unknown, not off for the day.
                 if (current.stationServices().stream().noneMatch(row -> row.lineId().equals(lineId))) continue;
                 schedules.put(lineId, new StatusResponses.LineScheduleDto(
-                    today, false, nextDate(current, today, next -> next.lineIds().contains(lineId)), false, List.of()));
+                    today, false, nextDate(current, today, next -> next.lineIds().contains(lineId)),
+                    noWeekendService(current, today, lineId, next -> next.lineIds().contains(lineId)), false, List.of()));
                 continue;
             }
             List<StatusResponses.StationWithoutTrainsDto> skipped = new ArrayList<>();
@@ -122,10 +126,11 @@ public class RegionalServiceDays {
                 if (day.serves(lineId, stationId)) continue;
                 // As above: a station no coming day serves is not one with the day off.
                 LocalDate next = nextDate(current, today, later -> later.serves(lineId, stationId));
-                if (next != null) skipped.add(new StatusResponses.StationWithoutTrainsDto(stationId, next));
+                if (next != null) skipped.add(new StatusResponses.StationWithoutTrainsDto(stationId, next,
+                    noWeekendService(current, today, lineId, later -> later.serves(lineId, stationId))));
             }
             schedules.put(lineId, new StatusResponses.LineScheduleDto(
-                today, true, null, day.rushHourOnly(lineId), List.copyOf(skipped)));
+                today, true, null, false, day.rushHourOnly(lineId), List.copyOf(skipped)));
         }
         return schedules;
     }
@@ -177,6 +182,24 @@ public class RegionalServiceDays {
             if (hasTrains.test(current.day(date))) return date;
         }
         return null;
+    }
+
+    /**
+     * Whether a weekend day without trains is the usual pattern: none run on the coming weekends either. A
+     * weekend closed for track work is followed by one with trains, and too little timetable claims nothing.
+     */
+    private static boolean noWeekendService(Snapshot current, LocalDate today, String lineId, Predicate<Day> hasTrains) {
+        if (!weekend(today)) return false;
+        List<Day> weekends = today.plusDays(1).datesUntil(today.plusDays(LOOKAHEAD_DAYS + 1))
+            .filter(RegionalServiceDays::weekend)
+            .map(current::day)
+            .filter(day -> day.agencies().contains(agency(lineId)))
+            .toList();
+        return weekends.size() >= MIN_WEEKEND_DAYS && weekends.stream().noneMatch(hasTrains);
+    }
+
+    private static boolean weekend(LocalDate date) {
+        return date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
     }
 
     /** GO and UP publish separate timetables, which end on different days. */

@@ -713,7 +713,13 @@
 
 /* Wraps between its two parts, never inside the date. */
 .schedule-gap-note-text { column-gap: 8px; display: flex; flex-wrap: wrap; }
-.line-impact-schedule-gap { margin: 8px 16px; }
+/* A line panel's note reads with the line's name, above the counts. */
+.line-impact-heading--noted .panel-header-metadata { flex-direction: column; }
+.line-impact-heading--noted .panel-header-metadata > * { align-self: flex-start; }
+.line-impact-heading--noted .schedule-gap-note { align-items: flex-start; font-size: 13px; line-height: 18px; }
+.line-impact-heading--noted .schedule-gap-note svg { flex-shrink: 0; margin-top: 1px; }
+.line-impact-heading--noted .schedule-gap-note-text { align-items: baseline; }
+.line-impact-heading--noted .schedule-gap-note strong { color: var(--text); font-size: 14px; }
 /* Clear of the track spine under the line's badge. */
 .station-arrival-schedule-gap { margin-left: 32px; }
 

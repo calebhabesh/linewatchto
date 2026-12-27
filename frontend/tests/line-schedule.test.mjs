@@ -29,6 +29,14 @@ describe("GO/UP timetable days", () => {
     assert.deepEqual(lineScheduleGap(off), { label: "No Scheduled Service", next: "Next Trains Tue, Dec 29" });
   });
 
+  it("says No Weekend Service only for a line or station the timetable never runs on weekends", () => {
+    assert.equal(lineScheduleGap({ ...off, noWeekendService: true }).label, "No Weekend Service");
+    assert.equal(lineScheduleGap({ ...off, noWeekendService: false }).label, "No Scheduled Service");
+    const skips = (noWeekendService) => ({ ...on, stationsWithoutTrains: [{ stationId: "hamilton", nextServiceDate: null, noWeekendService }] });
+    assert.equal(stationScheduleGap(skips(true), "hamilton").label, "No Weekend Service");
+    assert.equal(stationScheduleGap(skips(false), "hamilton").label, "No Scheduled Service");
+  });
+
   it("reads a station its line skips, unless a live train is there", () => {
     const lakeshore = { ...on, serviceDate: "2027-01-09", stationsWithoutTrains: [{ stationId: "hamilton", nextServiceDate: "2027-01-11" }] };
     assert.equal(stationScheduleGap(lakeshore, "hamilton").next, "Next Trains Mon, Jan 11");

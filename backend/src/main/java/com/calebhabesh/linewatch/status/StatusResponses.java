@@ -37,15 +37,16 @@ public final class StatusResponses {
      * when no active timetable covers the day.
      *
      * @param nextServiceDate the next day the line has trains; set only when it has none today
+     * @param noWeekendService today is a weekend day, and it has no trains on the coming weekends either
      * @param rushHourOnly its trains run into Union Station in the morning and out in the afternoon only
      * @param stationsWithoutTrains stations its trains skip all day though the line runs
      */
     public record LineScheduleDto(
-        LocalDate serviceDate, boolean runsToday, LocalDate nextServiceDate, boolean rushHourOnly,
-        List<StationWithoutTrainsDto> stationsWithoutTrains
+        LocalDate serviceDate, boolean runsToday, LocalDate nextServiceDate, boolean noWeekendService,
+        boolean rushHourOnly, List<StationWithoutTrainsDto> stationsWithoutTrains
     ) {}
 
-    public record StationWithoutTrainsDto(String stationId, LocalDate nextServiceDate) {}
+    public record StationWithoutTrainsDto(String stationId, LocalDate nextServiceDate, boolean noWeekendService) {}
 
     /** A GO/UP advisory as its line lists it: the notice's title and text, with its window when dated. */
     public record LineAdvisoryDto(

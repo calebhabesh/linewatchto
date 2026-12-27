@@ -11,7 +11,7 @@ test("a GO line with no trains today says so quietly, and a reported delay outra
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => localStorage.setItem("linewatch-default-network-v1", "regional"));
   const schedule = { serviceDate: "2026-12-27", runsToday: true, nextServiceDate: null, rushHourOnly: false, stationsWithoutTrains: [] };
-  const off = { ...schedule, runsToday: false, nextServiceDate: "2026-12-29" };
+  const off = { ...schedule, runsToday: false, nextServiceDate: "2026-12-29", noWeekendService: true };
   await page.route("**/api/dashboard?network=regional", async (route) => {
     const response = await request.get(`${stubUrl}/api/dashboard?network=regional`);
     const payload = await response.json();
@@ -35,7 +35,7 @@ test("a GO line with no trains today says so quietly, and a reported delay outra
     ? page.getByRole("region", { name: "Current Service", exact: true })
     : page.locator(".desktop-status-overview");
 
-  const milton = service.getByRole("button", { name: /Milton.*No Scheduled Service/ });
+  const milton = service.getByRole("button", { name: /Milton.*No Weekend Service/ });
   await expect(milton).toBeVisible();
   await expect(milton.locator(".line-service-not-scheduled")).toHaveCount(1);
   await expect(milton.locator(".no-service-icon")).toHaveCount(1);
