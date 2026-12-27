@@ -2,6 +2,8 @@ import type { LineSchedule, LineStatus } from "./linewatch-data.ts";
 
 /** A GO/UP line or station the timetable plans no trains for today. The plan, never a disruption. */
 export const NO_SCHEDULED_SERVICE = "No Scheduled Service";
+/** The same on a weekend, for a line or station the timetable gives no weekend trains at all. */
+export const NO_WEEKEND_SERVICE = "No Weekend Service";
 export const RUSH_HOUR_ONLY = "Rush Hour Only";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,10 +26,14 @@ export function nextTrainsLabel(from: string | null | undefined, next: string | 
 
 export type ScheduleGap = { label: string; next: string | null };
 
+function gapLabel(noWeekendService: boolean | undefined): string {
+  return noWeekendService ? NO_WEEKEND_SERVICE : NO_SCHEDULED_SERVICE;
+}
+
 /** Set when the line has no trains today. */
 export function lineScheduleGap(schedule: LineSchedule | null | undefined): ScheduleGap | null {
   if (!schedule || schedule.runsToday) return null;
-  return { label: NO_SCHEDULED_SERVICE, next: nextTrainsLabel(schedule.serviceDate, schedule.nextServiceDate) };
+  return { label: gapLabel(schedule.noWeekendService), next: nextTrainsLabel(schedule.serviceDate, schedule.nextServiceDate) };
 }
 
 /** Set when the line has no trains at this station today: it does not run, or its trains skip the station. */
@@ -36,7 +42,7 @@ export function stationScheduleGap(schedule: LineSchedule | null | undefined, st
   if (lineGap || !schedule) return lineGap;
   const skipped = (schedule.stationsWithoutTrains ?? []).find((station) => station.stationId === stationId);
   return skipped
-    ? { label: NO_SCHEDULED_SERVICE, next: nextTrainsLabel(schedule.serviceDate, skipped.nextServiceDate) }
+    ? { label: gapLabel(skipped.noWeekendService), next: nextTrainsLabel(schedule.serviceDate, skipped.nextServiceDate) }
     : null;
 }
 

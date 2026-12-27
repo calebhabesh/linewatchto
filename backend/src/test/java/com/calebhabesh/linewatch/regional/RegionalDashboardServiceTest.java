@@ -63,7 +63,7 @@ class RegionalDashboardServiceTest {
         RegionalServiceDays serviceDays = mock(RegionalServiceDays.class);
         java.time.LocalDate today = java.time.LocalDate.of(2026, 7, 28);
         var off = new com.calebhabesh.linewatch.status.StatusResponses.LineScheduleDto(
-            today, false, today.plusDays(1), false, List.of());
+            today, false, today.plusDays(1), false, false, List.of());
         when(serviceDays.today()).thenReturn(java.util.Map.of("regional-mi", off));
         RegionalDashboardService scheduled =
             new RegionalDashboardService(alertStore, runStore, freshness, properties, serviceDays, CLOCK);

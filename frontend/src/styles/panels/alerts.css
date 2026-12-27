@@ -1312,11 +1312,12 @@
   padding-top: 6px;
 }
 
+/* Grouped with the search and sort below (whose own padding is the 10px between), apart from the header's counts. */
 .line-impact-category-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 10px var(--mobile-sheet-gutter, 16px);
+  padding: 16px var(--mobile-sheet-gutter, 16px) 0;
   border-bottom: none;
   background: rgba(248, 250, 252, 0.5);
   width: 100%;

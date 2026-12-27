@@ -109,8 +109,32 @@ class RegionalServiceDaysTest {
         assertThat(lakeshore.runsToday()).isTrue();
         // The other catalog stations have no trains in this timetable at all, which is not a day off.
         assertThat(lakeshore.stationsWithoutTrains())
-            .containsExactly(new StatusResponses.StationWithoutTrainsDto("hamilton", TUESDAY));
+            .containsExactly(new StatusResponses.StationWithoutTrainsDto("hamilton", TUESDAY, false));
         assertThat(at("2026-12-29T17:00:00Z").today().get("regional-lw").stationsWithoutTrains()).isEmpty();
+    }
+
+    @Test
+    void aWeekendOffIsTheUsualPatternOnlyWhenTheComingWeekendsAreOffToo() {
+        // Two days of timetable left say nothing of the weekends ahead.
+        assertThat(at("2026-12-27T15:00:00Z").today().get("regional-mi").noWeekendService()).isFalse();
+
+        List<RegionalTimetable.ServiceException> dates = new ArrayList<>(List.of(
+            runs("1:holiday", SUNDAY), runs("1:holiday", MONDAY), runs("1:weekday", TUESDAY)));
+        for (LocalDate day : List.of(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 3),
+            LocalDate.of(2027, 1, 9), LocalDate.of(2027, 1, 10))) dates.add(runs("1:holiday", day));
+        when(repository.activeExceptions()).thenReturn(dates);
+        var sunday = at("2026-12-27T15:00:00Z").today();
+        assertThat(sunday.get("regional-mi").noWeekendService()).isTrue();
+        assertThat(sunday.get("regional-lw").noWeekendService()).isFalse();
+        assertThat(sunday.get("regional-lw").stationsWithoutTrains())
+            .containsExactly(new StatusResponses.StationWithoutTrainsDto("hamilton", TUESDAY, true));
+        // Off on a holiday Monday, which is no weekend.
+        assertThat(at("2026-12-28T15:00:00Z").today().get("regional-mi").runsToday()).isFalse();
+        assertThat(at("2026-12-28T15:00:00Z").today().get("regional-mi").noWeekendService()).isFalse();
+
+        // Trains the weekend after next: this weekend is a closure, not the pattern.
+        dates.add(runs("1:weekday", LocalDate.of(2027, 1, 9)));
+        assertThat(at("2026-12-27T15:00:00Z").today().get("regional-mi").noWeekendService()).isFalse();
     }
 
     @Test
