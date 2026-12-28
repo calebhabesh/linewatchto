@@ -1896,7 +1896,8 @@
 }
 
 .desktop-status-incident-location {
-  margin-top: 4px;
+  /* Even above and below, whichever line follows the band. */
+  margin-block: 4px;
   background: var(--panel-soft);
   border-left: 2px solid currentColor;
   padding: 3px 8px;
@@ -1913,7 +1914,6 @@
 }
 
 .desktop-status-incident-direction {
-  margin-top: 4px;
   color: var(--incident-direction-text);
   font-size: 13px;
   font-weight: 600;
