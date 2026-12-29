@@ -1567,15 +1567,6 @@
     transition: none;
   }
 
-  .linewatch-shell.mobile-map-inspector .mobile-train-toggle,
-  .linewatch-shell.mobile-map-inspector .mobile-train-left-cluster,
-  .linewatch-shell.mobile-map-inspector .mobile-bottom-nav,
-  .linewatch-shell.mobile-map-inspector .mobile-status-peek,
-  .linewatch-shell.mobile-map-inspector .mobile-status-peek-recenter-btn,
-  .linewatch-shell.mobile-map-inspector .mobile-map-controls-group {
-    display: none !important;
-  }
-
   .linewatch-shell.mobile-map-inspector .mobile-legend-pill {
     display: flex !important;
     z-index: 43;

@@ -12,6 +12,8 @@ export type NetworkMapLegendProps = {
   onReducedSpeedZoneClick: (lineId: string) => void;
   onClosureClick: (lineId: string) => void;
   onLineClick: (lineId: string) => void;
+  /** Whether a phone shows its legend over the view that is open (`mobileMapChrome`). */
+  mobileShown?: boolean;
 };
 
 export function NetworkMapLegend({
@@ -24,6 +26,7 @@ export function NetworkMapLegend({
   onReducedSpeedZoneClick,
   onClosureClick,
   onLineClick,
+  mobileShown = true,
 }: NetworkMapLegendProps) {
   const isRegional = mode === "regional";
   return (
@@ -42,13 +45,15 @@ export function NetworkMapLegend({
           onClosureClick={onClosureClick}
         />
       </aside>
-      <MobileLegend
-        mode={mode}
-        closingSoon={closingSoon}
-        expanded={expanded}
-        onToggleExpanded={onToggleExpanded}
-        onLineClick={onLineClick}
-      />
+      {mobileShown ? (
+        <MobileLegend
+          mode={mode}
+          closingSoon={closingSoon}
+          expanded={expanded}
+          onToggleExpanded={onToggleExpanded}
+          onLineClick={onLineClick}
+        />
+      ) : null}
     </>
   );
 }

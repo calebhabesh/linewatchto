@@ -40,7 +40,7 @@
     "test:offline": "playwright test offline-dashboard.spec.ts --project=mobile-chromium",
     "test:lifecycle": "playwright test account-view-transitions.spec.ts geographic-map-lifecycle.spec.ts --project=desktop-chrome",
     "test:shell:desktop": "playwright test desktop-profiles-and-collapse.spec.ts desktop-more-navigation.spec.ts desktop-search-entry.spec.ts --project=desktop-chrome --max-failures=3",
-    "test:shell:mobile": "playwright test mobile-service-sheet.spec.ts mobile-app-layout.spec.ts mobile-overview-scroll.spec.ts mobile-legend.spec.ts mobile-default-frame.spec.ts --project=mobile-chromium --max-failures=3",
+    "test:shell:mobile": "playwright test mobile-service-sheet.spec.ts mobile-app-layout.spec.ts mobile-overview-scroll.spec.ts mobile-legend.spec.ts mobile-map-controls.spec.ts mobile-default-frame.spec.ts --project=mobile-chromium --max-failures=3",
     "test:shell": "npm run test:shell:desktop && npm run test:shell:mobile",
     "test:scripts:all": "npm run test:scripts && bash ../scripts/tests/prod-release-tools.test.sh && bash ../scripts/tests/staging-tools.test.sh && bash ../scripts/tests/aws-lab-tools.test.sh",
     "test:release": "npm run test:fast && npm run test:scripts:all && npm run typecheck && npm run lint && npm run build && npm run test:smoke && npm run test:browser-compat && npm run test:map-fit && npm run test:map-interactions && npm run test:offline && npm run test:lifecycle",

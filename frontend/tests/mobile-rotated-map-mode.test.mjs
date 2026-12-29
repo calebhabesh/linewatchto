@@ -80,7 +80,6 @@ describe("mobile rotated map mode", () => {
     assert.match(shellSource, /setMapPresentationMode\("rotated-landscape"\)/);
     assert.match(shellSource, /setMapPresentationMode\("standard"\)/);
     assert.match(shellSource, /mobile-map-rotated/);
-    assert.match(shellSource, /mapPresentationMode === "standard"/);
     assert.match(shellSource, /mapPresentationMode === "rotated-landscape"/);
   });
 
@@ -251,7 +250,7 @@ describe("mobile rotated map mode", () => {
   });
 
   it("hides the portrait train toggle while rotated mode is active", () => {
-    assert.match(shellSource, /!showClosedScreen && !rotatedMapMode && \(\s*<div className="mobile-train-left-cluster md:hidden"[\s\S]*?className=\{`mobile-train-toggle/);
+    assert.match(shellSource, /phoneMapChrome\.mapTools && \(\s*<div className="mobile-train-left-cluster md:hidden"[\s\S]*?className=\{`mobile-train-toggle/);
   });
 
   it("passes viewport orientation into the pan zoom hook without rotating map data", () => {

@@ -195,6 +195,7 @@ import {
   liveImpactSelection,
   type AlertHistoryMapTarget,
 } from "../app/alert-history-map-target";
+import { isMobileMapSheet, mobileMapChrome, mobileMapView } from "../app/mobile-map-view";
 
 export type ActiveView = "map" | "search" | "status" | "line-impacts" | "alerts" | "delays" | "reduced-speed-zones" | "closures" | "commutes" | "notifications" | "analytics" | "more" | "my-stations" | "accessibility-outages" | "surface-notices" | "announcements" | "alert-history" | "feedback" | "privacy-acknowledgements" | "release-notes" | "source-status";
 import {
@@ -2494,22 +2495,22 @@ export function LineWatchShell({
     mapPresentationMode === "rotated-landscape" &&
     !showClosedScreen;
 
-  const mobileImpactInspectorOpen =
-    isMobile &&
-    mapPresentationMode === "standard" &&
-    activeView === "map" &&
-    Boolean(selection) &&
-    !selectedStationId &&
-    !showClosedScreen;
-
-  const mobileStationInspectorOpen =
-    isMobile &&
-    mapPresentationMode === "standard" &&
-    activeView === "map" &&
-    Boolean(selectedStationId || selectedSurfaceStopCode) &&
-    !showClosedScreen;
-
-  const mobileInspectorOpen = mobileImpactInspectorOpen || mobileStationInspectorOpen;
+  // Every phone map control below follows this one state (`mobile-map-view.ts`).
+  const phoneMapView = mobileMapView({
+    closedScreen: showClosedScreen,
+    rotated: rotatedMapMode,
+    onMap: activeView === "map",
+    station: Boolean(selectedStationId),
+    surface: Boolean(selectedSurfaceStopCode || visibleSurfaceRoute),
+    impact: Boolean(selection),
+    strip: Boolean(surfaceNav.mobileNoticeStrip),
+    preview: Boolean(commutePathPreview) || surfaceNav.hasNoticeView,
+  });
+  const phoneMapChrome = mobileMapChrome(phoneMapView);
+  const mobileImpactInspectorOpen = isMobile && phoneMapView === "impact";
+  const mobileStationInspectorOpen = isMobile && (phoneMapView === "station" || phoneMapView === "surface");
+  const mobileInspectorOpen = isMobile && isMobileMapSheet(phoneMapView);
+  const phonePreviewOpen = phoneMapView === "preview" || phoneMapView === "strip";
 
   const pwaInstallPrompt = usePwaInstallPrompt({
     activeView,
@@ -2517,6 +2518,7 @@ export function LineWatchShell({
       showClosedScreen ||
       rotatedMapMode ||
       mobileInspectorOpen ||
+      phonePreviewOpen ||
       Boolean(selectedStationId) ||
       Boolean(accountDialogRequest) ||
       Boolean(commutePathPreview),
@@ -3330,8 +3332,10 @@ export function LineWatchShell({
     selection ? "rotated-map-selection-hud-impact-selection" : "",
   ].filter(Boolean).join(" ");
 
+  // Opening a route's panel leaves the map where it is; its View on Map frames the route itself.
+  const sheetReframesMap = mobileInspectorOpen && Boolean(selection || selectedStationId || selectedSurfaceStopCode);
   useEffect(() => {
-    if (!mobileInspectorOpen) return;
+    if (!sheetReframesMap) return;
 
     const timer = window.setTimeout(() => {
       setMapLayoutSignal((current) => current + 1);
@@ -3339,7 +3343,7 @@ export function LineWatchShell({
 
     return () => window.clearTimeout(timer);
   }, [
-    mobileInspectorOpen,
+    sheetReframesMap,
     mobileInspectorDetent,
     selection?.kind,
     selection?.id,
@@ -3355,7 +3359,7 @@ export function LineWatchShell({
     setMapLayersSheetOpen(false);
     mapLayersButtonRef.current?.focus({ preventScroll: true });
   }, []);
-  if (mapLayersSheetOpen && !(isMobile && mapViewLayersShown && activeView === "map" && !showClosedScreen && !rotatedMapMode)) {
+  if (mapLayersSheetOpen && !(isMobile && mapViewLayersShown && phoneMapView === "home")) {
     setMapLayersSheetOpen(false);
   }
   // On the desktop Map View (either network) the Train Markers switch lives in
@@ -3373,7 +3377,7 @@ export function LineWatchShell({
     ariaLabel: `Toggle estimated train markers (${estimatedTrainStatusLabel})`,
     onToggle: handleToggleEstimatedTrains,
   }), [estimatedTrainDisplayPending, estimatedTrainStatusLabel, estimatedTrainsEnabled, handleToggleEstimatedTrains, trainNetworkOpen]);
-  const showMobileStatusPeek = !showClosedScreen && !rotatedMapMode && !showPwaInstallNudge && activeView === "map" && !selection && !selectedStationId && !selectedSurfaceStopCode && !commutePathPreview && !surfaceNav.hasNoticeView;
+  const showMobileStatusPeek = phoneMapView === "home" && !showPwaInstallNudge;
 
   const [hasLeftMap, setHasLeftMap] = useState(false);
   if (!showMobileStatusPeek && !hasLeftMap) {
@@ -3412,7 +3416,7 @@ export function LineWatchShell({
       "--rotated-map-viewport-width": `${rotatedMapViewportFrame.width}px`,
       "--rotated-map-viewport-height": `${rotatedMapViewportFrame.height}px`,
     } : {}),
-    ...(isMobile && (selectedStationId || selectedSurfaceStopCode) ? {
+    ...(mobileStationInspectorOpen ? {
       "--mobile-station-sheet-height": `${Math.round(stationSheetRatio * 100)}dvh`,
     } : {}),
   } as CSSProperties;
@@ -3438,6 +3442,7 @@ export function LineWatchShell({
         : regionalRailOperatingState.closingSoon
           || (regionalRailOperatingState.status === "closed" && closedMapPeek)}
       legendProps={legendProps}
+      mobileLegendShown={phoneMapChrome.legend}
       mapChromeVisible={!showClosedScreen}
       selection={selection}
       selectedStationId={selectedStationId}
@@ -3632,14 +3637,16 @@ export function LineWatchShell({
           {isMobile && (
             <div className="site-guide-network-stack">
               <SiteGuideDropdown onOpenChange={setGuideOpen} />
-              <div className="mobile-network-selector-slot">
-                <NetworkSelector
-                  network={selectedNetwork}
-                  onChange={handleNetworkChange}
-                  compactVertical
-                />
-              </div>
-              {activeView === "map" && !selection && !selectedStationId && !commutePathPreview ? (
+              {!mobileInspectorOpen && !phonePreviewOpen ? (
+                <div className="mobile-network-selector-slot">
+                  <NetworkSelector
+                    network={selectedNetwork}
+                    onChange={handleNetworkChange}
+                    compactVertical
+                  />
+                </div>
+              ) : null}
+              {phoneMapView === "home" ? (
                 <>
                   <button
                     type="button"
@@ -3900,7 +3907,7 @@ export function LineWatchShell({
         </main>
       )}
 
-      {!showClosedScreen && !rotatedMapMode && (
+      {phoneMapChrome.mapTools && (
         <div className="mobile-train-left-cluster md:hidden" data-map-chooser-keepout>
           <button
             type="button"
@@ -4080,7 +4087,7 @@ export function LineWatchShell({
         </MobileStatusPeek>
       ) : null}
 
-      {!showClosedScreen && !rotatedMapMode && !mobileInspectorOpen && !selectedStationId ? (
+      {phoneMapChrome.bottomNav && !selectedStationId ? (
         /* aria-label="Primary mobile navigation" */
         <MobileBottomNav
           activeKey={mobileNavKey}
