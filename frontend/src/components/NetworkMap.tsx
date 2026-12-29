@@ -82,7 +82,8 @@ type NetworkMapProps = SystemMapShellProps & {
   network: NetworkId;
   mobileAnnouncementVisible: boolean;
   onMapReady?: () => void;
-  legendProps: Omit<NetworkMapLegendProps, "mode" | "closingSoon">;
+  legendProps: Omit<NetworkMapLegendProps, "mode" | "closingSoon" | "mobileShown">;
+  mobileLegendShown?: boolean;
   selectionAttentionGeneration?: number;
   selectionIntroKey?: string | null;
   preparingNetwork?: NetworkId | null;
@@ -125,6 +126,7 @@ export function NetworkMap({
   mobileAnnouncementVisible,
   onMapReady,
   legendProps,
+  mobileLegendShown,
   preparingNetwork,
   diagramData,
   diagramStations,
@@ -479,7 +481,7 @@ export function NetworkMap({
       ) : pastNotice && !props.selection ? (
         <PastNoticeChip title={pastNotice.title} onBack={pastNotice.onBack} />
       ) : null}
-      <NetworkMapLegend mode={network} closingSoon={mobileAnnouncementVisible} {...legendProps} />
+      <NetworkMapLegend mode={network} closingSoon={mobileAnnouncementVisible} {...legendProps} mobileShown={mobileLegendShown} />
     </SharedMapControlRailProvider>
   );
 }

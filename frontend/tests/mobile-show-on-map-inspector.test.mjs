@@ -212,8 +212,7 @@ describe("mobile Show on Map inspector", () => {
     assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector > main/);
     assert.match(globalCss, /\.mobile-impact-inspector/);
     assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector-station \.station-detail-panel/);
-    assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector \.mobile-bottom-nav/);
-    assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector \.mobile-status-peek/);
+    // The home map's controls are not rendered under a sheet (mobile-map-view.test.mjs).
     assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector \.mobile-legend-pill/);
   });
 
