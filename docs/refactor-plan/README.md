@@ -63,6 +63,7 @@ unused export, defect, or publication issue has been found.
 | [My Stations redesign](19-my-stations-redesign.md) | Compact station boards with a fixed grid of arrival tiles in place of a full arrivals panel per saved station; a 44px-row Add Station picker; offline, empty and no-match states (owner decision, 2026-11-30) |
 | [GO/UP alert authority](20-go-up-alert-authority.md) | Stored kind tells planned from unplanned work, reliability counts what riders saw, an event lasts while any feed copy is listed, and a model reading never narrows a place the words don't bound; production history repaired (owner request, 2026-12-16) |
 | [Code health](21-code-health.md) | Shell duplication and Back navigation, a small design system to stop CSS growth, source-text tests, the nightly sweep, the release gate and panel CSS loaded with its panel (proposed, 2026-12-16). Complete (2026-12-18) |
+| [Trip intelligence](22-trip-intelligence.md) | Product direction (known trips, not a trip planner), typical incident duration, bus and streetcar legs in My Commutes, rider-saved backups, wait-or-switch comparison (proposed, 2026-12-30; not approved, nothing built) |
 
 Root and scoped `AGENTS.md` remain authoritative. Read
 [domain invariants](../domain-invariants.md) for the affected behavior and
