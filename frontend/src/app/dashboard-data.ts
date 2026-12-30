@@ -22,15 +22,16 @@ import {
   type DashboardData,
 } from "./dashboard-contract";
 import { dashboardDataFromApi } from "./dashboard-adapter";
+import { devProdAnalyticsOrigin } from "./dev-prod-analytics";
 
 export { isDashboardApiResponse, type DashboardApiResponse } from "./dashboard-contract";
 export { dashboardDataFromApi } from "./dashboard-adapter";
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8080";
 
-async function fetchSafe<T>(path: string): Promise<T | null> {
+async function fetchSafe<T>(path: string, origin = BACKEND_URL): Promise<T | null> {
   try {
-    const res = await fetch(`${BACKEND_URL}${path}`, { cache: "no-store", signal: AbortSignal.timeout(2000) });
+    const res = await fetch(`${origin}${path}`, { cache: "no-store", signal: AbortSignal.timeout(2000) });
     if (!res.ok) return null;
     return await res.json() as T;
   } catch {
@@ -69,7 +70,7 @@ export function fallbackDashboardData(): DashboardData {
 async function loadDashboardFromAggregate(): Promise<DashboardData | null> {
   const [payload, reliability] = await Promise.all([
     fetchSafe<DashboardApiResponse>("/api/dashboard?network=ttc"),
-    fetchSafe<ReliabilitySnapshot>("/api/reliability/lines?network=ttc"),
+    fetchSafe<ReliabilitySnapshot>("/api/reliability/lines?network=ttc", devProdAnalyticsOrigin() ?? BACKEND_URL),
   ]);
   if (!isDashboardApiResponse(payload)) {
     return null;
