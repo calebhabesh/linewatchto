@@ -10,6 +10,7 @@ import { replacementServiceLabel, skippedStationsLabel } from "../app/current-se
 import type { IncidentRiderDetails } from "../app/linewatch-data";
 import { formatStationSpanText, joinSections, parseStationSections, stationSpanAccessibleText } from "../app/station-span";
 import { StationSectionJoiner, StationSpanConnector } from "./IncidentStationSpan";
+import type { IncidentAge } from "../app/incident-age";
 import { ImpactTimestamp } from "./ImpactTimestamp";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
@@ -317,6 +318,7 @@ export function MetadataGrid({
   reason,
   targetRemoval,
   startedAt,
+  startedAge,
   updatedAt,
   updatedAgo,
   startedValue,
@@ -332,6 +334,8 @@ export function MetadataGrid({
   reason?: string | null;
   targetRemoval?: string | null;
   startedAt?: string | null;
+  /** What the Started age is judged by; omit for planned work and saved reports. */
+  startedAge?: IncidentAge | null;
   updatedAt?: string | null;
   updatedAgo?: string | null;
   startedValue?: ReactNode;
@@ -360,7 +364,7 @@ export function MetadataGrid({
     causeValue ? ["Source Cause", causeValue, null] as const : null,
     resolutionValue ? ["Est. Resolution", resolutionValue, null] as const : null,
     ...renderedExtraRows,
-    omitStarted ? null : ["Started", startedValue ?? <ImpactTimestamp key="started" timestamp={startedAt} />, null] as const,
+    omitStarted ? null : ["Started", startedValue ?? <ImpactTimestamp key="started" timestamp={startedAt} age={startedAge} />, null] as const,
     [
       "Updated",
       updatedValue ?? (updatedAt

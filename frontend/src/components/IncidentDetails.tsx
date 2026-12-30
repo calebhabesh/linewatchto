@@ -1,5 +1,6 @@
 "use client";
 
+import { Clock3 } from "lucide-react";
 import { incidentFacts, type CurrentServiceRow } from "../app/current-service";
 import { formatCause } from "./ImpactCardFields";
 import { ImpactTimestamp } from "./ImpactTimestamp";
@@ -24,7 +25,8 @@ export function IncidentPostedTime({ row, className, now, saved }: {
   if (!postedAt) return null;
   return (
     <span className={`${className} incident-posted-time`}>
-      Posted: <ImpactTimestamp timestamp={postedAt} format="publication" elapsed={!saved} />
+      <Clock3 className="impact-age-icon" size={12} aria-hidden="true" />
+      Posted: <ImpactTimestamp timestamp={postedAt} format="publication" elapsed={!saved} age={saved ? null : { scale: "incident", since: postedAt }} />
     </span>
   );
 }

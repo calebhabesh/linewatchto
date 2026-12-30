@@ -130,6 +130,8 @@ export function ReducedSpeedZonesPanel({
         ) : (
           visibleZones.map((zone) => {
             const zonesAtLocation = countReducedSpeedZones([zone]);
+            const startedAge = zone.startedAt && !dashboard.snapshot
+              ? { scale: "speed-zone" as const, since: zone.startedAt } : null;
             const resolutionEntries = reducedSpeedZoneResolutionEntries(zone);
             const isGroupedZone = zonesAtLocation > 1;
             const showResolutionBreakdown = zonesAtLocation > 1 && resolutionEntries.length > 0;
@@ -163,9 +165,10 @@ export function ReducedSpeedZonesPanel({
                   ]}
                   details={<MetadataGrid
                     startedAt={zone.startedAt}
+                    startedAge={startedAge}
                     updatedAt={zone.updatedAt}
                     updatedAgo={zone.updatedAgo}
-                    startedValue={showStartedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" /> : undefined}
+                    startedValue={showStartedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" saved={Boolean(dashboard.snapshot)} /> : undefined}
                     updatedValue={showUpdatedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="updatedAt" /> : undefined}
                     extraRows={[{label: "Est. Resolution", value: showResolutionBreakdown ? <ReducedSpeedZoneResolutionBreakdown zone={zone} /> : reducedSpeedZoneResolutionText(zone)}]}
                   />}
@@ -223,10 +226,11 @@ export function ReducedSpeedZonesPanel({
                     reason={zone.reason}
                     targetRemoval={isGroupedZone ? null : zone.targetRemoval}
                     startedAt={zone.startedAt}
+                    startedAge={startedAge}
                     updatedAt={zone.updatedAt}
                     updatedAgo={zone.updatedAgo}
                     startedValue={showStartedBreakdown
-                      ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" />
+                      ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" saved={Boolean(dashboard.snapshot)} />
                       : undefined}
                     updatedValue={showUpdatedBreakdown
                       ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="updatedAt" />

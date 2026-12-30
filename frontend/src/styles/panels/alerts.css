@@ -704,6 +704,34 @@
   letter-spacing: -0.012em;
 }
 
+/* An age that is long for its kind of impact (src/app/incident-age.ts): amber, then red. */
+.impact-age {
+  white-space: nowrap;
+}
+
+[data-age-tone="long"],
+.incident-posted-time:has([data-age-tone="long"]) > .impact-age-icon {
+  color: var(--status-delay-ink);
+}
+
+[data-age-tone="extended"],
+.incident-posted-time:has([data-age-tone="extended"]) > .impact-age-icon {
+  color: var(--status-closure-ink);
+}
+
+[data-age-tone] {
+  font-weight: 700;
+}
+
+.impact-age-icon {
+  display: inline-block;
+  margin-right: 4px;
+  /* Whole pixels: a fractional offset snaps apart from the text and jumps 1px with the card's position.
+     The half-pixel optical lift is a transform, applied after that snapping. */
+  transform: translateY(-0.5px);
+  vertical-align: -2px;
+}
+
 /* In-card navigation actions are filled; passive badges (Shuttle, Nightly,
    type, status) stay tinted so the two never read as the same control. */
 .impact-link-button {

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { impactDirectionLabel } from "../app/entire-line";
+import { unplannedIncidentAge } from "../app/incident-age";
 import { useDashboardData } from "../app/DataContext";
 import { AlertTriangle, Bus } from "lucide-react";
 import { PanelHeader } from "./PanelHeader";
@@ -152,7 +153,7 @@ export function ActiveAlertsPanel({
                   direction={impactDirectionLabel(alert)}
                   facts={[
                     ...(cause ? [{ column: 1 as const, label: "Cause", value: cause }] : []),
-                    { column: 2, label: "Started", value: <CompactImpactTimeValue timestamp={alert.startedAt} /> },
+                    { column: 2, label: "Started", value: <CompactImpactTimeValue timestamp={alert.startedAt} age={unplannedIncidentAge(alert, dashboard, closureId)} /> },
                     { column: 3, label: "Updated", value: <CompactImpactTimeValue timestamp={alert.updatedAt} fallback={alert.updatedAgo} /> },
                     ...(alert.resolution ? [{ column: 4 as const, label: "Est. Resolution", value: alert.resolution }] : []),
                   ]}
@@ -235,6 +236,7 @@ export function ActiveAlertsPanel({
                     reason={alert.reason}
                     targetRemoval={alert.targetRemoval}
                     startedAt={alert.startedAt}
+                    startedAge={unplannedIncidentAge(alert, dashboard, closureId)}
                     updatedAt={alert.updatedAt}
                     updatedAgo={alert.updatedAgo}
                     leadingRows={plannedAdvisoryWindowRows(closureId, plannedClosures)}
