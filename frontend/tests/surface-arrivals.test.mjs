@@ -17,6 +17,8 @@ import {
   shouldUseDetailedSurfaceArrivalCountdown,
   SURFACE_ARRIVAL_COUNTDOWN_TICK_MS,
   surfaceArrivalLabel,
+  surfaceModeHeading,
+  surfaceModeSections,
   surfaceSourceSummary,
 } from "../src/app/surface-arrivals.ts";
 import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
@@ -172,7 +174,7 @@ describe("surface station arrivals", () => {
     assert.equal(r6.metaSubtitle, "TTC Streetcar · South · Platform");
   });
 
-  it("groups arrivals by bus bays and prioritizes starred/pinned routes", () => {
+  it("groups arrivals by bay in bay order", () => {
     const groups = groupSurfaceArrivals([
       row({ route: "935", bayPlatform: "Bay 4", predictedAt: "2026-08-14T12:02:00Z" }),
       row({ route: "27", bayPlatform: "Bay 5", predictedAt: "2026-08-14T12:07:00Z" }),
@@ -182,26 +184,48 @@ describe("surface station arrivals", () => {
     ]);
 
     // Natural numeric bay order: Bay 2, Bay 3, Bay 4, Bay 5
-    const naturalBays = groupSurfaceArrivalsByBay(groups, []);
+    const naturalBays = groupSurfaceArrivalsByBay(groups);
     assert.equal(naturalBays.length, 4);
-    assert.equal(naturalBays[0].bayLabel, "Bay 2");
     assert.equal(naturalBays[0].bayKey, "Bay 2");
     assert.equal(naturalBays[0].groups.length, 2);
-    assert.equal(naturalBays[1].bayLabel, "Bay 3");
-    assert.equal(naturalBays[2].bayLabel, "Bay 4");
-    assert.equal(naturalBays[3].bayLabel, "Bay 5");
+    assert.equal(naturalBays[1].bayKey, "Bay 3");
+    assert.equal(naturalBays[2].bayKey, "Bay 4");
+    assert.equal(naturalBays[3].bayKey, "Bay 5");
 
     // getSurfaceArrivalGroupBayKey helper normalizes numbers and unspecified platforms
     assert.equal(getSurfaceArrivalGroupBayKey({ bayPlatform: "2" }), "Bay 2");
     assert.equal(getSurfaceArrivalGroupBayKey({ bayPlatform: "Bay 2" }), "Bay 2");
     assert.equal(getSurfaceArrivalGroupBayKey({ bayPlatform: "Platform" }), "Platform");
     assert.equal(getSurfaceArrivalGroupBayKey({ bayPlatform: "" }), "unspecified");
+  });
 
-    // When Route 935 in Bay 4 is starred, Bay 4 floats to the top
-    const pinnedBays = groupSurfaceArrivalsByBay(groups, ["surface:935"]);
-    assert.equal(pinnedBays[0].bayLabel, "Bay 4");
-    assert.equal(pinnedBays[0].groups[0].route, "935");
-    assert.equal(pinnedBays[1].bayLabel, "Bay 2");
+  it("lists streetcars before buses whatever their times, and leaves out a mode with no routes", () => {
+    const groups = groupSurfaceArrivals([
+      row({ mode: "bus", route: "121", predictedAt: "2026-08-14T12:02:00Z" }),
+      row({ mode: "streetcar", route: "510", predictedAt: "2026-08-14T12:20:00Z" }),
+      row({ mode: "bus", route: "114", predictedAt: "2026-08-14T12:05:00Z" }),
+    ]);
+    assert.deepEqual(
+      surfaceModeSections(groups).map(({ mode, items }) => [mode, items.map((group) => group.route)]),
+      [["streetcar", ["510"]], ["bus", ["121", "114"]]],
+    );
+    assert.deepEqual(surfaceModeSections(groups.filter((group) => group.mode === "bus")).map(({ mode }) => mode), ["bus"]);
+    // Starred rows sit above both lists, in the same order.
+    const starred = buildPinnedSurfaceGroups(groups, [], ["surface:121", "surface:510"], "ttc");
+    assert.deepEqual(starred.map((group) => group.route), ["510", "121"]);
+
+    assert.equal(surfaceModeHeading("streetcar", "ttc"), "Streetcars");
+    assert.equal(surfaceModeHeading("bus", "ttc"), "Buses");
+    assert.equal(surfaceModeHeading("bus", "regional"), "GO Buses");
+  });
+
+  it("keeps routes with no times after the ones with times in a bay", () => {
+    const [bay] = groupSurfaceArrivalsByBay(groupSurfaceArrivals([
+      row({ route: "114", predictedAt: null, scheduledAt: null, minutes: null }),
+      row({ route: "320", predictedAt: "2026-08-14T12:09:00Z" }),
+      row({ route: "121", predictedAt: "2026-08-14T12:15:00Z" }),
+    ]));
+    assert.deepEqual(bay.groups.map((group) => group.route), ["320", "121", "114"]);
   });
 
   it("formats whole-minute ranges and clock times like trains", () => {
@@ -350,13 +374,13 @@ describe("surface station arrivals", () => {
     // Stars are the station panel's pins, so starred rows always show; opening grows only the
     // other routes in below them. Each route and direction has its own star (see saved-station-board.test.mjs).
     assert.match(board, /<SavedStationBoardStar[\s\S]*?onToggle=\{\(\) => onTogglePin\(row\.pinToggleId\)\}/);
-    assert.match(board, /\{starredRows\.length > 0 \? <SurfaceRows rows=\{starredRows\}/);
+    assert.match(board, /\{starredRows\.length > 0 \? \([\s\S]*?group="starred"[\s\S]*?<SurfaceRows rows=\{starredRows\}/);
     assert.match(board, /rows\.filter\(\(row\) => !row\.pinned\)/);
-    assert.match(board, /<SurfaceRows rows=\{otherRows\}/);
+    assert.match(board, /otherSections\.map\(/);
     // The station panel does the same: its starred cards are never hidden, and the body leaves them out.
     assert.match(section, /!loading && pinnedGroups\.length > 0/);
     assert.match(section, /section\.groups\.filter\(\(group\) => !isSurfaceGroupPinned\(group, pinnedLineIds\)\)/);
-    assert.match(section, /bodySections\.map\(/);
+    assert.match(section, /modeSections\.map\(/);
     assert.doesNotMatch(css, /\.surface-connections-starred/);
   });
 });

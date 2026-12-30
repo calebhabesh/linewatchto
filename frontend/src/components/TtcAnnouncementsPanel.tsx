@@ -88,7 +88,7 @@ export function TtcAnnouncementsPanel({ onBack, onClose, onUpdatesShown }: Props
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search announcements"
-              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500 dark:text-white"
+              className="submenu-search-input min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none dark:text-white"
             />
           </label>
         </div>

@@ -540,19 +540,11 @@
   }
 }
 
+/* A step under the panel's 26px title, which these cards repeat below. */
 @media (min-width: 768px) {
   .impact-route__bounds {
-    font-size: 26px;
-    gap: 16px;
-  }
-
-  .impact-route__arrow {
-    height: 26px;
-    width: 26px;
-  }
-
-  .impact-route__direction {
-    font-size: 18px;
+    font-size: 20px;
+    gap: 12px;
   }
 }
 

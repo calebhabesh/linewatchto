@@ -36,6 +36,7 @@ import {
   isSurfaceGroupPinned,
   parseSurfaceRouteDetails,
   shouldUseDetailedSurfaceArrivalCountdown,
+  surfaceModeSections,
   surfacePinToggleId,
   surfaceRowPinLabel,
   type SurfaceArrival,
@@ -393,14 +394,15 @@ export function surfaceBayLabel(bayPlatform: string | null | undefined): string 
 
 /**
  * A station's surface routes as board rows, in the station panel's order:
- * starred rows' bays first, then by bay, and within a bay starred rows first,
- * then the soonest departure. Each route and direction is starred on its own.
+ * streetcars then buses, each by bay, and within a bay the soonest departure
+ * first. Each route and direction is starred on its own.
  */
 export function buildSurfaceBoardRows(
   groups: SurfaceArrivalGroup[],
   options: { networkId: "ttc" | "regional"; now: number; pinnedLineIds: string[] },
 ): SurfaceBoardRow[] {
-  return groupSurfaceArrivalsByBay(groups, options.pinnedLineIds)
+  return surfaceModeSections(groups)
+    .flatMap((section) => groupSurfaceArrivalsByBay(section.items))
     .flatMap((section) => section.groups)
     .map((group) => surfaceBoardRow(group, options));
 }

@@ -31,9 +31,9 @@ describe("station bay signs (plan 13, S7 review)", () => {
     assert.equal(stationBayStopCode(null, "jane", "2"), null);
   });
 
-  it("leaves the bay out of a row's meta line under a sign, and keeps it otherwise", () => {
+  it("leaves the mode out of a row's meta line under a mode heading, and keeps it otherwise", () => {
     const details = parseSurfaceRouteDetails({ mode: "bus", route: "149", routeName: "Etobicoke-Bloor", destination: "West - 149 Etobicoke-Bloor towards Kipling Station", bayPlatform: "Bay 2" });
     assert.equal(details.metaSubtitle, "TTC Bus · West · Bay 2");
-    assert.equal(details.metaSubtitleWithoutBay, "TTC Bus · West");
+    assert.equal(details.metaSubtitleWithoutMode, "West · Bay 2");
   });
 });

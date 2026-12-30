@@ -470,7 +470,7 @@ export function SurfaceNoticesPanel({
   const renderStopDisplay = (notice: SurfaceNoticeGroupItem) => {
     if (!notice.displayStops.length) {
       return (
-        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+        <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">
           {notice.displayLocation || "Route-wide Notice"}
         </span>
       );
@@ -489,7 +489,7 @@ export function SurfaceNoticesPanel({
                   {stop.stopId}
                 </span>
               ) : null}
-              <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+              <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">
                 {stop.stopName}
               </span>
             </span>
@@ -756,7 +756,7 @@ export function SurfaceNoticesPanel({
                       {(group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement) || group.routeIds.length ? (
                         <div className="regional-notice-where">
                           {group.routeType !== "GO Bus" && !group.notices[0].scheduleAnnouncement ? (
-                            <div className="min-w-0 text-sm font-semibold text-slate-900 dark:text-white">
+                            <div className="min-w-0 text-xs font-semibold text-slate-900 dark:text-white">
                               {renderStopDisplay(group.notices[0])}
                             </div>
                           ) : null}
@@ -764,7 +764,7 @@ export function SurfaceNoticesPanel({
                         </div>
                       ) : null}
                       {regionalMapAction}
-                      <p className="regional-notice-title text-sm font-bold leading-snug text-slate-900 dark:text-white">
+                      <p className="regional-notice-title text-base font-bold leading-snug text-slate-900 dark:text-white">
                         {group.notices[0].title}
                       </p>
                     </div>
@@ -813,7 +813,7 @@ export function SurfaceNoticesPanel({
                           ) : null}
 
                           <div className="surface-notice-description mx-3.5 mb-3 divider-seam-bottom">
-                            {!regional ? <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">{notice.title}</p> : null}
+                            {!regional ? <p className="mb-2 text-base font-bold leading-snug text-slate-900 dark:text-white">{notice.title}</p> : null}
                             {notice.effectUnstated ? <p className="mb-2 text-xs font-semibold text-amber-800 dark:text-amber-300">Metrolinx hasn&apos;t said how this affects trains</p> : null}
                             {surfaceNoticeEmphasis(notice) === "no-service" && notice.category !== "no-service" ? <p className="mb-2 text-xs font-bold text-red-700 dark:text-red-300">Includes no-service periods</p> : null}
                             {notice.description && notice.description !== notice.title ? <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{notice.description}</p> : null}

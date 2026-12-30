@@ -180,7 +180,7 @@ describe("station board surface connections", () => {
       bus("504", "East - 504A King towards Distillery", 3 * MIN, { bayPlatform: "Streetcar Platform", routeName: "King", mode: "streetcar" }),
     ];
     const rows = buildSurfaceBoardRows(groupSurfaceArrivals(arrivals), { networkId: "ttc", now: NOW, pinnedLineIds: [] });
-    assert.deepEqual(rows.map((row) => row.route), ["46", "45", "504"]);
+    assert.deepEqual(rows.map((row) => row.route), ["504", "46", "45"]);
     const kipling = rows.find((row) => row.route === "45");
     assert.equal(kipling.badge, "45A");
     assert.equal(kipling.name, "Kipling");
@@ -207,14 +207,14 @@ describe("station board surface connections", () => {
     assert.equal(surfaceBayLabel(" 7 "), "Bay 7");
   });
 
-  it("puts starred routes first and keeps a starred route with nothing listed", () => {
+  it("keeps bay order when a route is starred, and keeps a starred route with nothing listed", () => {
     const arrivals = [
       bus("46", "North - 46 Martin Grove towards Steeles", 9 * MIN, { bayPlatform: "2" }),
       bus("111", "North - 111 East Mall towards Eglinton", 5 * MIN, { bayPlatform: "7" }),
     ];
     const groups = groupSurfaceArrivals(arrivals);
     const rows = buildSurfaceBoardRows(groups, { networkId: "ttc", now: NOW, pinnedLineIds: ["surface:111"] });
-    assert.deepEqual(rows.map((row) => [row.route, row.pinned]), [["111", true], ["46", false]]);
+    assert.deepEqual(rows.map((row) => [row.route, row.pinned]), [["46", false], ["111", true]]);
 
     const starred = buildPinnedSurfaceGroups(groups, arrivals, ["surface:111", "surface:900"], "ttc");
     assert.deepEqual(starred.map((group) => group.route), ["111", "900"]);

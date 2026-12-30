@@ -9,12 +9,14 @@ import {
   filterActiveSurfaceArrivals,
   getSurfaceArrivals,
   groupSurfaceArrivals,
+  surfaceModeSections,
   type SurfaceArrivalSnapshot,
 } from "../app/surface-arrivals";
 import { recentSurfaceSnapshots, rememberSurfaceSnapshot, surfaceSnapshotKey } from "../app/station-request-lifecycle";
 import { buildSurfaceBoardRows, surfaceBoardRow, type SurfaceBoardRow } from "../app/saved-station-board";
 import { ttcRouteBadgeStyle } from "../app/ttc-route-badge";
 import { InlineCount } from "./InlineCount";
+import { SurfaceGroupHeading } from "./SurfaceGroupHeading";
 import { SavedStationBoardStar, SavedStationBoardTile } from "./SavedStationBoardRows";
 
 const REFRESH_MS = 15_000;
@@ -23,7 +25,9 @@ const REFRESH_MS = 15_000;
  * A station board's Surface Connections: one row per route and direction with
  * the board's three tiles, each with a star. Starred rows always show, so a
  * long list's few routes that matter stay in view; opening grows the other
- * routes in below them, the starred rows staying where they are. It is left out
+ * routes in below them under Streetcars and Buses headings, the starred rows
+ * staying where they are under a Starred heading, open or closed, and naming
+ * their own mode. It is left out
  * when the station has no connections listed. A star is one route and
  * direction (`surfaceRowPinId`), shared with the station panel.
  */
@@ -85,7 +89,7 @@ export function SavedStationSurfaceConnections({
       : [],
     [groups, snapshot, pinnedLineIds, networkId, now],
   );
-  const otherRows = useMemo(() => rows.filter((row) => !row.pinned), [rows]);
+  const otherSections = useMemo(() => surfaceModeSections(rows.filter((row) => !row.pinned)), [rows]);
 
   // Offline, or nothing listed: no section, rather than an empty one.
   if (offline || !snapshot || (rows.length === 0 && starredRows.length === 0)) return null;
@@ -104,10 +108,20 @@ export function SavedStationSurfaceConnections({
         <InlineCount count={rows.length} />
         <ChevronDown className="saved-station-surface-chevron" size={15} aria-hidden="true" />
       </button>
-      {starredRows.length > 0 ? <SurfaceRows rows={starredRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} /> : null}
+      {starredRows.length > 0 ? (
+        <section className="saved-station-surface-group is-starred" aria-labelledby={`${listId}-starred`}>
+          <SurfaceGroupHeading id={`${listId}-starred`} group="starred" networkId={networkId} compact />
+          <SurfaceRows rows={starredRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} />
+        </section>
+      ) : null}
       <div id={listId} className={`saved-station-surface-list${open ? " is-open" : ""}`} inert={!open}>
         <div className="saved-station-surface-list-inner">
-          <SurfaceRows rows={otherRows} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} />
+          {otherSections.map(({ mode, items }) => (
+            <section key={mode} className="saved-station-surface-group" aria-labelledby={`${listId}-${mode}`} data-surface-mode-section={mode}>
+              <SurfaceGroupHeading id={`${listId}-${mode}`} group={mode} networkId={networkId} compact />
+              <SurfaceRows rows={items} networkId={networkId} stationName={stationName} onTogglePin={onTogglePin} modeShownAbove />
+            </section>
+          ))}
         </div>
       </div>
     </section>
@@ -119,11 +133,14 @@ function SurfaceRows({
   networkId,
   stationName,
   onTogglePin,
+  modeShownAbove = false,
 }: {
   rows: SurfaceBoardRow[];
   networkId: "ttc" | "regional";
   stationName: string;
   onTogglePin: (lineId: string) => void;
+  /** A mode heading above names the mode, so the meta line leaves it out. */
+  modeShownAbove?: boolean;
 }) {
   return (
     <div className="saved-station-board-rows saved-station-surface-rows">
@@ -152,13 +169,18 @@ function SurfaceRows({
             </span>
           </span>
           {/* Three lines, as in the station panel: the route's name, "To Jane Station", and the
-              mode, direction and bay ("TTC Bus · North · Bay 3"). */}
+              mode (unless a heading above names it), direction and bay ("TTC Bus · North · Bay 3"). */}
           <span className="saved-station-board-destination" title={[row.name, row.destination, row.meta].filter(Boolean).join(" ")}>
             <span className="saved-station-board-heading">{row.name}</span>
             {row.destination ? <span className="saved-station-board-towards">{row.destination}</span> : null}
             <span className="saved-station-surface-meta" aria-hidden="true">
-              <span className="saved-station-surface-meta-mode">{row.metaMode}</span>
-              {row.metaDirection ? <span className="saved-station-surface-meta-part">{row.metaDirection}</span> : null}
+              {modeShownAbove ? null : (
+                <span className="saved-station-surface-meta-mode">
+                  {row.metaMode.startsWith("TTC ") ? <span className="saved-station-surface-meta-agency">TTC </span> : null}
+                  {row.metaMode.replace(/^TTC /, "")}
+                </span>
+              )}
+              {row.metaDirection ? <span className="saved-station-surface-meta-part is-direction">{row.metaDirection}</span> : null}
               <span className="saved-station-surface-meta-part">{row.metaBay}</span>
             </span>
           </span>

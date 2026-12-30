@@ -1272,6 +1272,18 @@ into view (`StationDetailPanel` `initialSection`, set only by that link; it
 had opened the station at the top with the section collapsed); covered by a
 new `surface-stop` smoke test with stub stop 14999 at Stub Station.
 
+*Streetcars and Buses headings (owner, 2026-12-29).* Surface Connections, in
+the station panel and on the My Stations board, lists its routes under a band
+per mode: "Streetcars", then "Buses" ("GO Buses" on GO/UP), shown even when a
+station has only one. The bays above now sit inside their mode in plain bay
+order (a star no longer moves its bay to the top, since starred rows already
+show above the list), a streetcar bay's sign reads "Streetcar Bay 6", and rows
+under a mode heading leave the mode out of their meta line. Starred rows sit
+above in one "Starred" group, headed open or closed so they never move; they mix
+modes, streetcars first, so they keep the mode. Only that heading's star is gold:
+amber on a band would read as a service warning. On the board it has no star,
+because the rows' star buttons sit right under it.
+
 *Map View deck and Train Markers panel animations (owner, 2026-11-03).*
 Recorded frame by frame (computed clip and opacity per rAF) on the dev server
 at 1440 px. System Map to Map View: the deck rendered open for 240–590 ms
