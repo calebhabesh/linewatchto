@@ -353,7 +353,7 @@ public class ReliabilityRangeService {
                 buckets.add(new SeriesBucket(
                     bucketFrom, bucketTo, bucketCoverage.totalDays(), bucketCoverage.analyzableDays(),
                     bucketCoverage.pollingPercentage(), bucketCoverage.schedulePercentage(), bucketCoverage.confidence(),
-                    totals.observed(), null, null, null, null, List.of(), includesToday, List.of()));
+                    totals.observed(), null, null, null, null, List.of(), null, includesToday, List.of()));
                 continue;
             }
             List<EpisodeFact> bucketEpisodes = facts.episodes().stream()
@@ -376,7 +376,8 @@ public class ReliabilityRangeService {
                 bucketFrom, bucketTo, bucketCoverage.totalDays(), bucketCoverage.analyzableDays(),
                 bucketCoverage.pollingPercentage(), bucketCoverage.schedulePercentage(), bucketCoverage.confidence(),
                 totals.observed(), unique, round1(weighted), percentage(weighted, totals.observed()),
-                (long) bucketEpisodes.size(), classes, includesToday, lineMetrics));
+                (long) bucketEpisodes.size(), classes, v2 ? round1(plannedStoppedMinutes(bucketFacts)) : null,
+                includesToday, lineMetrics));
         }
         return new SeriesResponse(request.networkId(), range.version(), range.info(), unit, scope,
             request.lineId(), request.stationId(), List.copyOf(buckets),
@@ -1527,6 +1528,31 @@ public class ReliabilityRangeService {
                     left.weighted() + right.weighted(), left.incident() + right.incident()));
         }
         return totals;
+    }
+
+    /**
+     * Service Stopped's weighted minutes that only planned closures caused: each day's class total less
+     * its unplanned kinds. Time under both counts as unplanned.
+     */
+    static double plannedStoppedMinutes(List<DayFact> facts) {
+        record Day(String lineId, String stationId, LocalDate date) {}
+        Map<Day, Double> stopped = new HashMap<>();
+        Map<Day, Double> unplanned = new HashMap<>();
+        String stoppedGroup = ReliabilityEpisodeSource.classImpactGroup(AlertCategoryLabels.CLASS_SERVICE_STOPPED);
+        for (DayFact fact : facts) {
+            String group = fact.impactGroup();
+            Day day = new Day(fact.lineId(), fact.stationId(), fact.serviceDate());
+            if (stoppedGroup.equals(group)) {
+                stopped.merge(day, fact.weightedMinutes(), Double::sum);
+            } else if (!"all".equals(group) && !group.startsWith(ReliabilityEpisodeSource.CLASS_GROUP_PREFIX)
+                && AlertCategoryLabels.CLASS_SERVICE_STOPPED.equals(ReliabilityEpisodeSource.disruptionClass(group))
+                && !ReliabilityEpisodeSource.isPlanned(group)) {
+                unplanned.merge(day, fact.weightedMinutes(), Double::sum);
+            }
+        }
+        return stopped.entrySet().stream()
+            .mapToDouble(entry -> Math.max(0.0, entry.getValue() - unplanned.getOrDefault(entry.getKey(), 0.0)))
+            .sum();
     }
 
     private static ClassMetric classMetric(String cls, ClassTotals totals, long observed, long incidents, long active) {

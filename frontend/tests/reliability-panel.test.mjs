@@ -15,8 +15,7 @@ describe("official TTC performance panel source", () => {
     assert.match(source, /formatDisruptionDuration/);
     assert.match(source, /Share of Incident-Hours/);
     assert.match(source, /Overlapping alerts counted separately/);
-    assert.match(source, /During Active Subway Service Only/);
-    assert.match(source, /During Scheduled Train Service Only/);
+    assert.match(source, /impactKindNote/);
     assert.match(source, /Observed Service Time/);
     assert.match(source, /Station-Weighted Share/);
     assert.match(source, /Service-Stopped Hours/);
@@ -26,7 +25,7 @@ describe("official TTC performance panel source", () => {
     assert.match(source, /Median Time to Clear/);
     assert.match(source, /formatReliabilityRange/);
     assert.match(source, /Planned Advisories/);
-    assert.match(source, /aria-label="100% stacked bar/);
+    assert.match(source, /aria-label="Share of incidents and of incident-hours/);
     assert.match(source, /AlertTypeBreakdownChart/);
     assert.doesNotMatch(source, /Reliability score/);
   });

@@ -188,7 +188,9 @@ public final class ReliabilityRangeResponses {
 
     /**
      * One bucket's days and its own coverage. Metrics are null when the bucket has no
-     * analyzable day: a gap, not zero disruption.
+     * analyzable day: a gap, not zero disruption. {@code plannedStoppedMinutes} is the part of
+     * Service Stopped's weighted minutes that only planned closures caused, so it and the
+     * unplanned rest always add up to that class.
      */
     public record SeriesBucket(
         LocalDate from,
@@ -204,6 +206,7 @@ public final class ReliabilityRangeResponses {
         Double weightedSharePercentage,
         Long incidents,
         List<ClassMetric> classes,
+        Double plannedStoppedMinutes,
         boolean includesToday,
         List<SeriesLineMetric> lines
     ) {}

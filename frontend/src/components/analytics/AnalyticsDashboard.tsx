@@ -1,10 +1,12 @@
 "use client";
 
-import { CloudOff, Database, FlaskConical, Info, RefreshCw, TriangleAlert } from "lucide-react";
+import { ChevronLeft, CloudOff, Database, FlaskConical, Info, RefreshCw, TriangleAlert } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useMemo, useRef } from "react";
 import {
   analyticsEmptyState,
   analyticsKpis,
+  analyticsTakeaways,
   comparisonIsUneven,
   confidenceLabel,
   derivationIsBehind,
@@ -31,11 +33,13 @@ import { followScrollTo } from "../follow-scroll";
 import { AnalyticsControls } from "./AnalyticsControls";
 import { AnalyticsKpis } from "./AnalyticsKpis";
 import { StatIcon } from "./AnalyticsIcons";
+import { AnalyticsNetworkSwitch } from "./AnalyticsNetworkSwitch";
 import { AnalyticsTable } from "./AnalyticsTable";
 import { CoverageStrip } from "./CoverageStrip";
 import { EpisodesModule } from "./EpisodesModule";
 import { ExportControl } from "./ExportButton";
 import { CalendarModule, CancellationsModule, SlowZonesModule } from "./NetworkSpecificModules";
+import { SectionNav, type AnalyticsSection } from "./SectionNav";
 import { OnTimePerformanceModule, TtcDelayLogModule, TtcPerformanceHistoryModule } from "./SupplementalSourceModules";
 import { BreakdownModule, HowLongModule, TrendModule } from "./TrendAndBreakdownModules";
 import { WhenModule, WhereModule } from "./WhenAndWhereModules";
@@ -43,10 +47,38 @@ import { useAnalyticsQuery } from "./use-analytics-query";
 import styles from "./analytics.module.css";
 
 const TIME_FORMAT = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" });
-const NETWORKS = [
-  { id: "ttc", label: "TTC", path: "/ttc/analytics" },
-  { id: "regional", label: "GO & UP", path: "/go-up/analytics" },
-] as const;
+const SECTIONS: Record<AnalyticsNetworkId, readonly AnalyticsSection[]> = {
+  ttc: [
+    { id: "overview", label: "Overview" },
+    { id: "over-time", label: "Over Time" },
+    { id: "patterns", label: "Patterns" },
+    { id: "incidents", label: "Incidents" },
+    { id: "official", label: "Official Figures" },
+  ],
+  regional: [
+    { id: "overview", label: "Overview" },
+    { id: "over-time", label: "Over Time" },
+    { id: "patterns", label: "Patterns" },
+    { id: "trains", label: "Trains" },
+    { id: "incidents", label: "Incidents" },
+  ],
+};
+
+/** One question the page answers, over the charts that answer it. */
+function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className={styles.section} data-section={id} aria-labelledby={`${id}-title`} tabIndex={-1}>
+      <header className={styles.sectionHeading}>
+        <span className={styles.sectionIcon} aria-hidden="true"><StatIcon id={id} size={20} /></span>
+        <div>
+          <h2 id={`${id}-title`}>{title}</h2>
+          <p>{intro}</p>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
 
 function Notice({ tone, icon, children, actions }: {
   tone: "info" | "warning" | "demo";
@@ -97,13 +129,16 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
   const empty = range && !loading && !error ? analyticsEmptyState(range, summary) : null;
   const noHistory = empty === "not-enough-history";
   const kpis = useMemo(
-    () => summary && analyticsKpis(summary, { networkId, line: Boolean(shownLine), station: shownStation }),
+    () => summary && analyticsKpis(summary, { networkId, line: Boolean(shownLine), station: shownStation })
+      // The coverage strip above already says this.
+      .filter((kpi) => kpi.id !== "coverage"),
     [summary, networkId, shownLine, shownStation],
   );
+  const takeaways = useMemo(() => summary ? analyticsTakeaways(summary, networkId) : [], [summary, networkId]);
   const previous = summary?.previous ?? null;
   const failed = error !== null && !summary;
   const coverage = summary?.coverage ?? null;
-  const collecting = availability && !demo ? collectionNotice(availability) : null;
+  const collecting = availability && range?.clipped && !demo ? collectionNotice(availability) : null;
 
   const otherQuery = serializeAnalyticsQuery(analyticsQueryForOtherNetwork(current));
   const announcement = loading || !range || failed
@@ -128,6 +163,11 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
           <h1>{title}</h1>
         </div>
         <div className={styles.headingActions}>
+          <a className={`${styles.exportButton} ${styles.backLink}`} href={`/?network=${networkId}&panel=analytics`} title="Open Reliability Analytics beside the map">
+            <ChevronLeft size={16} aria-hidden="true" />
+            <Image src="/assets/linewatch/logo.svg" alt="" width={22} height={22} />
+            Back to LineWatchTO
+          </a>
           <ExportControl
             networkId={networkId}
             from={range?.from ?? null}
@@ -137,17 +177,13 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
             disabled={loading || failed || noHistory || !range?.from}
             demo={demo}
           />
-          <nav className={styles.networkSwitch} aria-label="Analytics Network">
-            {NETWORKS.map((network) => (
-              <a
-                key={network.id}
-                href={network.id === networkId ? `${network.path}${serializeAnalyticsQuery(current)}` : `${network.path}${otherQuery}`}
-                aria-current={network.id === networkId ? "page" : undefined}
-              >
-                {network.label}
-              </a>
-            ))}
-          </nav>
+          <AnalyticsNetworkSwitch
+            networkId={networkId}
+            hrefs={{
+              ttc: `/ttc/analytics${ttc ? serializeAnalyticsQuery(current) : otherQuery}`,
+              regional: `/go-up/analytics${ttc ? otherQuery : serializeAnalyticsQuery(current)}`,
+            }}
+          />
         </div>
       </header>
 
@@ -155,6 +191,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
         networkId={networkId}
         lines={lines}
         query={current}
+        ready={query !== null}
         range={range}
         bounds={availability}
         onChange={setQuery}
@@ -211,7 +248,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
       ) : null}
 
       {availability && range ? (
-        <CoverageStrip range={range} availability={availability} />
+        <CoverageStrip range={range} availability={availability} confidence={loading ? null : coverage?.confidence ?? null} />
       ) : !failed ? (
         <section className={styles.coverage} aria-hidden="true">
           <div className={styles.coverageHeading}><span className={styles.skeleton} /></div>
@@ -265,140 +302,161 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
                 : `No previous period to compare. ${formatDatesInMessage(summary.previousUnavailableReason ?? "")}`}
             </p>
           ) : null}
-          <AnalyticsKpis kpis={kpis} compare={current.compare} compareUnavailable={Boolean(summary) && !previous} />
-          <section className={styles.breakdown}>
-            <h2>
-              <StatIcon id="lines" size={17} />
-              {scope === "stations"
-                ? shownLine ? `${ttc ? `Line ${shownLine.number}` : shownLine.name} Stations` : "Stations"
-                : ttc ? "By Line" : "By Corridor"}
-            </h2>
-            <AnalyticsTable
-              key={scope}
-              networkId={networkId}
-              scope={scope}
-              rows={summary?.rows ?? null}
-              previousRows={previous?.rows ?? []}
-              showSlowZones={slowZonesVisible}
-              showChange={current.compare && scope === "lines"}
-              placeholderRows={line ? (station ? 1 : line.stations.length) : lines.length}
-            />
-          </section>
+          <SectionNav sections={SECTIONS[networkId]} />
+          <Section id="overview" title="Overview" intro="The range at a glance.">
+            <AnalyticsKpis kpis={kpis} compare={current.compare} compareUnavailable={Boolean(summary) && !previous} />
+            {takeaways.length ? (
+              <ul className={styles.takeaways} aria-label="Key Takeaways">
+                {takeaways.map((item) => (
+                  <li key={item.id} data-takeaway={item.id}>
+                    <StatIcon id={item.icon} size={17} />
+                    <p><strong>{item.lead}</strong> {item.text}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <section className={styles.breakdown}>
+              <h3>
+                <StatIcon id="lines" size={17} />
+                {scope === "stations"
+                  ? shownLine ? `${ttc ? `Line ${shownLine.number}` : shownLine.name} Stations` : "Stations"
+                  : ttc ? "By Line" : "By Corridor"}
+              </h3>
+              <AnalyticsTable
+                key={scope}
+                networkId={networkId}
+                scope={scope}
+                rows={summary?.rows ?? null}
+                previousRows={previous?.rows ?? []}
+                showSlowZones={slowZonesVisible}
+                showChange={current.compare && scope === "lines"}
+                placeholderRows={line ? (station ? 1 : line.stations.length) : lines.length}
+              />
+            </section>
+          </Section>
 
           {availability && range && range.from && range.to ? (
             <>
-              <TrendModule
-                networkId={networkId}
-                lines={lines}
-                query={current}
-                range={range}
-                availability={availability}
-                showSlowZones={slowZonesVisible}
-                demo={demo}
-                demoModule={demoModule}
-                onDrilldown={handleChartDrilldown}
-              />
-
-              <BreakdownModule
-                networkId={networkId}
-                summary={summary}
-                onDrilldown={handleChartDrilldown}
-              />
-              <HowLongModule
-                summary={summary}
-                onDrilldown={handleChartDrilldown}
-              />
-
-              <WhenModule
-                networkId={networkId}
-                query={current}
-                range={range}
-                availability={availability}
-                showSlowZones={slowZonesVisible}
-                demo={demo}
-                demoModule={demoModule}
-                onDrilldown={handleChartDrilldown}
-              />
-
-              <WhereModule
-                networkId={networkId}
-                lines={lines}
-                query={current}
-                range={range}
-                availability={availability}
-                showSlowZones={slowZonesVisible}
-                demo={demo}
-                demoModule={demoModule}
-                onDrilldown={handleChartDrilldown}
-              />
-              {ttc ? (
-                <SlowZonesModule
+              <Section id="over-time" title="Over Time" intro="Whether service is getting better or worse.">
+                <TrendModule
+                  networkId={networkId}
                   lines={lines}
                   query={current}
                   range={range}
                   availability={availability}
+                  showSlowZones={slowZonesVisible}
                   demo={demo}
                   demoModule={demoModule}
                   onDrilldown={handleChartDrilldown}
                 />
-              ) : (
-                <CancellationsModule
+                {ttc ? (
+                  <SlowZonesModule
+                    lines={lines}
+                    query={current}
+                    range={range}
+                    availability={availability}
+                    demo={demo}
+                    demoModule={demoModule}
+                    onDrilldown={handleChartDrilldown}
+                  />
+                ) : null}
+                <CalendarModule
+                  networkId={networkId}
+                  lines={lines}
+                  query={current}
+                  range={range}
+                  availability={availability}
+                  showSlowZones={slowZonesVisible}
+                  demo={demo}
+                  demoModule={demoModule}
+                  onDrilldown={handleChartDrilldown}
+                />
+              </Section>
+
+              <Section id="patterns" title="Patterns" intro="What goes wrong, for how long, and when and where it happens.">
+                <div className={styles.pair}>
+                  <BreakdownModule
+                    networkId={networkId}
+                    summary={summary}
+                    onDrilldown={handleChartDrilldown}
+                  />
+                  <HowLongModule
+                    summary={summary}
+                    onDrilldown={handleChartDrilldown}
+                  />
+                </div>
+                <WhenModule
+                  networkId={networkId}
+                  query={current}
+                  range={range}
+                  availability={availability}
+                  showSlowZones={slowZonesVisible}
+                  demo={demo}
+                  demoModule={demoModule}
+                  onDrilldown={handleChartDrilldown}
+                />
+                <WhereModule
+                  networkId={networkId}
+                  lines={lines}
+                  query={current}
+                  range={range}
+                  availability={availability}
+                  showSlowZones={slowZonesVisible}
+                  demo={demo}
+                  demoModule={demoModule}
+                  onDrilldown={handleChartDrilldown}
+                />
+              </Section>
+
+              {ttc ? null : (
+                <Section id="trains" title="Trains" intro="Cancelled and late trains, tracked one by one.">
+                  <CancellationsModule
+                    lines={lines}
+                    query={current}
+                    range={range}
+                    availability={availability}
+                    demo={demo}
+                    demoModule={demoModule}
+                  />
+                  <OnTimePerformanceModule
+                    lines={lines}
+                    query={current}
+                    range={range}
+                    demo={demo}
+                    demoModule={demoModule}
+                  />
+                </Section>
+              )}
+
+              <Section id="incidents" title="Incidents" intro="Everything counted above. Select any chart mark to filter this list.">
+                <EpisodesModule
+                  sectionRef={episodesRef}
+                  networkId={networkId}
                   lines={lines}
                   query={current}
                   range={range}
                   availability={availability}
                   demo={demo}
                   demoModule={demoModule}
+                  onDrilldownChange={(next) => setQuery(withAnalyticsDrilldown(current, next))}
                 />
-              )}
-
-              <CalendarModule
-                networkId={networkId}
-                lines={lines}
-                query={current}
-                range={range}
-                availability={availability}
-                showSlowZones={slowZonesVisible}
-                demo={demo}
-                demoModule={demoModule}
-                onDrilldown={handleChartDrilldown}
-              />
-
-              <EpisodesModule
-                sectionRef={episodesRef}
-                networkId={networkId}
-                lines={lines}
-                query={current}
-                range={range}
-                availability={availability}
-                demo={demo}
-                demoModule={demoModule}
-                onDrilldownChange={(next) => setQuery(withAnalyticsDrilldown(current, next))}
-              />
+              </Section>
 
               {ttc ? (
-                <>
+                <Section id="official" title="Official Figures" intro="Published by the TTC, and not part of the counts above.">
+                  <TtcPerformanceHistoryModule
+                    range={range}
+                    demo={demo}
+                    demoModule={demoModule}
+                  />
                   <TtcDelayLogModule
                     query={current}
                     range={range}
                     demo={demo}
                     demoModule={demoModule}
                   />
-                  <TtcPerformanceHistoryModule
-                    range={range}
-                    demo={demo}
-                    demoModule={demoModule}
-                  />
-                </>
-              ) : (
-                <OnTimePerformanceModule
-                  lines={lines}
-                  query={current}
-                  range={range}
-                  demo={demo}
-                  demoModule={demoModule}
-                />
-              )}
+                </Section>
+              ) : null}
             </>
           ) : null}
         </div>

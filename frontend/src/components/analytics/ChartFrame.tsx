@@ -93,7 +93,7 @@ export function ChartFrame({
   emptyMessage,
   sectionRef,
   aside,
-  asideNarrow = false,
+  half = false,
   children,
 }: {
   id: string;
@@ -103,7 +103,8 @@ export function ChartFrame({
   legend?: React.ReactNode;
   /** The marked item's details; null when the chart states everything itself. */
   readout?: React.ReactNode;
-  defaultReadout?: string;
+  /** The chart's main finding, in the place the marked item's details take over. */
+  defaultReadout?: React.ReactNode;
   table?: React.ReactNode;
   tableLabel?: string;
   loading?: boolean;
@@ -114,7 +115,8 @@ export function ChartFrame({
   sectionRef?: React.RefObject<HTMLElement | null>;
   /** Shown beside the chart on wide cards. */
   aside?: React.ReactNode;
-  asideNarrow?: boolean;
+  /** Shares its row with its neighbour on wide pages. */
+  half?: boolean;
   children: React.ReactNode;
 }) {
   const [showTable, setShowTable] = useState(false);
@@ -127,10 +129,11 @@ export function ChartFrame({
       className={styles.moduleCard}
       aria-labelledby={headingId}
       data-analytics-module={id}
+      data-half={half || undefined}
     >
       <div className={styles.moduleHeader}>
         <div className={styles.moduleTitleGroup}>
-          <h2 id={headingId}><StatIcon id={id} size={17} />{title}</h2>
+          <h3 id={headingId}><StatIcon id={id} size={17} />{title}</h3>
           {subtitle ? <p className={styles.moduleSubtitle}>{subtitle}</p> : null}
         </div>
         <div className={styles.moduleActions}>
@@ -140,11 +143,12 @@ export function ChartFrame({
               type="button"
               className={styles.tableToggle}
               aria-pressed={showTable}
+              title={showTable ? "Show Chart" : "Show Table"}
               aria-label={tableLabel ?? `Show Table for ${title}`}
               onClick={() => setShowTable((prev) => !prev)}
             >
               <Table2 size={14} aria-hidden="true" />
-              <span>{showTable ? "Show Chart" : "Show Table"}</span>
+              <span>{showTable ? "Chart" : "Table"}</span>
             </button>
           ) : null}
         </div>
@@ -174,12 +178,12 @@ export function ChartFrame({
       ) : showTable && table ? (
         table
       ) : (
-        <div className={styles.moduleBody} data-split={aside ? (asideNarrow ? "narrow" : "even") : undefined}>
+        <div className={styles.moduleBody} data-split={aside ? "even" : undefined}>
           <div className={styles.moduleChart}>
             {readout === null ? null : (
               <div className={styles.chartReadoutSlot}>
                 <div className={styles.chartReadout} aria-live="polite">
-                  {readout ?? <span className={styles.chartReadoutHint}>{defaultReadout ?? "Hover or focus a mark for details; select one to filter episodes."}</span>}
+                  {readout ?? <span>{defaultReadout ?? "Point at a mark for its details."}</span>}
                 </div>
               </div>
             )}

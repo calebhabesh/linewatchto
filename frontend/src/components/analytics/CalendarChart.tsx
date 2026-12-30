@@ -27,9 +27,10 @@ export type CalendarLineRow = {
 
 const MONTH_FORMAT = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
 
-/** At least 5%, so a quiet range does not paint small shares at full strength. */
+/** At least 5%, so a quiet range does not paint small shares at full strength. Part of a day can read far
+    higher than any whole one, so today takes the strongest step instead of dimming the rest. */
 export function calendarScaleMax(rows: readonly CalendarLineRow[]): number {
-  return Math.max(5, ...rows.flatMap((row) => row.days.map((day) => day.sharePercentage ?? 0)));
+  return Math.max(5, ...rows.flatMap((row) => row.days.map((day) => day.today ? 0 : day.sharePercentage ?? 0)));
 }
 
 /**
@@ -67,12 +68,12 @@ export function CalendarChart({
   // As many equal columns as leave no row part-filled; long ranges take the full width each.
   const available = size.width || 680;
   const columns = weeks > 16 ? 1
-    : available < 560 ? Math.min(2, rows.length)
-      : [8, 5, 4, 2, 1].find((count) => rows.length % count === 0 && available / count >= 170) ?? 1;
+    : available < 560 ? (weeks > 8 ? 1 : Math.min(2, rows.length))
+      : [8, 5, 4, 2, 1].find((count) => rows.length % count === 0 && available / count >= 210) ?? 1;
   const columnGap = 20;
   const columnWidth = (available - columnGap * (columns - 1)) / columns;
-  const cellWidth = Math.min(64, Math.max(11, (columnWidth - padLeft - padRight + gap) / weeks - gap));
-  const cellSize = Math.min(22, cellWidth);
+  const cellWidth = Math.min(64, Math.max(7, (columnWidth - padLeft - padRight + gap) / weeks - gap));
+  const cellSize = Math.min(22, Math.max(11, cellWidth));
   const padBottom = 6;
   const svgWidth = padLeft + weeks * (cellWidth + gap) - gap + padRight;
   const svgHeight = padTop + 7 * (cellSize + gap) - gap + padBottom;

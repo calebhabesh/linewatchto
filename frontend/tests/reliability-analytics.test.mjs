@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   analyticsEmptyState,
   analyticsKpis,
+  analyticsTakeaways,
   buildEpisodesPath,
   buildExportPath,
   calendarRange,
@@ -17,12 +18,16 @@ import {
   formatHourOfWeek,
   formatMinutes,
   granularityAllowed,
+  impactKindNote,
   intensityLevel,
+  niceCountMax,
+  niceScaleMax,
   pointsChange,
   segmentDates,
   showsSlowZones,
   sortAnalyticsRows,
   shareScaleSteps,
+  stoppedSplit,
 } from "../src/app/reliability-analytics.ts";
 import {
   demoAvailability,
@@ -57,6 +62,21 @@ const summary = (extra = {}) => ({
 });
 const scope = { networkId: "ttc", line: false, station: false };
 const range = { requestedFrom: "2026-11-01", requestedTo: "2026-11-24", from: "2026-11-01", to: "2026-11-24", clipped: false };
+
+describe("Service Stopped split", () => {
+  const bucket = (weightedMinutes, plannedStoppedMinutes) => ({
+    classes: [{ disruptionClass: "service-stopped", weightedMinutes }], plannedStoppedMinutes,
+  });
+  it("always adds up to Service Stopped", () => {
+    assert.deepEqual(stoppedSplit(bucket(40, 15)), { unplanned: 25, planned: 15 });
+    assert.deepEqual(stoppedSplit(bucket(40, 40.1)), { unplanned: 0, planned: 40 });
+    assert.deepEqual(stoppedSplit(bucket(0, 0)), { unplanned: 0, planned: 0 });
+  });
+  it("is unknown, never all unplanned, when the backend does not send it", () => {
+    assert.equal(stoppedSplit(bucket(40, undefined)), null);
+    assert.equal(stoppedSplit(bucket(40, null)), null);
+  });
+});
 
 describe("analytics KPIs", () => {
   it("shows no change without a previous period", () => {
@@ -264,7 +284,7 @@ describe("analytics A9 chart helpers", () => {
     }, "ttc", lines);
     assert.deepEqual(chips.map((c) => c.label), [
       "Nov 20, 2026", "Line 1 Yonge-University", "Union", "Service Stopped",
-      "Technical Problem", "Unplanned", "Cleared: 15 min – 29 min", "Fri · 8 AM", "Sort: Longest Counted",
+      "Technical Problem", "Unplanned", "Cleared: 15 min – 29 min", "Fri · 8 AM", "Sort: Longest First",
     ]);
 
     assert.equal(
@@ -290,5 +310,48 @@ describe("heatmap share scale", () => {
       if (index < 3) assert.equal(intensityLevel(limit + 0.1, 40), index + 2);
     });
     assert.deepEqual(shareScaleSteps(0), []);
+  });
+});
+
+describe("plain-language reading", () => {
+  const kind = (impactKind, incidents, hours, percentage) => ({ impactKind, label: impactKind, incidents, incidentDisruptionMinutes: hours * 60, percentage });
+  const row = (number, label, share) => ({
+    ...totals({ classes: [{ disruptionClass: "service-stopped", weightedSharePercentage: share }] }), id: `line-${number}`, number, label,
+  });
+  const durations = { all: {}, unplanned: { clearedCount: 9, medianMinutes: 8, p90Minutes: 72 }, planned: { clearedCount: 0 }, buckets: [] };
+
+  it("tells planned advisories from unplanned suspensions", () => {
+    assert.equal(impactKindNote("suspension", "ttc").timing, "Unplanned");
+    assert.equal(impactKindNote("planned-closure", "ttc").timing, "Planned");
+    assert.match(impactKindNote("planned_closure", "ttc").note, /subway service only/);
+    assert.match(impactKindNote("planned-closure", "regional").note, /scheduled train service only/);
+    // They can follow an inspection or planned work, and the source does not say which.
+    assert.equal(impactKindNote("reduced-speed-zone", "ttc").timing, "Planned or Unplanned");
+    assert.equal(impactKindNote("closure", "ttc"), null);
+  });
+
+  it("states takeaways from the figures", () => {
+    const items = analyticsTakeaways(summary({
+      rows: [row("1", "Yonge-University", 1.7), row("2", "Bloor-Danforth", 3.7)],
+      breakdown: [kind("reduced-speed-zone", 4, 940, 94), kind("suspension", 1, 2, 1), kind("planned-closure", 7, 50, 5)],
+      durations,
+    }), "ttc");
+    assert.deepEqual(items.map((item) => item.lead), [
+      "Line 2 Bloor-Danforth had the most stopped service",
+      "1 unplanned suspension, 7 planned advisories",
+      "Half of unplanned incidents cleared within 8 min",
+      "Slow zones are 94.0% of all incident-hours",
+    ]);
+  });
+
+  it("claims nothing it has no figures for, and names no leader in a tie", () => {
+    assert.deepEqual(analyticsTakeaways(summary({ totals: totals({ observedMinutes: 0 }) }), "ttc"), []);
+    assert.deepEqual(analyticsTakeaways(summary({ rows: [row("1", "A", 1.71), row("2", "B", 1.69)] }), "ttc"), []);
+  });
+
+  it("tops axes with round numbers, and counts with even ones", () => {
+    assert.deepEqual([0, 0.6, 4.5, 19, 20.8, 157].map((peak) => niceScaleMax(peak)), [1, 0.6, 5, 20, 24, 160]);
+    assert.equal(niceScaleMax(200, 60), 240);
+    assert.deepEqual([0, 1, 3, 4.5, 19, 48].map((peak) => niceCountMax(peak)), [2, 2, 4, 6, 20, 50]);
   });
 });

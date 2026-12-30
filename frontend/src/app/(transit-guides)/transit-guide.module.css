@@ -95,7 +95,8 @@
 .headerDashboardBtnIcon,
 .headerDashboardBtnArrow { flex: none; }
 
-.main { padding-block: 28px 72px; }
+/* With the footer's 20px margin, as much room above the footer line as below it. */
+.main { padding-block: 28px 16px; }
 .breadcrumbs { margin-bottom: 18px; }
 .breadcrumbList { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--guide-quiet); font-size: 0.79rem; font-weight: 700; }
 .breadcrumbItem { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
@@ -242,6 +243,7 @@
 .plainList li::before { content: ""; position: absolute; top: 0.7em; left: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--guide-accent); }
 .disclaimer { background: color-mix(in srgb, var(--guide-warning-soft) 70%, var(--guide-surface)); box-shadow: none; }
 .disclaimer strong { color: var(--guide-warning); }
+.disclaimer p + p { margin-top: 10px; }
 
 .footer { margin-top: 20px; background: var(--guide-surface); border-top: 1px solid color-mix(in srgb, var(--guide-text) 9%, transparent); }
 .footerInner { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.7fr); gap: 36px; padding-block: 36px 30px; }

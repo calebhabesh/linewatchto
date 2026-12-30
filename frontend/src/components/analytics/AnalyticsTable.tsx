@@ -28,12 +28,13 @@ type Column = {
   cell: (row: AnalyticsRow) => React.ReactNode;
 };
 
-function ShareCell({ value }: { value: number }) {
+/** The bar is measured against the column's largest value, so each column compares its own rows. */
+function ShareCell({ value, most, tone }: { value: number; most: number; tone?: "stopped" | "delay" | "slow" }) {
   return (
     <span className={styles.shareCell}>
       <span>{formatPercentage(value)}</span>
       <span className={styles.shareTrack} aria-hidden="true">
-        <span style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+        <span data-tone={tone} style={{ width: `${most > 0 ? Math.min(100, Math.max(0, (value / most) * 100)) : 0}%` }} />
       </span>
     </span>
   );
@@ -63,14 +64,21 @@ export function AnalyticsTable({
   const previousById = useMemo(() => new Map(previousRows.map((row) => [row.id, row])), [previousRows]);
   const nameLabel = scope === "stations" ? "Station" : networkId === "ttc" ? "Line" : "Corridor";
 
-  const share = (key: "service-stopped" | "delay" | "slow-zone") =>
-    (row: AnalyticsRow) => formatPercentage(classMetric(row, key)?.weightedSharePercentage ?? 0);
+  const [allColumns, setAllColumns] = useState(false);
+  const share = (key: "service-stopped" | "delay" | "slow-zone", tone: "stopped" | "delay" | "slow") => {
+    const value = (row: AnalyticsRow) => classMetric(row, key)?.weightedSharePercentage ?? 0;
+    const most = Math.max(0, ...(rows ?? []).map(value));
+    return function ClassShare(row: AnalyticsRow) {
+      return <ShareCell value={value(row)} most={most} tone={tone} />;
+    };
+  };
+  const mostAffected = Math.max(0, ...(rows ?? []).map((row) => row.weightedImpactPercentage));
   const columns: Column[] = [
     {
       key: "share",
       label: "Share Affected",
       title: "Share of observed service affected by any counted disruption, weighted by stations",
-      cell: (row) => <ShareCell value={row.weightedImpactPercentage} />,
+      cell: (row) => <ShareCell value={row.weightedImpactPercentage} most={mostAffected} />,
     },
     ...(showChange ? [{
       key: "change" as const,
@@ -81,17 +89,11 @@ export function AnalyticsTable({
         return before ? <ChangeText change={pointsChange(row.weightedImpactPercentage, before.weightedImpactPercentage)} /> : "—";
       },
     }] : []),
-    { key: "service-stopped", label: "Service Stopped", swatch: "service-stopped", cell: share("service-stopped") },
-    { key: "delay", label: "Delays", swatch: "delay", cell: share("delay") },
+    { key: "service-stopped", label: "Service Stopped", swatch: "service-stopped", cell: share("service-stopped", "stopped") },
+    { key: "delay", label: "Delays", swatch: "delay", cell: share("delay", "delay") },
     ...(showSlowZones ? [{
-      key: "slow-zone" as const, label: "Slow Zones", swatch: "slow-zone" as const, cell: share("slow-zone"),
+      key: "slow-zone" as const, label: "Slow Zones", swatch: "slow-zone" as const, cell: share("slow-zone", "slow"),
     }] : []),
-    {
-      key: "stopped-hours",
-      label: "Stopped Hours",
-      title: "Hours with service stopped somewhere on it",
-      cell: (row) => `${formatHours(classMetric(row, "service-stopped")?.uniqueMinutes ?? 0)} hr`,
-    },
     {
       key: "incidents",
       label: "Incidents",
@@ -102,14 +104,22 @@ export function AnalyticsTable({
         </>
       ),
     },
-    { key: "median", label: "Median Clear", title: "Median time to clear", cell: (row) => formatMinutes(row.medianTimeToClearMinutes) },
-    { key: "p90", label: "P90 Clear", title: "9 in 10 incidents cleared within this time", cell: (row) => formatMinutes(row.p90TimeToClearMinutes) },
-    {
-      key: "any-alert",
-      label: "Time With Any Alert",
-      title: "Share of observed service with any counted alert, not weighted",
-      cell: (row) => formatPercentage(row.anyAlertPercentage),
-    },
+    { key: "median", label: "Median Time to Clear", title: "Half of incidents cleared within this time", cell: (row) => formatMinutes(row.medianTimeToClearMinutes) },
+    ...(allColumns ? [
+      { key: "p90" as const, label: "9 in 10 Clear Within", title: "9 in 10 incidents cleared within this time", cell: (row: AnalyticsRow) => formatMinutes(row.p90TimeToClearMinutes) },
+      {
+        key: "any-alert" as const,
+        label: "Time With Any Alert",
+        title: "Share of observed service with any counted alert, not weighted",
+        cell: (row: AnalyticsRow) => formatPercentage(row.anyAlertPercentage),
+      },
+      {
+        key: "stopped-hours" as const,
+        label: "Stopped Hours",
+        title: "Hours with service stopped somewhere on it",
+        cell: (row: AnalyticsRow) => `${formatHours(classMetric(row, "service-stopped")?.uniqueMinutes ?? 0)} hr`,
+      },
+    ] : []),
   ];
 
   function toggle(key: AnalyticsSortKey) {
@@ -131,6 +141,7 @@ export function AnalyticsTable({
   }
 
   return (
+    <>
     <div
       className={styles.tableScroll}
       role="region"
@@ -169,5 +180,20 @@ export function AnalyticsTable({
         </tbody>
       </table>
     </div>
+      <div className={styles.tableFooter}>
+        <p>Bars compare {scope === "stations" ? "stations" : networkId === "ttc" ? "lines" : "corridors"} within a column. Types can overlap, so they do not add up.</p>
+        <button
+          type="button"
+          className={styles.linkButton}
+          aria-expanded={allColumns}
+          onClick={() => {
+            if (allColumns && ["p90", "any-alert", "stopped-hours"].includes(sort.key)) setSort(defaultAnalyticsSort);
+            setAllColumns(!allColumns);
+          }}
+        >
+          {allColumns ? "Fewer Columns" : "More Columns"}
+        </button>
+      </div>
+    </>
   );
 }

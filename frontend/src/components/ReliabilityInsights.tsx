@@ -9,6 +9,7 @@ import {
   formatMinutes,
   formatPercentage,
   intensityLevel,
+  stoppedSplit,
   type AnalyticsHotspotsResponse,
   type AnalyticsNetworkId,
   type AnalyticsPatternsResponse,
@@ -17,6 +18,7 @@ import {
 import { formatServiceDate, formatServiceDateRange, serviceDayCount } from "../app/reliability-range";
 import { useAnalyticsResource } from "../hooks/useAnalyticsResource";
 import { ClassIcon, StatIcon } from "./analytics/AnalyticsIcons";
+import { SegmentedControl } from "./SegmentedControl";
 import { TransitLineBadge } from "./TransitLineBadge";
 
 type InsightView = "trend" | "when" | "where" | "kinds";
@@ -73,9 +75,11 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
   const buckets = (resource.data?.buckets ?? []).map((bucket) => {
     const share = (id: string) => bucket.classes.find((item) => item.disruptionClass === id)?.weightedSharePercentage ?? 0;
     const gap = bucket.analyzableDays === 0 || bucket.weightedMinutes === null;
+    const split = gap ? null : stoppedSplit(bucket);
     return {
       bucket,
       gap,
+      split: split && split.unplanned + split.planned > 0 ? split : null,
       shares: gap ? [] : [
         { tone: "stopped", value: share("service-stopped") },
         { tone: "delay", value: share("delay") },
@@ -83,7 +87,7 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
       ],
     };
   });
-  const peak = Math.max(0, ...buckets.map(({ shares }) => shares.reduce((sum, item) => sum + item.value, 0)));
+  const splitKnown = buckets.some(({ bucket }) => stoppedSplit(bucket) !== null);
   const cursor = useChartCursor(buckets.length, 1);
   const marked = cursor.active === null ? null : buckets[cursor.active];
   const readout = marked
@@ -91,10 +95,20 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
       marked.gap
         ? "coverage gap, not counted as clear"
         : `${marked.shares.filter((item) => item.value > 0 || item.tone !== "slow").map((item) => `${
-          { stopped: "Stopped", delay: "Delays", slow: "Slow Zones" }[item.tone]} ${formatPercentage(item.value)}`).join(", ")} · ${
+          { stopped: "Stopped", delay: "Delays", slow: "Slow Zones" }[item.tone]} ${formatPercentage(item.value)}${
+          item.tone === "stopped" && marked.split && marked.split.planned > 0
+            ? ` (${formatPercentage(marked.split.planned / marked.bucket.observedMinutes * 100)} planned)` : ""}`).join(", ")} · ${
           marked.bucket.incidents ?? 0} incidents`}`
     : null;
-  const slowZones = buckets.some(({ shares }) => shares.some((item) => item.tone === "slow" && item.value > 0));
+  // Each class has its own lane and scale: TTC slow zones run for weeks and would flatten the others.
+  const lanes = [
+    { tone: "stopped", id: "service-stopped", label: "Service Stopped" },
+    { tone: "delay", id: "delay", label: "Delays" },
+    { tone: "slow", id: "slow-zone", label: "Slow Zones" },
+  ].map((lane) => ({
+    ...lane,
+    peak: Math.max(0, ...buckets.map(({ shares }) => shares.find((item) => item.tone === lane.tone)?.value ?? 0)),
+  })).filter((lane) => lane.tone !== "slow" || lane.peak > 0);
   const first = buckets[0]?.bucket;
 
   return (
@@ -114,8 +128,13 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
         onBlur={cursor.clear}
         onPointerLeave={cursor.clear}
       >
-        <span className="reliability-trend-peak" aria-hidden="true">Scale to {formatPercentage(peak)}, station-weighted</span>
-        {buckets.map(({ bucket, gap, shares }, index) => (
+        {lanes.map((lane, index) => (
+          <span key={lane.tone} className="reliability-trend-lane" style={{ top: `${(index / lanes.length) * 100}%` }} aria-hidden="true">
+            <span><ClassIcon id={lane.id} size={12} />{lane.label}</span>
+            <span>{lane.peak > 0 ? `Peak ${formatPercentage(lane.peak)}` : "None Counted"}</span>
+          </span>
+        ))}
+        {buckets.map(({ bucket, gap, shares, split }, index) => (
           <span
             key={bucket.from}
             className="reliability-trend-bar"
@@ -125,9 +144,16 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
             onPointerEnter={() => cursor.setActive(index)}
             onPointerDown={() => cursor.setActive(index)}
           >
-            {shares.map((item) => item.value > 0 && peak > 0 ? (
-              <span key={item.tone} data-tone={item.tone} style={{ height: `${(item.value / peak) * 100}%` }} />
-            ) : null)}
+            {lanes.map((lane) => {
+              const value = shares.find((item) => item.tone === lane.tone)?.value ?? 0;
+              const plannedPart = lane.tone === "stopped" && split ? split.planned / (split.unplanned + split.planned) : 0;
+              return (
+                <span key={lane.tone}>
+                  {value > 0 && plannedPart > 0 ? <i data-tone="planned" style={{ height: `${(value / lane.peak) * plannedPart * 100}%` }} /> : null}
+                  {value > 0 && plannedPart < 1 ? <i data-tone={lane.tone} style={{ height: `${(value / lane.peak) * (1 - plannedPart) * 100}%` }} /> : null}
+                </span>
+              );
+            })}
           </span>
         ))}
       </div>
@@ -138,10 +164,15 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
       <p className="reliability-chart-readout" aria-live="polite">
         {readout ?? (
           <span className="reliability-legend">
-            <span><ClassIcon id="service-stopped" size={13} />Stopped</span>
-            <span><ClassIcon id="delay" size={13} />Delays</span>
-            {slowZones ? <span><ClassIcon id="slow-zone" size={13} />Slow Zones</span> : null}
-            <span><i data-gap="true" />Coverage Gap</span>
+            <span>Share of service affected; each type has its own scale.</span>
+            {splitKnown ? (
+              <>
+                <span><i data-tone="stopped" />Unplanned Stops</span>
+                <span><i data-tone="planned" />Planned Closures</span>
+              </>
+            ) : <span>Service Stopped includes planned closures.</span>}
+            {buckets.some(({ bucket }) => bucket.includesToday) ? <span>Today is still under way.</span> : null}
+            {buckets.some(({ gap }) => gap) ? <span><i data-gap="true" />Coverage Gap</span> : null}
           </span>
         )}
       </p>
@@ -267,14 +298,16 @@ export function ReliabilityInsights({ networkId, from, to, kinds, unavailable, o
   const [view, setView] = useState<InsightView>("trend");
   return (
     <div className="reliability-insights">
-      <div className="reliability-segments" role="group" aria-label="Chart">
-        {VIEWS.map((option) => (
-          <button key={option.id} type="button" aria-pressed={view === option.id} onClick={() => setView(option.id)}>
-            <StatIcon id={option.id === "kinds" ? "breakdown" : option.id} size={14} />
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Chart"
+        className="reliability-segments"
+        value={view}
+        onChange={setView}
+        options={VIEWS.map((option) => ({
+          value: option.id,
+          label: <><StatIcon id={option.id === "kinds" ? "breakdown" : option.id} size={14} />{option.label}</>,
+        }))}
+      />
       <div className="reliability-insight" data-view={view}>
         {view === "kinds" ? kinds
           : !from || !to ? (

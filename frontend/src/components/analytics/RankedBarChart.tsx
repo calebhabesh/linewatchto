@@ -16,13 +16,8 @@ export type RankedBarItem = {
   ariaLabel: string;
 };
 
-/** Columns that leave no part-filled row where the count allows it. */
-export function tileColumns(count: number): number {
-  return [4, 3, 2].find((columns) => count % columns === 0) ?? (count > 4 ? 3 : Math.max(1, count));
-}
-
 /**
- * Shared horizontal ranked bar list primitive (Breakdown by Type/Cause, Hotspots).
+ * Shared horizontal ranked bar list primitive (Station Hotspots).
  * Each row states its own figures, so it has no hover readout; selecting one drills down.
  */
 export function RankedBarChart({
@@ -33,8 +28,8 @@ export function RankedBarChart({
 }: {
   accessibleName: string;
   items: readonly RankedBarItem[];
-  /** On wide cards: two columns read downwards, or equal tiles in full rows. */
-  layout?: "list" | "columns" | "tiles";
+  /** On wide cards: two columns read downwards. */
+  layout?: "list" | "columns";
   onSelect?: (item: RankedBarItem) => void;
 }) {
   const max = items.reduce((highest, item) => Math.max(highest, item.value), 0) || 1;
@@ -43,7 +38,7 @@ export function RankedBarChart({
     <ul
       className={styles.rankedList}
       data-layout={layout}
-      style={{ "--ranked-rows": Math.ceil(items.length / 2), "--ranked-tiles": tileColumns(items.length) } as CSSProperties}
+      style={{ "--ranked-rows": Math.ceil(items.length / 2) } as CSSProperties}
       aria-label={accessibleName}
     >
       {items.map((item) => {

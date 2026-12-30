@@ -21,6 +21,7 @@ import type {
   ResolvedAnalyticsRange,
 } from "../../app/reliability-range";
 import { useAnalyticsResource } from "../../hooks/useAnalyticsResource";
+import { SegmentedControl } from "../SegmentedControl";
 import { TransitLineBadge } from "../TransitLineBadge";
 import { ClassIcon } from "./AnalyticsIcons";
 import { ChartDataTable, ChartFrame, useInView } from "./ChartFrame";
@@ -104,6 +105,9 @@ export function WhenModule({
     };
   }), [rawCells, activeClass]);
 
+  const worst = cells.reduce<HeatmapCellItem | null>(
+    (top, cell) => cell.observedMinutes > 0 && (!top || cell.sharePercentage > top.sharePercentage) ? cell : top, null,
+  );
   const hasObserved = cells.some((c) => c.observedMinutes > 0);
 
   const table = (
@@ -135,21 +139,16 @@ export function WhenModule({
     <ChartFrame
       id="when"
       sectionRef={sectionRef}
-      title="When"
-      subtitle="How much of the observed service in each hour of the week was affected, in Toronto time."
+      title="Time of Week"
+      subtitle="Share of service affected in each hour of the week, Toronto time. Brighter is worse."
       controls={(
-        <div className={styles.segmentedSmall} role="group" aria-label="When Class Filter">
-          {classOptions.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={activeClass === opt.value}
-              onClick={() => setSelectedClass(opt.value)}
-            >
-              <ClassIcon id={opt.value} size={13} plain />{opt.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="When Class Filter"
+          className={styles.segmentedSmall}
+          value={activeClass}
+          onChange={setSelectedClass}
+          options={classOptions.map(({ value, label }) => ({ value, label: <><ClassIcon id={value} size={13} plain />{label}</> }))}
+        />
       )}
       legend={(
         <ShareScale max={Math.max(0, ...cells.map((cell) => cell.sharePercentage))}>
@@ -157,7 +156,9 @@ export function WhenModule({
         </ShareScale>
       )}
       readout={active?.tooltip}
-      defaultReadout="Hover or focus any cell for Toronto hour-of-week share; select a cell to filter matching episodes."
+      defaultReadout={worst && worst.sharePercentage > 0
+        ? <><strong>Worst hour:</strong> {formatHourOfWeek(worst.dayOfWeek, worst.hour)}, {formatPercentage(worst.sharePercentage)} of service affected.</>
+        : "Nothing was counted for this type in this range."}
       table={hasObserved ? table : undefined}
       loading={resource.loading || (!seen && !demo)}
       error={resource.error}
@@ -243,7 +244,7 @@ export function WhereModule({
       ? `${formatPercentage(station.sharePercentage)} · ${formatMinutes(Math.round(station.weightedMinutes))}`
       : `${formatPercentage(station.sharePercentage)} · ${station.incidents.toLocaleString("en-CA")} ${station.incidents === 1 ? "incident" : "incidents"}`,
     tone,
-    ariaLabel: `#${station.rank} ${station.stationName} (${station.lineLabel}): ${formatMinutes(Math.round(station.weightedMinutes))}, ${formatPercentage(station.sharePercentage)}, ${station.incidents} incidents. Select to filter episodes.`,
+    ariaLabel: `#${station.rank} ${station.stationName} (${station.lineLabel}): ${formatMinutes(Math.round(station.weightedMinutes))}, ${formatPercentage(station.sharePercentage)}, ${station.incidents} incidents. Select to list them.`,
   })), [stations, sort, networkId, tone]);
 
   const byId = useMemo(() => new Map(stations.map((s) => [`${s.lineId}::${s.stationId}`, s])), [stations]);
@@ -282,28 +283,24 @@ export function WhereModule({
     <ChartFrame
       id="where"
       sectionRef={sectionRef}
-      title="Where · Station Hotspots"
-      subtitle={networkId === "ttc"
-        ? "Stations ranked by alerts naming them. Filtered by disruption class so long-running Line 1 slow zones do not bury closures. Select a station to list its episodes."
-        : "Stations ranked by alerts naming them during scheduled, polled service. Select a station to list its episodes."}
+      title="Station Hotspots"
+      subtitle={`${sort === "minutes" ? "Stations with the most affected time" : "Stations with the most incidents"}, from alerts that name them.`}
       controls={(
         <div className={styles.controlCluster}>
-          <div className={styles.segmentedSmall} role="group" aria-label="Hotspot Class Filter">
-            {classOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={activeClass === opt.value}
-                onClick={() => setSelectedClass(opt.value)}
-              >
-                <ClassIcon id={opt.value} size={13} plain />{opt.label}
-              </button>
-            ))}
-          </div>
-          <div className={styles.segmentedSmall} role="group" aria-label="Hotspot Sort">
-            <button type="button" aria-pressed={sort === "minutes"} onClick={() => setSort("minutes")}>Minutes</button>
-            <button type="button" aria-pressed={sort === "incidents"} onClick={() => setSort("incidents")}>Incidents</button>
-          </div>
+          <SegmentedControl
+            label="Hotspot Class Filter"
+            className={styles.segmentedSmall}
+            value={activeClass}
+            onChange={setSelectedClass}
+            options={classOptions.map(({ value, label }) => ({ value, label: <><ClassIcon id={value} size={13} plain />{label}</> }))}
+          />
+          <SegmentedControl
+            label="Hotspot Sort"
+            className={styles.segmentedSmall}
+            value={sort}
+            onChange={setSort}
+            options={[{ value: "minutes", label: "Longest" }, { value: "incidents", label: "Most Often" }]}
+          />
         </div>
       )}
       readout={null}

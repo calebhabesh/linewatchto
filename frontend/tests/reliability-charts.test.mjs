@@ -6,7 +6,7 @@ const read = (rel) => readFileSync(new URL(`../src/components/analytics/${rel}`,
 
 describe("analytics A9 chart primitives and accessibility guardrails", () => {
   it("every SVG primitive provides an accessible name, focusable marks, and non-color encoding", () => {
-    for (const file of ["StackedBarChart.tsx", "HeatmapChart.tsx", "HistogramChart.tsx", "CalendarChart.tsx"]) {
+    for (const file of ["StackedBarChart.tsx", "TrendLanesChart.tsx", "StepAreaChart.tsx", "HeatmapChart.tsx", "HistogramChart.tsx", "CalendarChart.tsx"]) {
       const src = read(file);
       assert.match(src, /role="img"/, `${file} must expose role="img"`);
       assert.match(src, /aria-label=\{/, `${file} must have an accessible name`);
@@ -51,11 +51,10 @@ describe("analytics A9 chart primitives and accessibility guardrails", () => {
     assert.match(where, /networkId === "ttc" \? "service-stopped" : "all"/);
   });
 
-  it("keeps tiles in full rows and modules in full-width rows, so no card leaves a gap", () => {
-    assert.match(read("RankedBarChart.tsx"), /\[4, 3, 2\]\.find\(\(columns\) => count % columns === 0\)/);
+  it("draws every chart at the width of its card", () => {
     assert.doesNotMatch(read("AnalyticsDashboard.tsx"), /moduleGrid/);
     // Fixed pixel widths left wide cards part-empty and narrow ones scrolling.
-    for (const file of ["StackedBarChart.tsx", "HeatmapChart.tsx", "HistogramChart.tsx", "CalendarChart.tsx"]) {
+    for (const file of ["StackedBarChart.tsx", "TrendLanesChart.tsx", "StepAreaChart.tsx", "HeatmapChart.tsx", "HistogramChart.tsx", "CalendarChart.tsx"]) {
       assert.match(read(file), /useElementSize\(\)/, `${file} must draw at its card's width`);
     }
     // The median marker was drawn over the axis title, and mixed planned with unplanned.

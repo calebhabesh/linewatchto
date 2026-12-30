@@ -1,8 +1,10 @@
 import {
+  confidenceLabel,
   coverageDayTotals,
   coverageSegments,
   segmentDates,
   type AnalyticsAvailability,
+  type AnalyticsConfidence,
   type CoverageState,
 } from "../../app/reliability-analytics";
 import {
@@ -23,9 +25,11 @@ const STATE_LABELS: Record<CoverageState, string> = {
 const STATE_ORDER: CoverageState[] = ["counted", "partial", "today", "excluded", "before-history"];
 
 /** The range's days as one bar: counted, partly observed, excluded and before history. */
-export function CoverageStrip({ range, availability }: {
+export function CoverageStrip({ range, availability, confidence }: {
   range: ResolvedAnalyticsRange;
   availability: AnalyticsAvailability;
+  /** Known once the range's summary has loaded. */
+  confidence: AnalyticsConfidence | null;
 }) {
   const segments = coverageSegments(range, availability);
   const totals = coverageDayTotals(segments);
@@ -44,11 +48,10 @@ export function CoverageStrip({ range, availability }: {
       <div className={styles.coverageHeading}>
         <strong>{formatServiceDateRange(range.requestedFrom, range.requestedTo)}</strong>
         <span>{counted} of {days} {days === 1 ? "Day" : "Days"} Counted</span>
-        <span>
-          {availability.firstAnalyzableDate
-            ? `History Starts ${formatServiceDate(availability.firstAnalyzableDate)}`
-            : "History Has Not Started"}
-        </span>
+        {confidence ? <span>{confidenceLabel(confidence)}</span> : null}
+        {!availability.firstAnalyzableDate
+          ? <span>History Has Not Started</span>
+          : totals["before-history"] > 0 ? <span>History Starts {formatServiceDate(availability.firstAnalyzableDate)}</span> : null}
       </div>
       <div className={styles.coverageBar} role="img" aria-label={summary}>
         {segments.map((segment) => (

@@ -37,11 +37,12 @@ export function HeatmapChart({
 
   const [sizeRef, size] = useElementSize();
   const cellH = 26;
-  const gap = 3;
-  const padLeft = 40;
+  // Every hour fits a phone, so the pattern is seen whole.
+  const gap = size.width > 0 && size.width < 560 ? 2 : 3;
+  const padLeft = 36;
   const padTop = 26;
   const padRight = 2;
-  const cellW = Math.max(20, ((size.width || 690) - padLeft - padRight + gap) / 24 - gap);
+  const cellW = Math.max(8, ((size.width || 690) - padLeft - padRight + gap) / 24 - gap);
   const padBottom = 10;
   const width = padLeft + 24 * (cellW + gap) - gap + padRight;
   const height = padTop + 7 * (cellH + gap) - gap + padBottom;
@@ -68,12 +69,11 @@ export function HeatmapChart({
           </pattern>
         </defs>
 
-        {Array.from({ length: 24 }, (_, hour) => hour % 3 === 0 ? (
+        {Array.from({ length: 24 }, (_, hour) => hour % (cellW < 14 ? 6 : 3) === 0 ? (
           <text
             key={hour}
-            x={padLeft + hour * (cellW + gap) + cellW / 2}
+            x={padLeft + hour * (cellW + gap)}
             y={15}
-            textAnchor="middle"
             className={styles.chartAxisText}
           >
             {formatHourLabel(hour)}

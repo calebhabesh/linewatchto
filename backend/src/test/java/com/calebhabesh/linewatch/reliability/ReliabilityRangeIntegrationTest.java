@@ -15,6 +15,7 @@ import java.net.Socket;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -220,6 +221,30 @@ class ReliabilityRangeIntegrationTest {
             .containsExactly(
                 org.assertj.core.groups.Tuple.tuple(D1, GAP, 2L),
                 org.assertj.core.groups.Tuple.tuple(YESTERDAY, TODAY, 2L));
+    }
+
+    @Test
+    void seriesSplitsServiceStoppedIntoPlannedClosuresAndTheRestWithoutCountingOverlapTwice() {
+        // Overlaps the suspension's last 15 minutes, on the same two of three stations.
+        seedAlert("a7-planned", "planned-closure", "MAINTENANCE", List.of("union", "st-george"), true);
+        jdbc.update("update alerts set type = 'planned-closure', severity = 'planned' where id = 'a7-planned'", Map.of());
+        seedSnapshot("a7-planned", "planned-closure", true, "2026-11-20 12:00:00-05", null);
+        jdbc.update("""
+            insert into alert_active_periods (alert_id, source_period_id, starts_at, ends_at, sort_order, source_current_continuous)
+            values ('a7-planned', 'p1', cast('2026-11-21 10:15:00-05' as timestamptz), cast('2026-11-21 11:00:00-05' as timestamptz), 0, false)
+            """, Map.of());
+        derivation.rebuildAndSwitch(2);
+
+        var series = ranges.series(request("2026-11-20", "2026-11-24", null, null), "day");
+        SeriesBucket day = series.buckets().get(1);
+        assertThat(day.classes().getFirst().weightedMinutes()).isEqualTo(40.0);
+        // 10:30 to 11:00 is the only time planned work alone stopped service: 30 × 2/3.
+        assertThat(day.plannedStoppedMinutes()).isEqualTo(20.0);
+        assertThat(series.buckets()).extracting(SeriesBucket::plannedStoppedMinutes)
+            .containsExactly(0.0, 20.0, null, 0.0, 0.0);
+
+        var station = ranges.series(request("2026-11-20", "2026-11-24", null, "union"), "week");
+        assertThat(station.buckets().getFirst().plannedStoppedMinutes()).isEqualTo(30.0);
     }
 
     @Test
