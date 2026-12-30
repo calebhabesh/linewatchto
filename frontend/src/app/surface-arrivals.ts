@@ -45,7 +45,6 @@ export type SurfaceArrivalGroup = {
 
 type SurfaceBaySection = {
   bayKey: string;
-  bayLabel: string;
   groups: SurfaceArrivalGroup[];
 };
 
@@ -57,8 +56,8 @@ type SurfaceRouteDetails = {
   cleanDestination: string;
   direction: string;
   metaSubtitle: string;
-  /** The same line without the bay, for rows under a bay sign (plan 13, S7 review). */
-  metaSubtitleWithoutBay: string;
+  /** The same line without the mode, for rows under a Streetcars or Buses heading. */
+  metaSubtitleWithoutMode: string;
 };
 
 const SURFACE_DUE_EXPIRY_SECONDS = 90;
@@ -270,7 +269,6 @@ export function parseSurfaceRouteDetails(
   if (direction) {
     metaParts.push(direction);
   }
-  const metaSubtitleWithoutBay = metaParts.join(" · ");
   if (bayLabel) {
     metaParts.push(bayLabel);
   } else {
@@ -284,7 +282,7 @@ export function parseSurfaceRouteDetails(
     cleanDestination,
     direction,
     metaSubtitle: metaParts.join(" · "),
-    metaSubtitleWithoutBay,
+    metaSubtitleWithoutMode: metaParts.slice(1).join(" · "),
   };
 }
 
@@ -340,9 +338,10 @@ function parseSurfacePin(pin: string): { route: string; destination: string | nu
 }
 
 /**
- * The starred rows, for a collapsed list: starred rows with times, then a
- * placeholder for each starred row (or older route-wide star) with nothing
- * listed now, so a star never silently disappears.
+ * The starred rows, for a collapsed list, streetcars before buses as in the
+ * list below them. In each mode: starred rows with times, then a placeholder
+ * for each starred row (or older route-wide star) with nothing listed now, so
+ * a star never silently disappears.
  */
 export function buildPinnedSurfaceGroups(
   activeGroups: SurfaceArrivalGroup[],
@@ -379,7 +378,7 @@ export function buildPinnedSurfaceGroups(
     });
   }
 
-  return [...pinnedActive, ...syntheticGroups];
+  return surfaceModeSections([...pinnedActive, ...syntheticGroups]).flatMap((section) => section.items);
 }
 
 export function getSurfaceArrivalGroupBayKey(
@@ -392,62 +391,46 @@ export function getSurfaceArrivalGroupBayKey(
   return bayLabel || "unspecified";
 }
 
-export function groupSurfaceArrivalsByBay(
-  groups: SurfaceArrivalGroup[],
-  pinnedRouteIds: Iterable<string> = [],
-): SurfaceBaySection[] {
-  const pinnedSet = new Set(pinnedRouteIds);
-  const isGroupPinned = (g: SurfaceArrivalGroup) => isSurfaceGroupPinned(g, pinnedSet);
+/** The order modes are listed in: streetcars are the few, so a long bus list never buries them. */
+const SURFACE_MODE_ORDER: SurfaceArrivalMode[] = ["streetcar", "bus"];
 
+/** Splits rows into their modes, in a fixed order that arrival times never change; a mode with no rows is left out. */
+export function surfaceModeSections<T extends { mode: SurfaceArrivalMode }>(items: T[]): { mode: SurfaceArrivalMode; items: T[] }[] {
+  return SURFACE_MODE_ORDER
+    .map((mode) => ({ mode, items: items.filter((item) => item.mode === mode) }))
+    .filter((section) => section.items.length > 0);
+}
+
+export function surfaceModeHeading(mode: SurfaceArrivalMode, networkId: "ttc" | "regional"): string {
+  if (mode === "streetcar") return "Streetcars";
+  return networkId === "regional" ? "GO Buses" : "Buses";
+}
+
+/**
+ * One mode's routes by bay, in bay order with unpublished bays last. Within a bay the groups keep
+ * the order they came in (`groupSurfaceArrivals`: soonest first, then those with no times).
+ */
+export function groupSurfaceArrivalsByBay(groups: SurfaceArrivalGroup[]): SurfaceBaySection[] {
   const bayMap = new Map<string, SurfaceBaySection>();
-
   for (const group of groups) {
-    let bayLabel = (group.bayPlatform || "").trim();
-    if (bayLabel && /^\d+$/.test(bayLabel)) {
-      bayLabel = `Bay ${bayLabel}`;
-    }
     const bayKey = getSurfaceArrivalGroupBayKey(group);
-
-    const section = bayMap.get(bayKey) ?? {
-      bayKey,
-      bayLabel: bayLabel || "Bay Unknown",
-      groups: [],
-    };
+    const section = bayMap.get(bayKey) ?? { bayKey, groups: [] };
     section.groups.push(group);
     bayMap.set(bayKey, section);
   }
 
-  for (const section of bayMap.values()) {
-    section.groups.sort((a, b) => {
-      const aPinned = isGroupPinned(a) ? 0 : 1;
-      const bPinned = isGroupPinned(b) ? 0 : 1;
-      if (aPinned !== bPinned) return aPinned - bPinned;
-
-      const timeA = Date.parse(a.arrivals[0]?.predictedAt ?? a.arrivals[0]?.scheduledAt ?? "");
-      const timeB = Date.parse(b.arrivals[0]?.predictedAt ?? b.arrivals[0]?.scheduledAt ?? "");
-      if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
-        return timeA - timeB;
-      }
-      return a.route.localeCompare(b.route, undefined, { numeric: true });
-    });
-  }
-
   return [...bayMap.values()].sort((a, b) => {
-    const aHasPinned = a.groups.some(isGroupPinned) ? 0 : 1;
-    const bHasPinned = b.groups.some(isGroupPinned) ? 0 : 1;
-    if (aHasPinned !== bHasPinned) return aHasPinned - bHasPinned;
-
     if (a.bayKey === "unspecified") return 1;
     if (b.bayKey === "unspecified") return -1;
 
-    const numA = a.bayLabel.match(/\d+/);
-    const numB = b.bayLabel.match(/\d+/);
+    const numA = a.bayKey.match(/\d+/);
+    const numB = b.bayKey.match(/\d+/);
     if (numA && numB) {
       const diff = parseInt(numA[0], 10) - parseInt(numB[0], 10);
       if (diff !== 0) return diff;
     }
 
-    return a.bayLabel.localeCompare(b.bayLabel, undefined, { numeric: true });
+    return a.bayKey.localeCompare(b.bayKey, undefined, { numeric: true });
   });
 }
 

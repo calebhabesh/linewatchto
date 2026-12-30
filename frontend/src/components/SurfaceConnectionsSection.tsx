@@ -3,7 +3,7 @@
 import { useDashboardData } from "../app/DataContext";
 
 import { Bus, ChevronDown, ChevronRight, LoaderCircle } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import {
   buildPinnedSurfaceGroups,
   emptySurfaceArrivalSnapshot,
@@ -11,23 +11,25 @@ import {
   formatSurfaceArrivalClockTime,
   formatSurfaceArrivalTileLabel,
   getSurfaceArrivalDelayMinutes,
-  getSurfaceArrivalGroupBayKey,
   getSurfaceArrivals,
   groupSurfaceArrivals,
   groupSurfaceArrivalsByBay,
   isSurfaceArrivalDue,
   isSurfaceGroupPinned,
   parseSurfaceRouteDetails,
+  surfaceModeSections,
   surfacePinToggleId,
   surfaceRowPinLabel,
   shouldUseDetailedSurfaceArrivalCountdown,
   SURFACE_ARRIVAL_COUNTDOWN_TICK_MS,
   surfaceSourceSummary,
   type SurfaceArrivalGroup,
+  type SurfaceArrivalMode,
   type SurfaceArrivalSnapshot,
 } from "../app/surface-arrivals";
 import { useArrivalLinePins } from "../hooks/useArrivalLinePins";
 import { CountPill } from "./CountPill";
+import { SurfaceGroupHeading } from "./SurfaceGroupHeading";
 import { handleStationSectionClick } from "./disclosure-motion";
 import { STARRED_SHADING_SIDES, starredShadingBottom } from "./starred-shading";
 import { ArrivalLinePinButton } from "./ArrivalLinePinButton";
@@ -56,37 +58,40 @@ type Props = {
 };
 
 /**
- * A TTC station bus bay's sign over its routes (plan 13, S7 review): the bay
- * sign as on the Map View's station plans and in TTC stations, "Bus Bay 2",
- * and the bay's stop number, which opens that stop's departures. Shown only
+ * A TTC station bay's sign over its routes (plan 13, S7 review): the bay sign
+ * as on the Map View's station plans and in TTC stations, "Bus Bay 2" or
+ * "Streetcar Bay 6", and the bay's stop number, which opens that stop's departures. Shown only
  * for a plain bay number at a TTC station; the stop number only when the bay
  * index names exactly one stop for it.
  */
 export function SurfaceBayHeader({
   bay,
+  mode,
   stopCode,
   onOpenStop,
   compact = false,
 }: {
   bay: string;
+  mode: SurfaceArrivalMode;
   stopCode: string | null;
   onOpenStop?: (stopCode: string) => void;
   compact?: boolean;
 }) {
+  const name = `${mode === "streetcar" ? "Streetcar" : "Bus"} Bay ${bay}`;
   return (
     <div className={`surface-bay-header flex min-w-0 items-center gap-2.5${compact ? " is-compact" : ""}`} data-surface-bay-header={bay}>
       <span className="surface-bay-sign" aria-hidden="true">
         <span className="surface-bay-sign-word">Bay</span>
         <span className="surface-bay-sign-number">{bay}</span>
       </span>
-      <span className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white">Bus Bay {bay}</span>
+      <span className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white">{name}</span>
       {stopCode ? (
         onOpenStop ? (
           <button
             type="button"
             className="surface-bay-stop-link ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 text-blue-700 hover:bg-blue-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 dark:text-sky-300 dark:hover:bg-sky-400/10"
             onClick={() => onOpenStop(stopCode)}
-            aria-label={`Bus Bay ${bay}: open stop ${stopCode} departures`}
+            aria-label={`${name}: open stop ${stopCode} departures`}
           >
             Stop {stopCode}
             <ChevronRight size={15} strokeWidth={2.5} aria-hidden="true" />
@@ -115,6 +120,8 @@ export function SurfaceRouteCard({
   tick,
   subtitle,
   showDay = false,
+  shadedByGroup = false,
+  modeShownAbove = false,
   bayShownAbove = false,
 }: {
   group: SurfaceArrivalGroup;
@@ -129,10 +136,17 @@ export function SurfaceRouteCard({
   subtitle?: string;
   /** Adds "Tomorrow" to a time on a later Toronto calendar day. */
   showDay?: boolean;
-  /** A bay sign above names the bay, so the meta line leaves it out. */
+  /** The Starred block around it has the gold shading. */
+  shadedByGroup?: boolean;
+  /** A mode heading above names the mode, so the meta line leaves it out. */
+  modeShownAbove?: boolean;
+  /** A bay sign above, itself under a mode heading, names the bay: the meta line is the direction alone. */
   bayShownAbove?: boolean;
 }) {
   const details = parseSurfaceRouteDetails(group, networkId);
+  const meta = subtitle ?? (bayShownAbove
+    ? details.direction
+    : modeShownAbove ? details.metaSubtitleWithoutMode : details.metaSubtitle);
   const hasArrivals = group.arrivals.length > 0;
   const hasLive = group.arrivals.some((arrival) => arrival.status === "live");
   const hasScheduled = group.arrivals.some((arrival) => arrival.status === "scheduled");
@@ -147,7 +161,9 @@ export function SurfaceRouteCard({
       // The starred shading's even room (starred-shading.ts). The top is trimmed by the space above
       // the route name's letters, which is larger at its sm: size.
       className={`flex flex-col gap-2 rounded-lg pt-[10px] sm:pt-[8px] ${STARRED_SHADING_SIDES} ${starredShadingBottom(hasArrivals)} transition-colors duration-200 ${
-        isPinned
+        shadedByGroup
+          ? "bg-transparent"
+          : isPinned
           ? "bg-amber-500/[0.08] dark:bg-amber-400/[0.07]"
           : isHoveredPin
             ? "bg-amber-500/[0.03] dark:bg-amber-400/[0.03]"
@@ -180,9 +196,11 @@ export function SurfaceRouteCard({
                 {details.destinationTarget}
               </p>
             ) : null}
-            <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              {subtitle ?? (bayShownAbove ? details.metaSubtitleWithoutBay : details.metaSubtitle)}
-            </p>
+            {meta ? (
+              <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                {meta}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 self-center">
@@ -280,6 +298,7 @@ export function SurfaceRouteCard({
 
 export function SurfaceConnectionsSection({ networkId, stationId, className, onOpenSurfaceStop }: Props) {
   const dashboard = useDashboardData();
+  const headingId = useId();
   const { pinnedLineIds, togglePin } = useArrivalLinePins(networkId, stationId);
   const [hoveredPinRoute, setHoveredPinRoute] = useState<string | null>(null);
 
@@ -332,30 +351,26 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
     [snapshot.arrivals, activeArrivals],
   );
 
-  const baySections = useMemo(
-    () => groupSurfaceArrivalsByBay(allGroups, pinnedLineIds),
-    [allGroups, pinnedLineIds],
-  );
-
-  // TTC bay signs: each bay group's plain bay number, and (from the station
-  // bay index, loaded once when a station has bays) its stop number.
-  const sectionBays = useMemo(
-    () => baySections.map((section) => (networkId === "ttc" ? bayNumberFromPlatform(section.groups[0]?.bayPlatform) : null)),
-    [baySections, networkId],
-  );
-  const hasBaySigns = sectionBays.some(Boolean);
-  // Starred routes stay in the summary, open or closed, so the body lists only the others. A signed
-  // bay whose routes are all starred keeps its sign, which holds the link to its stop.
-  const bodySections = useMemo(
-    () => baySections
-      .map((section, index) => ({
-        bayKey: section.bayKey,
-        bay: sectionBays[index],
-        groups: section.groups.filter((group) => !isSurfaceGroupPinned(group, pinnedLineIds)),
+  // Streetcars, then buses, each by bay. A TTC bay with a plain number gets a sign, and (from the
+  // station bay index, loaded once when a station has bays) its stop number. Starred routes stay in
+  // the summary, open or closed, so the body lists only the others. A signed bay whose routes are
+  // all starred keeps its sign, which holds the link to its stop.
+  const modeSections = useMemo(
+    () => surfaceModeSections(allGroups)
+      .map(({ mode, items }) => ({
+        mode,
+        bays: groupSurfaceArrivalsByBay(items)
+          .map((section) => ({
+            bayKey: section.bayKey,
+            bay: networkId === "ttc" ? bayNumberFromPlatform(section.groups[0]?.bayPlatform) : null,
+            groups: section.groups.filter((group) => !isSurfaceGroupPinned(group, pinnedLineIds)),
+          }))
+          .filter((section) => section.groups.length > 0 || section.bay),
       }))
-      .filter((section) => section.groups.length > 0 || section.bay),
-    [baySections, pinnedLineIds, sectionBays],
+      .filter((section) => section.bays.length > 0),
+    [allGroups, networkId, pinnedLineIds],
   );
+  const hasBaySigns = modeSections.some((section) => section.bays.some(({ bay }) => bay));
   const [bayIndexData, setBayIndexData] = useState<StationBayIndex | null>(cachedStationBays);
   useEffect(() => {
     if (!hasBaySigns || bayIndexData) return;
@@ -405,25 +420,26 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
 
         {!loading && pinnedGroups.length > 0 && (
           <div
-            className="surface-connections-starred mt-2.5 flex flex-col gap-2"
+            role="region"
+            aria-labelledby={`${headingId}-starred`}
+            className="surface-connections-starred mt-2.5"
             onClick={(event) => {
               // The cards sit in the summary, whose native toggle would open or close without motion.
               event.preventDefault();
               event.stopPropagation();
             }}
           >
-            {pinnedGroups.map((group, index) => {
-              const showDivider =
-                index > 0 &&
-                getSurfaceArrivalGroupBayKey(group) !==
-                  getSurfaceArrivalGroupBayKey(pinnedGroups[index - 1]);
-              return (
+            <SurfaceGroupHeading id={`${headingId}-starred`} group="starred" networkId={networkId} />
+            {/* One gold block joined to the band, however many routes are starred. */}
+            <div className="flex flex-col rounded-b-lg bg-amber-500/[0.08] dark:bg-amber-400/[0.07]">
+              {pinnedGroups.map((group, index) => (
                 <Fragment key={group.key}>
-                  {showDivider && <div className="station-arrival-line-divider my-1" aria-hidden="true" />}
+                  {index > 0 ? <div className="station-arrival-line-divider" aria-hidden="true" /> : null}
                   <SurfaceRouteCard
                     group={group}
                     networkId={networkId}
                     isPinned={true}
+                    shadedByGroup
                     isHoveredPin={hoveredPinRoute === group.key}
                     onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
                     onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
@@ -431,8 +447,8 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
                     tick={tick}
                   />
                 </Fragment>
-              );
-            })}
+              ))}
+            </div>
           </div>
         )}
       </summary>
@@ -443,68 +459,72 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
             <div className="flex min-h-16 items-center justify-center rounded-md border border-black/10 bg-white/60 dark:border-white/10 dark:bg-black/10">
               <LoaderCircle size={19} className="animate-spin text-slate-500" aria-label="Loading surface connections" />
             </div>
-          ) : baySections.length > 0 ? (
-            <div className="flex flex-col gap-3" aria-label="Upcoming surface connection arrivals">
-              {bodySections.map((baySection, bayIndex) => {
-                const showDivider = bayIndex > 0 || pinnedGroups.length > 0;
-                return (
-                  <Fragment key={baySection.bayKey}>
-                    {showDivider && (
-                      <div
-                        aria-hidden="true"
-                        className="station-arrival-line-divider"
-                        data-arrival-line-divider
-                      />
-                    )}
-                    <div className="flex flex-col gap-2" data-surface-bay={baySection.bayKey}>
-                      {baySection.bay ? (
-                        <SurfaceBayHeader
-                          bay={baySection.bay}
-                          stopCode={stationBayStopCode(bayIndexData, stationId, baySection.bay)}
-                          onOpenStop={onOpenSurfaceStop}
+          ) : allGroups.length > 0 ? (
+            <div className="flex flex-col gap-5" aria-label="Upcoming surface connection arrivals">
+              {modeSections.map(({ mode, bays }) => (
+                <section
+                  key={mode}
+                  className="flex flex-col gap-3"
+                  aria-labelledby={`${headingId}-${mode}`}
+                  data-surface-mode-section={mode}
+                >
+                  <SurfaceGroupHeading id={`${headingId}-${mode}`} group={mode} networkId={networkId} />
+                  {bays.map((baySection, bayIndex) => (
+                    <Fragment key={baySection.bayKey}>
+                      {bayIndex > 0 ? (
+                        <div
+                          aria-hidden="true"
+                          className="station-arrival-line-divider"
+                          data-arrival-line-divider
                         />
                       ) : null}
-                      {baySection.groups.length === 0 ? (
-                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Starred routes shown above</p>
-                      ) : null}
-                      {baySection.groups.map((group, groupIndex) => {
-                        const isHoveredPin = hoveredPinRoute === group.key;
-                        const showRouteDivider = groupIndex > 0;
-
-                        return (
+                      <div className="flex flex-col gap-2" data-surface-bay={baySection.bayKey}>
+                        {baySection.bay ? (
+                          <SurfaceBayHeader
+                            bay={baySection.bay}
+                            mode={mode}
+                            stopCode={stationBayStopCode(bayIndexData, stationId, baySection.bay)}
+                            onOpenStop={onOpenSurfaceStop}
+                          />
+                        ) : null}
+                        {baySection.groups.length === 0 ? (
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Starred routes shown above</p>
+                        ) : null}
+                        {baySection.groups.map((group, groupIndex) => (
                           <Fragment key={group.key}>
-                            {showRouteDivider && (
+                            {groupIndex > 0 ? (
                               <div
                                 aria-hidden="true"
                                 className="station-arrival-line-divider my-0.5 opacity-60"
                                 data-arrival-line-divider
                               />
-                            )}
+                            ) : null}
                             <SurfaceRouteCard
                               group={group}
                               networkId={networkId}
                               isPinned={false}
-                              isHoveredPin={isHoveredPin}
+                              isHoveredPin={hoveredPinRoute === group.key}
                               onHoverPinChange={(hovered) => setHoveredPinRoute(hovered ? group.key : null)}
                               onTogglePin={() => togglePin(surfacePinToggleId(group, pinnedLineIds))}
                               stationName={snapshot.stationName || "Station"}
                               tick={tick}
+                              modeShownAbove
                               bayShownAbove={Boolean(baySection.bay)}
                             />
                           </Fragment>
-                        );
-                      })}
-                    </div>
-                  </Fragment>
-                );
-              })}
+                        ))}
+                      </div>
+                    </Fragment>
+                  ))}
+                </section>
+              ))}
             </div>
           ) : (
             <p className="my-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
               {snapshot.message}
             </p>
           )}
-          {!loading && (snapshot.availability === "available" || baySections.length > 0) ? (
+          {!loading && (snapshot.availability === "available" || allGroups.length > 0) ? (
             <p className="mt-2 text-[10px] font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
               Surface routes stay off the schematic map. Bay and platform labels are source-published and are never inferred by proximity.
             </p>

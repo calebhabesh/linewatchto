@@ -228,21 +228,22 @@ export function SourceDiagnosticsBody({
         role="tab"
         aria-selected={activeView === "status"}
         onClick={() => setActiveView("status")}
-        className={`cursor-pointer border-b-2 px-2 py-2 text-xs font-bold transition-colors ${activeView === "status"
+        className={`cursor-pointer border-b-2 px-2 py-2 transition-colors ${activeView === "status"
           ? "border-blue-500 text-slate-900 dark:text-white"
           : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"}`}
       >
-        Source Status
+        {/* On the label: the global button reset outranks text utilities on a button. */}
+        <span className="text-xs font-bold">Source Status</span>
       </button>
       <button
         role="tab"
         aria-selected={activeView === "records"}
         onClick={() => setActiveView("records")}
-        className={`cursor-pointer border-b-2 px-2 py-2 text-xs font-bold transition-colors ${activeView === "records"
+        className={`cursor-pointer border-b-2 px-2 py-2 transition-colors ${activeView === "records"
           ? "border-amber-500 text-slate-900 dark:text-white"
           : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"}`}
       >
-        Source Records
+        <span className="text-xs font-bold">Source Records</span>
       </button>
     </div>
   ) : null;

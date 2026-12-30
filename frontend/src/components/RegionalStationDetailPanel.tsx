@@ -694,13 +694,11 @@ export function RegionalStationDetailPanel({
                 className="flex w-full flex-col gap-3 rounded-lg border border-black/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
                 data-station-section="services-and-amenities"
               >
-                <div className="station-subsection-header flex items-center gap-2.5">
+                <h3 className="station-subsection-header flex items-center gap-2.5 text-lg font-bold text-slate-900 dark:text-white">
                   <span className="w-1 h-4 rounded-full bg-logo-blue shrink-0 shadow-[0_0_4px_rgba(129,201,255,0.35)]" aria-hidden="true" />
-                  <ConciergeBell size={14} className="mx-[3px] shrink-0 text-slate-700 dark:text-white" aria-hidden="true" />
-                  <h4 className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                    Services and Amenities
-                  </h4>
-                </div>
+                  <ConciergeBell size={20} className="shrink-0" aria-hidden="true" />
+                  <span>Services and Amenities</span>
+                </h3>
                 <div className="grid grid-cols-3 gap-x-2.5 sm:gap-x-3.5 gap-y-3 sm:gap-y-3.5 items-center pt-0.5 sm:pt-1">
                   {isWheelchairAccessible && (
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0" title="Wheelchair accessible">

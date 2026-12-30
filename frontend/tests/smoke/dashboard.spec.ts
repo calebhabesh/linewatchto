@@ -568,7 +568,10 @@ test("mapped station details expose compact source-honest surface connections", 
   // no longer repeat the bay. The stub station is not in the bay index, so no stop link.
   const bayHeader = surface.locator('[data-surface-bay-header="7"]');
   await expect(bayHeader).toBeVisible();
-  await expect(bayHeader.getByText("Bus Bay 7")).toBeVisible();
+  await expect(bayHeader.getByText("Streetcar Bay 7")).toBeVisible();
+  // The mode is the heading over its routes; the rows no longer repeat it.
+  await expect(surface.getByRole("region", { name: "Streetcars" }).locator('[data-surface-route="504"]')).toBeVisible();
+  await expect(surface.getByRole("heading", { name: "Buses" })).toHaveCount(0);
   await expect(bayHeader.locator(".surface-bay-stop-link")).toHaveCount(0);
   await expect(surface.locator('[data-surface-route="504"]').getByText(/Bay 7/)).toHaveCount(0);
   await expect(surface.getByText("Live", { exact: true })).toBeVisible();
@@ -5852,6 +5855,7 @@ test.describe("My Stations station boards", () => {
     await expect(surfaceToggle).toHaveAttribute("aria-expanded", "true");
     const king = stub.getByRole("group", { name: /Streetcar 504 King, To Dundas West Station, Bay 7/ });
     await expect(king).toBeVisible();
+    await expect(stub.getByRole("region", { name: "Streetcars" }).getByRole("group", { name: /^Streetcar 504/ })).toBeVisible();
     await expect(king.locator(".saved-station-board-tile:not(.is-empty)")).toHaveAttribute("data-arrival-tile-source", "live");
     // Starring a route keeps it in view once the section is collapsed again.
     const star = king.getByRole("button", { name: "Pin Route 504 To Dundas West Station arrivals at Stub Station" });
@@ -5859,7 +5863,7 @@ test.describe("My Stations station boards", () => {
     await expect(king.getByRole("button", { name: "Unpin Route 504 To Dundas West Station arrivals at Stub Station" })).toHaveAttribute("aria-pressed", "true");
     await surfaceToggle.click();
     await expect(surfaceToggle).toHaveAttribute("aria-expanded", "false");
-    const starredKing = stub.locator('.saved-station-surface > .saved-station-surface-rows [data-surface-route="504"]');
+    const starredKing = stub.getByRole("region", { name: "Starred" }).locator('[data-surface-route="504"]');
     await expect(starredKing).toBeVisible();
     await expect(starredKing).toHaveAttribute("data-pinned-route", "true");
 

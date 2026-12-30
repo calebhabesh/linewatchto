@@ -50,6 +50,39 @@
   width: 100%;
 }
 
+/* The band over the starred routes and over each mode's. A fill, not another rule: the lists below it are already
+   divided by rails, so the start of a mode has to look different from the next route. Rounded at
+   the top only, as the Current Service line headers are, so it reads as the top of its list. The
+   size sits between the section title (19px) and the route names (17px). */
+.surface-group-heading {
+  align-items: center;
+  background: var(--station-band);
+  border-radius: 8px 8px 0 0;
+  display: flex;
+  font-size: 18px;
+  font-weight: 700;
+  gap: 10px;
+  line-height: 1.2;
+  margin: 0;
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+/* Level with the capitals, as the section headings' icons are. */
+.surface-group-heading > svg {
+  flex: none;
+  position: relative;
+  top: -1px;
+}
+
+/* Between the board's section titles (15px) and route names (13px). */
+.surface-group-heading.is-compact {
+  font-size: 14px;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+}
+
 /* ==========================================================================
    Connected Networks Card & Items
    ========================================================================== */
@@ -59,7 +92,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: 12px;
   color: #1e293b;
   width: 100%;
 }
@@ -70,11 +103,9 @@
   gap: 10px;
   margin: 0;
   color: #0f172a;
-  font-size: 10px;
+  font-size: var(--text-lg);
   font-weight: 700;
-  letter-spacing: 0.1em;
   line-height: 1.2;
-  text-transform: uppercase;
 }
 
 .station-connection-list {

@@ -217,7 +217,7 @@ describe("station connection metadata and map labels", () => {
     );
     assert.doesNotMatch(css, /\.station-connections-card[^}]*?(?:border|background|padding):/s);
     assert.match(css, /\.dark \.station-connections-title,[\s\S]*?color: #f8fafc/);
-    assert.match(css, /\.station-connections-card[^}]*gap: 6px/s);
+    assert.match(css, /\.station-connections-card[^}]*gap: 12px/s);
     assert.match(css, /\.station-connections-title[^}]*margin: 0;/s);
     assert.match(css, /\.station-connection-dot-sep[^}]*margin: 0 6px;/s);
     assert.match(css, /\.station-connection-list[^}]*display: grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);

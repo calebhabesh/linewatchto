@@ -478,7 +478,7 @@
 
 .saved-station-board .saved-station-board-status .saved-commute-impact-summary-heading strong {
   color: rgb(15, 23, 42);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -678,7 +678,7 @@
 /* Match Station Alerts' heading weight and size, with the station submenu's blue notice icon. */
 .saved-station-board .saved-station-page-notices > summary {
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 18px;
 }
 
@@ -795,6 +795,10 @@
 /* ==========================================================================
    Station Board Arrival Rows & Fixed Tiles
    ========================================================================== */
+
+/* The card's type steps down one level at a time, as the station panel's does: the station name
+   18px (17px on narrow cards), section titles 15px (Station Alerts, Notices, Surface Connections),
+   mode bands 14px, a row's name 13px, its destination 12px, its details 10px. */
 
 /* Board sizes: tiles fill the card's right side on wide cards and shrink to
    52px on narrow ones; every tile in a card is the same size. An 8px gap each
@@ -1299,10 +1303,10 @@
 .saved-station-surface-toggle {
   align-items: center;
   border-radius: 6px;
-  color: rgb(51, 65, 85);
+  color: rgb(15, 23, 42);
   cursor: pointer;
   display: flex;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   gap: 6px;
   min-height: 34px;
@@ -1319,15 +1323,11 @@
 }
 
 .dark .saved-station-surface-toggle {
-  color: #cbd5e1;
-}
-
-.saved-station-surface-toggle:hover {
-  color: rgb(15, 23, 42);
-}
-
-.dark .saved-station-surface-toggle:hover {
   color: #ffffff;
+}
+
+.saved-station-surface-toggle:hover .saved-station-surface-chevron {
+  color: currentColor;
 }
 
 .saved-station-surface-toggle:focus-visible {
@@ -1362,8 +1362,22 @@
   overflow: hidden;
 }
 
+/* Room under the toggle, and as much under the starred rows as between two modes. It is on the
+   first group, inside the part that folds: on the list it would come and go in one step. */
+.saved-station-surface-list-inner > .saved-station-surface-group:first-child {
+  margin-top: 4px;
+}
+
+.saved-station-surface-group + .saved-station-surface-list .saved-station-surface-group:first-child {
+  margin-top: 8px;
+}
+
+.saved-station-surface-group + .saved-station-surface-group {
+  margin-top: 8px;
+}
+
 /* Room for a delay badge on the first row's tiles. */
-.saved-station-surface-list.is-open .saved-station-surface-list-inner {
+.saved-station-surface-group > .saved-station-surface-rows {
   padding-top: 4px;
 }
 
@@ -1480,7 +1494,8 @@
 
 /* The station panel's meta line under a surface route: mode, direction and
    the published bay (never inferred), in small caps. The row grows to fit it.
-   The mode truncates first and narrow cards drop it; the bay always shows. */
+   Only starred rows name the mode, which truncates first. Narrow cards shorten
+   it ("Bus") and drop the direction beside it; the bay always shows. */
 .saved-station-surface-row {
   --board-row-height: 52px;
 }
@@ -1515,12 +1530,19 @@
 }
 
 @container saved-station-board (max-width: 399px) {
-  .saved-station-surface-meta-mode {
+  .saved-station-surface-meta-agency,
+  .saved-station-surface-meta-mode + .is-direction {
     display: none;
   }
 
-  .saved-station-surface-meta-mode + .saved-station-surface-meta-part::before {
-    content: none;
+  /* "Streetcar · Platform" fits a 360px phone without the tracking. */
+  .saved-station-surface-meta:has(> .saved-station-surface-meta-mode) {
+    letter-spacing: 0;
+  }
+
+  /* Bolder in high contrast, it runs a hair into the gap before the tiles rather than ending in "…". */
+  .saved-station-surface-meta-mode {
+    flex: none;
   }
 }
 
