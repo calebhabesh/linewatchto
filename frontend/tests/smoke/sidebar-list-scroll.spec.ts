@@ -185,8 +185,6 @@ for (const network of ["ttc", "regional"] as const) {
       await overview.getByRole("button", { name: /Accessibility Outages/ }).click();
       const outages = page.locator(".accessibility-outages-scroll");
       await expect(outages).toBeVisible();
-      await expectLastVisibleReachable(outages);
-      await outages.getByRole("button", { name: /Elevator Outages/ }).click();
       const finalStation = outages.getByRole("button", { name: /^Scroll station 7/ });
       await expectLastItemReachable(finalStation);
       await finalStation.click();

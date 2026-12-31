@@ -40,13 +40,27 @@ public final class StatusResponses {
      * @param noWeekendService today is a weekend day, and it has no trains on the coming weekends either
      * @param rushHourOnly its trains run into Union Station in the morning and out in the afternoon only
      * @param stationsWithoutTrains stations its trains skip all day though the line runs
+     * @param stationsWithFewerTrains stations with few trains today beside the line's busiest (Niagara Falls)
      */
     public record LineScheduleDto(
         LocalDate serviceDate, boolean runsToday, LocalDate nextServiceDate, boolean noWeekendService,
-        boolean rushHourOnly, List<StationWithoutTrainsDto> stationsWithoutTrains
+        boolean rushHourOnly, List<StationWithoutTrainsDto> stationsWithoutTrains,
+        List<StationWithFewerTrainsDto> stationsWithFewerTrains
     ) {}
 
     public record StationWithoutTrainsDto(String stationId, LocalDate nextServiceDate, boolean noWeekendService) {}
+
+    /**
+     * How many trains the timetable plans at the station today, each way.
+     *
+     * @param rushHourOnly they run to Union in the morning and back in the afternoon, more than one train a way
+     * @param lastToUnionAt when the day's last train to Union is scheduled there; null when none runs
+     * @param lastFromUnionAt the same for trains from Union
+     */
+    public record StationWithFewerTrainsDto(
+        String stationId, int trainsToUnion, int trainsFromUnion, boolean rushHourOnly,
+        OffsetDateTime lastToUnionAt, OffsetDateTime lastFromUnionAt
+    ) {}
 
     /** A GO/UP advisory as its line lists it: the notice's title and text, with its window when dated. */
     public record LineAdvisoryDto(

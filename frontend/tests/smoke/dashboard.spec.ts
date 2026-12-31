@@ -1998,6 +1998,58 @@ test("uses one station selection animation in both map modes", async ({ page, re
   )).toContain("map-selection-station-intro");
 });
 
+test("a station opened from Accessibility Outages goes back to its row in the list", async ({ page, request, isMobile }) => {
+  await setStubMode(request, "seeded");
+  const outage = (id: string) => ({
+    id, assetType: "elevator", title: `Elevator ${id} out of service`, description: "", cause: "Maintenance",
+    updatedAt: "2026-06-04T15:00:00Z", source: "TTC Live Alerts",
+  });
+  const group = (lineId: string, lineNumber: string, lineName: string) => ({
+    lineId, lineNumber, lineName, color: "#F8C300",
+    stations: [{ stationId: "stub-station", stationName: "Stub Station", count: 1, outages: [outage(`E${lineNumber}`)] }],
+  });
+  await page.route((url) => url.pathname === "/api/accessibility-outages", (route) => route.fulfill({ json: {
+    generatedAt: "2026-06-04T16:00:00Z", fresh: true, source: "TTC Live Alerts",
+    assetTypes: [{ assetType: "elevator", label: "Elevator outages", count: 2, lines: [] }],
+    groups: [group("line-1", "1", "Yonge-University"), group("line-2", "2", "Bloor-Danforth")],
+  } }));
+  await page.goto("/");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Status", exact: true }).click();
+    await page.locator(".mobile-status-btn-accessibility").click();
+  } else {
+    await openDesktopDestination(page, "accessibility-outages");
+  }
+
+  // The station is listed under two lines; Back opens the row it was opened from.
+  const list = page.locator(".accessibility-outages-scroll");
+  const rows = list.getByRole("button", { name: /^Stub Station/ });
+  const back = page.getByRole("button", { name: "Back to Accessibility Outages" });
+  const openStation = async () => {
+    if (await rows.nth(1).getAttribute("aria-expanded") !== "true") await rows.nth(1).click();
+    await list.locator("#outages-list-line-2-stub-station").getByRole("button", { name: "View Station" }).click();
+    await expect(back).toBeVisible();
+  };
+  const expectReturned = async () => {
+    await expect(back).toHaveCount(0);
+    await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+    await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "false");
+  };
+  await openStation();
+  await back.click();
+  await expectReturned();
+
+  await openStation();
+  await page.goBack();
+  await expectReturned();
+
+  // Close leaves the list as well.
+  await openStation();
+  await page.getByRole("button", { name: "Close station details" }).click();
+  await expect(back).toHaveCount(0);
+  await expect(list).toHaveCount(0);
+});
+
 test("renders regional accessibility outages in the global and station views", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "regional network selection is covered on desktop");
   await setStubMode(request, "regional-live");
@@ -2009,9 +2061,9 @@ test("renders regional accessibility outages in the global and station views", a
   await openDesktopDestination(page, "accessibility-outages");
 
   await expect(page.getByRole("heading", { name: "Accessibility Outages" })).toBeVisible();
-  await page.getByRole("button", { name: /Elevator Outages/ }).click();
+  // Every station is listed at once: no elevator or escalator page to open first.
   await expect(page.locator(".accessibility-outages-scroll")).toContainText("Lakeshore East Line");
-  const eglinton = page.getByRole("button", { name: /Eglinton.*1 outage/ });
+  const eglinton = page.getByRole("button", { name: /Eglinton.*1 Elevator Outage/ });
   if (await eglinton.getAttribute("aria-expanded") !== "true") await eglinton.click();
   await expect(page.getByText("The east tunnel elevator is out of service.", { exact: true })).toBeVisible();
 
@@ -5732,6 +5784,12 @@ test("My Stations shows regional disruptions, accessibility outages, and arrival
   await panel.getByRole("button", { name: "Done adding stations" }).click();
   const eglintonRow = panel.locator(".saved-station-board", { hasText: "Eglinton" });
   await expect(eglintonRow.locator(".saved-station-board-status")).toHaveAttribute("title", /1 Elevator Outage/);
+
+  // View Outage opens the outage list with that station's details already showing.
+  await eglintonRow.locator(".saved-station-board-status").click();
+  await eglintonRow.getByRole("button", { name: "View Eglinton elevator outage details" }).click();
+  await expect(page.getByRole("button", { name: "Eglinton 1 Elevator Outage" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("The east tunnel elevator is out of service.", { exact: true })).toBeInViewport();
 });
 
 test.describe("My Stations station boards", () => {

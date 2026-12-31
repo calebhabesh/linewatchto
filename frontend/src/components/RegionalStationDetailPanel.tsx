@@ -1,6 +1,8 @@
 "use client";
 
+import { stationFewerTrainsNotes } from "../app/fewer-trains";
 import { stationScheduleGaps } from "../app/line-schedule";
+import { FewerTrainsNote } from "./FewerTrainsNote";
 import { ScheduleGapNote } from "./ScheduleGapNote";
 import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "../app/alert-categories";
 
@@ -60,7 +62,7 @@ import {
   type RegionalTripChangeResponse,
 } from "../app/regional-trip-changes";
 import { CountPill } from "./CountPill";
-import { StationDetailHeader } from "./StationDetailHeader";
+import { StationDetailHeader, type StationListBack } from "./StationDetailHeader";
 import { SurfaceCardBackLink, type SurfaceCardBack } from "./MapCardBackLink";
 import { MobileSheetDragHandle } from "./MobileSheetDragHandle";
 import { useMobileDraggableSheet } from "../hooks/useMobileDraggableSheet";
@@ -92,6 +94,7 @@ type Props = {
   onClose: () => void;
   /** A station opened from an estimated train's card: Back to that card. */
   cardBack?: SurfaceCardBack | null;
+  listBack?: StationListBack | null;
   onSelectImpact: (selection: NonNullable<ImpactSelection>) => void;
   authenticated: boolean;
   saved: boolean;
@@ -229,6 +232,7 @@ export function RegionalStationDetailPanel({
   station,
   onClose,
   cardBack = null,
+  listBack = null,
   onSelectImpact,
   authenticated,
   saved,
@@ -273,6 +277,7 @@ export function RegionalStationDetailPanel({
     ? emptyRegionalArrivalSnapshot(station.id)
     : arrivalState.data;
   const scheduleGaps = stationScheduleGaps(dashboard.lineStatuses, station.id, arrivalSnapshot.arrivals);
+  const fewerTrains = stationFewerTrainsNotes(dashboard.lineStatuses, station.id, arrivalSnapshot.arrivals, arrivalTick);
   const routes = REGIONAL_ROUTE_DEFINITIONS.filter((route) => station.lineIds.includes(route.id));
   const impacts = useMemo(() => {
     const related = new Map<string, RegionalStationImpact>();
@@ -563,6 +568,7 @@ export function RegionalStationDetailPanel({
         saved={saved}
         savePending={savePending}
         onToggleSaved={toggleSaved}
+        listBack={listBack}
         onClose={requestClose}
       />
       {cardBack ? <div className="station-detail-card-back"><SurfaceCardBackLink back={cardBack} /></div> : null}
@@ -909,6 +915,8 @@ export function RegionalStationDetailPanel({
 
                               {scheduleGaps.has(section.lineId) ? (
                                 <ScheduleGapNote gap={scheduleGaps.get(section.lineId)!} className="station-arrival-schedule-gap" />
+                              ) : fewerTrains.has(section.lineId) ? (
+                                <FewerTrainsNote note={fewerTrains.get(section.lineId)!} className="station-arrival-schedule-gap" />
                               ) : null}
 
                               <div className="flex flex-col gap-2.5">

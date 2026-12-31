@@ -38,6 +38,24 @@ export function skipNextImpactCardGlow(selection: NonNullable<ImpactSelection>) 
   pendingSkipGlow = selection;
 }
 
+/** The scrolling list a card is in: a line's panel of lists, or the one list. */
+export function impactCardList(card: Element | null | undefined): HTMLElement | null {
+  return card?.closest<HTMLElement>(".line-impact-panel-stack")
+    ?? card?.closest<HTMLElement>(".alert-stack, .closure-stack")
+    ?? null;
+}
+
+export function findImpactCard(impactId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-impact-card-id="${CSS.escape(impactId)}"]`);
+}
+
+const heldScroll = new WeakSet<NonNullable<ImpactSelection>>();
+
+/** For a selection Back restores along with its list's scroll position: the list stays where it was left. */
+export function holdImpactListScroll(selection: NonNullable<ImpactSelection>) {
+  heldScroll.add(selection);
+}
+
 export function useScrollSelectedImpactCard(
   selection: ImpactSelection,
   kind: ImpactKind,
@@ -91,13 +109,13 @@ export function useScrollSelectedImpactCard(
     };
 
     const scrollToCard = () => {
+      if (heldScroll.has(selection)) return;
       const card = selectedCard();
       if (!card) return;
 
       const isMobile = window.matchMedia(MOBILE_VIEWPORT_QUERY).matches ||
         Boolean(card.closest(".mobile-view-content-wrapper"));
-      const list = card.closest<HTMLElement>(".line-impact-panel-stack") ??
-        card.closest<HTMLElement>(".alert-stack, .closure-stack");
+      const list = impactCardList(card);
       if (!list) return;
 
       const cardRect = card.getBoundingClientRect();

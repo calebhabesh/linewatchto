@@ -381,7 +381,7 @@ describe("surface station arrivals", () => {
     assert.match(section, /!loading && pinnedGroups\.length > 0/);
     assert.match(section, /section\.groups\.filter\(\(group\) => !isSurfaceGroupPinned\(group, pinnedLineIds\)\)/);
     assert.match(section, /modeSections\.map\(/);
-    assert.doesNotMatch(css, /\.surface-connections-starred/);
+    assert.doesNotMatch(css, /\.surface-connections-starred[^{}]*\{[^}]*(?:display:\s*none|visibility|opacity|height)/);
   });
 });
 

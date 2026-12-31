@@ -9,7 +9,7 @@ Tests: `ArrivalServiceTest`, `RegionalArrivalServiceTest`, `RegionalTrainMarkerS
 
 - TTC live arrivals require the live provider, fresh Subway Trip Updates, and stop mapping through the active static GTFS import. Missing or stale directions and lines fall back to source-labelled schedules; with no active schedule they are unavailable, never invented.
 - GO/UP live arrivals require enabled regional arrivals, a backend-only key, and fresh mapped provider rows. Schedules are published times, not guaranteed departures. No scheduled service and unavailable data stay distinct.
-- "No Scheduled Service" (GO/UP line/station; "No Weekend Service" if weekends have none) comes from the timetable (`RegionalServiceDays`). It sets no status, count, or push; disruptions outrank it; no timetable, no claim.
+- GO/UP "No Scheduled/Weekend Service", "Rush Hour Only", "Fewer Trains" (not "Limited Service", for alerts) come from the timetable (`RegionalServiceDays`): no status, count, or push; disruptions win; no timetable: no claim.
 - GO coach counts require exact trip-number matches to fresh in-service train records. UP gets no invented coach counts.
 
 ## Estimated train markers

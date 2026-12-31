@@ -265,8 +265,7 @@
 .desktop-view-content-wrapper[data-nav-direction="forward"],
 .mobile-view-content-wrapper[data-nav-direction="forward"],
 .my-stations-body[data-nav-direction="forward"],
-.commute-body[data-nav-direction="forward"],
-.accessibility-outages-scroll[data-nav-direction="forward"] {
+.commute-body[data-nav-direction="forward"] {
   animation: panel-container-forward 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: opacity, transform;
 }
@@ -285,8 +284,7 @@
 .desktop-view-content-wrapper[data-nav-direction="back"]:not([data-going-back="true"]),
 .mobile-view-content-wrapper[data-nav-direction="back"]:not([data-going-back="true"]),
 .my-stations-body[data-nav-direction="back"],
-.commute-body[data-nav-direction="back"],
-.accessibility-outages-scroll[data-nav-direction="back"] {
+.commute-body[data-nav-direction="back"] {
   animation: panel-container-back 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: opacity, transform;
 }
@@ -307,7 +305,6 @@
 .motion-paused .mobile-view-content-wrapper,
 .motion-paused .my-stations-body,
 .motion-paused .commute-body,
-.motion-paused .accessibility-outages-scroll,
 .motion-paused .floating-panel-shell,
 .motion-paused .surface-notice-map-strip,
 .motion-paused .mobile-impact-inspector,
@@ -328,7 +325,6 @@
   .mobile-view-content-wrapper,
   .my-stations-body,
   .commute-body,
-  .accessibility-outages-scroll,
   .floating-panel-shell,
   .surface-notice-map-strip,
   .mobile-impact-inspector,

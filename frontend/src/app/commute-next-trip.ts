@@ -1,4 +1,6 @@
 import { NO_SCHEDULED_SERVICE, nextTrainsLabel } from "./line-schedule.ts";
+import { stationName as regionalStationName } from "./regional-data.ts";
+import type { FewerTrainsNote } from "./fewer-trains.ts";
 import type { AccountCommuteFirstAffectedTrip, AccountCommuteNextTrip } from "./commute-data.ts";
 
 const TORONTO = "America/Toronto";
@@ -66,14 +68,36 @@ export function tripWithoutTrains(
   trip: Pick<AccountCommuteNextTrip, "startsAt" | "endsAt" | "noTrains"> | null | undefined,
   now: number = Date.now(),
 ): { label: string; next: string | null } | null {
-  if (!trip?.noTrains) return null;
-  const start = Date.parse(trip.startsAt);
-  if (!Number.isFinite(start) || !(Date.parse(trip.endsAt) > now)) return null;
-  const days = torontoDayNumber(start) - torontoDayNumber(now);
-  const day = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : dateFormat.format(start);
+  const day = trip?.noTrains ? upcomingTripDay(trip, now) : null;
+  if (!trip?.noTrains || !day) return null;
   return {
     label: `${NO_SCHEDULED_SERVICE} ${day}`,
     next: nextTrainsLabel(dayKeyFormat.format(now), trip.noTrains.nextServiceDate),
+  };
+}
+
+/** "Today", "Tomorrow", "Mon, Dec 28"; null for a trip already over. */
+function upcomingTripDay(trip: Pick<AccountCommuteNextTrip, "startsAt" | "endsAt">, now: number): string | null {
+  const start = Date.parse(trip.startsAt);
+  if (!Number.isFinite(start) || !(Date.parse(trip.endsAt) > now)) return null;
+  const days = torontoDayNumber(start) - torontoDayNumber(now);
+  return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : dateFormat.format(start);
+}
+
+/**
+ * How few trains the timetable plans on the day of the leg's next trip: "1 Direct Train Tomorrow", "Scheduled
+ * from Union to Niagara Falls". The whole day's, not only those in the trip times. A plan, never a disruption.
+ */
+export function tripFewTrains(
+  trip: Pick<AccountCommuteNextTrip, "startsAt" | "endsAt" | "fewTrains"> | null | undefined,
+  now: number = Date.now(),
+): FewerTrainsNote | null {
+  const few = trip?.fewTrains;
+  const day = trip && few ? upcomingTripDay(trip, now) : null;
+  if (!few || !day) return null;
+  return {
+    label: `${few.trains} Direct ${few.trains === 1 ? "Train" : "Trains"} ${day}`,
+    detail: `Scheduled from ${regionalStationName(few.fromStationId)} to ${regionalStationName(few.toStationId)}`,
   };
 }
 

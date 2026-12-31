@@ -1,7 +1,11 @@
 "use client";
 
-import { Bookmark, LoaderCircle, X } from "lucide-react";
+import { Bookmark, ChevronLeft, LoaderCircle, X } from "lucide-react";
 import type { PointerEventHandler, ReactNode } from "react";
+import { PanelIconButton } from "./PanelIconButton";
+
+/** The list a station was opened from. */
+export type StationListBack = { label: string; onBack: () => void };
 
 type Props = {
   onPointerDown?: PointerEventHandler<HTMLElement>;
@@ -16,6 +20,8 @@ type Props = {
   saveDisabled?: boolean;
   /** Without it the header has no save control (a surface stop cannot be saved yet). */
   onToggleSaved?: () => void;
+  /** Back to the list it was opened from; Close leaves both. */
+  listBack?: StationListBack | null;
   onClose: () => void;
   closeLabel?: string;
 };
@@ -30,16 +36,25 @@ export function StationDetailHeader({
   savePending = false,
   saveDisabled = false,
   onToggleSaved,
+  listBack = null,
   onClose,
   closeLabel = "Close station details",
 }: Props) {
+  // Back takes 56px from the name on a phone, so a long word gets smaller type instead of breaking.
+  const longestWord = listBack ? Math.max(...stationName.split(/[\s-]+/).map((word) => word.length)) : 0;
+  const phoneNameSize = longestWord > 11 ? "text-xl" : longestWord > 8 ? "text-2xl" : "text-[32px]";
   return (
     <header onPointerDown={onPointerDown} className="station-detail-header flex items-start justify-between gap-3 shrink-0">
+      {listBack ? (
+        <PanelIconButton onClick={listBack.onBack} label={listBack.label}>
+          <ChevronLeft size={20} aria-hidden="true" />
+        </PanelIconButton>
+      ) : null}
       <div className="min-w-0 flex-1">
         <span className="block leading-none text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {eyebrow}
         </span>
-        <h2 className="my-0.5 md:mb-0 md:mt-0.5 break-words text-[32px] sm:text-4xl font-bold tracking-tight leading-[1.1] text-slate-950 dark:text-white">
+        <h2 className={`my-0.5 md:mb-0 md:mt-0.5 break-words ${phoneNameSize} sm:text-4xl font-bold tracking-tight leading-[1.1] text-slate-950 dark:text-white`}>
           {nameBadge ? <span className="station-detail-name-with-badge">{nameBadge}{" "}<span>{stationName}</span></span> : stationName}
         </h2>
         {updating ? (

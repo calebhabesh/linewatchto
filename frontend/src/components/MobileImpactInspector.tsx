@@ -481,6 +481,7 @@ export function MobileImpactInspector({
         <ImpactRouteHeader
           location={details.location}
           direction={details.displayDirection}
+          impactId={details.id}
           directionLine={stationRuns
             ? <ClosureStations runs={stationRuns} lineId={details.lineId} direction={details.displayDirection} />
             : undefined}

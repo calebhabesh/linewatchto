@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { impactDirectionLabel } from "../app/entire-line";
 import { useDashboardData } from "../app/DataContext";
 import { Bus } from "lucide-react";
@@ -21,6 +21,7 @@ import { plannedAdvisorySchedule } from "../app/planned-advisory-schedule";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 
 interface Props {
@@ -60,9 +61,9 @@ export function PlannedClosuresPanel({
 }: Props) {
   const dashboard = useDashboardData();
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, stationNodeImpacts, stations } = dashboard;
-  const [lineId, setLineId] = useState(initialLineId ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ImpactListSort>("soonest");
+  const [lineId, setLineId] = useImpactListState("closures:line", initialLineId ?? "all");
+  const [query, setQuery] = useImpactListState("closures:query", "");
+  const [sort, setSort] = useImpactListState<ImpactListSort>("closures:sort", "soonest");
   const { viewMode, setViewMode } = useImpactListView();
   const effectiveQuery = externalQuery ?? query;
   const effectiveSort = externalSort ?? sort;

@@ -196,16 +196,16 @@ public final class CommuteResponses {
      * it ({@code impactIds}, SavedCommuteTripTimes.meetsOccurrence). A trip stays under way for one
      * typical trip after its times end ({@code lastArrivalAt}), for a rider who set off at the end of
      * them. Null when the leg has no days. {@code noTrains} is set when the timetable plans no trains
-     * for a GO/UP part of the route that day.
+     * for a GO/UP part of the route that day, {@code fewTrains} when it plans only a few.
      */
     public record NextTripResponse(
         Instant startsAt, Instant endsAt, Instant lastArrivalAt, boolean allDay, List<String> impactIds,
-        NoTrainsResponse noTrains
+        NoTrainsResponse noTrains, FewTrainsResponse fewTrains
     ) {
         public NextTripResponse(
             Instant startsAt, Instant endsAt, Instant lastArrivalAt, boolean allDay, List<String> impactIds
         ) {
-            this(startsAt, endsAt, lastArrivalAt, allDay, impactIds, null);
+            this(startsAt, endsAt, lastArrivalAt, allDay, impactIds, null, null);
         }
 
         public NextTripResponse {
@@ -215,6 +215,12 @@ public final class CommuteResponses {
 
     /** The trip's day has no scheduled trains on the route; {@code nextServiceDate} is the next day that has. */
     public record NoTrainsResponse(LocalDate date, LocalDate nextServiceDate) {}
+
+    /**
+     * The trip's day has only {@code trains} scheduled trains that go from {@code fromStationId} to
+     * {@code toStationId} without a change: the ride on the route with the fewest.
+     */
+    public record FewTrainsResponse(LocalDate date, int trains, String fromStationId, String toStationId) {}
 
     /**
      * A GO/UP line's notice a rider of it would want to know of, that is no alert: {@code kind}

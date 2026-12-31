@@ -24,13 +24,14 @@ import type { StationNotice } from "../app/station-data";
 import { CommuteEndpoints } from "./CommuteEndpoints";
 import { CommuteLegSwitch } from "./CommuteLegSwitch";
 import { AccountNetworkBadge, StationToStation } from "./CommuteRouteLabel";
+import { FewerTrainsNote } from "./FewerTrainsNote";
 import { NoServiceIcon } from "./NoServiceIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { NotificationEventIcon, SavedCommuteNotificationRuleEditor } from "./SavedCommuteNotificationRuleEditor";
 import { transitLineBadgeColors, transitLineName } from "./TransitLineBadge";
 import { matchedImpactTitle } from "../app/commute-alert-groups.ts";
 import { commuteStopSpine } from "../app/commute-stop-spine.ts";
-import { formatNextTrip, tripWithoutTrains } from "../app/commute-next-trip.ts";
+import { formatNextTrip, tripFewTrains, tripWithoutTrains } from "../app/commute-next-trip.ts";
 import { NO_SCHEDULED_SERVICE } from "../app/line-schedule.ts";
 import { commuteRouteCaption, commuteTimingBasisNote, commuteTimingParts, crossNetworkTimingNote } from "../app/commute-timing.ts";
 import {
@@ -360,6 +361,8 @@ function CommuteTripSummary({ commute, leg, basisOpen, onToggleBasis }: {
   const nextTripStatus = nextTrip && leg.nextTrip && !impactsUnknown ? nextTripVerdict(leg, leg.nextTrip.impactIds) : null;
   // No trains on the next trip's day: the time is still the typical one, but nothing is on schedule.
   const noTrains = impactsUnknown || estimate.status !== "standard" ? null : tripWithoutTrains(leg.nextTrip);
+  // A route with a disruption says that instead.
+  const fewTrains = impactsUnknown || estimate.status !== "standard" ? null : tripFewTrains(leg.nextTrip);
   const tone = impactsUnknown || ((tripOpen || noTrains) && estimate.status === "standard") ? "neutral" : estimate.status === "standard" ? "ok" : estimate.status === "estimated" ? "warning" : "danger";
   // An estimate's extra time joins the headline; a typical time, what blocks the route, or
   // unknown impacts keep their own line.
@@ -405,6 +408,7 @@ function CommuteTripSummary({ commute, leg, basisOpen, onToggleBasis }: {
           ))}
         </p>
       ) : null}
+      {fewTrains ? <FewerTrainsNote note={fewTrains} className="saved-commute-few-trains" iconSize={null} /> : null}
       <p className="saved-commute-trip-route">
         <span>
           {commuteRouteCaption(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { impactDirectionLabel } from "../app/entire-line";
 import { unplannedIncidentAge } from "../app/incident-age";
 import { useDashboardData } from "../app/DataContext";
@@ -14,6 +14,7 @@ import { filterAndSortImpacts, type ImpactListSort } from "../app/impact-list-co
 import { ImpactListToolbar } from "./ImpactListToolbar";
 import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
@@ -65,9 +66,9 @@ export function ActiveAlertsPanel({
 }: Props) {
   const dashboard = useDashboardData();
   const { activeAlerts, reducedSpeedZones, delays, plannedClosures, networkSegments, stationNodeImpacts } = dashboard;
-  const [lineId, setLineId] = useState(initialLineId ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ImpactListSort>("updated");
+  const [lineId, setLineId] = useImpactListState("alerts:line", initialLineId ?? "all");
+  const [query, setQuery] = useImpactListState("alerts:query", "");
+  const [sort, setSort] = useImpactListState<ImpactListSort>("alerts:sort", "updated");
   const { viewMode, setViewMode } = useImpactListView();
   const effectiveQuery = externalQuery ?? query;
   const effectiveSort = externalSort ?? sort;

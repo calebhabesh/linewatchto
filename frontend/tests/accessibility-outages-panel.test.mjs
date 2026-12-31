@@ -23,10 +23,10 @@ describe("accessibility outages panel and routing source verification", () => {
     assert.match(shellSource, /aria-current=\{current\("accessibility-outages"\)\} onClick=\{\(\) => onShortcut\("accessibility-outages"\)\}/);
   });
 
-  it("verifies AccessibilityOutagesPanel uses the three existing SVG assets", () => {
+  it("lists every outage in one view, with each station's elevator and escalator badges", () => {
     assert.match(panelSource, /\/assets\/linewatch\/accessibility-alert\.svg/);
-    assert.match(panelSource, /\/assets\/linewatch\/outages\/elevator\.svg/);
-    assert.match(panelSource, /\/assets\/linewatch\/outages\/escalator\.svg/);
+    assert.match(panelSource, /<StationOutageBadge key=\{assetType\} assetType=\{assetType\} count=\{count\} \/>/);
+    assert.doesNotMatch(panelSource, /selectedAssetType/);
   });
 
   it("uses the card-facing timestamp formatter for outage update fields", () => {
@@ -50,7 +50,7 @@ describe("accessibility outages panel and routing source verification", () => {
     assert.doesNotMatch(statusSheetSource, /!regional \? <button[^>]+mobile-status-btn-accessibility/);
     assert.match(shellSource, /getAccessibilityOutages\(undefined, \{ networkId/);
     assert.match(shellSource, /networkId=\{selectedNetwork\}/);
-    assert.match(panelSource, /GO and UP rail stations/);
+    assert.match(panelSource, /regionalLineLabel\(group\.lineId\)/);
   });
 
   it("keeps light mobile containers distinct from the panel background", () => {

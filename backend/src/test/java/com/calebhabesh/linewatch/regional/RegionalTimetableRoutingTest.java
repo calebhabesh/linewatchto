@@ -102,6 +102,30 @@ class RegionalTimetableRoutingTest {
     }
 
     @Test
+    void countsTheTrainsOfTheRideWithTheFewest() {
+        LocalDate monday = LocalDate.of(2026, 11, 30);
+        List<RegionalTimetable.Trip> trips = new ArrayList<>();
+        for (int departure = 5 * 3600; departure <= 20 * 3600; departure += 1800) {
+            trips.add(trip("le-" + departure, "regional-le", List.of("union", "danforth", "scarborough"),
+                departure, departure + 600, departure + 900));
+        }
+        trips.add(allStops("lw-1", 7 * 3600, 2640));
+        trips.add(allStops("lw-2", 8 * 3600, 2640));
+        // Leaves Oakville but turns back before Union; and one the other way.
+        trips.add(trip("lw-short", "regional-lw", List.of("oakville", "clarkson"), 9 * 3600, 9 * 3600 + 300));
+        trips.add(trip("lw-out", "regional-lw", List.of("union", "oakville"), 9 * 3600, 9 * 3600 + 2000));
+        RegionalCommutePathService service = service(trips);
+
+        var toScarborough = service.path(new CommuteRouteRequest("oakville", "scarborough", null, WEEKDAY_MORNING));
+        assertThat(service.fewTrains(toScarborough, monday)).contains(
+            new com.calebhabesh.linewatch.commute.CommuteResponses.FewTrainsResponse(monday, 2, "oakville", "union"));
+        assertThat(service.fewTrains(service.path("union", "scarborough"), monday)).isEmpty();
+        // No train of its own (a change on the way), or no timetable: no count to give.
+        assertThat(service.fewTrains(service.path("union", "clarkson"), monday)).isEmpty();
+        assertThat(new RegionalCommutePathService().fewTrains(toScarborough, monday)).isEmpty();
+    }
+
+    @Test
     void keepsTheStaticModelWhenNoTimetableIsLoaded() {
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn("go:1:100");

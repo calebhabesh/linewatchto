@@ -97,9 +97,57 @@ class RegionalServiceDaysTest {
     @Test
     void earlyHolidayTrainsHomeEndRushHourOnly() {
         train("regional-mi", "union", "1:weekday", false, 13 * H, 13 * H);
-        trains.set(trains.size() - 1, new StationService("regional-mi", "union", "1:weekday", false, 13 * H, 13 * H, true));
+        trains.set(trains.size() - 1, new StationService("regional-mi", "union", "1:weekday", false, 13 * H, 13 * H, true, 1));
 
         assertThat(at("2026-12-29T17:00:00Z").today().get("regional-mi").rushHourOnly()).isFalse();
+    }
+
+    @Test
+    void stationsFarQuieterThanTheirLineAreCountedInItsOrder() {
+        trains.removeIf(row -> row.lineId().equals("regional-lw"));
+        for (String station : List.of("union", "oakville")) {
+            train("regional-lw", station, "1:weekday", true, 5 * H, 23 * H, 46);
+            train("regional-lw", station, "1:weekday", false, 7 * H, 25 * H, 46);
+        }
+        train("regional-lw", "west-harbour", "1:weekday", true, 5 * H, 21 * H, 18);
+        train("regional-lw", "west-harbour", "1:weekday", false, 8 * H, 25 * H, 19);
+        train("regional-lw", "niagara-falls", "1:weekday", true, 6 * H, 6 * H, 1);
+        train("regional-lw", "niagara-falls", "1:weekday", false, 19 * H, 19 * H, 1);
+        train("regional-lw", "confederation", "1:weekday", true, 5 * H, 19 * H, 5);
+        train("regional-lw", "confederation", "1:weekday", false, 13 * H, 20 * H, 4);
+        train("regional-lw", "hamilton", "1:weekday", true, 5 * H, 7 * H, 4);
+        train("regional-lw", "hamilton", "1:weekday", false, 17 * H, 19 * H, 4);
+
+        assertThat(at("2026-12-29T17:00:00Z").today().get("regional-lw").stationsWithFewerTrains()).containsExactly(
+
+            fewer("hamilton", 4, 4, true, "2026-12-29T07:00", "2026-12-29T19:00"),
+            fewer("confederation", 5, 4, false, "2026-12-29T19:00", "2026-12-29T20:00"),
+            fewer("niagara-falls", 1, 1, false, "2026-12-29T06:00", "2026-12-29T19:00"));
+    }
+
+    @Test
+    void lateTrainsHomeAreFewerTrainsButNotRushHourOnly() {
+        // Old Elm on a weekday: nothing at midday, but trains from Union as late as 11 PM.
+        train("regional-st", "union", "1:weekday", true, 6 * H, 21 * H, 17);
+        train("regional-st", "union", "1:weekday", false, 9 * H, 22 * H, 17);
+        train("regional-st", "old-elm", "1:weekday", true, 5 * H, 9 * H, 7);
+        train("regional-st", "old-elm", "1:weekday", false, 16 * H, 23 * H, 7);
+
+        assertThat(at("2026-12-29T17:00:00Z").today().get("regional-st").stationsWithFewerTrains())
+            .containsExactly(fewer("old-elm", 7, 7, false, "2026-12-29T09:00", "2026-12-29T23:00"));
+    }
+
+    @Test
+    void aLineQuietFromEndToEndHasNoQuieterStations() {
+        var schedules = at("2026-12-29T17:00:00Z").today();
+        assertThat(schedules.get("regional-mi").stationsWithFewerTrains()).isEmpty();
+
+        // Barrie on a weekend: four trains a way to Aurora, two past it. Rutherford's three are not far fewer.
+        train("regional-br", "aurora", "1:holiday", true, 8 * H, 20 * H, 4);
+        train("regional-br", "rutherford", "1:holiday", true, 8 * H, 20 * H, 3);
+        train("regional-br", "bradford", "1:holiday", true, 8 * H, 20 * H, 2);
+        assertThat(at("2026-12-27T15:00:00Z").today().get("regional-br").stationsWithFewerTrains())
+            .containsExactly(fewer("bradford", 2, 0, false, "2026-12-27T20:00", null));
     }
 
     @Test
@@ -191,7 +239,17 @@ class RegionalServiceDaysTest {
     }
 
     private void train(String line, String station, String service, boolean toUnion, int first, int last) {
-        trains.add(new StationService(line, station, service, toUnion, first, last, false));
+        train(line, station, service, toUnion, first, last, 1);
+    }
+
+    private void train(String line, String station, String service, boolean toUnion, int first, int last, int count) {
+        trains.add(new StationService(line, station, service, toUnion, first, last, false, count));
+    }
+
+    private static StatusResponses.StationWithFewerTrainsDto fewer(String station, int toUnion, int from, boolean rush, String lastTo, String lastFrom) {
+        return new StatusResponses.StationWithFewerTrainsDto(station, toUnion, from, rush,
+            lastTo == null ? null : java.time.OffsetDateTime.parse(lastTo + ":00-05:00"),
+            lastFrom == null ? null : java.time.OffsetDateTime.parse(lastFrom + ":00-05:00"));
     }
 
     private static RegionalTimetable.ServiceException runs(String service, LocalDate date) {

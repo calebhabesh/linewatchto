@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Bus } from "lucide-react";
 import { serviceEffectLabel } from "../app/alert-categories";
 import { alertCauseReason } from "../app/alert-cause";
@@ -17,6 +17,7 @@ import { filterAndSortImpacts, type ImpactListSort } from "../app/impact-list-co
 import { ImpactListToolbar } from "./ImpactListToolbar";
 import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
@@ -57,9 +58,9 @@ export function DelaysPanel({
 }: Props) {
   const dashboard = useDashboardData();
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, stationNodeImpacts } = dashboard;
-  const [lineId, setLineId] = useState(initialLineId ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ImpactListSort>("updated");
+  const [lineId, setLineId] = useImpactListState("delays:line", initialLineId ?? "all");
+  const [query, setQuery] = useImpactListState("delays:query", "");
+  const [sort, setSort] = useImpactListState<ImpactListSort>("delays:sort", "updated");
   const { viewMode, setViewMode } = useImpactListView();
   const effectiveQuery = externalQuery ?? query;
   const effectiveSort = externalSort ?? sort;

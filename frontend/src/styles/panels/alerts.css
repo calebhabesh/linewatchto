@@ -382,6 +382,66 @@
   text-wrap: balance;
 }
 
+/* A station's name that opens it (ImpactStationName). It looks like the rest of the
+   heading until hover lifts and lights it; a press dims it, the only cue on touch (owner). */
+.impact-station-link {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  text-align: inherit;
+}
+
+/* Taller than the text to press, without moving the heading. */
+.impact-station-link::after {
+  content: "";
+  inset: -10px -4px;
+  position: absolute;
+}
+
+/* Outranks the shell's button transition (motion.css). The glow must transition too: when only the
+   lift does, Chrome keeps the text it had already drawn and never paints the glow. */
+.linewatch-shell .impact-route .impact-station-link:not(:disabled):not(.network-selector-btn) {
+  transition-property: transform, text-shadow, opacity;
+}
+
+.impact-station-link:active {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .impact-station-link:hover {
+    text-shadow: 0 0 14px color-mix(in srgb, var(--logo-blue) 32%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .dark .impact-station-link:hover {
+    text-shadow: 0 0 5px rgb(255 255 255 / 0.16), 0 0 14px rgb(255 255 255 / 0.32);
+  }
+
+  .motion-paused .impact-station-link:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .impact-station-link:hover {
+    transform: none;
+  }
+}
+
+.impact-station-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
 .impact-route__target {
   align-items: center;
   column-gap: 10px;

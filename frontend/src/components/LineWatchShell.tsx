@@ -70,6 +70,8 @@ import { MobileAppTopBar } from "./MobileAppTopBar";
 import { ScrollOverflowAffordances } from "./ScrollOverflowAffordances";
 import { DataProvider, DashboardData } from "../app/DataContext";
 import { AffectedCommutesContext, type AffectedCommutesValue } from "./AffectedCommutes";
+import { StationLinksContext, type StationLinksValue } from "./ImpactStationName";
+import { stationNameLookup } from "../app/station-name-links";
 import { serviceConnectionNotice, serviceOperatingNotice } from "../app/shell-service-notices";
 import { DesktopNoticeBanner, type DesktopNotice } from "./DesktopNoticeBanner";
 import {
@@ -79,7 +81,6 @@ import {
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
 import { savedStationImpactIds, stationImpactSelectionsByStation } from "../app/station-impact-types";
-import type { AccessibilityOutageTarget } from "./AccessibilityOutagesPanel";
 const AccessibilityOutagesPanel = preloadablePanel(() => import("./AccessibilityOutagesPanel").then((mod) => mod.AccessibilityOutagesPanel));
 import { getSurfaceNotices, readServiceNoticesList, REGIONAL_NOTICE_TITLES, regionalNoticeContent, type RegionalNoticeContent, type SurfaceNoticeDetail } from "../app/surface-notice-data";
 import { SurfaceNoticeMapStrip } from "./SurfaceNoticeMapStrip";
@@ -173,6 +174,7 @@ import {
   type ImpactCategoryView,
   mobileInspectorBackTarget,
   impactStepBackLabel,
+  stationCardBackLabel,
   parseNavigationDeepLinks,
   replaceBrowserSearchParams,
 } from "../app/navigation-transitions";
@@ -612,6 +614,8 @@ export function LineWatchShell({
     activeViewRef,
     selectedStationIdRef,
     stationDrilldownOrigin,
+    stationCardReturn,
+    viewHistory,
     stationPanelRestore,
     stationSelectionResumed,
     clearStationPanelRestore,
@@ -626,6 +630,9 @@ export function LineWatchShell({
     handleSubmenuBack,
     handleImpactStepBack,
     handleSelectStationId: navSelectStationId,
+    openStationFromImpactCard: navOpenStationFromImpactCard,
+    returnToStationCard,
+    closeStationFromCard,
     closeSelectedStation,
     handleMapSelectImpact: navMapSelectImpact,
     handleStationSelectImpact,
@@ -802,6 +809,45 @@ export function LineWatchShell({
     ),
   });
 
+  // A station opened from Accessibility Outages: Back returns to its row in the list.
+  // Desktop keeps the list's view under the station; a phone moves to the map and keeps it in history.
+  const [outageStationReturn, setOutageStationReturn] = useState<{ stationId: string; lineId: string } | null>(null);
+  if (outageStationReturn && outageStationReturn.stationId !== (selectedStationId ?? stationDrilldownOrigin)) {
+    setOutageStationReturn(null);
+  }
+  const outageListReturn = !stationCardReturn && outageStationReturn && outageStationReturn.stationId === selectedStationId
+    && (activeView === "accessibility-outages" || (activeView === "map" && viewHistory.at(-1) === "accessibility-outages"))
+    ? outageStationReturn
+    : null;
+  const showOutageListRow = (target: { stationId: string; lineId: string }) => {
+    restoreMapDrilldownOrigin({ back: true });
+    setAccessibilityOutageTarget(target);
+  };
+  const stationListBack = stationCardReturn ? {
+    label: stationCardBackLabel(stationCardReturn.state.activeView),
+    onBack: returnToStationCard,
+  } : outageListReturn ? {
+    label: "Back to Accessibility Outages",
+    onBack: () => {
+      closeSelectedStation(outageListReturn.stationId);
+      showOutageListRow(outageListReturn);
+    },
+  } : null;
+  /** Close leaves the list too, as it does from the list itself; Back is the way to the list. */
+  const closeStationPanel = (stationId: string) => {
+    if (stationCardReturn) {
+      closeStationFromCard();
+      return;
+    }
+    if (outageListReturn && activeView === "accessibility-outages") {
+      selectedStationIdRef.current = null;
+      setSelectedStationId(null);
+      navigateRoot("map");
+      return;
+    }
+    closeSelectedStation(stationId);
+  };
+
   useNavigationBack({
     isMobile,
     browserHistory,
@@ -825,7 +871,19 @@ export function LineWatchShell({
       onEscape: () => handleCloseSearchRef.current(),
     },
     surface: surfaceNav,
-    primary: nav,
+    primary: {
+      ...nav,
+      // Escape steps back to the card a station was opened from.
+      closeSelectedStation: (stationId) => {
+        if (stationCardReturn) returnToStationCard();
+        else nav.closeSelectedStation(stationId);
+      },
+      // The phone's Back gesture and the browser's go where the station's own Back does.
+      handleBrowserBack: () => {
+        nav.handleBrowserBack();
+        if (outageListReturn) showOutageListRow(outageListReturn);
+      },
+    },
   });
 
   const {
@@ -891,6 +949,7 @@ export function LineWatchShell({
       closeSelectedStation(trainCardReturn.stationId);
     },
   } : null), [closeSelectedStation, trainCardReturn, trainCardReturnOpen]);
+
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -1205,6 +1264,16 @@ export function LineWatchShell({
     [ttcStationSummaries],
   );
   const stationSummaries = stationCatalogs[selectedNetwork];
+
+  // The stations an alert card names open from its heading.
+  const stationLinks = useMemo<StationLinksValue>(() => ({
+    stationIdFor: stationNameLookup(stationSummaries),
+    openStation: (stationId, impactId) => {
+      navOpenStationFromImpactCard(stationId, impactId);
+      setStationSheetRatio(readStoredSheetHeightRatio(window.localStorage));
+      focusStationDetailWhenOpen();
+    },
+  }), [navOpenStationFromImpactCard, stationSummaries]);
 
   const surfaceStopStationName = useCallback(
     (stationId: string) => stationSummaries.find((station) => station.id === stationId)?.name ?? null,
@@ -2358,7 +2427,7 @@ export function LineWatchShell({
   }, [cancelNetworkTransition, isMobile, navigateForward, navigateToMapDrilldown, pushBrowserNavigationEntry, regionalData, selectedNetwork, setCommutePathPreview, setMobileInspectorDetent, setSelectedStationId, setSelection, ttcData, viewForImpactKind]);
 
   const handleMyStationsSelectAccessibilityOutageDetails = useCallback((
-    assetType: AccessibilityOutageTarget["assetType"],
+    _assetType: "elevator" | "escalator",
     stationId: string,
     networkId: NetworkId,
   ) => {
@@ -2371,7 +2440,7 @@ export function LineWatchShell({
     setSelection(null);
     setSelectedStationId(null);
     setCommutePathPreview(null);
-    setAccessibilityOutageTarget({ assetType, stationId });
+    setAccessibilityOutageTarget({ stationId });
     navigateForward("accessibility-outages");
   }, [cancelNetworkTransition, navigateForward, selectedNetwork, setCommutePathPreview, setSelectedStationId, setSelection]);
 
@@ -2763,7 +2832,8 @@ export function LineWatchShell({
             accessibilityOutageResult={accessibilityOutageResult}
             networkId={selectedNetwork}
             initialTarget={accessibilityOutageTarget}
-            onSelectStation={(stationId) => {
+            onSelectStation={(stationId, lineId) => {
+              setOutageStationReturn({ stationId, lineId });
               if (isMobile) {
                 handleSelectStationId(stationId);
                 return;
@@ -3065,8 +3135,9 @@ export function LineWatchShell({
         loading={stationLoading}
         updating={stationLoading && Boolean(visibleStationResult?.data)}
         selectedStationName={stationSummaries.find((station) => station.id === selectedStationId)?.name}
-        onClose={() => closeSelectedStation(selectedStationId)}
-        cardBack={stationTrainCardBack}
+        onClose={() => closeStationPanel(selectedStationId)}
+        cardBack={stationCardReturn ? null : stationTrainCardBack}
+        listBack={stationListBack}
         onSelectImpact={handleStationSelectImpact}
         restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
         onRestorePositionApplied={clearStationPanelRestore}
@@ -3090,8 +3161,9 @@ export function LineWatchShell({
         ).values())}
         accessibilityFresh={!displayData.snapshot && accessibilityOutageResult?.fresh === true}
         reducedMotion={reducedMotion}
-        onClose={() => closeSelectedStation(selectedStationId)}
-        cardBack={stationTrainCardBack}
+        onClose={() => closeStationPanel(selectedStationId)}
+        cardBack={stationCardReturn ? null : stationTrainCardBack}
+        listBack={stationListBack}
         onSelectImpact={handleStationSelectImpact}
         restorePosition={stationPanelRestore?.stationId === selectedStationId ? stationPanelRestore : null}
         onRestorePositionApplied={clearStationPanelRestore}
@@ -3497,6 +3569,7 @@ export function LineWatchShell({
   return (
     <DataProvider data={displayData}>
       <AffectedCommutesContext.Provider value={affectedCommutes}>
+      <StationLinksContext.Provider value={stationLinks}>
       <NetworkSwitchContext.Provider value={networkSwitchTarget ?? selectedNetwork}>
       <NetworkWarmContext.Provider value={warmNetworkData}>
       <div
@@ -4154,6 +4227,7 @@ export function LineWatchShell({
     </div>
       </NetworkWarmContext.Provider>
       </NetworkSwitchContext.Provider>
+      </StationLinksContext.Provider>
       </AffectedCommutesContext.Provider>
     </DataProvider>
   );

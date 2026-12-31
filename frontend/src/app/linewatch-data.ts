@@ -102,6 +102,19 @@ export type LineSchedule = {
   rushHourOnly: boolean;
   /** Stations its trains skip all day though the line runs. */
   stationsWithoutTrains?: { stationId: string; nextServiceDate?: string | null; noWeekendService?: boolean }[];
+  /** Stations with few trains today beside the line's busiest, and how many each way; missing from older snapshots. */
+  stationsWithFewerTrains?: StationWithFewerTrains[];
+};
+
+export type StationWithFewerTrains = {
+  stationId: string;
+  trainsToUnion: number;
+  trainsFromUnion: number;
+  /** To Union in the morning and back in the afternoon only. */
+  rushHourOnly: boolean;
+  /** When the day's last train each way is scheduled there; null when none runs that way. */
+  lastToUnionAt?: string | null;
+  lastFromUnionAt?: string | null;
 };
 
 /** Legacy GO/UP advisory shape from earlier snapshots. */
