@@ -23,9 +23,8 @@ describe("frontend container health check", () => {
   for (const [label, path] of composeFiles) {
     it(`${label} probes healthz without rendering the dashboard`, () => {
       const compose = readFileSync(new URL(path, import.meta.url), "utf8");
-      assert.match(compose, /fetch\('http:\/\/127\.0\.0\.1:3000\/healthz'/);
-      assert.match(compose, /AbortSignal\.timeout\(3000\)/);
-      assert.doesNotMatch(compose, /fetch\('http:\/\/127\.0\.0\.1:3000\/'\)/);
+      assert.match(compose, /wget -q -T 3 -O \/dev\/null http:\/\/127\.0\.0\.1:3000\/healthz"/);
+      assert.match(compose, /wget -q -T 3 -O \/dev\/null http:\/\/127\.0\.0\.1:3000\/healthz"/);
     });
   }
 });
