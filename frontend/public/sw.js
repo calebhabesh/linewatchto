@@ -191,7 +191,8 @@ self.addEventListener("message", (event) => {
       const request = new Request(url.href);
       if (isHashedBuildFile(url)) return cacheFirstBuildFile(request, event);
       if (isVersionedMapAsset(url)) return cacheFirstMapArt(request, event);
-      return networkFirstStatic(request);
+      // Pages send this on every return to the app; writing files already held would cost 12 MB each time.
+      return caches.match(url.href).then((held) => held || networkFirstStatic(request));
     }));
     event.waitUntil(warm);
     return;

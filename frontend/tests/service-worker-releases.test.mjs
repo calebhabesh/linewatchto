@@ -26,7 +26,7 @@ function cacheStorage() {
   const href = (key) => new URL(typeof key === "string" ? key : key.url, ORIGIN).href;
   const same = (stored, wanted, ignoreSearch) => ignoreSearch
     ? stored.split("?")[0] === wanted.split("?")[0] : stored === wanted;
-  const storage = { stores, full: false, fetcher: null };
+  const storage = { stores, full: false, fetcher: null, writes: 0 };
   const open = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
     const entries = stores.get(name);
@@ -36,6 +36,7 @@ function cacheStorage() {
       put: async (key, response) => {
         const body = await response.arrayBuffer();
         if (storage.full) throw new DOMException("full", "QuotaExceededError");
+        storage.writes += 1;
         entries.set(href(key), new Response(body, { headers: response.headers }));
       },
       add: async (url) => cache.addAll([url]),
@@ -115,6 +116,7 @@ function worker(storage, release, registration = {}) {
   return {
     install: () => dispatch("install"),
     activate: () => dispatch("activate"),
+    send: (data) => dispatch("message", { data }),
     get: (url) => dispatch("fetch", { request: new Request(ORIGIN + url) }),
   };
 }
@@ -297,6 +299,18 @@ test("offline, an uncached resolution uses the compact map of the same drawing o
   const balanced = MAP.replace("-mobile", "-balanced");
   assert.equal(await (await instance.get(`${balanced}?v=${REVISION}`)).text(), "map");
   assert.equal((await instance.get(`${balanced}?v=${"b".repeat(16)}`)).type, "error");
+});
+
+test("returning to the app writes nothing it already holds", async () => {
+  const storage = cacheStorage();
+  const instance = await run(storage, release("one"));
+  const loaded = [`${PAGE}?dpl=one`, `${LAZY}?dpl=one`, `${MAP}?v=${REVISION}`, "/assets/linewatch/logo.svg?dpl=one", "/assets/linewatch/parking.svg"];
+  const message = { type: "linewatch-cache-loaded-assets", urls: loaded.map((url) => ORIGIN + url) };
+  storage.writes = 0;
+  await instance.send(message);
+  assert.equal(storage.writes, 2, "the lazy file and the labelled logo were not held yet");
+  await instance.send(message);
+  assert.equal(storage.writes, 2);
 });
 
 const publicDirectory = fileURLToPath(new URL("../public", import.meta.url));
