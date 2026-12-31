@@ -37,6 +37,7 @@ import { NoticeRouteIdentity } from "./SurfaceNoticeMapStrip";
 import { useOverflowFade } from "../hooks/useOverflowFade";
 import { noticeHasSurfaceTarget, surfaceNoticeMapTarget, type SurfaceNoticeMapTarget } from "../app/surface-notice-target";
 import { useSurfaceSearchIndex } from "../hooks/useSurfaceSearchIndexes";
+import { pollWhileVisible } from "../app/visible-polling";
 
 function NoticeFilter({ label, prefix, value, options, onChange }: {
   label: string;
@@ -310,10 +311,10 @@ export function SurfaceNoticesPanel({
       }
     }
     load();
-    const interval = window.setInterval(load, 30_000);
+    const stopPolling = pollWhileVisible(load, 30_000);
     window.addEventListener("online", load);
     return () => {
-      window.clearInterval(interval);
+      stopPolling();
       window.removeEventListener("online", load);
       active = false;
     };

@@ -21,6 +21,7 @@ import { isWellFormedStopCode } from "../app/surface-stop-link";
 import { SurfaceRouteCard } from "./SurfaceConnectionsSection";
 import { SurfaceStopDisruption, SurfaceStopImpacts, useFreshSurfaceNotices } from "./SurfaceStopImpacts";
 import { ttcRouteBadgeStyle } from "../app/ttc-route-badge";
+import { pollWhileVisible } from "../app/visible-polling";
 
 const REFRESH_MS = 15_000;
 
@@ -99,11 +100,11 @@ export function SurfaceStopPanel({
       });
     };
     load();
-    const refresh = window.setInterval(load, REFRESH_MS);
+    const stopPolling = pollWhileVisible(load, REFRESH_MS);
     return () => {
       active = false;
       controller?.abort();
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [stopCode]);
 
