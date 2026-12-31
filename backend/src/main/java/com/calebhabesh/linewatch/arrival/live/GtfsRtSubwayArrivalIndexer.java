@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 public class GtfsRtSubwayArrivalIndexer {
     private final GtfsScheduleReadRepository repository;
     private final LineSegmentRepository lineSegmentRepository;
+    private volatile StaticLookups lookups;
 
     public GtfsRtSubwayArrivalIndexer(
         GtfsScheduleReadRepository repository,
@@ -43,19 +45,16 @@ public class GtfsRtSubwayArrivalIndexer {
                 Collectors.toList()
             ));
 
+        StaticLookups lookups = lookupsFor(importId.get());
         Map<String, Map<String, GtfsScheduleReadRepository.StationMapping>> mappingsByLine = new LinkedHashMap<>();
         for (Map.Entry<String, List<GtfsRtSubwayTripUpdate>> entry : tripsByLine.entrySet()) {
-            List<String> stopIds = distinctStopIds(entry.getValue());
-            List<GtfsScheduleReadRepository.StationMapping> mappings =
-                repository.findStationMappings(importId.get(), entry.getKey(), stopIds);
-            Map<String, GtfsScheduleReadRepository.StationMapping> byStop = new LinkedHashMap<>();
-            for (GtfsScheduleReadRepository.StationMapping mapping : mappings) {
-                byStop.putIfAbsent(mapping.stopId(), mapping);
-            }
-            mappingsByLine.put(entry.getKey(), byStop);
+            mappingsByLine.put(
+                entry.getKey(),
+                stationMappings(lookups, entry.getKey(), distinctStopIds(entry.getValue()))
+            );
         }
 
-        Map<StationStepKey, String> segmentDirections = segmentDirections();
+        Map<StationStepKey, String> segmentDirections = lookups.segmentDirections();
         List<GtfsRtSubwayStationArrival> arrivals = new ArrayList<>();
         for (GtfsRtSubwayTripUpdate trip : feed.trips()) {
             Map<String, GtfsScheduleReadRepository.StationMapping> mappings = mappingsByLine.getOrDefault(
@@ -95,6 +94,46 @@ public class GtfsRtSubwayArrivalIndexer {
         }
 
         return new GtfsRtSubwayArrivalSnapshot(feed.feedCreatedAt(), indexedAt, arrivals);
+    }
+
+    /**
+     * The feed is indexed every second, but stop mappings only change with a new import, and line
+     * segments only change with a migration. Both are kept until the active import changes.
+     */
+    private StaticLookups lookupsFor(long importId) {
+        StaticLookups current = lookups;
+        if (current == null || current.importId() != importId) {
+            current = new StaticLookups(importId, segmentDirections(), new ConcurrentHashMap<>());
+            // An empty answer is not kept, so a database that is still being filled is read again.
+            if (!current.segmentDirections().isEmpty()) {
+                lookups = current;
+            }
+        }
+        return current;
+    }
+
+    /** Reads only the stops not looked up before; a stop without a mapping is remembered as empty. */
+    private Map<String, GtfsScheduleReadRepository.StationMapping> stationMappings(
+        StaticLookups lookups,
+        String lineId,
+        List<String> stopIds
+    ) {
+        Map<String, Optional<GtfsScheduleReadRepository.StationMapping>> known =
+            lookups.mappingsByLine().computeIfAbsent(lineId, ignored -> new ConcurrentHashMap<>());
+        List<String> unknown = stopIds.stream().filter(stopId -> !known.containsKey(stopId)).toList();
+        if (!unknown.isEmpty()) {
+            Map<String, GtfsScheduleReadRepository.StationMapping> found = new LinkedHashMap<>();
+            for (GtfsScheduleReadRepository.StationMapping mapping
+                : repository.findStationMappings(lookups.importId(), lineId, unknown)) {
+                found.putIfAbsent(mapping.stopId(), mapping);
+            }
+            unknown.forEach(stopId -> known.put(stopId, Optional.ofNullable(found.get(stopId))));
+        }
+        Map<String, GtfsScheduleReadRepository.StationMapping> mappings = new LinkedHashMap<>();
+        for (String stopId : stopIds) {
+            known.get(stopId).ifPresent(mapping -> mappings.put(stopId, mapping));
+        }
+        return mappings;
     }
 
     private List<String> distinctStopIds(List<GtfsRtSubwayTripUpdate> trips) {
@@ -274,4 +313,10 @@ public class GtfsRtSubwayArrivalIndexer {
     ) {}
 
     private record StationStepKey(String lineId, String fromStationId, String toStationId) {}
+
+    private record StaticLookups(
+        long importId,
+        Map<StationStepKey, String> segmentDirections,
+        Map<String, Map<String, Optional<GtfsScheduleReadRepository.StationMapping>>> mappingsByLine
+    ) {}
 }
