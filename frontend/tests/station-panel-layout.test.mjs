@@ -36,8 +36,9 @@ describe("station detail panel layout", () => {
   it("only lets a delayed panel close clear the station that started closing", () => {
     assert.match(
       shellSource,
-      /onClose=\{\(\) => closeSelectedStation\(selectedStationId\)\}/,
+      /onClose=\{\(\) => closeStationPanel\(selectedStationId\)\}/,
     );
+    assert.match(shellSource, /const closeStationPanel = [\s\S]*?closeSelectedStation\(stationId\);/);
     assert.match(shellSource + navSource, /setSelectedStationId\(\(current\) => current === expectedStationId \? null : current\)/);
     assert.match(shellSource, /key=\{`\$\{selectedStationId\}:\$\{stationPanelActivationKey\}`\}/);
     assert.match(panelCloseSource, /window\.clearTimeout\(timerRef\.current\)/);

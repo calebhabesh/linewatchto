@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CompactImpactLocation, LineBadge, MapPinned } from "./ImpactCardFields";
+import type { IncidentAge } from "../app/incident-age";
 import { ImpactTimestamp } from "./ImpactTimestamp";
 
 export type CompactImpactFact = {
@@ -13,11 +14,13 @@ export type CompactImpactFact = {
 export function CompactImpactTimeValue({
   timestamp,
   fallback,
+  age,
 }: {
   timestamp?: string | null;
   fallback?: string | null;
+  age?: IncidentAge | null;
 }) {
-  if (timestamp) return <ImpactTimestamp timestamp={timestamp} />;
+  if (timestamp) return <ImpactTimestamp timestamp={timestamp} age={age} />;
   return (
     <span className="impact-timestamp">
       {fallback?.replace(/^Updated\s+/i, "") || "Not Reported"}

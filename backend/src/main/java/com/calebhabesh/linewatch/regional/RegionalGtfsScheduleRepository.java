@@ -514,11 +514,12 @@ public class RegionalGtfsScheduleRepository {
 
     /**
      * One service's trains at one station of a line, by whether they run toward Union Station:
-     * the first and last departure (GTFS service-day seconds). The service key starts with its import's id.
+     * the first and last departure (GTFS service-day seconds) and how many trains. The service key starts with
+     * its import's id.
      */
     public record StationService(
         String lineId, String stationId, String serviceKey, boolean towardUnion, int firstSeconds, int lastSeconds,
-        boolean midday
+        boolean midday, int trains
     ) {}
 
     /**
@@ -532,7 +533,8 @@ public class RegionalGtfsScheduleRepository {
                    departure.direction like '%Union Station%' as toward_union,
                    min(departure.departure_seconds) as first_seconds,
                    max(departure.departure_seconds) as last_seconds,
-                   bool_or(departure.departure_seconds between :middayFrom and :middayTo) as midday
+                   bool_or(departure.departure_seconds between :middayFrom and :middayTo) as midday,
+                   count(distinct departure.trip_id) as trains
             from regional_gtfs_departures departure
             join regional_gtfs_schedule_imports import
               on import.id = departure.import_id and import.active = true
@@ -540,7 +542,8 @@ public class RegionalGtfsScheduleRepository {
             """, Map.of("middayFrom", middayFromSeconds, "middayTo", middayToSeconds), (rs, row) -> new StationService(
             rs.getString("line_id"), rs.getString("station_id"),
             rs.getLong("import_id") + ":" + rs.getString("service_id"), rs.getBoolean("toward_union"),
-            rs.getInt("first_seconds"), rs.getInt("last_seconds"), rs.getBoolean("midday")
+            rs.getInt("first_seconds"), rs.getInt("last_seconds"), rs.getBoolean("midday"),
+            rs.getInt("trains")
         ));
     }
 

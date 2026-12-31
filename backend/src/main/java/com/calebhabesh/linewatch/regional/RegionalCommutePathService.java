@@ -260,6 +260,32 @@ public class RegionalCommutePathService {
         return new Timing(seconds, source);
     }
 
+    /**
+     * Set when a ride on the route has only a few trains on a service date (Union to Niagara Falls has one):
+     * trains that stop at both its ends in order, on any line. The ride with the fewest speaks for the route.
+     * Empty when a ride has no train of its own that day, which is a change of trains or no service, not a count.
+     */
+    public Optional<CommuteResponses.FewTrainsResponse> fewTrains(CommuteResponses.PathResponse path, LocalDate date) {
+        if (path == null || !path.available() || path.segmentHops() == null || path.segmentHops().isEmpty()) {
+            return Optional.empty();
+        }
+        RegionalTimetable timetable = currentSnapshot().timetable();
+        if (timetable == null) return Optional.empty();
+        List<RegionalTimetable.Trip> trips = timetable.tripsOn(date);
+        CommuteResponses.FewTrainsResponse fewest = null;
+        for (CommuteResponses.PathSegmentHopResponse ride : RegionalServiceDays.stretches(path.segmentHops())) {
+            int trains = (int) trips.stream().filter(trip -> {
+                int from = trip.stationIds().indexOf(ride.fromStationId());
+                return from >= 0 && trip.stationIds().lastIndexOf(ride.toStationId()) > from;
+            }).count();
+            if (trains == 0) return Optional.empty();
+            if (fewest == null || trains < fewest.trains()) {
+                fewest = new CommuteResponses.FewTrainsResponse(date, trains, ride.fromStationId(), ride.toStationId());
+            }
+        }
+        return Optional.ofNullable(fewest).filter(ride -> ride.trains() < RegionalServiceDays.FEWER_TRAINS_UNDER);
+    }
+
     private Optional<Map.Entry<RegionalTimetable, RegionalJourneyPlanner>> loadPlanner() {
         try {
             RegionalTimetable timetable = repository.loadActiveTimetable();

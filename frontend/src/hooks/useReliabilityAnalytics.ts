@@ -68,6 +68,45 @@ export function useOnline(): boolean {
 type Loaded<T> = { key: string; data: T; loadedAt: number };
 type Failed = { key: string; attempt: number; error: AnalyticsError };
 
+/** Answers kept while the page is open, so a network already loaded or warmed shows at once. */
+const kept = new Map<string, Loaded<unknown>>();
+const inFlight = new Map<string, Promise<unknown>>();
+/** Answers from before the last reload are shown, but asked for again. */
+let reloadedAt = 0;
+
+function keptAnswer<T>(path: string | null): Loaded<T> | null {
+  return path ? (kept.get(path) as Loaded<T> | undefined) ?? null : null;
+}
+
+async function loadKept<T>(path: string, signal: AbortSignal): Promise<Loaded<T>> {
+  const answer = keptAnswer<T>(path);
+  if (answer && answer.loadedAt > reloadedAt && Date.now() - answer.loadedAt < STALE_AFTER_MS) return answer;
+  const loaded = { key: path, data: await readJson<T>(path, signal), loadedAt: Date.now() };
+  kept.set(path, loaded);
+  return loaded;
+}
+
+function warm<T>(path: string): Promise<Loaded<T>> {
+  const running = inFlight.get(path) as Promise<Loaded<T>> | undefined;
+  if (running) return running;
+  const request = loadKept<T>(path, new AbortController().signal).finally(() => inFlight.delete(path));
+  inFlight.set(path, request);
+  return request;
+}
+
+const availabilityPath = (networkId: AnalyticsNetworkId) => `/api/reliability/availability?network=${networkId}`;
+
+/** Loads what a network's page opens with, before it is shown. A failure is left for the page to report. */
+export async function warmReliabilityAnalytics(networkId: AnalyticsNetworkId, query: AnalyticsQuery): Promise<void> {
+  try {
+    const { data } = await warm<AnalyticsAvailability>(availabilityPath(networkId));
+    const range = resolveAnalyticsRange(query, data);
+    if (range.from && range.to) await warm<AnalyticsSummary>(summaryPath(networkId, range.from, range.to, query));
+  } catch {
+    // The page asks again and shows the error.
+  }
+}
+
 function summaryPath(networkId: AnalyticsNetworkId, from: string, to: string, query: AnalyticsQuery) {
   const params = new URLSearchParams({ network: networkId, from, to });
   if (query.line) params.set("line", query.line);
@@ -87,28 +126,36 @@ export function useReliabilityAnalytics(
 ) {
   const online = useOnline();
   const [attempt, setAttempt] = useState(0);
-  const [availability, setAvailability] = useState<Loaded<AnalyticsAvailability> | null>(null);
+  const [loadedAvailability, setAvailability] = useState<Loaded<AnalyticsAvailability> | null>(null);
   const [availabilityError, setAvailabilityError] = useState<Failed | null>(null);
-  const [summary, setSummary] = useState<Loaded<AnalyticsSummary> | null>(null);
+  const [loadedSummary, setSummary] = useState<Loaded<AnalyticsSummary> | null>(null);
   const [summaryError, setSummaryError] = useState<Failed | null>(null);
   const [demo, setDemo] = useState<{ today: string; module: typeof import("../app/reliability-analytics-fixture") } | null>(null);
 
-  const reload = useCallback(() => setAttempt((value) => value + 1), []);
+  const reload = useCallback(() => {
+    reloadedAt = Date.now();
+    setAttempt((value) => value + 1);
+  }, []);
+  const availabilityKey = availabilityPath(networkId);
+  const availability = loadedAvailability?.key === availabilityKey
+    ? loadedAvailability
+    : keptAnswer<AnalyticsAvailability>(availabilityKey);
 
   useEffect(() => {
     if (demo) return;
     const controller = new AbortController();
-    readJson<AnalyticsAvailability>(`/api/reliability/availability?network=${networkId}`, controller.signal).then(
-      (data) => {
-        setAvailability({ key: networkId, data, loadedAt: Date.now() });
+    loadKept<AnalyticsAvailability>(availabilityKey, controller.signal).then(
+      (loaded) => {
+        if (controller.signal.aborted) return;
+        setAvailability(loaded);
         setAvailabilityError(null);
       },
       (error) => {
-        if (!controller.signal.aborted) setAvailabilityError({ key: networkId, attempt, error: errorDetail(error) });
+        if (!controller.signal.aborted) setAvailabilityError({ key: availabilityKey, attempt, error: errorDetail(error) });
       },
     );
     return () => controller.abort();
-  }, [networkId, attempt, demo]);
+  }, [availabilityKey, attempt, demo]);
 
   const shownAvailability = useMemo(
     () => demo ? demo.module.demoAvailability(networkId, demo.today) : availability?.data ?? null,
@@ -119,13 +166,19 @@ export function useReliabilityAnalytics(
     [query, shownAvailability],
   );
   const path = query && range?.from && range.to ? summaryPath(networkId, range.from, range.to, query) : null;
+  // Another network's numbers are never shown while this one's load.
+  const summary = loadedSummary?.key === path
+    ? loadedSummary
+    : keptAnswer<AnalyticsSummary>(path)
+      ?? (loadedSummary?.key.startsWith(`/api/reliability/summary?network=${networkId}&`) ? loadedSummary : null);
 
   useEffect(() => {
     if (!path || demo) return;
     const controller = new AbortController();
-    readJson<AnalyticsSummary>(path, controller.signal).then(
-      (data) => {
-        setSummary({ key: path, data, loadedAt: Date.now() });
+    loadKept<AnalyticsSummary>(path, controller.signal).then(
+      (loaded) => {
+        if (controller.signal.aborted) return;
+        setSummary(loaded);
         setSummaryError(null);
       },
       (error) => {
@@ -170,9 +223,8 @@ export function useReliabilityAnalytics(
   }, [reload]);
 
   const isCurrent = Boolean(summary && summary.key === path);
-  const failure = demo ? null : path
-    ? summaryError?.key === path ? summaryError.error : availabilityError?.error ?? null
-    : availabilityError?.error ?? null;
+  const availabilityFailure = availabilityError?.key === availabilityKey ? availabilityError.error : null;
+  const failure = demo ? null : path && summaryError?.key === path ? summaryError.error : availabilityFailure;
   const waiting = !demo && (!shownAvailability || (path !== null && !isCurrent)) && !failure;
 
   return {

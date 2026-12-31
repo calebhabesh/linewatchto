@@ -247,6 +247,12 @@ export function impactStepBackLabel(context: ImpactNavigationContext | null): st
   return label ? `Back to ${label}` : "Back";
 }
 
+/** A station opened from an alert card: Back names the list the card is in, or the alert itself on the map. */
+export function stationCardBackLabel(view: ActiveView): string {
+  const label = view === "map" ? null : SEARCH_RETURN_LABELS[view];
+  return `Back to ${label ?? "Alert"}`;
+}
+
 /** `desktop`: the "more" destination is Settings in the desktop rail (More on phones). */
 export function searchReturnDestinationAndLabel(
   context: SearchReturnContext | null,

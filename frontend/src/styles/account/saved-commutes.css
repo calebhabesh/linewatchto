@@ -1691,6 +1691,12 @@
   text-align: center;
 }
 
+/* The next trip's day has few trains: the parts stack centred, as the lines around them do. */
+.commute-card .saved-commute-few-trains { font-size: 12px; justify-content: center; margin: 2px 0; }
+.commute-card .saved-commute-few-trains .schedule-gap-note-text { align-items: center; flex-direction: column; }
+.commute-card .saved-commute-few-trains .schedule-gap-note-text > strong + span::before { content: none; }
+.commute-card .saved-commute-few-trains strong { font-size: 13px; margin: 0; }
+
 /* The time, then an estimate's extra time after a dot, on one text baseline; the extra time wraps
    whole, and its dot hides when it does (TripTimeHeadline). */
 .commute-card .saved-commute-trip-time {

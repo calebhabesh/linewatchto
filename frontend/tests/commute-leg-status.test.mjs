@@ -1,3 +1,4 @@
+import { tripFewTrains } from "../src/app/commute-next-trip.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -443,5 +444,25 @@ describe("a next trip on a day with no scheduled trains", () => {
   it("is dropped once the trip is over", () => {
     const past = { ...nextTrip(), startsAt: new Date(Date.now() - 2 * HOUR).toISOString(), endsAt: new Date(Date.now() - HOUR).toISOString() };
     assert.equal(commuteLegStatus(toUnion([], { nextTrip: past })).tone, "clear");
+  });
+});
+
+describe("a next trip on a day with few trains", () => {
+  const now = Date.parse("2027-01-12T17:00:00Z");
+  const trip = (startsAt, endsAt, trains = 1) => ({
+    startsAt, endsAt, fewTrains: { date: "2027-01-13", trains, fromStationId: "union", toStationId: "st-catharines" },
+  });
+
+  it("counts the day's direct trains and names the ride", () => {
+    assert.deepEqual(tripFewTrains(trip("2027-01-13T21:00:00Z", "2027-01-13T23:00:00Z"), now),
+      { label: "1 Direct Train Tomorrow", detail: "Scheduled from Union to St. Catharines" });
+    assert.equal(tripFewTrains(trip("2027-01-12T16:00:00Z", "2027-01-12T23:00:00Z", 4), now).label, "4 Direct Trains Today");
+    assert.equal(tripFewTrains(trip("2027-01-18T21:00:00Z", "2027-01-18T23:00:00Z", 4), now).label, "4 Direct Trains Mon, Jan 18");
+  });
+
+  it("says nothing of a trip already over or an older response", () => {
+    assert.equal(tripFewTrains(trip("2027-01-12T12:00:00Z", "2027-01-12T14:00:00Z"), now), null);
+    assert.equal(tripFewTrains({ startsAt: "2027-01-13T21:00:00Z", endsAt: "2027-01-13T23:00:00Z" }, now), null);
+    assert.equal(tripFewTrains(null, now), null);
   });
 });

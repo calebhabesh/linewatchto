@@ -75,6 +75,14 @@
   top: -1px;
 }
 
+/* The starred block's gold shading shows where its edges are, so a rail that stops 2px short and
+   fades out looks cut off. Here it runs edge to edge in one even tone. */
+.surface-connections-starred .station-arrival-line-divider {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 0;
+  margin: 0;
+}
+
 /* Between the board's section titles (15px) and route names (13px). */
 .surface-group-heading.is-compact {
   font-size: 14px;

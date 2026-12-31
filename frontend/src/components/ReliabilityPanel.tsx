@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useDashboardData } from "../app/DataContext";
 import type { AlertTypeBreakdownItem, DisruptionClassMetricItem } from "../app/linewatch-data";
-import { analyticsKpis, type AnalyticsRow, type AnalyticsTrainCancellationSummary } from "../app/reliability-analytics";
+import { analyticsKpis, impactKindNote, type AnalyticsRow, type AnalyticsTrainCancellationSummary } from "../app/reliability-analytics";
 import {
   collectionNotice,
   defaultAnalyticsQuery,
@@ -32,6 +32,7 @@ import { ClassIcon, KindIcon, StatIcon } from "./analytics/AnalyticsIcons";
 import { PanelHeader } from "./PanelHeader";
 import { ReliabilityCard } from "./ReliabilityCard";
 import { ReliabilityInsights } from "./ReliabilityInsights";
+import { SegmentedControl } from "./SegmentedControl";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 import "../styles/panels/reliability.css";
 
@@ -292,41 +293,41 @@ function AlertTypeBreakdownChart({
 
   return (
     <div className="reliability-kinds">
-      <p className="reliability-chart-readout">
-        <strong>Share of Incident-Hours</strong> · Overlapping alerts counted separately. {totalIncidents.toLocaleString("en-CA")}{" "}
-        {totalIncidents === 1 ? "incident" : "incidents"}, {formatDisruptionDuration(totalMinutes)}.
-      </p>
-      <div
-        className="reliability-kinds-bar"
-        role="img"
-        aria-label="100% stacked bar showing proportion of incident-hours by alert category"
-      >
-        {slices.map((slice) => slice.percentage <= 0 && slice.incidentDisruptionMinutes <= 0 ? null : (
-          <span
-            key={slice.impactKind}
-            style={{ width: `${Math.max(1, slice.percentage)}%`, backgroundColor: slice.color }}
-            title={`${slice.label}: ${slice.percentage.toFixed(1)}%`}
-          />
-        ))}
+      <div className="reliability-kinds-head" aria-hidden="true">
+        <span>Share of Incidents</span>
+        <span>Share of Incident-Hours</span>
       </div>
-      <ul>
-        {slices.map((slice) => (
-          <li key={slice.impactKind}>
-            <KindIcon kind={slice.impactKind} size={15} />
-            <span className="reliability-kinds-label">
-              {slice.label}
-              {slice.impactKind.toLowerCase().includes("closure") ? (
-                <small>{networkId === "ttc" ? "(During Active Subway Service Only)" : "(During Scheduled Train Service Only)"}</small>
-              ) : null}
-            </span>
-            <span className="reliability-kinds-detail">
-              {formatDisruptionDuration(slice.incidentDisruptionMinutes)} · {slice.incidents.toLocaleString("en-CA")}{" "}
-              {slice.incidents === 1 ? "incident" : "incidents"}
-            </span>
-            <strong>{slice.percentage.toFixed(1)}%</strong>
-          </li>
-        ))}
+      <ul aria-label="Share of incidents and of incident-hours by alert type">
+        {slices.map((slice) => {
+          const about = impactKindNote(slice.impactKind, networkId);
+          const often = totalIncidents > 0 ? (slice.incidents / totalIncidents) * 100 : 0;
+          return (
+            <li key={slice.impactKind}>
+              <p className="reliability-kinds-label">
+                <KindIcon kind={slice.impactKind} size={15} />
+                <strong>{slice.label}</strong>
+                {about?.timing ? <b data-timing={about.timing}>{about.timing}</b> : null}
+              </p>
+              {about ? <p className="reliability-kinds-note">{about.note}</p> : null}
+              {[
+                { key: "often", spoken: "of incidents", share: often, text: slice.incidents.toLocaleString("en-CA") },
+                { key: "long", spoken: "of incident-hours", share: slice.percentage, text: formatDisruptionDuration(slice.incidentDisruptionMinutes).split(" (")[0] },
+              ].map((measure) => (
+                <div key={measure.key} className="reliability-kinds-measure">
+                  <p><strong>{measure.share.toFixed(1)}%</strong><span className="sr-only"> {measure.spoken}, </span><span>{measure.text}</span></p>
+                  <span className="reliability-track" aria-hidden="true">
+                    <span style={{ width: `${Math.max(measure.share > 0 ? 1.5 : 0, Math.min(100, measure.share))}%`, backgroundColor: slice.color }} />
+                  </span>
+                </div>
+              ))}
+            </li>
+          );
+        })}
       </ul>
+      <p className="reliability-chart-readout">
+        {totalIncidents.toLocaleString("en-CA")} {totalIncidents === 1 ? "incident" : "incidents"}, {formatDisruptionDuration(totalMinutes)}.
+        Overlapping alerts counted separately.
+      </p>
     </div>
   );
 }
@@ -410,7 +411,7 @@ function LineCard({ row, networkId, href }: { row: PanelRow; networkId: "ttc" | 
           </ul>
         </>
       ) : null}
-      <dl className="reliability-stats">
+      <dl className="reliability-stats" data-columns="3">
         {serviceStopped ? (
           <Stat icon="service-stopped-hours" label="Service-Stopped Hours" title="Unique stopped-service time">
             <DisruptionDuration minutes={serviceStopped.uniqueMinutes} />
@@ -422,9 +423,6 @@ function LineCard({ row, networkId, href }: { row: PanelRow; networkId: "ttc" | 
           title={`${formatDisruptionDuration(row.serviceImpactMinutes)} ${where}: unique wall-clock disruption during scheduled service`}
         >
           {row.serviceImpactPercentage.toFixed(1)}%
-        </Stat>
-        <Stat icon="incident-hours" label="Incident-Hours" title="Sum of durations across all concurrent alerts">
-          <DisruptionDuration minutes={row.incidentDisruptionMinutes} />
         </Stat>
         <Stat icon="median-time-to-clear" label="Median Time to Clear" title="Half of completed incidents cleared within this time">
           {row.medianDurationMinutes != null ? <DisruptionDuration minutes={row.medianDurationMinutes} /> : "—"}
@@ -502,7 +500,7 @@ const PANEL_PRESETS: { preset: AnalyticsPreset; label: string; title: string }[]
   { preset: "all", label: "All", title: "All history" },
 ];
 const NO_LINES: AnalyticsLineOption[] = [];
-const KPI_PLACEHOLDERS = ["Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Share Affected"];
+const KPI_PLACEHOLDERS = ["Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Stations Affected"];
 
 function ObservedDisruptions() {
   const { networkId, reliability } = useDashboardData();
@@ -512,7 +510,8 @@ function ObservedDisruptions() {
   // The dashboard already carries the default range, offline copies included.
   const snapshot = preset === "30d";
   const pagePath = networkId === "regional" ? "/go-up/analytics" : "/ttc/analytics";
-  const collecting = availability ? collectionNotice(availability) : null;
+  // Said only where it shows: once a preset is full, its figures need no caveat.
+  const collecting = availability && (range?.clipped || !availability.firstAnalyzableDate) ? collectionNotice(availability) : null;
   const kpis = summary
     ? analyticsKpis(summary, { networkId, line: false, station: false }).filter((kpi) => kpi.id !== "coverage")
     : null;
@@ -548,32 +547,35 @@ function ObservedDisruptions() {
         </div>
         <a className="reliability-open-analytics" href={`${pagePath}${serializeAnalyticsQuery(query)}`}>
           Full Analytics Page
-          <ArrowUpRight size={15} aria-hidden="true" />
+          <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       </div>
 
-      <div className="reliability-segments" data-emphasis="true" role="group" aria-label="Date Range">
-        {PANEL_PRESETS.map((option) => {
+      <SegmentedControl
+        label="Date Range"
+        className="reliability-segments"
+        emphasis
+        value={preset}
+        onChange={setPreset}
+        options={PANEL_PRESETS.map((option) => {
           const history = availability && option.preset !== "all" ? presetHistory(option.preset, availability) : null;
           const filling = history && history.share < 1 ? history : null;
-          const recorded = filling ? ` (${filling.recordedDays} of ${filling.days} days recorded so far)` : "";
-          return (
-            <button
-              key={option.preset}
-              type="button"
-              title={`${option.title}${recorded}`}
-              aria-label={`${option.title}${recorded}`}
-              aria-pressed={preset === option.preset}
-              onClick={() => setPreset(option.preset)}
-            >
-              {option.label}
-              <span className="reliability-segment-fill" aria-hidden="true">
-                {filling ? <span style={{ width: `${filling.share * 100}%` }} /> : null}
-              </span>
-            </button>
-          );
+          const name = `${option.title}${filling ? ` (${filling.recordedDays} of ${filling.days} days recorded so far)` : ""}`;
+          return {
+            value: option.preset,
+            title: name,
+            ariaLabel: name,
+            label: (
+              <>
+                {option.label}
+                <span className="reliability-segment-fill" aria-hidden="true">
+                  {filling ? <span style={{ width: `${filling.share * 100}%` }} /> : null}
+                </span>
+              </>
+            ),
+          };
         })}
-      </div>
+      />
 
       {collecting ? (
         <div className="reliability-notice-banner">

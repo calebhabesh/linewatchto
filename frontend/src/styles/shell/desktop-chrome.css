@@ -111,7 +111,7 @@
   user-select: none;
 }
 
-.network-selector .network-selector-btn:hover:not([aria-pressed="true"]) {
+.network-selector .network-selector-btn:hover:not([aria-pressed="true"], [aria-current="page"]) {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.09);
 }
@@ -162,11 +162,11 @@
     1px 1px 1px rgba(0, 0, 0, 0.32);
 }
 
-.network-selector-btn[aria-pressed="true"] .network-accent-ridges {
+.network-selector-btn:is([aria-pressed="true"], [aria-current="page"]) .network-accent-ridges {
   opacity: 1;
 }
 
-.network-selector-btn[aria-pressed="true"] {
+.network-selector-btn:is([aria-pressed="true"], [aria-current="page"]) {
   color: #ffffff;
   text-shadow: none;
 }

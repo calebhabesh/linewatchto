@@ -27,7 +27,9 @@ import {
   Sun,
   X,
   ListFilter,
+  Clock,
 } from "lucide-react";
+import { transitLineBadgeColors } from "./TransitLineBadge";
 import { MOBILE_VIEWPORT_QUERY } from "../hooks/useMobilePerformanceMode";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { OverlayLaneSample, type OverlayLaneSampleKind } from "./map-overlays/OverlayLaneSample";
@@ -203,6 +205,21 @@ function CommuteBadgePreview({ outsideTripTimes, label }: { outsideTripTimes: bo
       </span>
       <span className="block w-full text-center text-[9px] leading-tight text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-1">
         {label}
+      </span>
+    </div>
+  );
+}
+
+/** The System Map's white dashes on a stretch of GO line (the legend's Limited Service), as the map draws them. */
+function DashedLinePreview() {
+  return (
+    <div className="flex flex-col items-center">
+      <svg width="64" height="15" viewBox="0 0 64 15" aria-hidden="true" style={{ color: transitLineBadgeColors("regional-lw").backgroundColor }}>
+        <rect width="64" height="15" fill="currentColor" />
+        <line x1="0" y1="7.5" x2="64" y2="7.5" stroke="white" strokeWidth="2" strokeDasharray="8 3" />
+      </svg>
+      <span className="block w-full text-center text-[9px] leading-tight text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-1">
+        Fewer Trains
       </span>
     </div>
   );
@@ -574,6 +591,12 @@ export function SiteGuideDropdown({
                       <OverlayAssetPreview fileName="info-overlapping-single-marker.svg" label="Single" className="single-overlap-preview" labelClassName="-translate-x-px" />
                     </>
                   }
+                />
+                <OverlayGuideRow
+                  icon={<Clock size={16} />}
+                  title="Dashed GO Lines"
+                  text="White dashes on the System Map mark where a GO line usually runs fewer trains, called Limited Service in the legend. That is the regular timetable, not an alert. Open the line or a station to see what is scheduled today."
+                  previews={<DashedLinePreview />}
                 />
               </ul>
             </GuideSection>

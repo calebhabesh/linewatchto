@@ -22,6 +22,7 @@ import {
 } from "../../app/reliability-range";
 import { fetchAnalyticsJson } from "../../hooks/useAnalyticsResource";
 import type { AnalyticsError } from "../../hooks/useReliabilityAnalytics";
+import { SegmentedControl } from "../SegmentedControl";
 import { TransitLineBadge } from "../TransitLineBadge";
 import { useInView } from "./ChartFrame";
 import { CauseIcon, ClassIcon, KindIcon, StatIcon } from "./AnalyticsIcons";
@@ -29,7 +30,7 @@ import styles from "./analytics.module.css";
 
 type DemoModule = typeof import("../../app/reliability-analytics-fixture");
 
-const PAGE_LIMIT = 25;
+const PAGE_LIMIT = 10;
 const TIMESTAMP_FORMAT = new Intl.DateTimeFormat("en-CA", {
   month: "short",
   day: "numeric",
@@ -109,7 +110,7 @@ export function EpisodesModule({
         if (controller.signal.aborted) return;
         const detail: AnalyticsError = error && typeof error === "object" && "detail" in error
           ? (error as { detail: AnalyticsError }).detail
-          : { kind: "unavailable", message: "Episodes could not be loaded right now." };
+          : { kind: "unavailable", message: "Incidents could not be loaded right now." };
         setState({ key: basePath, items: [], totalCount: 0, nextCursor: null, loadingMore: false, error: detail });
       },
     );
@@ -155,7 +156,7 @@ export function EpisodesModule({
     } catch (err) {
       const detail: AnalyticsError = err && typeof err === "object" && "detail" in err
         ? (err as { detail: AnalyticsError }).detail
-        : { kind: "unavailable", message: "More episodes could not be loaded." };
+        : { kind: "unavailable", message: "More incidents could not be loaded." };
       setState((prev) => prev && prev.key === basePath ? { ...prev, loadingMore: false, error: detail } : prev);
     }
   }
@@ -176,37 +177,28 @@ export function EpisodesModule({
     >
       <div className={styles.moduleHeader}>
         <div className={styles.moduleTitleGroup}>
-          <h2 id="episodes-heading"><StatIcon id="episodes" size={17} />Counted Episodes</h2>
+          <h3 id="episodes-heading"><StatIcon id="episodes" size={17} />Counted Incidents</h3>
           <p className={styles.moduleSubtitle}>
             {loading
-              ? "Loading counted episodes..."
+              ? "Loading counted incidents..."
               : error
-                ? "Episodes could not be loaded."
-                : `Showing ${items.length.toLocaleString("en-CA")} of ${totalCount.toLocaleString("en-CA")} counted ${totalCount === 1 ? "episode" : "episodes"} in this scope.`}
+                ? "Incidents could not be loaded."
+                : `Showing ${items.length.toLocaleString("en-CA")} of ${totalCount.toLocaleString("en-CA")} ${totalCount === 1 ? "incident" : "incidents"}.`}
           </p>
         </div>
         <div className={styles.moduleActions}>
-          <div className={styles.segmentedSmall} role="group" aria-label="Episode Sort">
-            <button
-              type="button"
-              aria-pressed={drilldown.sort === "recent"}
-              onClick={() => onDrilldownChange({ ...drilldown, sort: "recent" })}
-            >
-              Newest First
-            </button>
-            <button
-              type="button"
-              aria-pressed={drilldown.sort === "longest"}
-              onClick={() => onDrilldownChange({ ...drilldown, sort: "longest" })}
-            >
-              Longest Counted
-            </button>
-          </div>
+          <SegmentedControl
+            label="Incident Sort"
+            className={styles.segmentedSmall}
+            value={drilldown.sort}
+            onChange={(sort) => onDrilldownChange({ ...drilldown, sort })}
+            options={[{ value: "recent", label: "Newest First" }, { value: "longest", label: "Longest First" }]}
+          />
         </div>
       </div>
 
       {chips.length > 0 ? (
-        <div className={styles.filterChips} role="region" aria-label="Active Episode Filters">
+        <div className={styles.filterChips} role="region" aria-label="Active Incident Filters">
           {chips.map((chip) => (
             <button
               key={chip.id}
@@ -236,7 +228,7 @@ export function EpisodesModule({
           <button type="button" onClick={() => setAttempt((v) => v + 1)}>Try Again</button>
         </div>
       ) : loading || (!enabled && !demo) ? (
-        <div className={styles.episodeSkeletonList} aria-busy="true" aria-label="Loading episodes">
+        <div className={styles.episodeSkeletonList} aria-busy="true" aria-label="Loading incidents">
           {Array.from({ length: 4 }, (_, idx) => (
             <div key={idx} className={styles.episodeSkeletonRow}>
               <span className={styles.skeleton} style={{ width: "62%" }} />
@@ -246,11 +238,11 @@ export function EpisodesModule({
         </div>
       ) : items.length === 0 ? (
         <p className={styles.moduleEmpty}>
-          No counted episodes match the current filters in this range.
+          No counted incidents match the current filters in this range.
         </p>
       ) : (
         <>
-          <ul className={styles.episodeList} aria-label="Counted Episodes List">
+          <ul className={styles.episodeList} aria-label="Counted Incidents List">
             {items.map((ep) => {
               const stationLabels = ep.stationIds.slice(0, 4).map((id) => stationNames.get(id) ?? id);
               const extraStations = ep.stationIds.length - stationLabels.length;

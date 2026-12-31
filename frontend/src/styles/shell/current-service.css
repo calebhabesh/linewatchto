@@ -711,8 +711,11 @@
 
 .schedule-gap-note strong { font-weight: 700; }
 
-/* Wraps between its two parts, never inside the date. */
-.schedule-gap-note-text { column-gap: 8px; display: flex; flex-wrap: wrap; }
+/* Wraps between its two parts, never inside the date. A dot joins them on one line; it hangs in the gap
+   before the second part, so once that wraps to the left edge the dot is clipped away. */
+.schedule-gap-note-text { column-gap: 12px; display: flex; flex-wrap: wrap; overflow-x: clip; }
+.schedule-gap-note-text > strong + span { position: relative; }
+.schedule-gap-note-text > strong + span::before { content: "·"; font-weight: 700; left: -12px; position: absolute; text-align: center; width: 12px; }
 /* A line panel's note reads with the line's name, above the counts. */
 .line-impact-heading--noted .panel-header-metadata { flex-direction: column; }
 .line-impact-heading--noted .panel-header-metadata > * { align-self: flex-start; }

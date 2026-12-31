@@ -10,12 +10,15 @@ import { replacementServiceLabel, skippedStationsLabel } from "../app/current-se
 import type { IncidentRiderDetails } from "../app/linewatch-data";
 import { formatStationSpanText, joinSections, parseStationSections, stationSpanAccessibleText } from "../app/station-span";
 import { StationSectionJoiner, StationSpanConnector } from "./IncidentStationSpan";
+import type { IncidentAge } from "../app/incident-age";
 import { ImpactTimestamp } from "./ImpactTimestamp";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedClosureIcon } from "./PlannedClosureIcon";
 import { TransitLineBadge } from "./TransitLineBadge";
 import { CommutePreviewChipText } from "./CommuteRouteLabel";
 import { AffectedCommuteLinks, AffectedCommutesContext } from "./AffectedCommutes";
+import { ImpactStationName, StationLinksContext } from "./ImpactStationName";
+import { stationListParts } from "../app/station-name-links";
 
 // Preserve the Lucide geometry, painting the folded map before the pin.
 export const MapPinned = createLucideIcon("MapPinned", [
@@ -227,18 +230,24 @@ export function ImpactRouteHeader({
   location,
   direction,
   directionLine,
+  impactId,
 }: {
   location: string;
   direction?: string | null;
   /** Shown in place of the plain direction text; `direction` still reads the span. */
   directionLine?: ReactNode;
+  /** Makes each station's name open it, with Back returning to this impact's card. */
+  impactId?: string;
 }) {
+  const links = useContext(StationLinksContext);
   const sections = parseStationSections(location, direction);
+  const listed = !sections && links && impactId ? stationListParts(location, links.stationIdFor) : null;
   return (
     <div className="impact-route">
       {sections ? (
         <div
           className="impact-route__bounds impact-route__bounds--segment"
+          role="group"
           aria-label={joinSections(sections.map(stationSpanAccessibleText))}
         >
           {sections.map((span, index) => (
@@ -246,17 +255,23 @@ export function ImpactRouteHeader({
               {index > 0 ? (
                 <StationSectionJoiner last={index === sections.length - 1} className="impact-route__joiner" />
               ) : null}
-              <span className="impact-route__station">{span.from}</span>
+              <ImpactStationName name={span.from} impactId={impactId} className="impact-route__station" />
               <span className="impact-route__target">
                 <StationSpanConnector travel={span.travel} size={20} className="impact-route__arrow" />
-                <span className="impact-route__station">{span.to}</span>
+                <ImpactStationName name={span.to} impactId={impactId} className="impact-route__station" />
               </span>
             </Fragment>
           ))}
         </div>
       ) : (
         <div className="impact-route__bounds">
-          <span>{formatImpactLocation(location) || "Affected Segment Unavailable"}</span>
+          <span>
+            {listed
+              ? listed.map((part, index) => part.stationId
+                ? <ImpactStationName key={index} name={part.text} impactId={impactId} />
+                : <Fragment key={index}>{part.text}</Fragment>)
+              : formatImpactLocation(location) || "Affected Segment Unavailable"}
+          </span>
         </div>
       )}
       {directionLine ?? (direction && <div className="impact-route__direction">{direction}</div>)}
@@ -317,6 +332,7 @@ export function MetadataGrid({
   reason,
   targetRemoval,
   startedAt,
+  startedAge,
   updatedAt,
   updatedAgo,
   startedValue,
@@ -332,6 +348,8 @@ export function MetadataGrid({
   reason?: string | null;
   targetRemoval?: string | null;
   startedAt?: string | null;
+  /** What the Started age is judged by; omit for planned work and saved reports. */
+  startedAge?: IncidentAge | null;
   updatedAt?: string | null;
   updatedAgo?: string | null;
   startedValue?: ReactNode;
@@ -360,7 +378,7 @@ export function MetadataGrid({
     causeValue ? ["Source Cause", causeValue, null] as const : null,
     resolutionValue ? ["Est. Resolution", resolutionValue, null] as const : null,
     ...renderedExtraRows,
-    omitStarted ? null : ["Started", startedValue ?? <ImpactTimestamp key="started" timestamp={startedAt} />, null] as const,
+    omitStarted ? null : ["Started", startedValue ?? <ImpactTimestamp key="started" timestamp={startedAt} age={startedAge} />, null] as const,
     [
       "Updated",
       updatedValue ?? (updatedAt
@@ -539,7 +557,7 @@ export function ImpactCardShell({
         )}
       </div>
 
-      <ImpactRouteHeader location={location} direction={direction} />
+      <ImpactRouteHeader location={location} direction={direction} impactId={impactId} />
 
       <ImpactCardBadges impactId={impactId}>{badges}</ImpactCardBadges>
 

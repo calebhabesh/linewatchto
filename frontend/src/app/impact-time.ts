@@ -121,12 +121,26 @@ function formatCompactAge(timestamp: Date, now: Date): string {
   return wrap(Math.max(1, Math.floor(elapsedMs / YEAR_MS)), "y");
 }
 
+/** A timestamp and the age shown in brackets after it, for callers that style the age. */
+export type TimestampParts = { anchor: string; age?: string };
+
+function joinTimestampParts({ anchor, age }: TimestampParts): string {
+  return age ? `${anchor} (${age})` : anchor;
+}
+
 export function formatImpactTimestamp(
   timestamp: string,
   nowOrOptions: Date | ImpactTimestampOptions = new Date(),
 ): string {
+  return joinTimestampParts(impactTimestampParts(timestamp, nowOrOptions));
+}
+
+export function impactTimestampParts(
+  timestamp: string,
+  nowOrOptions: Date | ImpactTimestampOptions = new Date(),
+): TimestampParts {
   const date = parseImpactDate(timestamp);
-  if (!date) return timestamp;
+  if (!date) return { anchor: timestamp };
 
   const options = nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
   const now = options.now ?? new Date();
@@ -138,7 +152,7 @@ export function formatImpactTimestamp(
       : formatClockTime(date, timeZone)
     : `${formatDateAnchor(date, now, timeZone, includeWeekday)}, ${formatClockTime(date, timeZone)}`;
 
-  return `${anchor} (${formatCompactAge(date, now)})`;
+  return { anchor, age: formatCompactAge(date, now) };
 }
 
 /** Two-unit span shared by window countdowns and elapsed incident ages. */
@@ -162,14 +176,22 @@ export function formatCompactDuration(milliseconds: number): string {
 export function formatPublicationTimestamp(
   timestamp: string,
   now = new Date(),
-  { elapsed = true }: { elapsed?: boolean } = {},
+  options: { elapsed?: boolean } = {},
 ): string {
+  return joinTimestampParts(publicationTimestampParts(timestamp, now, options));
+}
+
+export function publicationTimestampParts(
+  timestamp: string,
+  now = new Date(),
+  { elapsed = true }: { elapsed?: boolean } = {},
+): TimestampParts {
   const date = parseImpactDate(timestamp);
-  if (!date) return timestamp;
+  if (!date) return { anchor: timestamp };
   const anchor = formatOperationalDateTime(timestamp, { now });
-  if (!elapsed || date.getTime() > now.getTime()) return anchor;
+  if (!elapsed || date.getTime() > now.getTime()) return { anchor };
   const ageMs = now.getTime() - date.getTime();
-  return `${anchor} (${ageMs < MINUTE_MS ? "just now" : formatCompactDuration(ageMs)})`;
+  return { anchor, age: ageMs < MINUTE_MS ? "just now" : formatCompactDuration(ageMs) };
 }
 
 export function formatOperationalDateTime(

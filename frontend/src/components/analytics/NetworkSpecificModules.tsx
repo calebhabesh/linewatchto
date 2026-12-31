@@ -30,10 +30,12 @@ import {
   type ResolvedAnalyticsRange,
 } from "../../app/reliability-range";
 import { useAnalyticsResource } from "../../hooks/useAnalyticsResource";
+import { SegmentedControl } from "../SegmentedControl";
 import { TransitLineBadge } from "../TransitLineBadge";
 import { CalendarChart, calendarScaleMax, calendarGridDates, type CalendarDayCell, type CalendarLineRow } from "./CalendarChart";
 import { ClassIcon } from "./AnalyticsIcons";
 import { ChartDataTable, ChartFrame, useInView } from "./ChartFrame";
+import { StepAreaChart, type StepAreaItem } from "./StepAreaChart";
 import { StackedBarChart, type StackedBarItem, type StackedBarSegment } from "./StackedBarChart";
 import { slowZoneDayCount } from "./TrendAndBreakdownModules";
 import { ShareScale } from "./ShareScale";
@@ -74,7 +76,7 @@ export function SlowZonesModule({
   onDrilldown: (patch: Partial<AnalyticsDrilldown>) => void;
 }) {
   const [sectionRef, seen] = useInView(false);
-  const [active, setActive] = useState<StackedBarItem | null>(null);
+  const [active, setActive] = useState<StepAreaItem | null>(null);
   const days = range.from && range.to ? serviceDayCount(range.from, range.to) : 0;
   const granularity: AnalyticsGranularity = granularityAllowed(days, "day") ? "day" : defaultSeriesGranularity(days);
 
@@ -110,17 +112,15 @@ export function SlowZonesModule({
   const buckets = useMemo(() => seriesRes.data?.buckets ?? [], [seriesRes.data]);
   const longest = longestRes.data?.episodes ?? [];
 
-  const items = useMemo<StackedBarItem[]>(() => buckets.map((bucket) => {
+  const items = useMemo<StepAreaItem[]>(() => buckets.map((bucket) => {
     const label = formatServiceDateRange(bucket.from, bucket.to);
     const shortLabel = shortDate(bucket.from, granularity);
     const isGap = bucket.analyzableDays === 0 || bucket.incidents === null;
     if (isGap) {
       return {
         id: bucket.from,
-        label,
         shortLabel,
-        total: null,
-        segments: [],
+        value: null,
         today: bucket.includesToday,
         ariaLabel: `${label}: Coverage gap, no analyzable day.`,
         tooltip: <span><strong>{label}</strong> — Coverage gap. Slow zones are not counted as zero.</span>,
@@ -130,12 +130,9 @@ export function SlowZonesModule({
     const suffix = bucket.includesToday ? " (Today So Far)" : "";
     return {
       id: bucket.from,
-      label,
       shortLabel,
-      total: count,
-      segments: count > 0 ? [{ key: "slow-zone", label: "Active Slow Zones", value: count, tone: "slow", pattern: "dots" }] : [],
+      value: count,
       today: bucket.includesToday,
-      partial: bucket.pollingPercentage < 95,
       ariaLabel: `${label}${suffix}: ${count} active slow ${count === 1 ? "zone" : "zones"}. Select to inspect.`,
       tooltip: (
         <span>
@@ -145,6 +142,9 @@ export function SlowZonesModule({
     };
   }), [buckets, granularity]);
 
+  const counted = items.filter((item) => item.value !== null);
+  const first = counted[0];
+  const last = counted.at(-1);
   const bucketById = useMemo(() => new Map(buckets.map((b) => [b.from, b])), [buckets]);
 
   const table = (
@@ -174,16 +174,16 @@ export function SlowZonesModule({
       id="slow-zones"
       sectionRef={sectionRef}
       title="TTC Slow Zones"
-      subtitle={`Distinct Reduced Speed Zones active per ${granularity} during observed service, and the longest-running zones in this range.`}
-      legend={(
+      subtitle={`How many Reduced Speed Zones were active each ${granularity}.`}
+      legend={items.some((item) => item.value === null) ? (
         <ul className={styles.legendList}>
-          <li><span className={styles.legendSwatch} data-tone="slow" data-pattern="dots" /><ClassIcon id="slow-zone" />Active Slow Zones</li>
-          <li><span className={styles.legendSwatch} data-tone="gap" />Coverage Gap</li>
-          <li><span className={styles.legendSwatch} data-tone="today" />Today So Far</li>
+          <li><span className={styles.legendSwatch} data-tone="gap" />Coverage Gap, Not Zero</li>
         </ul>
-      )}
+      ) : undefined}
       readout={active?.tooltip}
-      defaultReadout="Select a bar to filter Slow Zone episodes for that period."
+      defaultReadout={first && last && first !== last
+        ? <><strong>{last.value} active {last.today ? "today" : "at the end"}</strong>, against {first.value} when this range began.</>
+        : last ? `${last.value} active.` : undefined}
       table={buckets.length ? table : undefined}
       loading={seriesRes.loading || (!seen && !demo)}
       error={seriesRes.error}
@@ -192,13 +192,13 @@ export function SlowZonesModule({
       aside={seen && !longestRes.loading && longest.length > 0 ? (
         <div className={styles.subList}>
           <div className={styles.subListHeader}>
-            <h3>Longest-Running Slow Zones in Range</h3>
+            <h4>Longest Running</h4>
             <button
               type="button"
               className={styles.linkButton}
               onClick={() => onDrilldown({ disruptionClass: "slow-zone", sort: "longest" })}
             >
-              View All in Episodes
+              View All
             </button>
           </div>
           <ol className={styles.slowZoneList}>
@@ -214,19 +214,16 @@ export function SlowZonesModule({
                     </p>
                   </div>
                 </div>
-                <span className={styles.slowZoneDuration}>{formatHours(ep.countedMinutes)} hr counted</span>
+                <span className={styles.slowZoneDuration}>{formatHours(ep.countedMinutes)} hr</span>
               </li>
             ))}
           </ol>
         </div>
       ) : null}
     >
-      <StackedBarChart
+      <StepAreaChart
         accessibleName={`Active TTC slow zones per ${granularity}`}
         items={items}
-        fill
-        unitLabel="Active Zones"
-        formatAxis={(v) => String(Math.round(v))}
         onActiveChange={setActive}
         onSelect={(item) => {
           const b = bucketById.get(item.id);
@@ -363,21 +360,19 @@ export function CancellationsModule({
       id="cancellations"
       sectionRef={sectionRef}
       title="GO & UP Train Cancellations"
-      subtitle="Tracked separately from reliability minutes with its own coverage. Untracked buckets are hatched, never zero."
+      subtitle="Trains cancelled, by corridor. Counted separately from the disruption figures above."
       controls={(
-        <div className={styles.segmentedSmall} role="group" aria-label="Cancellations Granularity">
-          {(["day", "week", "month"] as const).map((unit) => (
-            <button
-              key={unit}
-              type="button"
-              aria-pressed={granularity === unit}
-              disabled={!granularityAllowed(days, unit)}
-              onClick={() => setChosenGranularity(unit)}
-            >
-              {unit[0].toUpperCase() + unit.slice(1)}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Cancellations Granularity"
+          className={styles.segmentedSmall}
+          value={granularity}
+          onChange={setChosenGranularity}
+          options={(["day", "week", "month"] as const).map((unit) => ({
+            value: unit,
+            label: unit[0].toUpperCase() + unit.slice(1),
+            disabled: !granularityAllowed(days, unit),
+          }))}
+        />
       )}
       legend={data ? (
         <div className={styles.durationStatsRow}>
@@ -400,7 +395,7 @@ export function CancellationsModule({
         </div>
       ) : undefined}
       readout={active?.tooltip}
-      defaultReadout="Hover or focus any bar for corridor cancellation counts and tracking coverage."
+      defaultReadout={topCorridors[0] ? <><strong>Most cancellations:</strong> {topCorridors[0].label}, {topCorridors[0].cancellations.toLocaleString("en-CA")} of {(data?.totals?.cancellations ?? 0).toLocaleString("en-CA")}.</> : "No cancelled trains were recorded in this range."}
       table={buckets.length ? table : undefined}
       loading={resource.loading || (!seen && !demo)}
       error={resource.error}
@@ -534,7 +529,7 @@ export function CalendarModule({
         return {
           date: bucket.from, weekday: pos.weekday, weekIndex: pos.weekIndex,
           state: "observed" as const, today: bucket.includesToday, sharePercentage: safeShare,
-          ariaLabel: `${line.name}, ${dateLabel}${todayTag}: ${formatPercentage(safeShare)} ${classTitle}. Select to view episodes.`,
+          ariaLabel: `${line.name}, ${dateLabel}${todayTag}: ${formatPercentage(safeShare)} ${classTitle}. Select to list its incidents.`,
           tooltip: (
             <span>
               <strong>{line.name} · {dateLabel}{todayTag}</strong> — {formatPercentage(safeShare)} ({classTitle}) · {formatMinutes(observed)} observed.
@@ -545,7 +540,8 @@ export function CalendarModule({
     }));
     return { calendarRows: rows, weekCount: grid.weekCount, monthLabels: grid.monthLabels };
   }, [buckets, lines, query.line, networkId, activeClass]);
-
+  const worstDay = calendarRows.flatMap((row) => row.days.filter((day) => !day.today).map((day) => ({ label: row.label, date: day.date, share: day.sharePercentage ?? 0 })))
+    .reduce<{ label: string; date: string; share: number } | null>((top, day) => day.share > (top?.share ?? 0) ? day : top, null);
 
   const table = (
     <ChartDataTable
@@ -582,33 +578,33 @@ export function CalendarModule({
     <ChartFrame
       id="calendar"
       sectionRef={sectionRef}
-      title="Daily Calendar"
+      title="Day by Day"
       subtitle={calWindow?.capped
-        ? `Per-${networkId === "ttc" ? "line" : "corridor"} daily impact for the last 366 days of this range (${formatServiceDateRange(calWindow.from, calWindow.to)}).`
-        : `Per-${networkId === "ttc" ? "line" : "corridor"} daily impact across the selected range.`}
+        ? `Share of service affected each day, for the last 366 days of this range (${formatServiceDateRange(calWindow.from, calWindow.to)}).`
+        : "Share of service affected each day. Brighter is worse."}
       controls={(
-        <div className={styles.segmentedSmall} role="group" aria-label="Calendar Class Filter">
-          {classOptions.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={activeClass === opt.value}
-              onClick={() => setSelectedClass(opt.value)}
-            >
-              <ClassIcon id={opt.value} size={13} plain />{opt.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Calendar Class Filter"
+          className={styles.segmentedSmall}
+          value={activeClass}
+          onChange={setSelectedClass}
+          options={classOptions.map(({ value, label }) => ({ value, label: <><ClassIcon id={value} size={13} plain />{label}</> }))}
+        />
       )}
       legend={(
-        <ShareScale max={calendarScaleMax(calendarRows)}>
-          <li><span className={styles.legendSwatch} data-tone="gap" />Coverage Gap</li>
-          <li><span className={styles.legendSwatch} data-tone="no-service" />No Service</li>
-          <li><span className={styles.legendSwatch} data-tone="today" />Today So Far</li>
+        <ShareScale
+          max={calendarScaleMax(calendarRows)}
+          more={calendarRows.some((row) => row.days.some((day) => (day.sharePercentage ?? 0) > calendarScaleMax(calendarRows)))}
+        >
+          {calendarRows.some((row) => row.days.some((day) => day.state === "gap")) ? <li><span className={styles.legendSwatch} data-tone="gap" />Coverage Gap</li> : null}
+          {calendarRows.some((row) => row.days.some((day) => day.state === "no-service")) ? <li><span className={styles.legendSwatch} data-tone="no-service" />No Service</li> : null}
+          {calendarRows.some((row) => row.days.some((day) => day.today)) ? <li><span className={styles.legendSwatch} data-tone="today" />Today So Far</li> : null}
         </ShareScale>
       )}
       readout={active?.cell.tooltip}
-      defaultReadout="Hover or focus any day cell for details; select an observed day to filter episodes on that line."
+      defaultReadout={worstDay
+        ? <><strong>Worst day:</strong> {worstDay.label}, {formatServiceDate(worstDay.date)}, {formatPercentage(worstDay.share)} of service affected.</>
+        : "Nothing was counted for this type in this range."}
       table={buckets.length ? table : undefined}
       loading={resource.loading || (!seen && !demo)}
       error={resource.error}

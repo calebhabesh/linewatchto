@@ -13,6 +13,33 @@
 .analytics-icon[data-class="slow-zone"] { color: var(--analytics-slow, var(--reliability-slow)); }
 .analytics-icon[data-class="planned"] { color: var(--analytics-planned, var(--reliability-planned)); }
 
+/* The sliding selection of SegmentedControl; each control gives it a colour. */
+.segmented-control { position: relative; }
+.segmented-control > button { position: relative; z-index: 1; }
+/* Clips the selection, which is briefly still at its old place when the control narrows. */
+.segmented-control-track {
+  border-radius: inherit;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+}
+.segmented-control-glider {
+  border-radius: 6px;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+}
+.segmented-control[data-sliding] .segmented-control-glider { transition: transform 180ms ease-out, width 180ms ease-out; }
+.segmented-control[data-measured] .segmented-control-glider { opacity: 1; }
+.motion-paused .segmented-control[data-sliding] .segmented-control-glider { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-control[data-sliding] .segmented-control-glider { transition: none; }
+}
+
 /* ==========================================================================
    Responsive Viewport Overrides
    ========================================================================== */

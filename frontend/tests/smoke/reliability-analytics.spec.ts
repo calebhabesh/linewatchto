@@ -143,7 +143,7 @@ for (const network of NETWORKS) {
     await page.goto(network.path);
     await ready(page);
     await expect(page.getByRole("heading", { level: 1, name: network.title })).toBeVisible();
-    await expect(page.locator("[data-kpi]")).toHaveCount(5);
+    await expect(page.locator("[data-kpi]")).toHaveCount(4);
     await expect(bodyRows(page)).toHaveCount(network.rows);
     await expect(page.getByRole("button", { name: "30 Days" })).toHaveAttribute("aria-pressed", "true");
     expect(api.requests.at(-1)).toContain("from=2026-10-26&to=2026-11-24");
@@ -165,7 +165,7 @@ for (const network of NETWORKS) {
     await page.getByRole("combobox", { name: network.id === "ttc" ? "Line" : "Corridor" }).click();
     await expect(page.getByRole("option")).toHaveCount(network.rows + 1);
     await page.getByRole("option", { name: network.id === "ttc" ? "Line 2 Bloor-Danforth" : "Lakeshore West" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: network.lineLabel })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: network.lineLabel })).toBeVisible();
     await expect(bodyRows(page)).toHaveCount(network.stations);
     await page.getByRole("combobox", { name: "Station" }).click();
     await page.getByRole("option").nth(1).click();
@@ -181,9 +181,27 @@ for (const network of NETWORKS) {
 
     const other = page.getByRole("navigation", { name: "Analytics Network" }).locator(`a[href^="${network.other}"]`);
     await expect(other).toHaveAttribute("href", `${network.other}?compare=1`);
+    // The switch happens in place: no reload, no loading state, and Back returns the same way.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { analyticsStates: seen });
+      new MutationObserver(() => {
+        seen.push(document.querySelector("[data-analytics-state]")!.getAttribute("data-analytics-state")!);
+      }).observe(document.querySelector("[data-analytics-state]")!, { attributes: true });
+    });
+    const otherTitle = NETWORKS.find((candidate) => candidate.id !== network.id)!.title;
     await other.click();
-    await ready(page);
+    await expect(page.getByRole("heading", { level: 1, name: otherTitle })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${network.other}\\?compare=1$`));
+    await expect(page).toHaveTitle(network.id === "ttc" ? /^GO & UP Rail/ : /^TTC Subway/);
+    const states = await page.evaluate(() => (window as unknown as { analyticsStates?: string[] }).analyticsStates);
+    expect(states).toBeDefined();
+    expect(states).not.toContain("loading");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: network.title })).toBeVisible();
+    await expect(bodyRows(page)).toHaveCount(network.stations);
+    await page.goForward();
+    await expect(page.getByRole("heading", { level: 1, name: otherTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: "Compare" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -416,7 +434,7 @@ for (const network of NETWORKS) {
     await trend.getByRole("button", { name: /Show Table/ }).click();
     await expect(trend.getByRole("img", { name: /Disruption trend by/ })).toBeVisible();
 
-    // Clicking a Breakdown mark updates the URL and filters Counted Episodes.
+    // Clicking a Breakdown mark updates the URL and filters Counted Incidents.
     const breakdown = page.locator('[data-analytics-module="breakdown"]');
     const firstBar = breakdown.locator("ul li button").first();
     await expect(firstBar).toBeVisible();
@@ -424,11 +442,11 @@ for (const network of NETWORKS) {
 
     await expect(page).toHaveURL(/epKind=/);
     const episodes = page.locator('[data-analytics-module="episodes"]');
-    await expect(episodes.getByRole("region", { name: "Active Episode Filters" })).toBeVisible();
+    await expect(episodes.getByRole("region", { name: "Active Incident Filters" })).toBeVisible();
     await expect(episodes.locator("[data-episode-id]").first()).toBeVisible();
     expect(api.requests.some((req) => req.includes("/api/reliability/episodes") && req.includes("kind="))).toBe(true);
     // The list ends up under the sticky header, though the modules on the way there load and push it down.
-    await expect.poll(() => episodes.evaluate((element) => Math.abs(element.getBoundingClientRect().top - 86) < 3)).toBe(true);
+    await expect.poll(() => episodes.evaluate((element) => Math.abs(element.getBoundingClientRect().top - parseFloat(getComputedStyle(element).scrollMarginTop)) < 3)).toBe(true);
 
     // Clearing filters removes epKind from URL.
     await episodes.getByRole("button", { name: "Clear Filters" }).click();
@@ -477,8 +495,9 @@ for (const network of NETWORKS) {
     const api = await routeAnalytics(page);
     await page.goto(`/?network=${network.id}&panel=analytics`);
     const panel = page.locator(".analytics-panel");
-    await expect(panel.getByText("Data Collection Is Just Beginning.")).toBeVisible();
     await expect(panel.locator(".reliability-trend-bar")).toHaveCount(30);
+    // 30 days are already full, so nothing is caveated.
+    await expect(panel.getByText("Data Collection Is Just Beginning.")).toHaveCount(0);
     await panel.locator(".reliability-trend").press("ArrowRight");
     await expect(panel.locator(".reliability-insight > .reliability-chart-readout")).toContainText(/incidents|coverage gap/);
 
@@ -486,6 +505,7 @@ for (const network of NETWORKS) {
     await expect(panel.getByRole("button", { name: "Last 90 days", exact: true })).toBeVisible();
     await panel.getByRole("button", { name: /^Last 12 months \(140 of \d+ days recorded so far\)$/ }).click();
     await expect(panel.locator(".reliability-intro")).toContainText("Jul 8–Nov 24, 2026");
+    await expect(panel.getByText("Data Collection Is Just Beginning.")).toBeVisible();
     expect(api.requests.some((path) => path.includes("/summary") && path.includes(`from=${FIRST}`))).toBe(true);
     await expect(panel.getByRole("link", { name: "Full Analytics Page" })).toHaveAttribute("href", `${network.path}?range=12m`);
     await expect(panel.locator("a.reliability-card-heading")).toHaveCount(network.rows);
@@ -496,7 +516,7 @@ for (const network of NETWORKS) {
     await panel.getByRole("button", { name: "Where", exact: true }).click();
     await expect(panel.locator(".reliability-hotspots li")).toHaveCount(5);
     await panel.getByRole("button", { name: "Type", exact: true }).click();
-    await expect(panel.getByText("Share of Incident-Hours")).toBeVisible();
+    await expect(panel.getByText("Share of Incident-Hours", { exact: true })).toBeVisible();
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -559,9 +579,48 @@ for (const network of NETWORKS) {
     await ready(page);
     await page.locator('[data-analytics-module="where"]').scrollIntoViewIfNeeded();
     await expect(page.locator('[data-analytics-module="where"] [class*="rankedRow"]').first()).toBeVisible();
-    expect(await unevenBaselines(page, '[class*="rankedTop"], [class*="metricTiles"] li, [class*="durationStats"] dl > div, [class*="coverageLegend"] li')).toEqual([]);
+    expect(await unevenBaselines(page, '[class*="rankedTop"], [class*="metricTiles"] li, [class*="pairedName"], [class*="pairedFigures"], [class*="durationLegend"] li, [class*="coverageLegend"] li')).toEqual([]);
   });
 }
+
+test("the trend splits stopped service into unplanned stops and planned closures, and says so when it cannot", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("linewatch-welcome-seen-v1", "true");
+    localStorage.setItem("linewatch-unofficial-notice-ack-v1", "true");
+    localStorage.setItem("linewatch-seen-release-notes-version", "1.6.0");
+  });
+  await routeAnalytics(page);
+  const trend = page.locator('[data-analytics-module="trend"]');
+  const panel = page.locator(".reliability-insights");
+  await page.goto("/ttc/analytics");
+  await ready(page);
+  await expect(trend.getByText("Planned Closures", { exact: true })).toBeVisible();
+  await expect(trend.locator('rect[data-tone="planned"]').first()).toBeVisible();
+  await trend.locator('[class*="chartMark"]').filter({ has: page.locator('rect[data-tone="planned"]') }).first().hover();
+  await expect(trend.getByText(/Stopped: .* unplanned, .* planned\)/)).toBeVisible();
+  await page.goto("/?network=ttc&panel=analytics");
+  await expect(panel.locator('i[data-tone="planned"]').first()).toBeVisible();
+  await expect(panel.getByText("Planned Closures", { exact: true })).toBeVisible();
+
+  // An older backend sends the total alone.
+  await page.route("**/api/reliability/series?**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const network = "ttc" as const;
+    const [from, to] = [params.get("from")!, params.get("to")!];
+    const lines = ttcGuideRoutes.map((line) => ({ id: line.id, number: line.number, name: line.name, stations: stationsForGuideRoute(line) }));
+    const series = demoSeries(network, lines, { ...defaultAnalyticsQuery },
+      { requestedFrom: from, requestedTo: to, from, to, clipped: false }, demoAvailability(network, TODAY),
+      (params.get("granularity") ?? "day") as AnalyticsGranularity);
+    await route.fulfill({ json: { ...series, buckets: series.buckets.map((bucket) => ({ ...bucket, plannedStoppedMinutes: undefined })) } });
+  });
+  await page.goto("/ttc/analytics");
+  await ready(page);
+  await expect(trend.getByText("Service Stopped includes planned closures.")).toBeVisible();
+  await expect(trend.locator('rect[data-tone="planned"]')).toHaveCount(0);
+  await page.goto("/?network=ttc&panel=analytics");
+  await expect(panel.getByText("Service Stopped includes planned closures.")).toBeVisible();
+  await expect(panel.locator('i[data-tone="planned"]')).toHaveCount(0);
+});
 
 test("marking a chart item never moves the page", async ({ page }) => {
   await routeAnalytics(page);
@@ -597,3 +656,74 @@ test("the dashboard panel never shows the 30-day figures under a range that fail
   await panel.getByRole("button", { name: "Try Again" }).click();
   await expect(panel.locator("a.reliability-card-heading")).toHaveCount(5);
 });
+
+for (const network of NETWORKS) {
+  test(`${network.id}: the network switch is the map's selector, and sections can be jumped to`, async ({ page, isMobile }) => {
+    await routeAnalytics(page);
+    await page.goto(network.path);
+    await ready(page);
+    const nav = page.getByRole("navigation", { name: "Analytics Network" });
+    await expect(nav.locator(".network-selector-glider")).toBeVisible();
+    await expect(nav).toHaveAttribute("data-network", network.id);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(network.id === "ttc" ? "TTC" : "GO/UP");
+
+    // The selection slides under the pressed option, whatever its width.
+    const range = page.getByRole("group", { name: "Date Range" });
+    await expect(range).not.toHaveAttribute("data-sliding", /./);
+    await range.getByRole("button", { name: "90 Days" }).click();
+    await expect.poll(() => range.evaluate((group) => {
+      const glider = group.querySelector(".segmented-control-glider")!.getBoundingClientRect();
+      const pressed = group.querySelector('[aria-pressed="true"]')!.getBoundingClientRect();
+      return Math.abs(glider.left - pressed.left) + Math.abs(glider.top - pressed.top) + Math.abs(glider.width - pressed.width) < 2;
+    })).toBe(true);
+
+    const sections = page.getByRole("navigation", { name: "Analytics Sections" });
+    await sections.getByRole("link", { name: "Patterns" }).click();
+    const patterns = page.locator("#patterns");
+    await expect.poll(() => patterns.evaluate((element) =>
+      Math.abs(element.getBoundingClientRect().top - parseFloat(getComputedStyle(element).scrollMarginTop)) < 3)).toBe(true);
+    await expect(sections.getByRole("link", { name: "Patterns" })).toHaveAttribute("aria-current", "location");
+    await expect(page).toHaveURL(/range=90d$/);
+
+    // Charts show the whole range: only the wide tables scroll, inside themselves.
+    if (!isMobile) {
+      for (const id of ["trend", "calendar", "how-long", "when"]) {
+        const card = page.locator(`[data-analytics-module="${id}"]`);
+        await card.scrollIntoViewIfNeeded();
+        await expect(card.locator("svg[role=img]").first()).toBeVisible();
+        const hidden = await card.locator('[class*="chartScroll"]').evaluateAll((charts) =>
+          charts.filter((chart) => chart.scrollWidth > chart.clientWidth + 1).length);
+        expect(hidden, id).toBe(0);
+      }
+    }
+  });
+}
+
+for (const network of NETWORKS) {
+  test(`${network.id}: a range from the URL is selected without sliding, and the map panel is one press back`, async ({ page }) => {
+    await routeAnalytics(page);
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { rangeSelections: seen });
+      document.addEventListener("transitionrun", (event) => {
+        if ((event.target as Element).classList.contains("segmented-control-glider")) seen.push("slid");
+      });
+      new MutationObserver(() => {
+        const pressed = document.querySelector('[aria-label="Date Range"] [aria-pressed="true"]')?.textContent;
+        if (pressed && seen.at(-1) !== pressed) seen.push(pressed);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed"] });
+    });
+    // As the network switch arrives, carrying the range over.
+    await page.goto(`${network.path}?range=90d`);
+    await ready(page);
+    await expect(page.locator(".segmented-control-glider").first()).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { rangeSelections: string[] }).rangeSelections)).toEqual(["90 Days"]);
+
+    const back = page.getByRole("link", { name: "Back to LineWatchTO" });
+    await expect(back).toHaveAttribute("href", `/?network=${network.id}&panel=analytics`);
+    await back.click();
+    await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-active-view", "analytics");
+    await expect(page.getByRole("link", { name: "Full Analytics Page" })).toHaveAttribute("href", network.path);
+  });
+}

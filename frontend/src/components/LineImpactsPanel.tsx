@@ -6,13 +6,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SurfaceNoticesPanel } from "./SurfaceNoticesPanel";
 import { getSurfaceNotices, type SurfaceNoticeResponse } from "../app/surface-notice-data";
 import { matchesNoticeFilters } from "../app/notice-filters";
-import { Clock, Search, Megaphone } from "lucide-react";
-import { RUSH_HOUR_ONLY, lineScheduleGap } from "../app/line-schedule";
+import { Search, Megaphone } from "lucide-react";
+import { lineFewerTrainsNotes } from "../app/fewer-trains";
+import { lineScheduleGap } from "../app/line-schedule";
+import { FewerTrainsNote } from "./FewerTrainsNote";
 import { ScheduleGapNote } from "./ScheduleGapNote";
 import { lineServiceNotices } from "../app/line-advisories";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactSelection } from "../app/linewatch-data";
 import type { ImpactListSort } from "../app/impact-list-controls";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { impactDirectionLabel } from "../app/entire-line";
 import { useDashboardData } from "../app/DataContext";
@@ -104,9 +107,9 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
     { number: line?.number ?? lineId.replace("regional-", "") },
     noticesResponse?.fresh || noticesResponse?.savedAt ? noticesResponse.notices : [],
   ), [noticesResponse, line?.number, lineId]);
-  const [category, setCategory] = useState<LineImpactCategory>(initialCategory ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<LineImpactSort>("updated");
+  const [category, setCategory] = useImpactListState<LineImpactCategory>("line-impacts:category", initialCategory ?? "all");
+  const [query, setQuery] = useImpactListState("line-impacts:query", "");
+  const [sort, setSort] = useImpactListState<LineImpactSort>("line-impacts:sort", "updated");
 
   const lineAlerts = useMemo(() => dashboard.activeAlerts.filter((item) => item.lineId === lineId), [dashboard.activeAlerts, lineId]);
   const lineDelays = useMemo(() => dashboard.delays.filter((item) => item.lineId === lineId), [dashboard.delays, lineId]);
@@ -123,13 +126,11 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
   const noticeTotal = counts.notices;
   const totalEntries = totalCount + noticeTotal;
   const scheduleGap = lineScheduleGap(line?.schedule);
+  const fewerTrains = lineFewerTrainsNotes(line);
   const scheduleNote = scheduleGap ? (
     <ScheduleGapNote gap={scheduleGap} iconSize={16} />
-  ) : line?.schedule?.rushHourOnly ? (
-    <p className="schedule-gap-note">
-      <Clock size={16} aria-hidden="true" />
-      <span className="schedule-gap-note-text"><strong>{RUSH_HOUR_ONLY}</strong> <span>To Union mornings, from Union afternoons</span></span>
-    </p>
+  ) : fewerTrains.length > 0 ? (
+    fewerTrains.map((note) => <FewerTrainsNote key={note.label} note={note} iconSize={16} />)
   ) : null;
   const lineName = line?.name ?? transitLineName(lineId) ?? "Transit Line";
   const visibleCategories = (Object.keys(CATEGORY_LABELS) as Array<Exclude<LineImpactCategory, "all">>)

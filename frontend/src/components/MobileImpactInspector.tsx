@@ -1,5 +1,6 @@
 "use client";
 
+import { unplannedIncidentAge, type IncidentAge } from "../app/incident-age";
 import { serviceEffectLabel } from "../app/alert-categories";
 import { PanelIconButton } from "./PanelIconButton";
 import { NightlyBadge, PlannedEffectBadge } from "./PlannedEffectBadge";
@@ -57,6 +58,7 @@ type SelectedImpactDetails = {
   plannedSchedule?: PlannedScheduleView | null;
   plannedClosure?: PlannedClosure | null;
   startedAt?: string | null;
+  startedAge?: IncidentAge | null;
   updatedAt?: string | null;
   updatedAgo?: string | null;
   startedValue?: ReactNode;
@@ -107,7 +109,8 @@ function fallbackLineNumber(lineId: string) {
 
 export function getSelectedImpactDetails(
   selection: NonNullable<ImpactSelection>,
-  data: Pick<DashboardData, "activeAlerts" | "delays" | "reducedSpeedZones" | "plannedClosures">,
+  data: Pick<DashboardData, "activeAlerts" | "delays" | "reducedSpeedZones" | "plannedClosures">
+    & Partial<Pick<DashboardData, "networkId" | "snapshot">>,
   onSelectImpact?: (selection: ImpactSelection) => void,
 ): SelectedImpactDetails | null {
   if (selection.kind === "suspension") {
@@ -129,6 +132,7 @@ export function getSelectedImpactDetails(
       source: alert.source,
       shuttle: alert.shuttle,
       startedAt: alert.startedAt,
+      startedAge: unplannedIncidentAge(alert, data, relatedPlannedClosureId(alert, data.plannedClosures)),
       updatedAt: alert.updatedAt,
       updatedAgo: alert.updatedAgo,
       cause: alert.cause,
@@ -163,6 +167,7 @@ export function getSelectedImpactDetails(
         description: delay.description,
         source: delay.source,
         startedAt: delay.startedAt,
+        startedAge: unplannedIncidentAge(delay, data),
         updatedAt: delay.updatedAt,
         cause: delay.cause,
         shuttle: delay.shuttle,
@@ -193,6 +198,7 @@ export function getSelectedImpactDetails(
       source: alertDelay.source,
       shuttle: alertDelay.shuttle,
       startedAt: alertDelay.startedAt,
+      startedAge: unplannedIncidentAge(alertDelay, data, relatedPlannedClosureId(alertDelay, data.plannedClosures)),
       updatedAt: alertDelay.updatedAt,
       updatedAgo: alertDelay.updatedAgo,
       cause: alertDelay.cause,
@@ -230,10 +236,11 @@ export function getSelectedImpactDetails(
       description: zone.description,
       source: zone.source,
       startedAt: zone.startedAt,
+      startedAge: zone.startedAt && !data.snapshot ? { scale: "speed-zone", since: zone.startedAt } : null,
       updatedAt: zone.updatedAt,
       updatedAgo: zone.updatedAgo,
       startedValue: reducedSpeedZoneTimingEntries(zone, "startedAt").length > 0
-        ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" />
+        ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" saved={Boolean(data.snapshot)} />
         : undefined,
       updatedValue: reducedSpeedZoneTimingEntries(zone, "updatedAt").length > 0
         ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="updatedAt" />
@@ -474,6 +481,7 @@ export function MobileImpactInspector({
         <ImpactRouteHeader
           location={details.location}
           direction={details.displayDirection}
+          impactId={details.id}
           directionLine={stationRuns
             ? <ClosureStations runs={stationRuns} lineId={details.lineId} direction={details.displayDirection} />
             : undefined}
@@ -533,6 +541,7 @@ export function MobileImpactInspector({
             reason={details.reason}
             targetRemoval={details.targetRemoval}
             startedAt={details.startedAt}
+            startedAge={details.startedAge}
             updatedAt={details.updatedAt}
             updatedAgo={details.updatedAgo}
             startedValue={details.startedValue}

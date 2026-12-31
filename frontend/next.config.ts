@@ -31,6 +31,10 @@ const allowedDevOrigins = Array.from(
   ),
 );
 
+// Mirrors devProdAnalyticsOrigin() in src/app/dev-prod-analytics.ts.
+const devProdAnalytics =
+  process.env.NODE_ENV === "development" && process.env.LINEWATCH_DEV_PROD_ANALYTICS === "true";
+
 const staticGuideCacheControl = "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800";
 const staticGuideSources = ["/explore", "/ttc", "/ttc/:path*", "/go-up", "/go-up/:path*"];
 
@@ -53,6 +57,7 @@ const nextConfig: NextConfig = {
   pageExtensions: [
     "tsx", "ts", "jsx", "js",
     ...(process.env.LINEWATCH_TEST_HARNESS === "true" ? ["harness.tsx"] : []),
+    ...(devProdAnalytics ? ["devproxy.ts"] : []),
   ],
   env: {
     NEXT_PUBLIC_LINEWATCH_APP_VERSION:
@@ -162,12 +167,14 @@ const nextConfig: NextConfig = {
       process.env.BACKEND_URL ||
       process.env.NEXT_PUBLIC_LINEWATCH_API_BASE_URL ||
       "http://localhost:8080";
-    return [
+    const apiRewrites = [
       {
         source: '/api/:path*',
         destination: `${backendUrl}/api/:path*`
       }
-    ]
+    ];
+    // Fallback rewrites run after dynamic routes, so the analytics relay answers its own paths.
+    return devProdAnalytics ? { fallback: apiRewrites } : apiRewrites;
   },
   webpack: (config, { dev }) => {
     if (dev) {

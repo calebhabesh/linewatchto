@@ -74,10 +74,10 @@ describe("floating menu layout", () => {
     assert.doesNotMatch(shellSource, /openLegendImpactCategory[\s\S]{0,180}navigateForward\("menu"\)/);
     assert.match(shellSource, /initialLineId=\{impactListLaunch\.lineId\}/);
     assert.match(lineLegendSource, /onReducedSpeedZoneClick\?\.\(dataLineId\)/);
-    assert.match(activeAlertsSource, /useState\(initialLineId \?\? "all"\)/);
-    assert.match(delaysPanelSource, /useState\(initialLineId \?\? "all"\)/);
-    assert.match(reducedSpeedZonesSource, /useState\(initialLineId \?\? "all"\)/);
-    assert.match(plannedClosuresSource, /useState\(initialLineId \?\? "all"\)/);
+    assert.match(activeAlertsSource, /useImpactListState\("[a-z-]+:line", initialLineId \?\? "all"\)/);
+    assert.match(delaysPanelSource, /useImpactListState\("[a-z-]+:line", initialLineId \?\? "all"\)/);
+    assert.match(reducedSpeedZonesSource, /useImpactListState\("[a-z-]+:line", initialLineId \?\? "all"\)/);
+    assert.match(plannedClosuresSource, /useImpactListState\("[a-z-]+:line", initialLineId \?\? "all"\)/);
     assert.match(shellSource, /activeView !== "alerts"[\s\S]*setImpactListLaunch\(\(current\) => current\.lineId === null \? current : \{ \.\.\.current, lineId: null \}\)/);
   });
 

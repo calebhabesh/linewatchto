@@ -1,12 +1,32 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- full navigation keeps the static guide shell free of client router code */
-import { ArrowRight, ExternalLink, Map, ShieldAlert } from "lucide-react";
+import { Map } from "lucide-react";
 import Image from "next/image";
 import { GuideNav } from "./transit-guide-interactive";
 import styles from "./transit-guide.module.css";
 
+const footerGroups = [
+  {
+    title: "Guides",
+    links: [
+      { href: "/explore", label: "Explore Transit Guides" },
+      { href: "/ttc", label: "TTC Subway and LRT" },
+      { href: "/go-up", label: "GO and UP Regional Rail" },
+    ],
+  },
+  {
+    title: "Reliability",
+    links: [
+      { href: "/ttc/analytics", label: "TTC Analytics" },
+      { href: "/go-up/analytics", label: "GO & UP Analytics" },
+      { href: "/ttc/reliability", label: "How It Is Measured" },
+    ],
+  },
+];
+
 export default function TransitGuideLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // The script below applies the saved theme to this element before React hydrates it.
   return (
-    <div className={`${styles.site} linewatch-shell dark`} data-guide-shell>
+    <div className={`${styles.site} linewatch-shell dark`} data-guide-shell suppressHydrationWarning>
       <script
         dangerouslySetInnerHTML={{
           __html: `(function(){try{var s=document.currentScript.parentElement,t=localStorage.getItem("linewatch-theme-v1"),h=localStorage.getItem("linewatch-high-contrast-enabled-v1")==="true",m=localStorage.getItem("linewatch-reduced-motion-enabled-v1")==="true";s.classList.toggle("dark",t!=="light"||h);s.classList.toggle("high-contrast",h);s.classList.toggle("motion-paused",m)}catch(e){}})();`,
@@ -15,95 +35,48 @@ export default function TransitGuideLayout({ children }: Readonly<{ children: Re
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <a className={styles.brand} href="/" aria-label="LineWatchTO interactive dashboard">
-            <Image src="/assets/linewatch/logo.svg" alt="" width={34} height={34} className={styles.brandLogo} />
+            <Image src="/assets/linewatch/logo.svg" alt="" width={34} height={34} />
             <span className={styles.brandWordmark}>LineWatchTO</span>
           </a>
           <GuideNav />
           <a className={styles.headerDashboardBtn} href="/" aria-label="Open LineWatchTO map">
-            <Map size={16} aria-hidden="true" className={styles.headerDashboardBtnIcon} />
+            <Map size={16} aria-hidden="true" />
             <span>Open Map</span>
-            <ArrowRight size={14} aria-hidden="true" className={styles.headerDashboardBtnArrow} />
           </a>
         </div>
       </header>
       {children}
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <div className={styles.footerBrandCol}>
-            <div className={styles.footerBrandHeader}>
-              <Image src="/assets/linewatch/logo.svg" alt="" width={24} height={24} className={styles.footerBrandLogo} />
-              <span className={styles.footerBrandWordmark}>LineWatchTO</span>
-              <span className={styles.footerTagBadge}>Unofficial Transit Dashboard</span>
-            </div>
-            <p className={styles.footerDescription}>
-              Independent guides to the rapid-transit and regional rail routes represented in LineWatchTO. Current conditions remain source- and freshness-labeled in the dashboard.
+          <div className={styles.footerBrand}>
+            <a className={styles.brand} href="/" aria-label="LineWatchTO interactive dashboard">
+              <Image src="/assets/linewatch/logo.svg" alt="" width={28} height={28} />
+              <span className={styles.brandWordmark}>LineWatchTO</span>
+            </a>
+            <p>
+              An unofficial, independent transit dashboard for Toronto. Confirm time-sensitive travel with{" "}
+              <a href="https://www.ttc.ca/" target="_blank" rel="noreferrer" className={styles.link}>TTC.ca</a>{" "}
+              or{" "}
+              <a href="https://www.gotransit.com/" target="_blank" rel="noreferrer" className={styles.link}>GOTransit.com</a>.
             </p>
-            <div className={styles.footerAdvisory}>
-              <ShieldAlert size={14} className={styles.footerAdvisoryIcon} aria-hidden="true" />
-              <span>
-                Confirm time-sensitive travel information directly with official agency feeds:{" "}
-                <a href="https://www.ttc.ca/" target="_blank" rel="noreferrer" className={styles.footerAgencyLink}>
-                  TTC.ca <ExternalLink size={11} aria-hidden="true" />
-                </a>{" "}
-                or{" "}
-                <a href="https://www.gotransit.com/" target="_blank" rel="noreferrer" className={styles.footerAgencyLink}>
-                  GOTransit.com <ExternalLink size={11} aria-hidden="true" />
-                </a>.
-              </span>
-            </div>
           </div>
-          <div className={styles.footerNavCol}>
-            <span className={styles.footerNavHeader}>Guides and Resources</span>
-            <ul className={styles.footerNavList}>
-              <li>
-                <a href="/" className={styles.footerNavLink}>
-                  <span>Current Status Map</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a href="/explore" className={styles.footerNavLink}>
-                  <span>Explore Transit Guides</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a href="/ttc" className={styles.footerNavLink}>
-                  <span>TTC Subway and LRT</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a href="/go-up" className={styles.footerNavLink}>
-                  <span>GO and UP Regional Rail</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a href="/ttc/analytics" className={styles.footerNavLink}>
-                  <span>Reliability Analytics</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a href="/ttc/reliability" className={styles.footerNavLink}>
-                  <span>TTC Reliability Methodology</span>
-                  <ArrowRight size={12} className={styles.footerNavArrow} aria-hidden="true" />
-                </a>
-              </li>
-            </ul>
-          </div>
+          <nav className={styles.footerNav} aria-label="Guides and resources">
+            {footerGroups.map((group) => (
+              <div key={group.title}>
+                <h2>{group.title}</h2>
+                <ul>
+                  {group.links.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}
+                </ul>
+              </div>
+            ))}
+          </nav>
         </div>
-        <div className={styles.footerBottomBar}>
-          <div className={styles.footerBottomInner}>
-            <span>Times are shown in Toronto local time.</span>
-            <span>Static guides do not guarantee current service.</span>
-            <span>
-              <a href="/privacy" className={styles.footerAgencyLink}>Privacy Policy</a>
-              {" · "}
-              <a href="/terms" className={styles.footerAgencyLink}>Terms of Use</a>
-            </span>
-          </div>
+        <div className={styles.footerBottom}>
+          <span>Times are shown in Toronto local time. Static guides do not guarantee current service.</span>
+          <span>
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/terms">Terms of Use</a>
+          </span>
         </div>
       </footer>
     </div>

@@ -84,12 +84,12 @@ const TTC_ROUTE_DETAILS: Record<string, Pick<TransitGuideRoute, "slug" | "direct
   "line-5": {
     slug: "5-eglinton",
     directionLabel: "Eastbound / Westbound",
-    description: "LineWatchTO maps Line 5 across the Eglinton corridor from Mount Dennis to Kennedy and labels current information according to source availability.",
+    description: "Line 5 runs along the Eglinton corridor between Mount Dennis and Kennedy.",
   },
   "line-6": {
     slug: "6-finch-west",
     directionLabel: "Eastbound / Westbound",
-    description: "LineWatchTO maps Line 6 between Humber College and Finch West and labels current information according to source availability.",
+    description: "Line 6 runs along Finch Avenue West between Humber College and Finch West.",
   },
 };
 
@@ -151,8 +151,8 @@ export const regionalGuideRoutes: TransitGuideRoute[] = REGIONAL_ROUTE_DEFINITIO
     routeLabel: `${firstStation} – ${lastStation}`,
     directionLabel: REGIONAL_DIRECTION_LABELS[route.number],
     description: route.number === "UP"
-      ? "UP Express connects Union Station and Pearson Airport, with stops at Bloor, Mount Dennis, and Weston represented on the LineWatchTO regional map."
-      : `The ${route.name} corridor connects ${firstStation} with ${lastStation} through the GO rail network represented by LineWatchTO.`,
+      ? "UP Express connects Union Station and Pearson Airport, stopping at Bloor, Mount Dennis, and Weston."
+      : `The ${route.name} corridor connects ${firstStation} with ${lastStation} on the GO rail network.`,
     networkId: "regional",
     networkSlug: "go-up",
     stationIds,
@@ -285,6 +285,31 @@ export function adjacentStationsForGuideStation(station: TransitGuideStation) {
         .filter((candidate): candidate is TransitGuideStation => candidate !== undefined),
     };
   });
+}
+
+/**
+ * A route's stations in travel order, with a stop on a branch of its own
+ * (Hamilton, off Lakeshore West) placed after the station it branches from.
+ */
+export function guideRouteStops(route: TransitGuideRoute): Array<{ station: TransitGuideStation; branchFrom?: TransitGuideStation }> {
+  const stations = stationsForGuideRoute(route);
+  if (route.networkSlug === "ttc") return stations.map((station) => ({ station }));
+  const links = REGIONAL_ROUTE_LINKS[route.number as RegionalRouteCode];
+  const branches = new Map<string, TransitGuideStation[]>();
+  const main: TransitGuideStation[] = [];
+  stations.forEach((station, index) => {
+    const ends = links.filter((link) => link.includes(station.id));
+    if (index === 0 || index === stations.length - 1 || ends.length !== 1) {
+      main.push(station);
+      return;
+    }
+    const parentId = ends[0][0] === station.id ? ends[0][1] : ends[0][0];
+    branches.set(parentId, [...(branches.get(parentId) ?? []), station]);
+  });
+  return main.flatMap((station) => [
+    { station },
+    ...(branches.get(station.id) ?? []).map((branch) => ({ station: branch, branchFrom: station })),
+  ]);
 }
 
 export function transitGuideSitemapPages() {

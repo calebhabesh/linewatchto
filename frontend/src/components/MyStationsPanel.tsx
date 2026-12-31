@@ -10,6 +10,7 @@ import { AlertCircle, Bookmark, Building2, CalendarClock, Check, ChevronDown, Ch
 import { AlertFold, NoticeRow } from "./NoticeFold";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactKind, ImpactSelection } from "../app/linewatch-data";
+import { stationFewerTrainsNotes } from "../app/fewer-trains";
 import { stationScheduleGaps } from "../app/line-schedule";
 import type { AccountSavedStation } from "../app/saved-station-data";
 import type { AccountState } from "../app/auth-data";
@@ -468,6 +469,9 @@ function SavedStationRow({
   const scheduleGaps = regional
     ? stationScheduleGaps(dashboard.lineStatuses, saved.station.id, regionalArrivalResult?.data.arrivals)
     : undefined;
+  const fewerTrains = regional
+    ? stationFewerTrainsNotes(dashboard.lineStatuses, saved.station.id, regionalArrivalResult?.data.arrivals, arrivalTick)
+    : undefined;
   const demoFallback = !regional && detailResult?.source === "fallback";
 
   const badges = boardHeaderBadges(saved.station.lineIds);
@@ -666,6 +670,7 @@ function SavedStationRow({
             stationName={saved.station.name}
             showPlatform={regional}
             scheduleGaps={scheduleGaps}
+            fewerTrains={fewerTrains}
             onToggleExpanded={() => setAllDepartures((value) => !value)}
             onTogglePin={togglePin}
           />

@@ -20,8 +20,47 @@ test("serves crawlable transit guides with indexable metadata and cache headers"
   await expect(page).toHaveTitle(/Toronto Transit Lines.*LineWatchTO/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://linewatchto.ca/explore");
   await expect(page.getByRole("heading", { level: 1, name: "Explore Toronto Rapid Transit" })).toBeVisible();
-  await expect(page.locator('a[href="/ttc/lines/1-yonge-university"]')).toBeVisible();
-  await expect(page.locator('a[href^="/go-up/corridors/"]').first()).toBeVisible();
+  const lineLists = page.locator("[data-route-list]");
+  await expect(lineLists.locator('a[href="/ttc/lines/1-yonge-university"]')).toBeVisible();
+  await expect(lineLists.locator('a[href^="/go-up/corridors/"]')).toHaveCount(8);
+});
+
+test("finds a station on either network from the Explore page", async ({ page }) => {
+  await page.goto("/explore");
+  const search = page.getByRole("searchbox", { name: "Search stations" });
+  const results = page.locator("#station-finder-results");
+  await expect(results).toBeHidden();
+  await search.fill("union");
+  await expect(results.locator('a[href="/ttc/stations/union"]')).toBeVisible();
+  await expect(results.locator('a[href="/go-up/stations/union"]')).toBeVisible();
+  await search.fill("nowhere at all");
+  await expect(results).toContainText("No stations match");
+  // Punctuation is optional.
+  await search.fill("queens park");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/ttc\/stations\/queens?-?s?-park$/);
+});
+
+test("draws both networks' maps with links to every line and station", async ({ page }) => {
+  for (const { path, lines, stations } of [
+    { path: "/ttc", lines: 5, stations: 109 },
+    { path: "/go-up", lines: 8, stations: 72 },
+  ]) {
+    await page.goto(path);
+    const map = page.locator("[data-network-lines] [data-diagram]");
+    await expect(map.locator('a[href*="/lines/"], a[href*="/corridors/"]')).toHaveCount(lines);
+    await expect(map.locator('a[href*="/stations/"] text')).toHaveCount(stations);
+  }
+});
+
+test("joins every GO and UP line at Union", async ({ page }) => {
+  await page.goto("/go-up");
+  const map = page.locator('[data-network-lines] [data-diagram="go-up"]');
+  const starts = await map.locator('a[href*="/corridors/"] path[pathLength]').evaluateAll((paths) =>
+    paths.map((path) => Number(/^M(\d+)/.exec(path.getAttribute("d") ?? "")?.[1])));
+  // Lakeshore West and UP Express also have a second path, which starts elsewhere.
+  const union = Number(/^M(\d+)/.exec(await map.locator('a[href="/go-up/stations/union"] path').first().getAttribute("d") ?? "")?.[1]);
+  expect(starts.filter((x) => x === union)).toHaveLength(8);
 });
 
 test("keeps every guide template overflow-free in both app themes", async ({ page, isMobile }) => {
@@ -48,9 +87,9 @@ test("keeps every guide template overflow-free in both app themes", async ({ pag
 test("keeps the changed guide breakpoints overflow-free", async ({ page, isMobile }) => {
   test.skip(isMobile, "Breakpoint coverage only needs one Chromium project");
 
-  for (const width of [639, 641, 899, 901]) {
+  for (const width of [639, 641, 719, 721, 959, 961]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/ttc", "/go-up/corridors/lakeshore-west"]) {
+    for (const path of ["/explore", "/ttc", "/go-up/corridors/lakeshore-west", "/go-up/stations/union"]) {
       await page.goto(path);
       const widths = await page.evaluate(() => ({
         client: document.documentElement.clientWidth,
@@ -73,6 +112,13 @@ test("filters the crawlable station directory and keeps section navigation keybo
   await expect(directory.locator('a[href="/ttc/stations/finch"]')).toBeVisible();
   await expect(directory.getByRole("link", { name: /^Union/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Clear station filter" }).press("Enter");
+  await expect(directory.locator('a[href^="/ttc/stations/"]')).toHaveCount(109);
+
+  const sheppard = page.getByRole("button", { name: "Sheppard", exact: true });
+  await sheppard.click();
+  await expect(sheppard).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.locator('a[href^="/ttc/stations/"]')).toHaveCount(5);
+  await sheppard.click();
   await expect(directory.locator('a[href^="/ttc/stations/"]')).toHaveCount(109);
 
   const onThisPage = page.getByRole("navigation", { name: "On this page" });

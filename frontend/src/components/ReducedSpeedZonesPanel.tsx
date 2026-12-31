@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useDashboardData } from "../app/DataContext";
 import { DirectionalZoneCount } from "./DirectionalZoneCount";
 import { Construction } from "lucide-react";
@@ -14,6 +14,7 @@ import { ImpactListToolbar } from "./ImpactListToolbar";
 import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { countReducedSpeedZones } from "../app/reduced-speed-zone-count";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { reducedSpeedZoneResolutionEntries, reducedSpeedZoneResolutionText } from "../app/reduced-speed-zone-resolution";
@@ -64,9 +65,9 @@ export function ReducedSpeedZonesPanel({
 }: Props) {
   const dashboard = useDashboardData();
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, stationNodeImpacts } = dashboard;
-  const [lineId, setLineId] = useState(initialLineId ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ImpactListSort>("line");
+  const [lineId, setLineId] = useImpactListState("reduced-speed-zones:line", initialLineId ?? "all");
+  const [query, setQuery] = useImpactListState("reduced-speed-zones:query", "");
+  const [sort, setSort] = useImpactListState<ImpactListSort>("reduced-speed-zones:sort", "line");
   const { viewMode, setViewMode } = useImpactListView();
   const zoneCount = countReducedSpeedZones(reducedSpeedZones);
   const effectiveQuery = externalQuery ?? query;
@@ -130,6 +131,8 @@ export function ReducedSpeedZonesPanel({
         ) : (
           visibleZones.map((zone) => {
             const zonesAtLocation = countReducedSpeedZones([zone]);
+            const startedAge = zone.startedAt && !dashboard.snapshot
+              ? { scale: "speed-zone" as const, since: zone.startedAt } : null;
             const resolutionEntries = reducedSpeedZoneResolutionEntries(zone);
             const isGroupedZone = zonesAtLocation > 1;
             const showResolutionBreakdown = zonesAtLocation > 1 && resolutionEntries.length > 0;
@@ -163,9 +166,10 @@ export function ReducedSpeedZonesPanel({
                   ]}
                   details={<MetadataGrid
                     startedAt={zone.startedAt}
+                    startedAge={startedAge}
                     updatedAt={zone.updatedAt}
                     updatedAgo={zone.updatedAgo}
-                    startedValue={showStartedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" /> : undefined}
+                    startedValue={showStartedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" saved={Boolean(dashboard.snapshot)} /> : undefined}
                     updatedValue={showUpdatedBreakdown ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="updatedAt" /> : undefined}
                     extraRows={[{label: "Est. Resolution", value: showResolutionBreakdown ? <ReducedSpeedZoneResolutionBreakdown zone={zone} /> : reducedSpeedZoneResolutionText(zone)}]}
                   />}
@@ -223,10 +227,11 @@ export function ReducedSpeedZonesPanel({
                     reason={zone.reason}
                     targetRemoval={isGroupedZone ? null : zone.targetRemoval}
                     startedAt={zone.startedAt}
+                    startedAge={startedAge}
                     updatedAt={zone.updatedAt}
                     updatedAgo={zone.updatedAgo}
                     startedValue={showStartedBreakdown
-                      ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" />
+                      ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="startedAt" saved={Boolean(dashboard.snapshot)} />
                       : undefined}
                     updatedValue={showUpdatedBreakdown
                       ? <ReducedSpeedZoneTimingBreakdown zone={zone} field="updatedAt" />

@@ -27,13 +27,39 @@ import type { RegionalNoticeContent } from "../app/surface-notice-data";
 import type { AccountCommutePathPreview } from "../app/commute-data";
 import { pathPreviewCommuteId, pathPreviewReturnView } from "../app/path-preview";
 import type { LineImpactCategory } from "../components/LineImpactsPanel";
-import { skipNextImpactCardGlow } from "./useScrollSelectedImpactCard";
+import { findImpactCard, holdImpactListScroll, impactCardList, skipNextImpactCardGlow } from "./useScrollSelectedImpactCard";
+import { captureImpactListState, restoreImpactListState, type ImpactListState } from "./useImpactListState";
 import { captureStationPanelPosition, STATION_PANEL_SCROLL_SELECTOR, type StationPanelPosition } from "../app/station-panel-position";
 import type { BrowserHistoryController } from "./useNavigationBack";
 
+/** The station whose outages the list opens on. */
 export interface AccessibilityOutageTarget {
-  assetType: "elevator" | "escalator";
   stationId: string;
+  /** The line it is listed under; the first that lists it when left out. */
+  lineId?: string;
+}
+
+/** An alert card a station was opened from: everything Back needs to show the card as it was left. */
+interface StationCardReturn {
+  stationId: string;
+  impactId: string;
+  state: NavigationState;
+  scrollTop?: number;
+  inspectorDetent?: "map-focus" | "details-focus";
+  listState: ImpactListState;
+  stationPosition: StationPanelPosition | null;
+}
+
+/** Scrolls the card's list to where it was left and puts focus back on the station's name, unless the rider has moved it. */
+function resumeImpactCard({ impactId, stationId, scrollTop }: StationCardReturn) {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+    const list = impactCardList(findImpactCard(impactId));
+    if (list && scrollTop !== undefined) list.scrollTop = scrollTop;
+    if (document.activeElement !== document.body && document.activeElement !== null) return;
+    const card = findImpactCard(impactId)
+      ?? document.querySelector("[data-mobile-impact-inspector]");
+    card?.querySelector<HTMLElement>(`[data-impact-station-link="${CSS.escape(stationId)}"]`)?.focus({ preventScroll: true });
+  }));
 }
 
 export interface UseNavigationTransitionsOptions {
@@ -133,6 +159,23 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   // Any station chosen afresh (or none) clears it.
   const [returnedStationId, setReturnedStationId] = useState<string | null>(null);
   if (returnedStationId && returnedStationId !== selectedStationId) setReturnedStationId(null);
+  // Stations opened from alert cards, newest last: a card can lead to a station,
+  // that station to another alert, and its card to a further station. The trail
+  // is dropped once the rider is on neither the station nor an alert opened from it.
+  const [stationCardReturns, setStationCardReturns] = useState<readonly StationCardReturn[]>([]);
+  if (stationCardReturns.length > 0 && stationCardReturns.at(-1)!.stationId !== (selectedStationId ?? stationDrilldownOrigin)) {
+    setStationCardReturns([]);
+  }
+  const stationCardReturnsRef = useRef<readonly StationCardReturn[]>(stationCardReturns);
+  const updateStationCardReturns = useCallback((next: readonly StationCardReturn[]) => {
+    stationCardReturnsRef.current = next;
+    setStationCardReturns(next);
+  }, []);
+  // The lists Back returned to have mounted by now; later ones open on their own defaults.
+  useEffect(() => {
+    stationCardReturnsRef.current = stationCardReturns;
+    restoreImpactListState(null);
+  }, [stationCardReturns]);
   const selectionRef = useRef<ImpactSelection>(selection);
   const selectionBackBehaviorRef = useRef<"clear" | "restore-view">(selectionBackBehavior);
   const commutePathPreviewRef = useRef<AccountCommutePathPreview | null>(commutePathPreview);
@@ -350,6 +393,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     consumeBrowserNavigationEntries(browserNavigationDepthRef.current);
     setIsClosingPanel(true);
     viewHistoryRef.current = [];
+    updateStationCardReturns([]);
     selectedStationIdRef.current = null;
     setSelectedStationId(null);
     commutePathPreviewRef.current = null;
@@ -368,7 +412,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       onSetMobileInspectorDetent?.("map-focus");
       setAccessibilityOutageTarget(null);
     }, reducedMotion ? 0 : isMobile ? 240 : 380);
-  }, [browserNavigationDepthRef, consumeBrowserNavigationEntries, isClosingPanel, isMobile, onClearPersistedCommuteDraft, onResetMapPresentation, onSetMobileInspectorDetent, reducedMotion]);
+  }, [browserNavigationDepthRef, consumeBrowserNavigationEntries, isClosingPanel, isMobile, onClearPersistedCommuteDraft, onResetMapPresentation, onSetMobileInspectorDetent, reducedMotion, updateStationCardReturns]);
 
   /** Hands the saved position to the station panel Back is returning to. */
   const restoreStationPanelPosition = useCallback((stationId: string) => {
@@ -503,6 +547,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   // Select Station
   const handleSelectStationId = useCallback((id: string | null) => {
     const currentId = selectedStationIdRef.current;
+    updateStationCardReturns([]);
     if (id && !currentId) {
       pushBrowserNavigationEntry();
     } else if (!id && currentId) {
@@ -538,7 +583,82 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       commutePathPreviewRef.current = null;
       setCommutePathPreview(null);
     }
-  }, [announceDesktop, consumeBrowserNavigationEntries, isMobile, navigateToMapDrilldown, onDesktopSidebarEnsureOpen, onRecordPwaEngagement, onSetMobileInspectorDetent, pushBrowserNavigationEntry]);
+  }, [announceDesktop, consumeBrowserNavigationEntries, isMobile, navigateToMapDrilldown, onDesktopSidebarEnsureOpen, onRecordPwaEngagement, onSetMobileInspectorDetent, pushBrowserNavigationEntry, updateStationCardReturns]);
+
+  /** A station named on an alert card. Desktop keeps the card's list as the view under it; a phone moves to the map. */
+  const openStationFromImpactCard = useCallback((stationId: string, impactId: string) => {
+    const state = getCurrentNavigationState();
+    const cardReturn: StationCardReturn = {
+      stationId,
+      impactId,
+      state,
+      scrollTop: impactCardList(findImpactCard(impactId))?.scrollTop,
+      inspectorDetent: getInspectorDetentRef.current?.(),
+      listState: captureImpactListState(),
+      stationPosition: stationReturnPositionRef.current,
+    };
+    const activeView = activeViewRef.current;
+    const viewHistory = viewHistoryRef.current;
+    const returns = stationCardReturnsRef.current;
+    handleSelectStationId(stationId);
+    updateStationCardReturns([...returns, cardReturn]);
+    impactHistoryRef.current = [];
+    setImpactHistory([]);
+    selectionBackBehaviorRef.current = "clear";
+    setSelectionBackBehavior("clear");
+    setMobileImpactReturnView(null);
+    if (!isMobile) {
+      activeViewRef.current = activeView;
+      setActiveView(activeView);
+      viewHistoryRef.current = viewHistory;
+      setViewHistory(viewHistory);
+    }
+  }, [getCurrentNavigationState, handleSelectStationId, isMobile, updateStationCardReturns]);
+
+  /** Shows the card the open station was opened from, as it was left. False when it was not opened from one. */
+  const restoreStationCard = useCallback(() => {
+    const cardReturn = stationCardReturnsRef.current.at(-1);
+    if (!cardReturn || cardReturn.stationId !== selectedStationIdRef.current) return false;
+    const { state } = cardReturn;
+    // A copy, so holding this return's scroll says nothing about the selection it came from.
+    const restored = state.selection ? { ...state.selection } : null;
+    if (restored && cardReturn.scrollTop !== undefined) holdImpactListScroll(restored);
+    restoreImpactListState(cardReturn.listState);
+    updateStationCardReturns(stationCardReturnsRef.current.slice(0, -1));
+    selectedStationIdRef.current = null;
+    setSelectedStationId(null);
+    stationDrilldownOriginRef.current = state.stationDrilldownOrigin;
+    setStationDrilldownOriginState(state.stationDrilldownOrigin);
+    stationReturnPositionRef.current = cardReturn.stationPosition;
+    commutePathPreviewRef.current = state.commutePathPreview;
+    setCommutePathPreview(state.commutePathPreview);
+    applyImpactBack({ ...state, selection: restored, navDirection: "back" }, {
+      origin: state,
+      destinationView: state.activeView,
+      destinationSelection: restored ?? { kind: "delay", id: cardReturn.impactId },
+      inspectorDetent: cardReturn.inspectorDetent,
+    });
+    resumeImpactCard(cardReturn);
+    return true;
+  }, [applyImpactBack, updateStationCardReturns]);
+
+  const returnToStationCard = useCallback(() => {
+    if (restoreStationCard()) consumeBrowserNavigationEntries();
+  }, [consumeBrowserNavigationEntries, restoreStationCard]);
+
+  /** Close on a station opened from a card: the plain map, as Close on the card itself; Back is the way to the card. */
+  const closeStationFromCard = useCallback(() => {
+    updateStationCardReturns([]);
+    consumeBrowserNavigationEntries(browserNavigationDepthRef.current);
+    selectedStationIdRef.current = null;
+    setSelectedStationId(null);
+    viewHistoryRef.current = [];
+    setViewHistory([]);
+    activeViewRef.current = "map";
+    setActiveView("map");
+    setNavDirection("back");
+    if (announceDesktop) announceDesktop("Station details closed");
+  }, [announceDesktop, browserNavigationDepthRef, consumeBrowserNavigationEntries, updateStationCardReturns]);
 
   // Close Specific Station
   const closeSelectedStation = useCallback((expectedStationId: string) => {
@@ -892,6 +1012,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
   // Primary browser Back handler (invoked by the unified useNavigationBack coordinator).
   const handleBrowserBack = useCallback(() => {
     prepareForBrowserBack();
+    if (restoreStationCard()) return;
 
     const currentState = getCurrentNavigationState();
     const backResult = transitionBrowserBack(currentState, {
@@ -1002,7 +1123,7 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
       case "none":
         return;
     }
-  }, [applyImpactBack, getCurrentNavigationState, handleSubmenuBack, isMobile, prepareForBrowserBack, restoreStationPanelPosition]);
+  }, [applyImpactBack, getCurrentNavigationState, handleSubmenuBack, isMobile, prepareForBrowserBack, restoreStationCard, restoreStationPanelPosition]);
 
   const { destination: searchReturnDestination, label: searchReturnLabel } = searchReturnDestinationAndLabel(searchReturnContext, { desktop: !isMobile });
 
@@ -1044,6 +1165,9 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     selectedStationIdRef,
     stationDrilldownOriginRef,
     stationDrilldownOrigin,
+    /** The card the open station was opened from. */
+    stationCardReturn: selectedStationId && stationCardReturns.at(-1)?.stationId === selectedStationId
+      ? stationCardReturns.at(-1)! : null,
     stationPanelRestore,
     clearStationPanelRestore,
     /** Back has just returned to this station, still selected (see returnedStationId). */
@@ -1063,6 +1187,9 @@ export function useNavigationTransitions(options: UseNavigationTransitionsOption
     handleSubmenuBack,
     handleImpactStepBack,
     handleSelectStationId,
+    openStationFromImpactCard,
+    returnToStationCard,
+    closeStationFromCard,
     closeSelectedStation,
     handleMapSelectImpact,
     handleSelectImpactDetails,

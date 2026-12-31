@@ -830,16 +830,6 @@
     gap: 10px;
   }
 
-  .accessibility-outages-scroll > div > button {
-    gap: 8px;
-    padding: 10px;
-  }
-
-  .accessibility-outages-scroll > div > button img {
-    height: 28px;
-    width: 28px;
-  }
-
   .accessibility-outages-scroll {
     padding-top: 10px;
   }

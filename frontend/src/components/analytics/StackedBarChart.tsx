@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
+import { niceCountMax } from "../../app/reliability-analytics";
 import { useElementSize } from "../../hooks/useElementSize";
+import { axisAnchor, showsAxisLabel } from "./chart-axis";
 import styles from "./analytics.module.css";
 
 export type StackedBarSegment = {
@@ -37,8 +39,7 @@ export function StackedBarChart({
   formatAxis,
   onSelect,
   onActiveChange,
-  minBarWidth = 10,
-  fill = false,
+  scaleUnit = 1,
 }: {
   accessibleName: string;
   items: readonly StackedBarItem[];
@@ -46,18 +47,17 @@ export function StackedBarChart({
   formatAxis: (value: number) => string;
   onSelect?: (item: StackedBarItem) => void;
   onActiveChange?: (item: StackedBarItem | null) => void;
-  minBarWidth?: number;
-  /** Grows to the height of its card instead of the default. */
-  fill?: boolean;
+  /** What the axis counts in, such as 60 for whole hours of minutes. */
+  scaleUnit?: number;
 }) {
   const uid = useId().replace(/:/g, "");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sizeRef, size] = useElementSize();
 
   const maxTotal = items.reduce((max, item) => (item.total !== null && item.total > max ? item.total : max), 0);
-  const scaleMax = maxTotal > 0 ? maxTotal : 1;
+  const scaleMax = niceCountMax(maxTotal, scaleUnit);
 
-  const height = fill ? Math.max(220, size.height) : 220;
+  const height = 220;
   const padTop = 30;
   const padBottom = 34;
   const padLeft = 52;
@@ -65,13 +65,12 @@ export function StackedBarChart({
   const plotHeight = height - padTop - padBottom;
   const count = Math.max(1, items.length);
   // Fills its card; a series too long for that scrolls inside it.
-  const plotWidth = Math.max(count * minBarWidth, (size.width || 680) - padLeft - padRight);
+  const plotWidth = Math.max(count * 5, (size.width || 680) - padLeft - padRight);
   const step = plotWidth / count;
-  const barWidth = Math.max(5, Math.min(44, Math.floor(step * 0.72)));
+  const barWidth = Math.max(3, Math.min(44, Math.floor(step * 0.72)));
   const svgWidth = padLeft + plotWidth + padRight;
 
   const yTicks = [0, 0.5, 1];
-  const labelStride = Math.max(1, Math.ceil(count / Math.max(4, Math.floor(plotWidth / 76))));
 
   function activate(item: StackedBarItem | null) {
     setActiveId(item?.id ?? null);
@@ -79,7 +78,7 @@ export function StackedBarChart({
   }
 
   return (
-    <div ref={sizeRef} className={styles.chartScroll} data-fill={fill || undefined} tabIndex={0} role="region" aria-label={`${accessibleName} Chart`}>
+    <div ref={sizeRef} className={styles.chartScroll} tabIndex={0} role="region" aria-label={`${accessibleName} Chart`}>
       <svg
         className={styles.chartSvg}
         width={svgWidth}
@@ -237,12 +236,11 @@ export function StackedBarChart({
                 />
               ) : null}
 
-              {(idx % labelStride === 0 && (idx === items.length - 1 || items.length - 1 - idx >= Math.max(2, Math.ceil(labelStride * 0.6))))
-                || idx === items.length - 1 ? (
+              {showsAxisLabel(idx, items.length, plotWidth) ? (
                   <text
-                    x={x + barWidth / 2}
+                    x={axisAnchor(idx, items.length, step) === "end" ? x + barWidth : axisAnchor(idx, items.length, step) === "start" ? x : x + barWidth / 2}
                     y={height - 10}
-                    textAnchor={idx === 0 ? "start" : idx === items.length - 1 ? "end" : "middle"}
+                    textAnchor={axisAnchor(idx, items.length, step)}
                     className={styles.chartAxisText}
                   >
                     {item.today ? "Today" : item.shortLabel}

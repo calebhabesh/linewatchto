@@ -221,6 +221,8 @@ export type AccountCommuteNextTrip = {
   impactIds: string[];
   /** The timetable plans no GO/UP trains on the route that day; `nextServiceDate` is the next day that has some. */
   noTrains?: { date: string; nextServiceDate?: string | null } | null;
+  /** The timetable plans under 10 trains that day on the route's quietest GO/UP ride, and which ride that is. */
+  fewTrains?: { date: string; trains: number; fromStationId: string; toStationId: string } | null;
 };
 
 /**

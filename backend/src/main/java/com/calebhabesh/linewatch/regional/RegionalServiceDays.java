@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.regional;
 
+import com.calebhabesh.linewatch.arrival.schedule.GtfsServiceTime;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.regional.RegionalGtfsScheduleRepository.StationService;
 import com.calebhabesh.linewatch.status.StatusResponses;
@@ -7,6 +8,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -42,6 +45,12 @@ public class RegionalServiceDays {
     private static final int MIN_WEEKEND_DAYS = 4;
     static final int MIDDAY_FROM_SECONDS = 10 * 3600 + 1800;
     static final int MIDDAY_TO_SECONDS = 14 * 3600 + 1800;
+    /** A station has rush hour trains only if the last one home is before this: Old Elm's run to 11 PM. */
+    private static final int EVENING_FROM_SECONDS = 21 * 3600;
+    /** A station has fewer trains with under this many a way, and at most 60% of its line's busiest station. */
+    static final int FEWER_TRAINS_UNDER = 10;
+    private static final int FEWER_TRAINS_MAX_PERCENT = 60;
+    private static final String UNION = "union";
 
     private record Snapshot(
         String signature,
@@ -79,11 +88,54 @@ public class RegionalServiceDays {
 
         /** Into Union in the morning and out in the afternoon, with nothing in the middle of the day. */
         boolean rushHourOnly(String lineId) {
-            List<StationService> line = trains.stream().filter(row -> row.lineId().equals(lineId)).toList();
+            return rushHourOnly(trains.stream().filter(row -> row.lineId().equals(lineId)).toList());
+        }
+
+        private static boolean rushHourOnly(List<StationService> line) {
             return line.stream().anyMatch(StationService::towardUnion)
                 && line.stream().anyMatch(row -> !row.towardUnion())
                 && line.stream().allMatch(row -> !row.midday()
                     && (row.towardUnion() ? row.lastSeconds() < MIDDAY_FROM_SECONDS : row.firstSeconds() > MIDDAY_TO_SECONDS));
+        }
+
+        /**
+         * Stations far quieter than the rest of their line today, in the line's order: past Aurora, Mount Joy,
+         * and West Harbour. A line quiet from end to end has none, and Union is never one.
+         */
+        List<StatusResponses.StationWithFewerTrainsDto> fewerTrains(RegionalNetworkCatalog.Route route, LocalDate date) {
+            Map<String, List<StationService>> byStation = trains.stream()
+                .filter(row -> row.lineId().equals(route.id()))
+                .collect(Collectors.groupingBy(StationService::stationId));
+            int busiest = byStation.values().stream().mapToInt(Day::busierWay).max().orElse(0);
+            List<StatusResponses.StationWithFewerTrainsDto> fewer = new ArrayList<>();
+            for (String stationId : route.stationIds()) {
+                List<StationService> rows = byStation.get(stationId);
+                if (rows == null || UNION.equals(stationId)) continue;
+                int most = busierWay(rows);
+                if (most >= FEWER_TRAINS_UNDER || most * 100 > busiest * FEWER_TRAINS_MAX_PERCENT) continue;
+                // One train a way is told by its count: "rush hour" would promise a choice of trains.
+                boolean rushHourOnly = most > 1 && rushHourOnly(rows)
+                    && rows.stream().allMatch(row -> row.lastSeconds() < EVENING_FROM_SECONDS);
+                fewer.add(new StatusResponses.StationWithFewerTrainsDto(
+                    stationId, trains(rows, true), trains(rows, false), rushHourOnly,
+                    lastAt(rows, true, date), lastAt(rows, false, date)));
+            }
+            return List.copyOf(fewer);
+        }
+
+        private static int busierWay(List<StationService> rows) {
+            return Math.max(trains(rows, true), trains(rows, false));
+        }
+
+        private static OffsetDateTime lastAt(List<StationService> rows, boolean towardUnion, LocalDate date) {
+            OptionalInt last = rows.stream().filter(row -> row.towardUnion() == towardUnion)
+                .mapToInt(StationService::lastSeconds).max();
+            return last.isEmpty() ? null
+                : GtfsServiceTime.at(date, last.getAsInt());
+        }
+
+        private static int trains(List<StationService> rows, boolean towardUnion) {
+            return rows.stream().filter(row -> row.towardUnion() == towardUnion).mapToInt(StationService::trains).sum();
         }
     }
 
@@ -118,7 +170,7 @@ public class RegionalServiceDays {
                 if (current.stationServices().stream().noneMatch(row -> row.lineId().equals(lineId))) continue;
                 schedules.put(lineId, new StatusResponses.LineScheduleDto(
                     today, false, nextDate(current, today, next -> next.lineIds().contains(lineId)),
-                    noWeekendService(current, today, lineId, next -> next.lineIds().contains(lineId)), false, List.of()));
+                    noWeekendService(current, today, lineId, next -> next.lineIds().contains(lineId)), false, List.of(), List.of()));
                 continue;
             }
             List<StatusResponses.StationWithoutTrainsDto> skipped = new ArrayList<>();
@@ -130,7 +182,8 @@ public class RegionalServiceDays {
                     noWeekendService(current, today, lineId, later -> later.serves(lineId, stationId))));
             }
             schedules.put(lineId, new StatusResponses.LineScheduleDto(
-                today, true, null, false, day.rushHourOnly(lineId), List.copyOf(skipped)));
+                today, true, null, false, day.rushHourOnly(lineId), List.copyOf(skipped),
+                day.fewerTrains(route, today)));
         }
         return schedules;
     }
@@ -160,7 +213,7 @@ public class RegionalServiceDays {
     }
 
     /** The route's hops joined into one per line ridden. */
-    private static List<CommuteResponses.PathSegmentHopResponse> stretches(
+    static List<CommuteResponses.PathSegmentHopResponse> stretches(
         List<CommuteResponses.PathSegmentHopResponse> hops
     ) {
         List<CommuteResponses.PathSegmentHopResponse> stretches = new ArrayList<>();

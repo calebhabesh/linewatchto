@@ -665,9 +665,19 @@ class SavedCommuteServiceTest {
         CommuteResponses.CommuteLegResponse leg = regionalService.list(account).commutes().getFirst().outboundLeg();
 
         assertThat(leg.nextTrip().noTrains()).isEqualTo(none);
+        assertThat(leg.nextTrip().fewTrains()).isNull();
         // The timetable is not a disruption: the leg's impacts stay as they are.
         assertThat(leg.impact().status()).isEqualTo("clear");
         assertThat(leg.nextTrip().impactIds()).isEmpty();
+
+        // The day has trains after all, but only a few.
+        CommuteResponses.FewTrainsResponse few = new CommuteResponses.FewTrainsResponse(monday, 6, "milton", "union");
+        when(serviceDays.withoutTrains(path, monday)).thenReturn(Optional.empty());
+        when(regionalPathService.fewTrains(path, monday)).thenReturn(Optional.of(few));
+        leg = regionalService.list(account).commutes().getFirst().outboundLeg();
+        assertThat(leg.nextTrip().noTrains()).isNull();
+        assertThat(leg.nextTrip().fewTrains()).isEqualTo(few);
+        assertThat(leg.impact().status()).isEqualTo("clear");
     }
 
     @Test

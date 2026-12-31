@@ -11,6 +11,7 @@ import {
   type AnalyticsQuery,
   type ResolvedAnalyticsRange,
 } from "../../app/reliability-range";
+import { SegmentedControl } from "../SegmentedControl";
 import { TransitLineBadge } from "../TransitLineBadge";
 import { DatePicker } from "./DatePicker";
 import { SelectMenu } from "./SelectMenu";
@@ -30,6 +31,7 @@ export function AnalyticsControls({
   networkId,
   lines,
   query,
+  ready,
   range,
   bounds,
   onChange,
@@ -37,6 +39,8 @@ export function AnalyticsControls({
   networkId: AnalyticsNetworkId;
   lines: readonly AnalyticsLineOption[];
   query: AnalyticsQuery;
+  /** False in the prerendered page, which cannot know the range in the URL. */
+  ready: boolean;
   range: ResolvedAnalyticsRange | null;
   bounds: { firstAnalyzableDate: string | null; today: string } | null;
   onChange: (query: AnalyticsQuery) => void;
@@ -57,35 +61,37 @@ export function AnalyticsControls({
 
   return (
     <section className={styles.controls} aria-label="Analytics Filters">
-      <div className={styles.presets} role="group" aria-label="Date Range">
-        {PRESET_LABELS.map(({ preset, label, title }) => {
+      <SegmentedControl
+        label="Date Range"
+        className={styles.presets}
+        value={ready ? query.preset : null}
+        onChange={(preset) => preset === "custom"
+          ? setCustom(from, to)
+          : onChange(withAnalyticsDrilldown(
+            { ...query, preset, from: null, to: null },
+            { ...activeDrilldown(query), from: null, to: null },
+          ))}
+        options={PRESET_LABELS.map(({ preset, label, title }) => {
           const history = bounds && preset !== "all" && preset !== "custom" ? presetHistory(preset, bounds) : null;
           const filling = history && history.share < 1 ? history : null;
-          return (
-            <button
-              key={preset}
-              type="button"
-              title={filling ? `${title} (${filling.recordedDays} of ${filling.days} days recorded so far)` : title}
-              aria-pressed={query.preset === preset}
-              disabled={preset === "custom" && !from}
-              onClick={() => preset === "custom"
-                ? setCustom(from, to)
-                : onChange(withAnalyticsDrilldown(
-                  { ...query, preset, from: null, to: null },
-                  { ...activeDrilldown(query), from: null, to: null },
-                ))}
-            >
-              <span>{label}</span>
-              {filling ? (
-                <>
-                  <span className={styles.presetFill} aria-hidden="true"><span style={{ width: `${filling.share * 100}%` }} /></span>
-                  <span className="sr-only">, {filling.recordedDays} of {filling.days} days recorded so far</span>
-                </>
-              ) : null}
-            </button>
-          );
+          return {
+            value: preset,
+            title: filling ? `${title} (${filling.recordedDays} of ${filling.days} days recorded so far)` : title,
+            disabled: preset === "custom" && !from,
+            label: (
+              <>
+                <span>{label}</span>
+                {filling ? (
+                  <>
+                    <span className={styles.presetFill} aria-hidden="true"><span style={{ width: `${filling.share * 100}%` }} /></span>
+                    <span className="sr-only">, {filling.recordedDays} of {filling.days} days recorded so far</span>
+                  </>
+                ) : null}
+              </>
+            ),
+          };
         })}
-      </div>
+      />
       <div className={styles.fields}>
         <DatePicker
           label="From"

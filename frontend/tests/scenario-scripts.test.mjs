@@ -94,6 +94,7 @@ describe("alert scenario scripts", () => {
     assert.match(liveFrontendScript, /NEXT_PUBLIC_LINEWATCH_ENVIRONMENT_LABEL="\$\{NEXT_PUBLIC_LINEWATCH_ENVIRONMENT_LABEL:-Dev\}"/);
     assert.match(liveFrontendScript, /NEXT_PUBLIC_LINEWATCH_DEV_ACCOUNT_AUTO_LOGIN="\$\{NEXT_PUBLIC_LINEWATCH_DEV_ACCOUNT_AUTO_LOGIN:-true\}"/);
     assert.match(liveFrontendScript, /npm --prefix "\$REPO_ROOT\/frontend" run dev/);
+    assert.match(liveFrontendScript, /LINEWATCH_DEV_PROD_ANALYTICS="\$\{LINEWATCH_DEV_PROD_ANALYTICS:-true\}"/);
   });
 
   it("enables the local dev account in local live and alert scenario helpers", () => {

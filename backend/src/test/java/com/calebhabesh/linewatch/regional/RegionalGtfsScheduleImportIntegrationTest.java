@@ -247,11 +247,12 @@ class RegionalGtfsScheduleImportIntegrationTest {
             .filteredOn(row -> row.stationId().equals("union"))
             .extracting(RegionalGtfsScheduleRepository.StationService::lineId,
                 RegionalGtfsScheduleRepository.StationService::towardUnion,
-                RegionalGtfsScheduleRepository.StationService::midday)
+                RegionalGtfsScheduleRepository.StationService::midday,
+                RegionalGtfsScheduleRepository.StationService::trains)
             .containsExactlyInAnyOrder(
-                org.assertj.core.groups.Tuple.tuple("regional-mi", true, false),
-                org.assertj.core.groups.Tuple.tuple("regional-mi", false, false),
-                org.assertj.core.groups.Tuple.tuple("regional-lw", true, true));
+                org.assertj.core.groups.Tuple.tuple("regional-mi", true, false, 1),
+                org.assertj.core.groups.Tuple.tuple("regional-mi", false, false, 1),
+                org.assertj.core.groups.Tuple.tuple("regional-lw", true, true, 1));
 
         var onSunday = new RegionalServiceDays(repository, java.time.Clock.fixed(
             java.time.Instant.parse("2026-12-27T17:00:00Z"), java.time.ZoneOffset.UTC)).today();

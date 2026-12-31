@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Bus } from "lucide-react";
 import { serviceEffectLabel } from "../app/alert-categories";
 import { alertCauseReason } from "../app/alert-cause";
 import { PanelHeader } from "./PanelHeader";
 import type { ImpactSelection } from "../app/linewatch-data";
 import { impactDirectionLabel } from "../app/entire-line";
+import { unplannedIncidentAge } from "../app/incident-age";
 import { useDashboardData } from "../app/DataContext";
 import { DelayIcon } from "./DelayIcon";
 import { useScrollSelectedImpactCard } from "../hooks/useScrollSelectedImpactCard";
@@ -16,6 +17,7 @@ import { filterAndSortImpacts, type ImpactListSort } from "../app/impact-list-co
 import { ImpactListToolbar } from "./ImpactListToolbar";
 import { dashboardImpactSourcesLabel } from "../app/dashboard-source-label";
 import { CompactImpactListItem, CompactImpactTimeValue } from "./CompactImpactListItem";
+import { useImpactListState } from "../hooks/useImpactListState";
 import { useImpactListView } from "../hooks/useImpactListView";
 import { ImpactTypeIcon } from "./ImpactTypeIcon";
 import { PlannedAdvisoryProgress } from "./PlannedAdvisoryProgress";
@@ -56,9 +58,9 @@ export function DelaysPanel({
 }: Props) {
   const dashboard = useDashboardData();
   const { activeAlerts, delays, reducedSpeedZones, plannedClosures, networkSegments, stationNodeImpacts } = dashboard;
-  const [lineId, setLineId] = useState(initialLineId ?? "all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ImpactListSort>("updated");
+  const [lineId, setLineId] = useImpactListState("delays:line", initialLineId ?? "all");
+  const [query, setQuery] = useImpactListState("delays:query", "");
+  const [sort, setSort] = useImpactListState<ImpactListSort>("delays:sort", "updated");
   const { viewMode, setViewMode } = useImpactListView();
   const effectiveQuery = externalQuery ?? query;
   const effectiveSort = externalSort ?? sort;
@@ -143,7 +145,7 @@ export function DelaysPanel({
                   direction={impactDirectionLabel(delay)}
                   facts={[
                     ...(cause ? [{ column: 1 as const, label: "Cause", value: cause }] : []),
-                    { column: 2, label: "Started", value: <CompactImpactTimeValue timestamp={delay.startedAt} /> },
+                    { column: 2, label: "Started", value: <CompactImpactTimeValue timestamp={delay.startedAt} age={unplannedIncidentAge(delay, dashboard)} /> },
                     { column: 3, label: "Updated", value: <CompactImpactTimeValue timestamp={delay.updatedAt} /> },
                   ]}
                   status={delay.shuttle ? <><Bus size={11} /> Shuttle</> : null}
@@ -218,6 +220,7 @@ export function DelaysPanel({
                     className="no-border"
                     cause={delay.cause}
                     startedAt={delay.startedAt}
+                    startedAge={unplannedIncidentAge(delay, dashboard)}
                     updatedAt={delay.updatedAt}
                     leadingRows={plannedAdvisoryWindowRows(delay.relatedPlannedClosureId, plannedClosures)}
                     extraRows={replacementServiceRows(delay)}

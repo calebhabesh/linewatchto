@@ -181,9 +181,21 @@ export type AnalyticsSeriesBucket = {
   weightedSharePercentage: number | null;
   incidents: number | null;
   classes: DisruptionClassMetricItem[];
+  /** The part of Service Stopped's weighted minutes only planned closures caused; absent on older backends. */
+  plannedStoppedMinutes?: number | null;
   includesToday: boolean;
   lines?: AnalyticsSeriesLineMetric[];
 };
+
+export type StoppedSplit = { unplanned: number; planned: number };
+
+/** Service Stopped's weighted minutes in two parts that add up to it, or null when they were not sent. */
+export function stoppedSplit(bucket: AnalyticsSeriesBucket): StoppedSplit | null {
+  if (typeof bucket.plannedStoppedMinutes !== "number") return null;
+  const total = bucket.classes.find((item) => item.disruptionClass === "service-stopped")?.weightedMinutes ?? 0;
+  const planned = Math.min(total, Math.max(0, bucket.plannedStoppedMinutes));
+  return { unplanned: total - planned, planned };
+}
 
 export type AnalyticsSeriesResponse = {
   networkId: AnalyticsNetworkId;
@@ -508,10 +520,14 @@ export function analyticsKpis(
     },
     {
       id: "share-affected",
-      label: scope.station ? "Service Time Affected" : `${lineNoun} Share Affected`,
+      label: scope.station ? "Service Time Affected" : "Stations Affected",
       value: observed ? formatPercentage(totals.weightedImpactPercentage) : "—",
       unit: null,
-      detail: observed ? `${formatPercentage(totals.anyAlertPercentage)} of time with any alert` : "No covered service",
+      detail: !observed
+        ? "No covered service"
+        : scope.station
+          ? `${formatPercentage(totals.anyAlertPercentage)} of time with any alert`
+          : "On average, at any given time",
       change: observed && previous && previous.totals.observedMinutes > 0
         ? pointsChange(totals.weightedImpactPercentage, previous.totals.weightedImpactPercentage)
         : null,
@@ -529,6 +545,110 @@ export function analyticsKpis(
         : null,
     },
   ];
+}
+
+export type KindTiming = "Planned" | "Unplanned" | "Planned or Unplanned";
+
+/**
+ * What sets one alert type apart in plain words. Slow zones can follow a track inspection or planned work,
+ * and the source does not say which; only the clearing times have to count them on one side (unplanned).
+ */
+export function impactKindNote(kind: string, networkId: AnalyticsNetworkId): { timing: KindTiming; note: string } | null {
+  switch (kind.toLowerCase().replace(/_/g, "-")) {
+    case "suspension":
+    case "active-alert":
+      return { timing: "Unplanned", note: "Service stopped without advance notice" };
+    case "planned-closure":
+      return {
+        timing: "Planned",
+        note: `Closures announced ahead; counted during ${networkId === "ttc" ? "subway" : "scheduled train"} service only`,
+      };
+    case "delay":
+    case "limited-service":
+      return { timing: "Unplanned", note: "Trains still running, but late or less often" };
+    case "reduced-speed-zone":
+    case "rsz":
+      return { timing: "Planned or Unplanned", note: "Trains slow down where track needs work" };
+    default:
+      return null;
+  }
+}
+
+/** The top of an axis: a round number at or above the peak, close enough to use the height. */
+export function niceScaleMax(peak: number, unit = 1): number {
+  if (peak <= 0) return unit;
+  const value = peak / unit;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find((candidate) => candidate * power >= value - 1e-9) ?? 10;
+  return Number((step * power).toPrecision(3)) * unit;
+}
+
+/** The same for whole things: an even number, so the middle of the axis is whole too. */
+export function niceCountMax(peak: number, unit = 1): number {
+  const top = Math.ceil(niceScaleMax(peak, unit) / unit);
+  return Math.max(2, top + top % 2) * unit;
+}
+
+export type AnalyticsTakeaway = { id: string; icon: string; lead: string; text: string };
+
+/** The range in a few sentences, each stated from the summary's own figures and left out without them. */
+export function analyticsTakeaways(
+  summary: AnalyticsSummary,
+  networkId: AnalyticsNetworkId,
+): AnalyticsTakeaway[] {
+  if (summary.totals.observedMinutes <= 0 || summary.totals.incidents === 0) return [];
+  const takeaways: AnalyticsTakeaway[] = [];
+  const count = (value: number) => value.toLocaleString("en-CA");
+  const stoppedShare = (row: AnalyticsRow) => classMetric(row, "service-stopped")?.weightedSharePercentage ?? 0;
+
+  if (summary.rows.length > 1) {
+    const [first, second] = [...summary.rows].sort((a, b) => stoppedShare(b) - stoppedShare(a));
+    if (stoppedShare(first) > 0 && formatPercentage(stoppedShare(first)) !== formatPercentage(stoppedShare(second))) {
+      const name = summary.scope === "lines" && networkId === "ttc" ? `Line ${first.number} ${first.label}` : first.label;
+      takeaways.push({
+        id: "most-stopped",
+        icon: "service-stopped-hours",
+        lead: `${name} had the most stopped service`,
+        text: `${formatPercentage(stoppedShare(first))} of its service was stopped, against ${
+          formatPercentage(stoppedShare(second))} for ${second.label}, the next highest.`,
+      });
+    }
+  }
+
+  const kind = (id: string) => summary.breakdown?.find((item) => item.impactKind === id);
+  const suspensions = kind("suspension");
+  const planned = kind("planned-closure");
+  if (suspensions?.incidents && planned?.incidents) {
+    takeaways.push({
+      id: "planned-split",
+      icon: "calendar",
+      lead: `${count(suspensions.incidents)} unplanned ${suspensions.incidents === 1 ? "suspension" : "suspensions"}, ${
+        count(planned.incidents)} planned ${planned.incidents === 1 ? "advisory" : "advisories"}`,
+      text: `Suspensions added up to ${formatHours(suspensions.incidentDisruptionMinutes)} hr; planned closures added up to ${
+        formatHours(planned.incidentDisruptionMinutes)} hr.`,
+    });
+  }
+
+  const unplanned = summary.durations?.unplanned;
+  if (unplanned?.clearedCount && unplanned.medianMinutes !== null && unplanned.p90Minutes !== null) {
+    takeaways.push({
+      id: "clearing",
+      icon: "median-time-to-clear",
+      lead: `Half of unplanned incidents cleared within ${formatMinutes(unplanned.medianMinutes)}`,
+      text: `9 in 10 cleared within ${formatMinutes(unplanned.p90Minutes)}.`,
+    });
+  }
+
+  const slow = kind("reduced-speed-zone");
+  if (slow && slow.percentage >= 50) {
+    takeaways.push({
+      id: "slow-zones",
+      icon: "slow-zones",
+      lead: `Slow zones are ${formatPercentage(slow.percentage)} of all incident-hours`,
+      text: `Only ${count(slow.incidents)} of ${count(summary.totals.incidents)} incidents, but each can last for weeks, so charts here keep them separate.`,
+    });
+  }
+  return takeaways;
 }
 
 /** Counts and hours from unevenly covered periods do not compare; shares still do. */
@@ -824,7 +944,7 @@ export function describeDrilldown(
   if (drilldown.sort === "longest") {
     chips.push({
       id: "sort",
-      label: "Sort: Longest Counted",
+      label: "Sort: Longest First",
       clear: (current) => ({ ...current, sort: "recent" }),
     });
   }

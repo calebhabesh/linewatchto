@@ -1198,7 +1198,7 @@ Original plan:
   - A coverage strip that marks excluded days and states "History Starts
     {date}".
   - KPI tiles: Service-Stopped Hours, Delay Incidents, Median Time to Clear,
-    Line Share Affected, Coverage and Confidence. Each shows the previous
+    Stations Affected, Coverage and Confidence. Each shows the previous
     period's change when available.
   - A sortable per-line table with authored line badges.
 - **States:**

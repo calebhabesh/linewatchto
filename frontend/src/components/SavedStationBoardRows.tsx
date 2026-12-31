@@ -4,7 +4,9 @@ import type { BoardRow, BoardTile } from "../app/saved-station-board";
 import { TransitLineBadge, transitLineBadgeColors } from "./TransitLineBadge";
 import { ArrivalTerminatingBadge } from "./ArrivalSourceBadge";
 import { InlineCount } from "./InlineCount";
+import { FewerTrainsNote } from "./FewerTrainsNote";
 import { ScheduleGapNote } from "./ScheduleGapNote";
+import type { FewerTrainsNote as FewerTrains } from "../app/fewer-trains";
 import type { ScheduleGap } from "../app/line-schedule";
 
 /**
@@ -21,6 +23,7 @@ export function SavedStationBoardRows({
   stationName,
   showPlatform,
   scheduleGaps,
+  fewerTrains,
   onToggleExpanded,
   onTogglePin,
 }: {
@@ -33,6 +36,8 @@ export function SavedStationBoardRows({
   showPlatform: boolean;
   /** Lines with no trains here today: their tiles show a later day's times, so the line says which. */
   scheduleGaps?: ReadonlyMap<string, ScheduleGap>;
+  /** Lines with few trains here today, and how many. */
+  fewerTrains?: ReadonlyMap<string, FewerTrains>;
   onToggleExpanded: () => void;
   /** Stars a line: the station panel's line pin. */
   onTogglePin: (lineId: string) => void;
@@ -103,7 +108,9 @@ export function SavedStationBoardRows({
         </div>
         {scheduleGaps?.has(line.lineId)
           ? <ScheduleGapNote gap={scheduleGaps.get(line.lineId)!} className="saved-station-board-schedule-gap" />
-          : null}
+          : fewerTrains?.has(line.lineId)
+            ? <FewerTrainsNote note={fewerTrains.get(line.lineId)!} className="saved-station-board-schedule-gap" />
+            : null}
         </Fragment>
       ))}
       {extraCount > 0 ? (

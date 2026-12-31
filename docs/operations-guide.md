@@ -6,6 +6,7 @@ operational workflow. Routine frontend styling does not require these documents.
 ## Infrastructure
 
 - Local data services: `docker compose up -d postgres redis`.
+- Full analytics history in local dev: `scripts/dev-live-frontend.sh` reads `/api/reliability/*` from linewatchto.ca (public, read-only, no cookies sent); everything else stays on the local backend. Set `LINEWATCH_DEV_PROD_ANALYTICS=false` when working on the analytics backend. Scenario launchers stay local, and builds ignore it.
 - Production: [VPS runbook](production-vps.md). Successful `main` CI builds ARM64 images and publishes them to public GHCR; the Deploy Production workflow then backs up and deploys the recorded image digests automatically ([pause, roll back, or deploy by hand](production-vps.md#deploy-through-github-actions)). The VPS pulls releases selected through `.env.release` and does not build them. The custom PostGIS image uses official multi-architecture PostgreSQL 17 because the selected `postgis/postgis` tag is AMD64-only.
 - Backups and restore drill: [production VPS, Backups](production-vps.md#backups) (nightly encrypted off-host copies, retention, staleness alert).
 - Staging: [staging runbook](staging.md). It runs on the VPS, where each release starts before production gets it; an optional local build runs uncommitted work. Keep `.env.staging`, volumes, and locally built images isolated. Never point staging at `.env.production`, `.env.release`, production volumes/tags, or copy production secrets into staging.

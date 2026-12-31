@@ -1,22 +1,22 @@
-import { formatPercentage, shareScaleSteps } from "../../app/reliability-analytics";
+import { formatPercentage } from "../../app/reliability-analytics";
 import styles from "./analytics.module.css";
 
-/** One blue ramp for every filter: it says how much, and the filter says of what. What the cells' colour steps stand for: the largest share of service each one covers. */
-export function ShareScale({ max, children }: {
+/** One blue ramp for every filter: it says how much, and the filter says of what. Each cell states its own share. */
+export function ShareScale({ max, more = false, children }: {
+  /** The largest share shown, at the ramp's strong end. */
   max: number;
+  /** Whether something, such as part of today, goes past it. */
+  more?: boolean;
   /** The chart's other keys. */
   children?: React.ReactNode;
 }) {
   return (
     <ul className={styles.legendList}>
-      <li><strong>Share of Service Affected</strong></li>
-      <li><span className={styles.scaleSwatch} data-level="0" />0%</li>
-      {shareScaleSteps(max).map((limit, index) => (
-        <li key={index}>
-          <span className={styles.scaleSwatch} data-level={index + 1} />
-          Up to {formatPercentage(limit)}
-        </li>
-      ))}
+      <li className={styles.scaleRamp}>
+        <span>0%</span>
+        <span aria-hidden="true">{[0, 1, 2, 3, 4].map((level) => <span key={level} className={styles.scaleSwatch} data-level={level} />)}</span>
+        <span>{formatPercentage(max)}{more ? "+" : ""} Affected</span>
+      </li>
       {children}
     </ul>
   );

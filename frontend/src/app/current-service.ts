@@ -1,3 +1,4 @@
+import { unplannedPostedAt } from "./incident-age.ts";
 import { RUSH_HOUR_ONLY, lineScheduleGap } from "./line-schedule.ts";
 import { PLANNED_CLOSURE_IN_EFFECT, serviceEffectLabel } from "./alert-categories.ts";
 import { suppliedAlertCause } from "./alert-cause.ts";
@@ -150,19 +151,6 @@ export function skippedStationsLabel(stations: IncidentRiderDetails["replacement
   const names = (stations ?? []).map(name => name.trim()).filter(Boolean);
   if (names.length <= 1) return names[0];
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/**
- * When an unplanned incident was posted. Planned notices are posted long before
- * they start, so they keep their window timing instead. GO/UP supplies a
- * publication time (its active-period start is a service-day boundary). TTC
- * sets an unplanned alert's active-period start to its posting time.
- */
-function unplannedPostedAt(
-  incident: IncidentRiderDetails & { startedAt?: string | null },
-  networkId: CurrentServiceData["networkId"],
-) {
-  return incident.publishedAt ?? (networkId === "regional" ? undefined : incident.startedAt);
 }
 
 /** Optional, source-reported facts only; generic classifier fallbacks add no rider information. */

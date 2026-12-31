@@ -442,28 +442,39 @@ public class SavedCommuteService {
                 .filter(id -> !impactIds.contains(id))
                 .forEach(impactIds::add);
         }
+        // All-day trip times start at midnight, still the day before's service, so they go by their date.
+        boolean allDay = legWindow.startMinute() == null;
+        java.time.LocalDate serviceDate = allDay ? trip.date() : RegionalServiceDays.serviceDate(trip.startsAt());
+        CommuteResponses.NoTrainsResponse noTrains = noTrains(parts, serviceDate);
         return new CommuteResponses.NextTripResponse(
-            trip.startsAt(), trip.endsAt(), trip.endsAt().plusSeconds(travelSeconds), legWindow.startMinute() == null, impactIds,
-            noTrains(parts, trip, legWindow.startMinute() == null));
+            trip.startsAt(), trip.endsAt(), trip.endsAt().plusSeconds(travelSeconds), allDay, impactIds,
+            noTrains, noTrains == null ? fewTrains(parts, serviceDate) : null);
     }
 
     /**
      * Whether the timetable plans no trains for a GO/UP part of the leg on the trip's day: a weekday rider's
-     * next trip can fall on a holiday. All-day trip times start at midnight, still the day before's service,
-     * so they go by their date.
+     * next trip can fall on a holiday.
      */
     private CommuteResponses.NoTrainsResponse noTrains(
         List<SavedCommuteRoutes.Part> parts,
-        SavedCommuteNotificationSchedule.Occurrence trip,
-        boolean allDay
+        java.time.LocalDate date
     ) {
         if (regionalServiceDays == null) return null;
-        java.time.LocalDate date = allDay ? trip.date() : RegionalServiceDays.serviceDate(trip.startsAt());
         return parts.stream()
             .filter(part -> part.regional() && !SavedCommuteRoutes.walkOnly(part))
             .map(part -> regionalServiceDays.withoutTrains(part.path(), date).orElse(null))
             .filter(java.util.Objects::nonNull)
             .findFirst().orElse(null);
+    }
+
+    /** The GO/UP part of the leg with the fewest trains on the trip's day, when that is only a few. */
+    private CommuteResponses.FewTrainsResponse fewTrains(List<SavedCommuteRoutes.Part> parts, java.time.LocalDate date) {
+        if (regionalCommutePathService == null) return null;
+        return parts.stream()
+            .filter(part -> part.regional() && !SavedCommuteRoutes.walkOnly(part))
+            .flatMap(part -> regionalCommutePathService.fewTrains(part.path(), date).stream())
+            .min(java.util.Comparator.comparingInt(CommuteResponses.FewTrainsResponse::trains))
+            .orElse(null);
     }
 
     private static int travelSeconds(CommuteResponses.PathResponse path) {

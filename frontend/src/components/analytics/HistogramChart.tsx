@@ -10,15 +10,17 @@ export type HistogramSelection = {
   planned: boolean | null;
 };
 
+const LABEL_WIDTH = 78;
+const VALUE_WIDTH = 46;
+const BAR_HEIGHT = 12;
+const MIN_ROW = 36;
+const BAR_GAP = 2;
+
 /**
- * Shared SVG histogram primitive for Time to Clear, split into Unplanned (solid) and Planned (hatched).
+ * Time to clear as rows from shortest to longest, Unplanned (solid) over Planned (hatched).
+ * Rows keep the lengths readable at any width, so it never scrolls.
  */
-export function HistogramChart({
-  accessibleName,
-  buckets,
-  onSelect,
-  onActiveChange,
-}: {
+export function HistogramChart({ accessibleName, buckets, onSelect, onActiveChange }: {
   accessibleName: string;
   buckets: readonly AnalyticsDurationBucket[];
   onSelect?: (selection: HistogramSelection) => void;
@@ -26,76 +28,44 @@ export function HistogramChart({
 }) {
   const uid = useId().replace(/:/g, "");
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const maxVal = buckets.reduce((max, b) => Math.max(max, b.unplanned, b.planned), 0) || 1;
-
   const [sizeRef, size] = useElementSize();
-  const height = Math.max(220, size.height);
-  const padTop = 42;
-  const padBottom = 34;
-  const padLeft = 44;
-  const padRight = 4;
-  const plotHeight = height - padTop - padBottom;
-  const count = Math.max(1, buckets.length);
-  const plotWidth = Math.max(count * 60, (size.width || 560) - padLeft - padRight);
-  const groupW = plotWidth / count;
-  const innerGap = 6;
-  const barW = Math.min(40, Math.floor((groupW - innerGap) * 0.38));
-  const width = padLeft + plotWidth + padRight;
+  const most = buckets.reduce((max, bucket) => Math.max(max, bucket.unplanned, bucket.planned), 0) || 1;
 
-  function activate(sel: HistogramSelection | null) {
-    setActiveKey(sel ? `${sel.bucket.id}-${sel.planned}` : null);
-    onActiveChange?.(sel);
+  const width = Math.max(220, size.width || 520);
+  const count = Math.max(1, buckets.length);
+  const rowHeight = Math.min(52, Math.max(MIN_ROW, Math.floor(size.height / count)));
+  const height = rowHeight * count;
+  const plotWidth = width - LABEL_WIDTH - VALUE_WIDTH;
+
+  function activate(selection: HistogramSelection | null) {
+    setActiveKey(selection ? `${selection.bucket.id}-${selection.planned}` : null);
+    onActiveChange?.(selection);
   }
 
   return (
-    <div ref={sizeRef} className={styles.chartScroll} data-fill="true" tabIndex={0} role="region" aria-label={`${accessibleName} Chart`}>
-      <svg
-        className={styles.chartSvg}
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={accessibleName}
-      >
+    <div ref={sizeRef} className={styles.chartScroll} data-fill="true" style={{ minHeight: MIN_ROW * count }} tabIndex={0} role="region" aria-label={`${accessibleName} Chart`}>
+      <svg className={styles.chartSvg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={accessibleName}>
         <defs>
           <pattern id={`${uid}-planned`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--analytics-planned-bg)" />
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--analytics-planned)" strokeWidth="2.2" />
           </pattern>
         </defs>
-
-        {[0, 0.5, 1].map((ratio) => {
-          const y = padTop + plotHeight * (1 - ratio);
-          return (
-            <g key={ratio}>
-              <line x1={padLeft} x2={padLeft + plotWidth} y1={y} y2={y} className={styles.chartGridLine} />
-              <text x={padLeft - 8} y={y + 4} textAnchor="end" className={styles.chartAxisText}>
-                {Math.round(maxVal * ratio)}
-              </text>
-            </g>
-          );
-        })}
-
-        <text x={0} y={12} className={styles.chartAxisUnit}>Cleared Episodes</text>
-
-        {buckets.map((bucket, idx) => {
-          const groupX = padLeft + idx * groupW;
-          const startX = groupX + (groupW - (barW * 2 + innerGap)) / 2;
-          const uH = bucket.unplanned > 0 ? Math.max(3, (bucket.unplanned / maxVal) * plotHeight) : 0;
-          const pH = bucket.planned > 0 ? Math.max(3, (bucket.planned / maxVal) * plotHeight) : 0;
-
-          const bars = [
-            { planned: false, count: bucket.unplanned, x: startX, h: uH, label: "Unplanned" },
-            { planned: true, count: bucket.planned, x: startX + barW + innerGap, h: pH, label: "Planned" },
-          ];
-
+        <line x1={LABEL_WIDTH} x2={LABEL_WIDTH} y1={0} y2={height} className={styles.chartGridLine} />
+        {buckets.map((bucket, index) => {
+          const top = index * rowHeight + (rowHeight - BAR_HEIGHT * 2 - BAR_GAP) / 2;
           return (
             <g key={bucket.id}>
-              {bars.map((bar) => {
-                const key = `${bucket.id}-${bar.planned}`;
-                const clickable = Boolean(onSelect && bar.count > 0);
-                const selection: HistogramSelection = { bucket, planned: bar.planned };
-                const aria = `${bucket.label}, ${bar.label}: ${bar.count} cleared ${bar.count === 1 ? "episode" : "episodes"}`;
+              <text x={LABEL_WIDTH - 10} y={index * rowHeight + rowHeight / 2 + 4} textAnchor="end" className={styles.histogramLabel}>
+                {bucket.label}
+              </text>
+              {[false, true].map((planned) => {
+                const value = planned ? bucket.planned : bucket.unplanned;
+                const y = top + (planned ? BAR_HEIGHT + BAR_GAP : 0);
+                const barWidth = value > 0 ? Math.max(3, (value / most) * plotWidth) : 0;
+                const key = `${bucket.id}-${planned}`;
+                const clickable = Boolean(onSelect && value > 0);
+                const selection: HistogramSelection = { bucket, planned };
                 return (
                   <g
                     key={key}
@@ -104,7 +74,7 @@ export function HistogramChart({
                     data-clickable={clickable || undefined}
                     role={clickable ? "button" : "img"}
                     tabIndex={0}
-                    aria-label={aria}
+                    aria-label={`${bucket.label}, ${planned ? "Planned" : "Unplanned"}: ${value} cleared ${value === 1 ? "incident" : "incidents"}`}
                     onMouseEnter={() => activate(selection)}
                     onMouseLeave={() => activate(null)}
                     onFocus={() => activate(selection)}
@@ -117,45 +87,25 @@ export function HistogramChart({
                       }
                     }}
                   >
-                    <rect x={bar.x} y={padTop} width={barW} height={plotHeight} fill="transparent" />
-                    {bar.h > 0 ? (
+                    <rect x={LABEL_WIDTH} y={y - 1} width={width - LABEL_WIDTH} height={BAR_HEIGHT + 2} className={styles.markBand} />
+                    {barWidth > 0 ? (
                       <>
                         <rect
-                          x={bar.x}
-                          y={padTop + plotHeight - bar.h}
-                          width={barW}
-                          height={bar.h}
+                          x={LABEL_WIDTH}
+                          y={y}
+                          width={barWidth}
+                          height={BAR_HEIGHT}
                           rx={2}
-                          fill={bar.planned ? `url(#${uid}-planned)` : "var(--analytics-counted)"}
-                          stroke={bar.planned ? "var(--analytics-planned)" : "none"}
-                          strokeWidth={bar.planned ? 1.2 : 0}
+                          fill={planned ? `url(#${uid}-planned)` : "var(--analytics-counted)"}
                         />
-                        <text
-                          x={bar.x + barW / 2}
-                          y={padTop + plotHeight - bar.h - 4}
-                          textAnchor="middle"
-                          className={styles.chartBarValue}
-                        >
-                          {bar.count}
+                        <text x={LABEL_WIDTH + barWidth + 6} y={y + BAR_HEIGHT - 2} className={styles.chartBarValue}>
+                          {value.toLocaleString("en-CA")}
                         </text>
                       </>
-                    ) : (
-                      <line
-                        x1={bar.x}
-                        x2={bar.x + barW}
-                        y1={padTop + plotHeight - 1}
-                        y2={padTop + plotHeight - 1}
-                        stroke="var(--analytics-zero-line)"
-                        strokeWidth={1.5}
-                      />
-                    )}
+                    ) : null}
                   </g>
                 );
               })}
-
-              <text x={groupX + groupW / 2} y={height - 10} textAnchor="middle" className={styles.chartAxisText}>
-                {bucket.label}
-              </text>
             </g>
           );
         })}

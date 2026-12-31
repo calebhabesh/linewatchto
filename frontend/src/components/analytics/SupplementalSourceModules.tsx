@@ -215,9 +215,22 @@ export function TtcDelayLogModule({
   const buckets = useMemo(() => data?.buckets ?? [], [data]);
   const hasData = (data?.totals.incidents ?? 0) > 0;
 
+  // The log comes out weeks later; days after its last one are unknown, not clear.
+  const publishedTo = data?.publicationPeriod?.to ?? null;
   const items = useMemo<StackedBarItem[]>(() => buckets.map((b) => {
     const label = formatServiceDateRange(b.from, b.to);
     const shortLabel = shortDate(b.from, granularity);
+    if (publishedTo && b.from > publishedTo) {
+      return {
+        id: b.from,
+        label,
+        shortLabel,
+        total: null,
+        segments: [],
+        ariaLabel: `${label}: Not published yet.`,
+        tooltip: <span><strong>{label}</strong> — Not published by the TTC yet. Not counted as zero.</span>,
+      };
+    }
     return {
       id: b.from,
       label,
@@ -233,7 +246,7 @@ export function TtcDelayLogModule({
         </span>
       ),
     };
-  }), [buckets, granularity]);
+  }), [buckets, granularity, publishedTo]);
 
   const periodText = data?.publicationPeriod?.from && data.publicationPeriod.to
     ? `Published ${formatServiceDate(data.publicationPeriod.from)} to ${formatServiceDate(data.publicationPeriod.to)} · ${data.licence}. Shown separately from LineWatchTO-observed minutes.`
@@ -269,6 +282,7 @@ export function TtcDelayLogModule({
       legend={(
         <ul className={styles.legendList}>
           <li><span className={styles.legendSwatch} data-tone="delay" data-pattern="stripe" />Official Logged Delay Minutes</li>
+          {items.some((item) => item.total === null) ? <li><span className={styles.legendSwatch} data-tone="gap" />Not Published Yet</li> : null}
         </ul>
       )}
       readout={active?.tooltip}
@@ -280,13 +294,16 @@ export function TtcDelayLogModule({
       error={resource.error}
       onRetry={resource.retry}
       empty={seen && !resource.loading && !resource.error && !hasData}
-      emptyMessage={data?.message ?? "No official TTC delay log entries available for this range."}
+      emptyMessage={publishedTo && items.length > 0 && items.every((item) => item.total === null)
+        ? `The TTC has not published this range yet. Its log runs through ${formatServiceDate(publishedTo)}.`
+        : data?.message ?? "No official TTC delay log entries available for this range."}
     >
       <StackedBarChart
         accessibleName="TTC Official Delay Log Chart"
         items={items}
         unitLabel="min"
         formatAxis={(v) => formatMinutes(Math.round(v))}
+        scaleUnit={60}
         onActiveChange={setActive}
       />
     </ChartFrame>

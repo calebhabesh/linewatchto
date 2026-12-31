@@ -2,8 +2,7 @@
  * Accessibility Outages Panel Styles
  *
  * Covers accessibility outages accordion expansion and rotation,
- * group cards, elevator and escalator drill-down views, station lists,
- * outage item cards, and accessibility status indicators.
+ * and the line group cards that list each station's outages.
  */
 
 /* ==========================================================================
@@ -80,11 +79,24 @@
   box-shadow: none;
 }
 
-/* Outage cards take the rim light (card-elevation.css) in their line's colour (--edge, set inline). */
-.accessibility-outage-card {
-  --edge-card: #ffffff;
+/* The same tinted line heading as Reliability Analytics' cards (reliability.css). */
+.accessibility-outage-heading {
+  background: color-mix(in srgb, var(--line-tint) 16%, var(--card-bg-elevated-solid));
+  min-height: 42px;
 }
 
-.dark .accessibility-outage-card {
-  --edge-card: #161a23;
+.dark .accessibility-outage-heading {
+  background: color-mix(in srgb, var(--line-tint) 20%, var(--card-bg-elevated-solid));
+}
+
+/* Each outage's message sits in a soft amber inset, so it reads apart from the station rows.
+   Quieter than the station panel's outage cards: no border, icon or amber text. */
+.accessibility-outage-message {
+  background: color-mix(in srgb, var(--status-delay) 10%, transparent);
+}
+
+.high-contrast .accessibility-outage-message {
+  background: transparent;
+  outline: 1px solid var(--status-delay);
+  outline-offset: -1px;
 }

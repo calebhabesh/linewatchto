@@ -359,7 +359,7 @@ export function demoSeries(
         from: bucketFrom, to: bucketTo, days: dates.length, analyzableDays: 0,
         pollingPercentage: Math.round(polling * 10) / 10, schedulePercentage: Math.round(schedulePct * 10) / 10,
         confidence, observedMinutes: 0, uniqueMinutes: null, weightedMinutes: null, weightedSharePercentage: null,
-        incidents: null, classes: [], includesToday, lines: [],
+        incidents: null, classes: [], plannedStoppedMinutes: null, includesToday, lines: [],
       };
     }
     const observed = analyzableDays * 1_080 * (query.station ? 1 : scopedLines.length);
@@ -420,7 +420,8 @@ export function demoSeries(
       confidence, observedMinutes: observed, uniqueMinutes: unique, weightedMinutes: weighted,
       weightedSharePercentage: Math.round(weighted * 1000 / Math.max(1, observed)) / 10,
       incidents: classes.reduce((sum, c) => sum + c.incidents, 0),
-      classes, includesToday, lines: lineMetrics,
+      classes, plannedStoppedMinutes: Math.round(stoppedMin * [0, 0.4, 0, 1, 0.65][bucketIdx % 5]),
+      includesToday, lines: lineMetrics,
     };
   });
   return {
