@@ -24,6 +24,7 @@ class AlertHistoryRepositoryTest {
         ));
 
         assertCompleteLifecycleQuery(sql, "from snapshots s");
+        assertThat(sql).containsPattern("where s.alert_id in \\(\\s*select seen.alert_id from snapshots seen\\s+where seen.snapshot_time >= :since");
     }
 
     @Test
@@ -35,6 +36,10 @@ class AlertHistoryRepositoryTest {
         ));
 
         assertCompleteLifecycleQuery(sql, "from regional_alert_snapshots s");
+        assertThat(sql)
+            .contains("where s.alert_id in (select alert_id from candidates)")
+            .contains("and a.id in (select alert_id from candidates)")
+            .contains("where active = false and updated_at >= :since");
     }
 
     private String captureSql(java.util.function.Consumer<AlertHistoryRepository> query) {
@@ -58,7 +63,6 @@ class AlertHistoryRepositoryTest {
             .contains(sourceTable)
             .contains("lifecycle as")
             .contains("as occurrence_number")
-            .containsOnlyOnce("snapshot_time >= :since")
             .contains("matching_occurrences as")
             .contains("group by alert_id, occurrence_number")
             .contains("order by matching_time desc, matching_id desc")
@@ -66,6 +70,7 @@ class AlertHistoryRepositoryTest {
             .contains("join matching_occurrences m")
             .contains("and m.occurrence_number = c.occurrence_number")
             .contains("where c.snapshot_time < :until")
-            .doesNotContain("where c.snapshot_time >= :since");
+            .doesNotContain("where c.snapshot_time >= :since")
+            .doesNotContain("s.snapshot_time >= :since");
     }
 }
