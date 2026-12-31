@@ -65,6 +65,9 @@ export async function readPublishedFiles(root, manifest, network) {
   return out;
 }
 
+/** 11 (smallest files) unless SCHEDULE_ASSETS_BROTLI_QUALITY lowers it; tests do, as 11 is most of their time. */
+const brotliQuality = () => Number(process.env.SCHEDULE_ASSETS_BROTLI_QUALITY ?? 11);
+
 async function writeHashedFile(root, name, data) {
   const file = hashedName(name, data);
   const path = join(filesDir(root), file);
@@ -73,7 +76,7 @@ async function writeHashedFile(root, name, data) {
       // Precompressed for Caddy's file_server (precompressed br gzip).
       await writeFileAtomic(`${path}.gz`, gzipSync(data, { level: 9 }));
       await writeFileAtomic(`${path}.br`, brotliCompressSync(data, {
-        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: data.length },
+        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: brotliQuality(), [zlibConstants.BROTLI_PARAM_SIZE_HINT]: data.length },
       }));
     }
     // The file itself last: a present file always has its siblings.
