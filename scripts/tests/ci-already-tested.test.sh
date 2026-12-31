@@ -189,6 +189,37 @@ check "tests merged Markdown with another file beside it" $'run=\nreason=Backend
 merged_docs success; api "compare/$BEFORE...$MAIN" '{"behind_by":1,"files":[{"filename":"docs/plan.md"}]}'
 check "tests Markdown pushed over a rewritten main" $'run=\nreason=Backend and Frontend did not both pass'
 
+# check_affected NAME SKIP_BACKEND SKIP_BROWSER: the jobs a pull request leaves out.
+check_affected() {
+  local output
+  output="$(PATH="$TEST_TMP/bin:$PATH" GITHUB_REPOSITORY=owner/app \
+    bash "$ROOT_DIR/.github/scripts/ci-affected-jobs.sh" main "$HEAD_SHA" 2>&1)"
+  if [[ "$output" == "skip_backend=$2"$'\n'"skip_browser=$3" ]]; then
+    printf 'ok   %s\n' "$1"
+  else
+    printf 'FAIL %s\n  got: %s\n' "$1" "$output"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+passing; changed backend/src/main/java/App.java docs/plan.md
+check_affected "a backend change leaves out the browser suites" '' true
+passing; changed frontend/src/app/page.tsx
+check_affected "a frontend change leaves out the backend tests" true ''
+passing; changed frontend/src/app/page.tsx backend/pom.xml
+check_affected "a change to both runs both" '' ''
+passing; changed scripts/prod-deploy.sh docker-compose.prod.yml .github/workflows/browser-sweep.yml
+check_affected "an operations change leaves out both" true true
+for path in .github/workflows/ci.yml .github/actions/setup-frontend/action.yml .github/scripts/ci-docs-only.sh newthing/file.txt package.json; do
+  passing; changed "$path"
+  check_affected "a change to $path runs both" '' ''
+done
+passing; changed "frontend/src/a.ts>docs/a.ts"
+check_affected "a file moved out of frontend still counts as frontend" true ''
+passing; changed "${many[@]}"
+check_affected "a change too large to list runs both" '' ''
+passing
+check_affected "a failed request runs both" '' ''
+
 # A Markdown change must run every test that reads Markdown.
 while read -r file; do
   if grep -qF "  $file" "$ROOT_DIR/.github/scripts/ci-docs-only.sh"; then

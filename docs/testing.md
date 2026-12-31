@@ -52,6 +52,8 @@ pull request skips both jobs when that pull request already passed them with exa
 A pull request that changes only Markdown skips both jobs once the tests that read Markdown pass
 (`.github/scripts/ci-docs-only.sh`), and so does its merge if the previous `main` passed CI. Images and data under
 `docs/` still run everything. A new test that reads a Markdown file belongs in that script's list.
+A pull request also leaves out the backend tests or the browser suites when none of its files can affect them
+(`.github/scripts/ci-affected-jobs.sh`); `Frontend checks` always runs, and paths the script does not know run everything.
 In an emergency, a pushed commit can skip them with a line reading exactly `[skip tests]` in its message
 ([production runbook](production-vps.md#emergency-deploy-without-tests)). Then
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.

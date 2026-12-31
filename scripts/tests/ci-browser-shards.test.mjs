@@ -42,5 +42,14 @@ test("the required Frontend check fails unless every frontend job passed", () =>
   const gate = workflow.slice(workflow.indexOf("\n  frontend:\n"), workflow.indexOf("\n  publish:\n"));
   assert.match(gate, /needs: \[tested, frontend-checks, browser\]/);
   assert.match(gate, /if: \$\{\{ always\(\) && needs\.tested\.outputs\.skip != 'true' \}\}/);
-  assert.match(gate, /"\$CHECKS" == success && "\$BROWSER" == success/);
+  assert.match(gate, /\[\[ "\$CHECKS" == success \]\]/);
+  assert.match(gate, /"\$BROWSER" == success \|\| \("\$BROWSER" == skipped && "\$NOT_AFFECTED" == true\)/);
+});
+
+test("the required Backend check fails unless its tests passed or were left out on purpose", () => {
+  const gate = workflow.slice(workflow.indexOf("\n  backend:\n"), workflow.indexOf("\n  frontend-checks:\n"));
+  assert.match(gate, /name: Backend\n/);
+  assert.match(gate, /needs: \[tested, backend-tests\]/);
+  assert.match(gate, /if: \$\{\{ always\(\) && needs\.tested\.outputs\.skip != 'true' \}\}/);
+  assert.match(gate, /"\$TESTS" == success \|\| \("\$TESTS" == skipped && "\$NOT_AFFECTED" == true\)/);
 });
