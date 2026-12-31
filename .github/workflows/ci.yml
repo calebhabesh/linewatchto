@@ -36,6 +36,8 @@ jobs:
     outputs:
       run: ${{ steps.check.outputs.run }}
       skip: ${{ steps.check.outputs.skip }}
+      skip_backend: ${{ steps.affected.outputs.skip_backend }}
+      skip_browser: ${{ steps.affected.outputs.skip_browser }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -70,11 +72,21 @@ jobs:
             echo "Tests run: $reason." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # `tested` is skipped on manual runs, so both jobs always run there.
-  backend:
-    name: Backend
+      # Pull requests only: a push to main that is not an already tested merge runs everything.
+      - name: Look for jobs the change cannot affect
+        id: affected
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_BASE: ${{ github.event.pull_request.base.ref }}
+          PULL_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/ci-affected-jobs.sh "$PULL_BASE" "$PULL_HEAD" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  # `tested` is skipped on manual runs, so every job always runs there.
+  backend-tests:
+    name: Backend tests
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && needs.tested.outputs.skip_backend != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -103,6 +115,23 @@ jobs:
 
       - name: Test backend
         run: mvn -f backend/pom.xml test
+
+  # The check main's merge rule requires for the backend, and the one ci-already-tested.sh reads, which
+  # does not accept a skipped job. It passes without the tests only when the change cannot affect them.
+  backend:
+    name: Backend
+    needs: [tested, backend-tests]
+    if: ${{ always() && needs.tested.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the backend tests to have passed
+        env:
+          TESTS: ${{ needs.backend-tests.result }}
+          NOT_AFFECTED: ${{ needs.tested.outputs.skip_backend }}
+        run: |
+          echo "Backend tests: $TESTS. Left out because the change cannot affect them: ${NOT_AFFECTED:-no}."
+          [[ "$TESTS" == success || ("$TESTS" == skipped && "$NOT_AFFECTED" == true) ]]
 
   # Everything about the frontend that needs no browser.
   frontend-checks:
@@ -140,7 +169,7 @@ jobs:
   browser:
     name: Browser (${{ matrix.name }})
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && needs.tested.outputs.skip_browser != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -231,7 +260,8 @@ jobs:
 
   # The one check main's merge rule requires for the frontend, and the one ci-already-tested.sh reads.
   # always(): GitHub counts a skipped required check as passed, so this must run, and fail, when a job
-  # above failed or was cancelled. It is skipped only when the tests were skipped on purpose.
+  # above failed or was cancelled. It is skipped only when the tests were skipped on purpose, and accepts
+  # skipped browser suites only when ci-affected-jobs.sh left them out.
   frontend:
     name: Frontend
     needs: [tested, frontend-checks, browser]
@@ -243,9 +273,11 @@ jobs:
         env:
           CHECKS: ${{ needs.frontend-checks.result }}
           BROWSER: ${{ needs.browser.result }}
+          NOT_AFFECTED: ${{ needs.tested.outputs.skip_browser }}
         run: |
-          echo "Frontend checks: $CHECKS. Browser suites: $BROWSER."
-          [[ "$CHECKS" == success && "$BROWSER" == success ]]
+          echo "Frontend checks: $CHECKS. Browser suites: $BROWSER. Left out because the change cannot affect them: ${NOT_AFFECTED:-no}."
+          [[ "$CHECKS" == success ]]
+          [[ "$BROWSER" == success || ("$BROWSER" == skipped && "$NOT_AFFECTED" == true) ]]
 
   publish:
     name: Publish production images
