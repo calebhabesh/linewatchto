@@ -19,8 +19,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A night after a day without merges has nothing new to sweep. A sweep started by hand always runs.
+  # If this job fails, `skip` is empty and the sweep runs.
+  swept:
+    name: Check whether this commit was swept
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Look at earlier sweeps
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/ci-already-swept.sh "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
   sweep:
     name: Browser specs (${{ matrix.shard }} of 8)
+    needs: swept
+    if: ${{ !cancelled() && needs.swept.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     # A shard takes 8 to 15 minutes; one machine took over an hour for all of them.
     timeout-minutes: 40
