@@ -64,6 +64,23 @@ represented by an existing smoke flow. Feature-specific browser coverage
 belongs in the E2E regression suite. Pixel-level expectations belong in the
 visual suite.
 
+## Waiting for CI
+
+Run one of these in the background; it exits when there is an answer. Do not add a sleep, or wait for a second run
+(such as the nightly sweep) in the same command: the slower one hides the other's failure.
+
+```bash
+# A pull request: stops at the first failed job. The first line waits until the jobs exist.
+until [ "$(gh pr checks 123 --json name -q length 2>/dev/null || echo 0)" -ge 3 ]; do sleep 5; done
+gh pr checks 123 --watch --fail-fast
+
+# A push to main, or a deploy: the run's ID appears a few seconds after the push.
+until id=$(gh run list --commit "$SHA" --workflow ci.yml --json databaseId -q '.[0].databaseId') && [ -n "$id" ]; do sleep 2; done
+gh run watch "$id" --exit-status
+```
+
+`gh run view --job ID --log-failed` prints only the failed step.
+
 ## Choosing the right layer
 
 - Put data transformation, validation, matching, timing, and fallback rules in
