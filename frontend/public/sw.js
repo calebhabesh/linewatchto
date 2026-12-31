@@ -14,6 +14,7 @@ const OFFLINE_URL = "/offline.html";
 const OFFLINE_DASHBOARD_URL = "/offline";
 // Synthetic key for the last successful start-page document of this build.
 const LAUNCH_SHELL_KEY = "/__linewatch/launch-shell";
+const OFFLINE_MAP_ART_ID = "linewatch-offline-map-art";
 const NOTIFICATION_BADGE_URL = "/assets/linewatch/pwa/notification-badge-96.png";
 const NOTIFICATION_ICON_URL = "/assets/linewatch/pwa/app-icon-192.png";
 const LINEWATCH_PUSH_CATEGORIES = new Set([
@@ -199,7 +200,7 @@ self.addEventListener("message", (event) => {
   }
   if (event.data?.type === "linewatch-refresh-launch-shell" && !isDev) {
     // Preferences change the server-rendered start page; refresh it for the next launch.
-    const refresh = refreshLaunchShell(fetch("/", { credentials: "same-origin", cache: "no-store" }))
+    const refresh = fetch("/", { credentials: "same-origin", cache: "no-store" }).then(keepLaunchShell)
       .catch(() => undefined)
       // Background updates reload only after the next launch document is stored.
       .then(() => event.ports?.[0]?.postMessage({ type: "linewatch-refresh-launch-shell-ack" }));
@@ -294,12 +295,21 @@ async function writeReleaseRecord(label, fields) {
   await cache.put(RELEASE_RECORD_KEY, new Response(JSON.stringify(record)));
 }
 
-// Keeps this release, the one that ran before it (its tabs may be open), and any release being
-// installed or named by the caller. Returns the kept labels.
+// The releases of the start and offline pages this worker holds. A deploy between them and the worker
+// makes them newer than it.
+async function storedPageReleases() {
+  const pages = await Promise.all([LAUNCH_SHELL_KEY, OFFLINE_DASHBOARD_URL]
+    .map((key) => caches.match(key, { cacheName: APP_SHELL_CACHE }).catch(() => undefined)));
+  const html = await Promise.all(pages.filter(Boolean).map((page) => page.text()));
+  return [...html.join("").matchAll(/[?&;]dpl=([a-zA-Z0-9_-]+)/g)].map((match) => match[1]);
+}
+
+// Keeps this release, the one that ran before it (its tabs may be open), the stored pages', and any
+// release being installed or named by the caller. Returns the kept labels.
 async function pruneReleases(alsoKeep = []) {
   const labels = (await caches.keys()).filter((name) => name.startsWith(RELEASE_CACHE_PREFIX))
     .map((name) => name.slice(RELEASE_CACHE_PREFIX.length));
-  const keep = new Set([CACHE_BUILD, ...pendingReleaseLabels(), ...alsoKeep]);
+  const keep = new Set([CACHE_BUILD, ...pendingReleaseLabels(), ...await storedPageReleases(), ...alsoKeep]);
   const others = await Promise.all(labels.filter((label) => !keep.has(label))
     .map(async (label) => ({ label, activatedAt: (await readReleaseRecord(label))?.activatedAt || 0 })));
   const previous = others.sort((a, b) => b.activatedAt - a.activatedAt)[0];
@@ -386,26 +396,32 @@ function isLaunchNavigation(url) {
 }
 
 async function cachedLaunchNavigation(event) {
-  const refreshed = refreshLaunchShell(fetch(event.request, { signal: AbortSignal.timeout(8_000) }));
-  event.waitUntil(refreshed.catch(() => undefined));
+  let kept;
+  const page = fetch(event.request, { signal: AbortSignal.timeout(8_000) }).then((response) => {
+    kept = keepLaunchShell(response);
+    return response;
+  });
+  event.waitUntil(page.then(() => kept).catch(() => undefined));
   const cached = await caches.match(LAUNCH_SHELL_KEY, { cacheName: APP_SHELL_CACHE }).catch(() => undefined);
   if (cached) return cached;
   try {
-    const response = await refreshed;
+    const response = await page;
     if (response.status < 500) return response;
   } catch { /* Fall through to the installed public bootstrap. */ }
   return offlineNavigationFallback(event.request);
 }
 
-async function refreshLaunchShell(responsePromise) {
-  const response = await responsePromise;
-  if (isCacheableLaunchShell(response)) {
-    try {
-      const cache = await caches.open(APP_SHELL_CACHE);
-      await cache.put(LAUNCH_SHELL_KEY, response.clone());
-    } catch { /* Quota/private mode must not discard a successful response. */ }
-  }
-  return response;
+// Stores the start page for the next launch, once every file it opens with is held. After a deploy the
+// page names files this worker has not seen: kept without them, it would open unstyled and dead offline.
+// Until then the last complete page stays, and files already downloaded are not asked for again.
+async function keepLaunchShell(response) {
+  if (!isCacheableLaunchShell(response)) return;
+  const page = response.clone();
+  try {
+    await holdDocumentFiles(await response.clone().text());
+    const cache = await caches.open(APP_SHELL_CACHE);
+    await cache.put(LAUNCH_SHELL_KEY, page);
+  } catch { /* Connection lost, quota or private mode: the response itself still reaches the page. */ }
 }
 
 function isCacheableLaunchShell(response) {
@@ -422,55 +438,70 @@ async function cacheOfflineDashboard(cache) {
     throw new Error("Offline dashboard bootstrap unavailable");
   }
   const html = await response.clone().text();
-  const assets = new Set();
-  for (const match of html.matchAll(/(?:src|href)="([^"<>]+)"/g)) {
-    const url = new URL(match[1].replaceAll("&amp;", "&"), self.location.origin);
-    if (url.origin === self.location.origin && isNextStaticAsset(url)) assets.add(url.href);
-  }
   const mapArt = offlineMapArt(html);
   await writeReleaseRecord(CACHE_BUILD, {
     mapArt: [...new Set(mapArt.map(([path]) => new URL(path, self.location.origin).searchParams.get("v")))],
   });
   // Commit the bootstrap only after its code, styles and maps are available. A failed
   // install leaves the previous worker and its complete shell in service.
-  const stored = await Promise.all([...assets].map((asset) => installBuildFile(cache, asset)));
-  // Font files referenced by the cached styles may have loaded before this
-  // worker controlled the first visit.
-  const fonts = new Set();
-  await Promise.all([...assets].map(async (asset, index) => {
-    if (!new URL(asset).pathname.endsWith(".css") || !stored[index]) return;
-    for (const match of (await stored[index].text()).matchAll(/url\(["']?([^\s"')]+)["']?\)/g)) {
-      const url = new URL(match[1], asset);
-      if (url.origin === self.location.origin && isNextStaticAsset(url)) fonts.add(url.href);
-    }
-  }));
-  await Promise.all([...[...fonts].map((font) => installBuildFile(cache, font)),
-    ...mapArt.map(([path, sha256]) => installMapArt(path, sha256))]);
+  await Promise.all([holdDocumentFiles(html), ...mapArt.map(([path, sha256]) => installMapArt(path, sha256))]);
   await cache.put(OFFLINE_DASHBOARD_URL, response);
 }
 
-// Puts one of this release's files in place, from any release that already holds it, and returns it.
-async function installBuildFile(shell, href) {
+// Holds the code, styles, fonts and maps a document opens with, or rejects.
+async function holdDocumentFiles(html) {
+  const files = new Set(), maps = new Set();
+  for (const match of html.matchAll(/(?:src|href)="([^"<>]+)"/g)) {
+    const url = new URL(match[1].replaceAll("&amp;", "&"), self.location.origin);
+    if (url.origin !== self.location.origin) continue;
+    if (isNextStaticAsset(url)) files.add(url.href);
+    else if (isVersionedMapAsset(url)) maps.add(url.href);
+  }
+  // The offline list checks these against their SHA-256 during an install.
+  const artwork = html.includes(OFFLINE_MAP_ART_ID) ? [] : [...maps].map(holdMapArt);
+  const stored = await Promise.all([...[...files].map((file) => holdBuildFile(file)), ...artwork]);
+  // Font files referenced by the cached styles may have loaded before this
+  // worker controlled the first visit.
+  const fonts = new Map();
+  await Promise.all([...files].map(async (file, index) => {
+    if (!new URL(file).pathname.endsWith(".css") || !stored[index]) return;
+    for (const match of (await stored[index].text()).matchAll(/url\(["']?([^\s"')]+)["']?\)/g)) {
+      const url = new URL(match[1], file);
+      if (url.origin === self.location.origin && isNextStaticAsset(url)) fonts.set(url.href, releaseOf(new URL(file)));
+    }
+  }));
+  await Promise.all([...fonts].map(([font, label]) => holdBuildFile(font, label)));
+}
+
+// Puts a file in its release's cache, from any release that already holds it, and returns it.
+async function holdBuildFile(href, label = releaseOf(new URL(href))) {
   const url = new URL(href);
   if (!isHashedBuildFile(url)) {
-    await shell.add(href);
-    return shell.match(href);
+    const cache = await caches.open(STATIC_CACHE);
+    if (!await cache.match(href)) await cache.add(href);
+    return cache.match(href);
   }
   const key = url.origin + url.pathname;
-  const release = await caches.open(releaseCacheName(CACHE_BUILD));
-  const own = await release.match(key);
+  const own = await caches.match(key, { cacheName: releaseCacheName(label) });
   if (own && !isDueForReread(own)) return own;
-  const earlier = await caches.match(key);
+  const earlier = own ? undefined : await caches.match(key);
   const response = earlier && !isDueForReread(earlier) ? earlier : await fetch(href, { cache: own ? "reload" : "default" });
   if (!isStorableFile(response)) throw new Error("Build file unavailable");
-  await release.put(key, response.clone());
+  await putBuildFile(label, key, response.clone());
   return response;
+}
+
+async function holdMapArt(href) {
+  if (await caches.match(href)) return;
+  const response = await fetch(href);
+  if (!isStorableFile(response)) throw new Error("Map art unavailable");
+  await (await caches.open(STATIC_CACHE)).put(href, response);
 }
 
 // The compact maps of both networks in every theme, listed by the offline document of the same release:
 // [address, SHA-256] pairs, so the art always belongs to the geometry in that release's code.
 function offlineMapArt(html) {
-  const list = /<script id="linewatch-offline-map-art"[^>]*>([^<]*)<\/script>/.exec(html)?.[1];
+  const list = new RegExp(`<script id="${OFFLINE_MAP_ART_ID}"[^>]*>([^<]*)</script>`).exec(html)?.[1];
   return list ? Object.entries(JSON.parse(list)) : [];
 }
 
@@ -603,13 +634,17 @@ async function rereadFile(href, keep) {
 
 async function keepBuildFile(label, key, response) {
   try {
-    const name = releaseCacheName(label);
-    const isNewRelease = !await caches.has(name);
-    const cache = await caches.open(name);
-    await cache.put(key, response);
-    // A worker can outlive several deploys without being replaced.
-    if (isNewRelease) await pruneReleases([label]);
+    await putBuildFile(label, key, response);
   } catch { /* Quota/private mode must not discard a successful response. */ }
+}
+
+async function putBuildFile(label, key, response) {
+  const name = releaseCacheName(label);
+  const isNewRelease = !await caches.has(name);
+  const cache = await caches.open(name);
+  await cache.put(key, response);
+  // A worker can outlive several deploys without being replaced.
+  if (isNewRelease) await pruneReleases([label]);
 }
 
 async function cacheFirstMapArt(request, event) {

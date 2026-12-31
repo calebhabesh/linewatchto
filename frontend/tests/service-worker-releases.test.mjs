@@ -85,6 +85,7 @@ function server({ build, files, art = { [`${MAP}?v=${REVISION}`]: "map" }, scrip
     const address = url.pathname + url.search;
     requests.push(address);
     if (url.pathname === "/offline") return file(address, offline);
+    if (url.pathname === "/") return file(address, `${build}${scripts.map((script) => `<script src="${script}?dpl=${build}"></script>`).join("")}<link rel="preload" href="${Object.keys(art)[0]}"/>`);
     const body = art[address] ?? files[url.pathname];
     if (body !== undefined) return file(address, body);
     return url.pathname.startsWith("/_next/") || url.pathname.includes("raster-maps") ? file(address, "gone", { status: 404, type: "text/html" }) : file(address, "icon");
@@ -104,11 +105,12 @@ function worker(storage, release, registration = {}) {
       registration: { pushManager: { getSubscription: async () => null }, ...registration },
     },
   });
-  const dispatch = async (type, extra = {}) => {
+  const dispatch = async (type, extra = {}, early = false) => {
     const waits = [];
     let answer;
     listeners.get(type)({ ...extra, waitUntil: (promise) => waits.push(promise), respondWith: (promise) => { answer = promise; } });
     const response = await answer;
+    if (early) return response;
     // Work may be added while the answer is prepared.
     for (let index = 0; index < waits.length; index += 1) await waits[index];
     return response;
@@ -117,6 +119,7 @@ function worker(storage, release, registration = {}) {
     install: () => dispatch("install"),
     activate: () => dispatch("activate"),
     send: (data) => dispatch("message", { data }),
+    open: ({ early = false } = {}) => dispatch("fetch", { request: { url: `${ORIGIN}/`, method: "GET", mode: "navigate" } }, early),
     get: (url) => dispatch("fetch", { request: new Request(ORIGIN + url) }),
   };
 }
@@ -311,6 +314,54 @@ test("returning to the app writes nothing it already holds", async () => {
   assert.equal(storage.writes, 2, "the lazy file and the labelled logo were not held yet");
   await instance.send(message);
   assert.equal(storage.writes, 2);
+});
+
+test("a newer start page replaces the stored one only once its files are held", async () => {
+  const storage = cacheStorage();
+  const one = release("one");
+  const instance = await run(storage, one);
+  assert.match(await (await instance.open()).text(), /^one/);
+  const added = "/_next/static/chunks/3-13fhozj3zgd.js";
+  const map = `${MAP}?v=${"b".repeat(16)}`;
+  const deploy = (files) => server({ build: "two", files, art: { [map]: "new map" }, scripts: [PAGE, added] });
+  // The connection drops after the page and before its code; this worker's fetch is the browser's.
+  const broken = worker(storage, { ...deploy(FILES), build: "one" });
+  await broken.open();
+  assert.match(await (await broken.open()).text(), /^one/);
+  const complete = deploy({ ...FILES, [added]: "added" });
+  const online = worker(storage, { ...complete, build: "one" });
+  await online.open();
+  assert.match(await (await online.open()).text(), /^two/);
+  // The first try already stored the map, and the release before held the rest.
+  assert.deepEqual(complete.downloads(), [`${added}?dpl=two`]);
+  const offline = worker(storage, { build: "one", fetcher: async () => { throw new TypeError("offline"); } });
+  assert.match(await (await offline.open()).text(), /^two/);
+  assert.equal(await (await offline.get(`${added}?dpl=two`)).text(), "added");
+  // Loading a third release's files must not remove those of the start page still in use.
+  await worker(storage, { ...release("three"), build: "one" }).get(`${LAZY}?dpl=three`);
+  assert.ok(storage.stores.has(cacheOf("two")));
+});
+
+test("an offline page from a deploy made during the install keeps its files", async () => {
+  const storage = cacheStorage();
+  await run(storage, { ...release("two"), build: "one" });
+  const offline = worker(storage, { build: "one", fetcher: async () => { throw new TypeError("offline"); } });
+  assert.match(await (await offline.open()).text(), /dpl=two/);
+  assert.equal(await (await offline.get(`${PAGE}?dpl=two`)).text(), "page");
+});
+
+test("the first visit does not wait for its files to be stored", async () => {
+  const storage = cacheStorage();
+  const one = release("one");
+  let arrive;
+  const held = new Promise((resolve) => { arrive = resolve; });
+  const instance = worker(storage, { build: "one", fetcher: async (request) => {
+    if (String(request.url ?? request).includes("/_next/")) await held;
+    return one.fetcher(request);
+  } });
+  const answer = instance.open({ early: true });
+  assert.match(await (await answer).text(), /^one/);
+  arrive();
 });
 
 const publicDirectory = fileURLToPath(new URL("../public", import.meta.url));
