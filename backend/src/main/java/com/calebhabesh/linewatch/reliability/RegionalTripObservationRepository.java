@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -24,6 +25,16 @@ public class RegionalTripObservationRepository {
 
     public RegionalTripObservationRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** The import {@link #activeScheduledTrips} reads. An import's rows never change once it is active. */
+    public Optional<Long> activeImportId(String sourceSystem) {
+        return jdbc.queryForList("""
+            select id from regional_gtfs_schedule_imports
+            where source_system = :sourceSystem and active = true
+            order by imported_at desc, id desc
+            limit 1
+            """, new MapSqlParameterSource("sourceSystem", sourceSystem), Long.class).stream().findFirst();
     }
 
     /**
