@@ -20,22 +20,22 @@ concurrency:
 
 jobs:
   sweep:
-    name: All browser specs
+    name: Browser specs (${{ matrix.shard }} of 8)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # A shard takes 8 to 15 minutes; one machine took over an hour for all of them.
+    timeout-minutes: 40
+    # The API stub's state is shared, so tests cannot run side by side on one machine. Each shard is
+    # its own runner with its own stub, app and build. Playwright splits whole spec files.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Set up Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm --prefix frontend ci
+      - name: Set up Node and frontend dependencies
+        uses: ./.github/actions/setup-frontend
 
       - name: Build
         run: npm --prefix frontend run build
@@ -51,7 +51,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser specs
-        run: npm --prefix frontend run test:browser-sweep
+        run: npm --prefix frontend run test:browser-sweep -- --shard=${{ matrix.shard }}/8
         env:
           LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
 
@@ -59,7 +59,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: browser-sweep-failures
+          name: browser-sweep-failures-${{ matrix.shard }}
           path: /tmp/linewatch-playwright-test-results
           if-no-files-found: ignore
           retention-days: 7
