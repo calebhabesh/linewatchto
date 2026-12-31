@@ -9,6 +9,7 @@ flows, not repeat every data-shape or styling assertion from the fast suite.
 | Tier | Command | Purpose |
 | --- | --- | --- |
 | Fast | `npm --prefix frontend run test:fast` | Fixture contracts, pure logic, adapters, reliability range/analytics/chart primitives (`reliability-range`, `reliability-analytics`, `reliability-charts`, `reliability-panel`, `reliability-query-safety`), source guardrails, and CSS architecture checks. |
+| Check | `npm --prefix frontend run check` | The fast tier, `typecheck` and `lint` at the same time; prints one line per check, and the output of any that failed. |
 | Scripts | `npm --prefix frontend run test:scripts` | Benchmark measurements, OG image generator, Grafana alert rule validation, regional map normalizer CLI tests, and agent doc budgets (`agent-docs.test.mjs`: AGENTS.md line limits, domain invariant sizes, owner names, links). |
 | All script tools | `npm --prefix frontend run test:scripts:all` | Node script tool tests plus operational shell suites (production release, off-host backup `prod-backup-offsite.test.sh`, staging, AWS lab). Run in CI. |
 | Smoke | `npm --prefix frontend run test:smoke` | A small Chromium desktop/mobile release gate: dashboard boot, map-to-detail flow, cross-network search, and source-honest fallback. |
