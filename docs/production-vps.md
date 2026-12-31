@@ -201,7 +201,7 @@ An automatic run skips when:
 
 - CI failed, or the run was for a pull request.
 - Nothing newer than the live release has passed CI. CI runs can finish out of order; an older commit never replaces a newer one.
-- Only `docs/`, `.github/`, tests or Markdown changed since the live release. A deploy recreates the containers, PostgreSQL included, and shows riders the update banner. The comparison is with the live release, so code from an earlier commit whose CI failed still ships with the next green commit, even a docs one.
+- Only `docs/`, `.github/`, tests or Markdown changed since the live release. A deploy recreates at least the frontend, and shows riders the update banner. The comparison is with the live release, so code from an earlier commit whose CI failed still ships with the next green commit, even a docs one.
 - Automatic deploys are paused.
 
 An automatic run fails, and deploys nothing, when the live release cannot be read. If the site is down, deploy by hand.
@@ -225,6 +225,19 @@ There is no automatic rollback. A failed deploy or smoke check leaves the run re
 1. If a run is waiting for approval, reject or cancel it: the rollback queues behind it. Then pause automatic deploys, so the next green commit does not undo the rollback: `gh variable set PRODUCTION_DEPLOY_PAUSED --body true` (a **repository** variable; an environment variable has no effect).
 2. Check Flyway compatibility, then run Deploy Production by hand with the last good full SHA.
 3. After the fix is on `main`, resume with `gh variable delete PRODUCTION_DEPLOY_PAUSED`. Resuming deploys nothing by itself: the next green CI run on `main` does, or run the workflow by hand.
+
+#### What riders see during a deploy
+
+Only the containers whose image or settings changed are replaced, and no backend runs beside the old one.
+
+- **Pages** stay up: the old frontend serves until the new backend is healthy, then its own replacement takes about 2 seconds.
+- **API requests** wait in Caddy while the backend restarts (about 20 seconds) and then succeed. The app gives up on some reads after 2 to 5 seconds and keeps what it already shows until the next refresh; the rest wait.
+- **Writes** (sign-in, saving a commute) wait too. Caddy sends one only when it can connect, and never sends it twice. A write already in progress when the backend stops can still fail.
+- **A backend that does not come back** answers each API request with a 502 after 40 seconds, and a missing frontend after 15 seconds (`lb_try_duration` in `Caddyfile`). This is also true outside deploys. Raise the 40 seconds if the backend's start time nears it; Cloudflare gives up after about 100.
+
+CI reuses the `postgres`, `backend` and `schedule-assets` images. `prod-build-push.sh` identifies each by the files its Dockerfile uses and the digests of its base images, and tags it `inputs-<id>`. When that tag exists, the new SHA tag points at the same digest, so the deploy leaves the container running. A republished base image (security updates) changes the ID, so PostgreSQL is still replaced then, which adds a few seconds. To force new images, set `LINEWATCH_ALLOW_IMAGE_OVERWRITE=true` for a manual build. A reused image's revision label names the commit that built it; `prod-verify-release-manifest.sh` accepts it only when its `ca.linewatchto.image.inputs` label matches the release's own files. A frontend is always built for its own release. A manual deploy without digest pins selects images by SHA tag, so it replaces every container.
+
+The health checks run every second while a container starts (`start_interval`), which needs Docker Engine 25 or newer.
 
 #### What the workflow does
 
@@ -265,7 +278,7 @@ git checkout --detach <full-git-sha>
 scripts/prod-deploy.sh <full-git-sha>
 ```
 
-The deployment validates the host-side production Caddyfile in a fresh one-off container, then recreates only Caddy after the stack is healthy. Recreation is required because Git may atomically replace the bind-mounted file, leaving an existing container attached to its previous inode. A validation or Caddy restart failure leaves the previous release tag recorded and stops the deployment before image cleanup.
+The deployment replaces the backend first, then everything else. It then validates the host-side production Caddyfile in a fresh one-off container and reloads it into the running Caddy, which drops no connections. The file is sent on stdin because Git may atomically replace the bind-mounted file, leaving the running container attached to its previous inode until it restarts. A validation or reload failure leaves the previous release tag recorded and stops the deployment before image cleanup.
 
 Once the candidate stack is healthy and the release file has been promoted, deployment prunes Docker images that are not referenced by any container. This keeps immutable release tags from accumulating on the boot volume without touching running images or persistent volumes. Rollback can pull an uncached public GHCR image again. Temporarily set `LINEWATCH_DEPLOY_PRUNE_IMAGES=false` to skip this cleanup while troubleshooting.
 
