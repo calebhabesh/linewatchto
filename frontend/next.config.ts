@@ -45,6 +45,10 @@ const buildLabel =
   shortSha(process.env.GITHUB_SHA) ||
   (process.env.NODE_ENV === "production" ? "local" : "dev");
 
+// The build a local browser run makes for itself (scripts/start-playwright-app.mjs). `npm run typecheck`
+// is the type gate there; every other build, CI's and production's included, still checks types.
+const localTestBuild = process.env.LINEWATCH_LOCAL_TEST_BUILD === "true";
+
 const nextConfig: NextConfig = {
   // Lets a page from an older deploy hard-navigate instead of mixing builds.
   // Unlabelled local builds share one label, so they opt out.
@@ -70,7 +74,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
     agentUpgrade: "security",
+    // One worker per core costs more memory and CPU than it saves in time.
+    ...(localTestBuild ? { cpus: 4 } : {}),
   },
+  typescript: { ignoreBuildErrors: localTestBuild },
   turbopack: {
     root: process.cwd(),
   },
