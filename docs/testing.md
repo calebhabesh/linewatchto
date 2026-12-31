@@ -108,6 +108,20 @@ are built separately, in the publish job's `frontend/Dockerfile` from a
 context without `.next` and with no harness flag, so they have no harness
 routes.
 
+## Parallel sessions
+
+Runs share `.next`, the ports 4174 and 4175, the stub's state and one results folder, so two sessions testing at
+once break each other. When another session may be testing, take a slot (1, 2 or 3) instead of copying the
+repository; copies with `node_modules` are about 2.4 GB each, and `/tmp` is memory:
+
+```bash
+LINEWATCH_TEST_SLOT=1 npm --prefix frontend run test:smoke
+```
+
+A slot has its own ports, build folder (`frontend/.next-slot-1`) and results folder, never adopts another session's
+servers, and rebuilds only when the source changed. A slot already in use fails at once; take another. It tests the
+checkout as it is when it builds, so use a Git worktree to test a different commit.
+
 ## Local browser support
 
 `playwright install-deps` targets supported Debian/Ubuntu environments and
