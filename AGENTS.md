@@ -19,7 +19,7 @@ Read the scoped guide before editing that directory, including when starting at 
 
 | Area | Guide / architecture | Common checks |
 | --- | --- | --- |
-| Web | [frontend/AGENTS.md](frontend/AGENTS.md): Next.js App Router, React, TypeScript | `npm --prefix frontend run test:fast`, `run typecheck`, `run lint` (same prefix) |
+| Web | [frontend/AGENTS.md](frontend/AGENTS.md): Next.js App Router, React, TypeScript | `npm --prefix frontend run check`: `test:fast`, `typecheck` and `lint` at once |
 | API | [backend/AGENTS.md](backend/AGENTS.md): Java 21, Spring Boot, Flyway, PostgreSQL/PostGIS, Redis | `mvn -f backend/pom.xml test` |
 | Native | [mobile/AGENTS.md](mobile/AGENTS.md): empty Android/iOS workspace | Platform checks once a native project exists |
 
