@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
+import { boundedRead } from "../app/api-read.ts";
 import { busPositionsArea, busPositionsAreaCovers, type BusPositionsArea } from "../app/bus-positions.ts";
 import { streetcarPositionsDelayMs, type StreetcarPositionsState } from "../app/streetcar-positions.ts";
 
@@ -32,7 +33,9 @@ export type VehiclePositionsView = Pick<MapLibreMap, "getBounds" | "on" | "off">
  * Reads `feed` now and again at the server's cadence, until the returned stop
  * is called. With `view`, reads the area around it (`busPositionsArea`) and
  * again on a `moveend` that leaves the area last asked for. A read arriving
- * after a newer one started, or after stop, is dropped. A hidden page reads
+ * after a newer one started, or after stop, is dropped. A read that throws or
+ * outlasts `boundedRead`'s limit is a failed read: the next is due as usual, and
+ * the vehicles already drawn go stale by their own report ages. A hidden page reads
  * nothing; becoming visible reads at once.
  */
 export function pollVehiclePositions<Read extends VehiclePositionsRead>(options: {
@@ -61,11 +64,11 @@ export function pollVehiclePositions<Read extends VehiclePositionsRead>(options:
     requestedArea = area;
     let result: VehiclePositionsResult<Read>;
     try {
-      result = await feed({ area, signal: current.signal });
+      result = await boundedRead((signal) => feed({ area, signal }), current.signal);
     } catch {
-      return;
+      result = { kind: "error" };
     }
-    if (cancelled || controller !== current) return;
+    if (cancelled || controller !== current || current.signal.aborted) return;
     if (result.kind === "ok") {
       disabled = result.read.data.state === "disabled";
       onRead(result.read);

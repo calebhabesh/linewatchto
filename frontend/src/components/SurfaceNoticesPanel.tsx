@@ -312,10 +312,8 @@ export function SurfaceNoticesPanel({
     }
     load();
     const stopPolling = pollWhileVisible(load, 30_000);
-    window.addEventListener("online", load);
     return () => {
       stopPolling();
-      window.removeEventListener("online", load);
       active = false;
     };
   }, [networkId, tripChangesShown, embeddedNotices]);

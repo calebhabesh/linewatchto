@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead, isTimeoutError } from "./api-read.ts";
 import { regionalStations } from "./regional-data.ts";
 
 type RegionalTripChangeKind = "cancellation" | "skipped-stop" | "added-stop";
@@ -44,6 +45,8 @@ export type RegionalTripChangeResponse = {
 type RegionalTripChangeResult = {
   source: "backend" | "fallback";
   data: RegionalTripChangeResponse;
+  /** The read hit its time limit, rather than failing. */
+  timedOut?: boolean;
 };
 
 type RegionalTripChangeFetchOptions = {
@@ -75,15 +78,15 @@ export async function getRegionalTripChanges(
   const path = `/api/regional/trip-changes${query ? `?${query}` : ""}`;
 
   try {
-    const response = await (options.fetcher ?? fetch)(apiUrl(path, options.apiBaseUrl), {
-      cache: "no-store",
-      signal: options.signal,
-    });
-    if (!response.ok) throw new Error(`Regional trip changes request failed with ${response.status}`);
-    return { source: "backend", data: await response.json() as RegionalTripChangeResponse };
+    const data = await boundedRead(async (signal) => {
+      const response = await (options.fetcher ?? fetch)(apiUrl(path, options.apiBaseUrl), { cache: "no-store", signal });
+      if (!response.ok) throw new Error(`Regional trip changes request failed with ${response.status}`);
+      return await response.json() as RegionalTripChangeResponse;
+    }, options.signal);
+    return { source: "backend", data };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    return { source: "fallback", data: emptyRegionalTripChangeResponse };
+    return { source: "fallback", timedOut: isTimeoutError(error), data: emptyRegionalTripChangeResponse };
   }
 }
 

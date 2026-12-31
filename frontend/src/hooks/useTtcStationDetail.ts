@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { NetworkId } from "../app/dashboard-contract";
+import { pollWhileVisible } from "../app/visible-polling";
 import {
   getStationDetail,
   preserveStationDetailOnRefresh,
@@ -72,27 +73,12 @@ export function useTtcStationDetail(selectedNetwork: NetworkId, selectedStationI
     }
     fetchStationDetail(!recent);
 
-    const interval = window.setInterval(() => {
-      if (document.visibilityState !== "visible") {
-        return;
-      }
-
-      fetchStationDetail(false);
-    }, STATION_DETAIL_REFRESH_MS);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        fetchStationDetail(false);
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const stopPolling = pollWhileVisible(() => fetchStationDetail(false), STATION_DETAIL_REFRESH_MS);
 
     return () => {
       cancelled = true;
       controller?.abort();
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPolling();
     };
   }, [selectedNetwork, selectedStationId]);
 

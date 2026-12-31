@@ -877,6 +877,11 @@ export function AlertHistoryTimeline({
             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
             Loading alert history...
           </p>
+        ) : historyWindow.fromBackend === false ? (
+          // A failed read says so: an empty list would claim that nothing happened.
+          <p className="notification-settings-note alert-history-empty" role="status">
+            Alert history is unavailable. Check your connection, then open it again.
+          </p>
         ) : visibleItems.length === 0 ? (
           <p className="notification-settings-note alert-history-empty">
             {alertHistoryEmptyMessage(

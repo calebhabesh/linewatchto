@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead } from "./api-read.ts";
 import {
   fallbackStationDetails,
   fallbackStationSummaries,
@@ -191,12 +192,15 @@ export async function getStationSummaries(
   const fetcher = options.fetcher ?? fetch;
 
   try {
-    const response = await fetcher(apiUrl("/api/stations", options.apiBaseUrl));
-    if (!response.ok) {
-      throw new Error(`Station summaries request failed with ${response.status}`);
-    }
+    const data = await boundedRead(async (signal) => {
+      const response = await fetcher(apiUrl("/api/stations", options.apiBaseUrl), { signal });
+      if (!response.ok) {
+        throw new Error(`Station summaries request failed with ${response.status}`);
+      }
+      return (await response.json()) as StationListResponse;
+    }, options.signal);
 
-    return { source: "backend", data: (await response.json()) as StationListResponse, receivedAt: Date.now() };
+    return { source: "backend", data, receivedAt: Date.now() };
   } catch {
     return { source: "fallback", data: fallbackStationSummaries, receivedAt: Date.now() };
   }

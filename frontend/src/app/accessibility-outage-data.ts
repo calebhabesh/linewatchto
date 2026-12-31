@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead, isTimeoutError } from "./api-read.ts";
 import type { NetworkId } from "./regional-data.ts";
 
 type AccessibilityAssetType = "elevator" | "escalator";
@@ -54,6 +55,8 @@ export type AccessibilityOutageResponse = {
 type AccessibilityOutageResult = {
   source: "backend" | "fallback";
   data: AccessibilityOutageResponse;
+  /** The read hit its time limit, rather than failing. */
+  timedOut?: boolean;
 };
 
 export type AccessibilityOutageFetchOptions = {
@@ -83,19 +86,15 @@ export async function getAccessibilityOutages(
   const path = `/api/accessibility-outages${query ? `?${query}` : ""}`;
 
   try {
-    const fetchInit: RequestInit = {};
-    if (options.signal) {
-      fetchInit.signal = options.signal;
-    }
-    const response = await fetcher(apiUrl(path, options.apiBaseUrl), fetchInit);
-    if (!response.ok) {
-      throw new Error(`Accessibility outages request failed with ${response.status}`);
-    }
+    const data = await boundedRead(async (signal) => {
+      const response = await fetcher(apiUrl(path, options.apiBaseUrl), { signal });
+      if (!response.ok) {
+        throw new Error(`Accessibility outages request failed with ${response.status}`);
+      }
+      return (await response.json()) as AccessibilityOutageResponse;
+    }, options.signal);
 
-    return {
-      source: "backend",
-      data: (await response.json()) as AccessibilityOutageResponse,
-    };
+    return { source: "backend", data };
   } catch (error) {
     if (
       (error instanceof DOMException && error.name === "AbortError")
@@ -105,6 +104,7 @@ export async function getAccessibilityOutages(
     }
     return {
       source: "fallback",
+      timedOut: isTimeoutError(error),
       data: options.networkId === "regional"
         ? {
             ...fallbackAccessibilityOutages,
