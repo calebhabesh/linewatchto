@@ -8,6 +8,12 @@ on:
   # Run by hand on any branch. Publishing stays limited to pushes to main.
   workflow_dispatch:
 
+# A new push to a pull request stops the run for the commit it replaced. Every other run has a group of
+# its own: a run on main publishes that commit's images and must never be stopped by the next one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Says whether Backend and Frontend can be skipped. On a pull request, when only Markdown changed and
   # the tests that read it pass here; GitHub counts the skipped jobs as passed for main's merge rule.
