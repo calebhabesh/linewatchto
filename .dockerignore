@@ -9,6 +9,8 @@
 frontend/node_modules
 frontend/.next
 frontend/.next-scenario
+frontend/.next-cleanup-check
+frontend/.next-slot-*
 frontend/.vercel
 frontend/out
 frontend/coverage

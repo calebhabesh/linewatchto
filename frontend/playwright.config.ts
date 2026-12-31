@@ -1,8 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
+import { testSlot } from "./scripts/lib/test-slot.mjs";
+
+// LINEWATCH_TEST_SLOT=1, 2 or 3 gives a run its own ports, build folder and results folder, so
+// sessions can test side by side in one checkout (docs/testing.md, "Parallel sessions").
+const slot = testSlot();
+if (slot) Object.assign(process.env, slot.env);
 
 const appPort = process.env.LINEWATCH_APP_PORT ?? (process.env.LINEWATCH_SMOKE_APP_URL ? new URL(process.env.LINEWATCH_SMOKE_APP_URL).port : "4175");
 const appUrl = process.env.LINEWATCH_SMOKE_APP_URL ?? `http://127.0.0.1:${appPort}`;
-const stubUrl = "http://127.0.0.1:4174";
+const stubUrl = process.env.LINEWATCH_SMOKE_STUB_URL ?? "http://127.0.0.1:4174";
 
 export default defineConfig({
   testDir: "./tests/smoke",
@@ -15,7 +21,7 @@ export default defineConfig({
   // cameras and CPU-throttled input that GitHub's GPU-less runners draw too slowly
   // for. They run locally and in their own suites; see docs/testing.md.
   grepInvert: process.env.LINEWATCH_BROWSER_SWEEP ? /@frame-timing/ : undefined,
-  outputDir: "/tmp/linewatch-playwright-test-results",
+  outputDir: slot?.outputDir ?? "/tmp/linewatch-playwright-test-results",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   // The API stub has intentionally mutable scenario state. Keep a single
@@ -39,13 +45,15 @@ export default defineConfig({
       command: "node tests/smoke/api-stub.mjs",
       url: `${stubUrl}/__test/health`,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      // Another session's stub or app must never be adopted by a slot.
+      reuseExistingServer: !process.env.CI && !slot,
     },
     {
       command: "node scripts/start-playwright-app.mjs",
       url: `${appUrl}/healthz`,
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      // Another session's stub or app must never be adopted by a slot.
+      reuseExistingServer: !process.env.CI && !slot,
     },
   ],
   projects: [

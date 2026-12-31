@@ -1,6 +1,8 @@
 node_modules
 .next
 .next-scenario
+.next-cleanup-check
+.next-slot-*
 .vercel
 out
 coverage
