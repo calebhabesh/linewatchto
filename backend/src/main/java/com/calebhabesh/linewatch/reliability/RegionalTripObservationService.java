@@ -25,6 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,7 @@ public class RegionalTripObservationService {
     private final MetrolinxProperties metrolinxProperties;
     private final ReliabilitySourcesProperties sourcesProperties;
     private final Clock clock;
+    private final Map<String, DaySchedule> scheduleBySource = new ConcurrentHashMap<>();
 
     public RegionalTripObservationService(
         RegionalTripObservationRepository repository,
@@ -83,8 +86,7 @@ public class RegionalTripObservationService {
         if (feed == null) return 0;
         OffsetDateTime observedAt = feed.sourceUpdatedAt() != null ? feed.sourceUpdatedAt() : OffsetDateTime.now(clock);
         LocalDate serviceDate = serviceDateFor(observedAt);
-        Map<String, ScheduledTripMeta> schedule = RegionalTripObservationRepository.indexByTripId(
-            repository.activeScheduledTrips("go", serviceDate));
+        Map<String, ScheduledTripMeta> schedule = scheduledTrips("go", serviceDate);
         if (schedule.isEmpty()) return 0;
 
         List<TripObservationRow> rows = new ArrayList<>();
@@ -105,8 +107,7 @@ public class RegionalTripObservationService {
         if (feed == null) return 0;
         OffsetDateTime observedAt = feed.sourceUpdatedAt() != null ? feed.sourceUpdatedAt() : OffsetDateTime.now(clock);
         LocalDate serviceDate = serviceDateFor(observedAt);
-        Map<String, ScheduledTripMeta> schedule = RegionalTripObservationRepository.indexByTripId(
-            repository.activeScheduledTrips("up", serviceDate));
+        Map<String, ScheduledTripMeta> schedule = scheduledTrips("up", serviceDate);
         if (schedule.isEmpty()) return 0;
 
         List<TripObservationRow> rows = new ArrayList<>();
@@ -117,6 +118,28 @@ public class RegionalTripObservationService {
         }
         return repository.upsertObservations(rows);
     }
+
+    /**
+     * The day's scheduled trips by id. Every poll needs them, and reading them scans the whole
+     * departures table, so they are kept until the active import or the service date changes.
+     */
+    private Map<String, ScheduledTripMeta> scheduledTrips(String sourceSystem, LocalDate serviceDate) {
+        Optional<Long> importId = repository.activeImportId(sourceSystem);
+        if (importId.isEmpty()) return Map.of();
+        DaySchedule known = scheduleBySource.get(sourceSystem);
+        if (known != null && known.importId() == importId.get() && known.serviceDate().equals(serviceDate)) {
+            return known.trips();
+        }
+        Map<String, ScheduledTripMeta> trips = RegionalTripObservationRepository.indexByTripId(
+            repository.activeScheduledTrips(sourceSystem, serviceDate));
+        // Read the id again: an import that became active in between must not be filed under the old id.
+        if (repository.activeImportId(sourceSystem).equals(importId)) {
+            scheduleBySource.put(sourceSystem, new DaySchedule(importId.get(), serviceDate, trips));
+        }
+        return trips;
+    }
+
+    private record DaySchedule(long importId, LocalDate serviceDate, Map<String, ScheduledTripMeta> trips) {}
 
     public OnTimeResponse onTime(LocalDate from, LocalDate to, String lineId, String granularity) {
         int threshold = sourcesProperties.getRegionalOtp().getOnTimeThresholdSeconds();

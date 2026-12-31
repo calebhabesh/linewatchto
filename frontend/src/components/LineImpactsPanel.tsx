@@ -29,6 +29,7 @@ import { ReducedSpeedZonesPanel } from "./ReducedSpeedZonesPanel";
 import { PlannedClosuresPanel } from "./PlannedClosuresPanel";
 import { NotificationTapNotice } from "./NotificationTapNotice";
 import type { NotificationTapNotice as TapNoticeValue } from "../app/notification-target";
+import { pollWhileVisible } from "../app/visible-polling";
 
 export type LineImpactCategory = "all" | "alerts" | "delays" | "reduced-speed-zones" | "closures" | "notices";
 type LineImpactSort = "updated" | "type" | "location";
@@ -99,9 +100,9 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
       if (active) setNoticesResponse(result.data);
     };
     void load();
-    const interval = window.setInterval(load, 30_000);
+    const stopPolling = pollWhileVisible(load, 30_000);
     window.addEventListener("online", load);
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener("online", load); };
+    return () => { active = false; stopPolling(); window.removeEventListener("online", load); };
   }, [dashboard.networkId]);
   const lineNotices = useMemo(() => lineServiceNotices(
     { number: line?.number ?? lineId.replace("regional-", "") },

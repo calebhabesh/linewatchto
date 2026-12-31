@@ -18,6 +18,7 @@ import { ttcRouteBadgeStyle } from "../app/ttc-route-badge";
 import { InlineCount } from "./InlineCount";
 import { SurfaceGroupHeading } from "./SurfaceGroupHeading";
 import { SavedStationBoardStar, SavedStationBoardTile } from "./SavedStationBoardRows";
+import { pollWhileVisible } from "../app/visible-polling";
 
 const REFRESH_MS = 15_000;
 
@@ -68,10 +69,10 @@ export function SavedStationSurfaceConnections({
       }
     }
     void load();
-    const interval = window.setInterval(load, REFRESH_MS);
+    const stopPolling = pollWhileVisible(load, REFRESH_MS);
     return () => {
       mounted = false;
-      window.clearInterval(interval);
+      stopPolling();
     };
   }, [networkId, offline, stationId]);
 

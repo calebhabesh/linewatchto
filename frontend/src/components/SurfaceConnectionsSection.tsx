@@ -46,6 +46,7 @@ import {
   stationBayStopCode,
   type StationBayIndex,
 } from "../app/station-bays";
+import { pollWhileVisible } from "../app/visible-polling";
 
 const REFRESH_MS = 15_000;
 
@@ -329,10 +330,10 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
     }
 
     load();
-    const interval = window.setInterval(load, REFRESH_MS);
+    const stopPolling = pollWhileVisible(load, REFRESH_MS);
     return () => {
       mounted = false;
-      window.clearInterval(interval);
+      stopPolling();
     };
   }, [networkId, stationId]);
 

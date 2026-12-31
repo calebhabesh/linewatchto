@@ -148,6 +148,35 @@ class TtcNoticeHistoryIntegrationTest {
     }
 
     @Test
+    void activeNoticesKeepTheirRoutesAndStopsInOrderAfterOthersEnd() {
+        inRolledBackTransaction(() -> {
+            jdbc.getJdbcTemplate().execute("delete from surface_service_notices");
+            SurfaceServiceNoticeReadRepository repository = new SurfaceServiceNoticeReadRepository(jdbc);
+            for (String id : List.of("ended", "running")) {
+                jdbc.update("""
+                    insert into surface_service_notices (
+                        id, source_id, category, route_type, title, description, active, raw_payload, created_at, updated_at
+                    ) values (:id, :id, 'detour', 'Bus', :id, :id, :active, '{}', now(), now())
+                    """, Map.of("id", id, "active", id.equals("running")));
+                jdbc.update("""
+                    insert into surface_service_notice_routes (notice_id, route_id, sort_order)
+                    values (:id, '29', 1), (:id, '7', 0)
+                    """, Map.of("id", id));
+                jdbc.update("""
+                    insert into surface_service_notice_stops (notice_id, stop_id, stop_name, sort_order)
+                    values (:id, '200', 'Second', 1), (:id, '100', 'First', 0)
+                    """, Map.of("id", id));
+            }
+
+            assertThat(repository.findActiveNotices()).singleElement().satisfies(notice -> {
+                assertThat(notice.id()).isEqualTo("running");
+                assertThat(notice.routeIds()).containsExactly("7", "29");
+                assertThat(notice.stops()).extracting(stop -> stop.stopId()).containsExactly("100", "200");
+            });
+        });
+    }
+
+    @Test
     void aRecorderFailureLeavesTheIngestionApplied() {
         inRolledBackTransaction(() -> {
             SurfaceServiceNoticeService failingPanel = mock(SurfaceServiceNoticeService.class);
