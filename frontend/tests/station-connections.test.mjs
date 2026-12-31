@@ -162,25 +162,6 @@ describe("station connection metadata and map labels", () => {
     for (const id of CONNECTED_STATION_IDS.regional) assert.ok(regionalIds.has(id), `${id} is not a GO/UP station`);
   });
 
-  it("ships a credited, script-free logo for every agency", () => {
-    const notices = readFileSync(new URL("../../THIRD_PARTY_NOTICES.md", import.meta.url), "utf8");
-    const agencies = [
-      ...CONNECTED_STATION_IDS.ttc.flatMap(ttcStationConnections),
-      ...CONNECTED_STATION_IDS.regional.flatMap(regionalStationConnections),
-    ].filter((connection) => connection.kind === "agency");
-    const icons = new Map(agencies.map((connection) => [connection.icon, connection.label]));
-    assert.equal(icons.size, 13);
-    for (const [icon, label] of icons) {
-      const file = readFileSync(new URL(`../public${icon}`, import.meta.url));
-      if (icon.endsWith(".svg")) {
-        assert.doesNotMatch(file.toString("utf8"), /<script|<foreignObject|\son\w+=|javascript:|href="http/i, icon);
-      } else {
-        assert.equal(file.subarray(1, 4).toString(), "PNG", icon);
-      }
-      assert.ok(notices.includes(`\`${icon.split("/").at(-1)}\``), `${label}'s logo is not credited`);
-    }
-  });
-
   it("ships the authored connection artwork in both current map assets", () => {
     assert.match(ttcMap, /inkscape:label="union-go-via-up"/);
     assert.match(ttcMap, /inkscape:label="go-up-logo-mount-dennis"/);

@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootDir = fileURLToPath(new URL("..", import.meta.url));
-const stampPath = path.join(rootDir, ".next", ".linewatch-playwright-build-stamp");
+const distDir = process.env.NEXT_DIST_DIR || ".next";
+const stampPath = path.join(rootDir, distDir, ".linewatch-playwright-build-stamp");
 
 const testEnvironment = {
   ...process.env,
@@ -14,11 +15,20 @@ const testEnvironment = {
     process.env.NEXT_PUBLIC_LINEWATCH_API_BASE_URL ?? "http://127.0.0.1:4174",
   // Test harness routes (next.config.ts), such as the drop-in map's.
   LINEWATCH_TEST_HARNESS: process.env.LINEWATCH_TEST_HARNESS ?? "true",
+  // Skips the build's type check and caps its workers (next.config.ts).
+  LINEWATCH_LOCAL_TEST_BUILD: "true",
 };
+
+// A slot is for running beside a dev session, whose shell exports settings that break a test build.
+if (process.env.LINEWATCH_TEST_SLOT) {
+  testEnvironment.NODE_ENV = "production";
+  delete testEnvironment.NEXT_PUBLIC_LINEWATCH_ENVIRONMENT_LABEL;
+  delete testEnvironment.NEXT_PUBLIC_LINEWATCH_DEV_ACCOUNT_AUTO_LOGIN;
+}
 
 async function hasBuildOutput() {
   try {
-    await access(new URL("../.next/BUILD_ID", import.meta.url));
+    await access(path.join(rootDir, distDir, "BUILD_ID"));
     return true;
   } catch {
     return false;

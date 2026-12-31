@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for .github/scripts/ci-already-tested.sh and ci-docs-only.sh against a fake GitHub API.
+# Tests for .github/scripts/ci-already-tested.sh, ci-docs-only.sh and ci-already-swept.sh against a fake GitHub API.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -229,6 +229,49 @@ while read -r file; do
     FAILURES=$((FAILURES + 1))
   fi
 done < <(cd "$ROOT_DIR" && grep -lE "\.md[\"'\`]" scripts/tests/*.test.mjs frontend/tests/*.test.mjs)
+
+# Those tests run before anything is installed. A package import would fail them there, and every Markdown
+# change would run everything, unnoticed: this refuses any import that is not a Node built-in or a file.
+mapfile -t markdown_tests < <(sed -n '/^MARKDOWN_TESTS=(/,/^)/{s/^  //p}' "$ROOT_DIR/.github/scripts/ci-docs-only.sh")
+no_packages='data:text/javascript,import{registerHooks}from"node:module";registerHooks({resolve(s,c,n){if(/^(node:|[./]|file:|data:)/.test(s))return n(s,c);throw new Error("needs a package: "+s)}})'
+if [[ "${#markdown_tests[@]}" -gt 0 ]] &&
+  output="$(cd "$ROOT_DIR" && node --import "$no_packages" --test "${markdown_tests[@]}" 2>&1)"; then
+  printf 'ok   the tests that read Markdown need no installed package\n'
+else
+  printf 'FAIL the tests that read Markdown must pass without node_modules:\n%s\n' "$(tail -40 <<< "${output-}")"
+  FAILURES=$((FAILURES + 1))
+fi
+# The nightly sweep. sweep CONCLUSION AGE_DAYS JOB_CONCLUSION: one earlier sweep of this commit.
+sweep() {
+  FAKE_API="$(mktemp -d "$TEST_TMP/api.XXXX")"
+  export FAKE_API
+  api actions/workflows/browser-sweep.yml/runs "$(jq -n --arg sha "$MAIN" --arg conclusion "$1" \
+    --arg created "$(date -u -d "$2 days ago" +%Y-%m-%dT%H:%M:%SZ)" \
+    '{workflow_runs: [{id: 301, head_sha: $sha, conclusion: $conclusion, created_at: $created}]}')"
+  api actions/runs/301/jobs "$(jq -n --arg conclusion "$3" \
+    '{jobs: [{name: "Check whether this commit was swept", conclusion: "success"}, {name: "Browser specs (1 of 8)", conclusion: "success"}, {name: "Browser specs (2 of 8)", conclusion: $conclusion}]}')"
+}
+
+# check_sweep NAME EXPECTED_SKIP
+check_sweep() {
+  local output
+  output="$(PATH="$TEST_TMP/bin:$PATH" GITHUB_REPOSITORY=owner/app bash "$ROOT_DIR/.github/scripts/ci-already-swept.sh" "$MAIN" 2>&1)"
+  if [[ "$(sed -n 's/^skip=//p' <<< "$output")" == "$2" && "$output" == reason=* ]]; then
+    printf 'ok   %s\n' "$1"
+  else
+    printf 'FAIL %s\n  got: %s\n' "$1" "$output"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+sweep success 1 success; check_sweep "skips a commit last night's sweep passed" true
+sweep success 6 success; check_sweep "sweeps a commit whose last sweep is old" ''
+sweep failure 1 failure; check_sweep "sweeps a commit whose sweep failed" ''
+sweep success 1 skipped; check_sweep "does not count a skipped sweep" ''
+api actions/runs/301/jobs '{"jobs":[{"name":"Check whether this commit was swept","conclusion":"success"}]}'
+check_sweep "does not count a sweep with no browser jobs" ''
+rm "$FAKE_API/actions_runs_301_jobs"; check_sweep "sweeps when GitHub cannot list the jobs" ''
+rm "$FAKE_API/actions_workflows_browser-sweep.yml_runs"; check_sweep "sweeps when GitHub cannot list the sweeps" ''
 
 [[ "$FAILURES" -eq 0 ]] || { printf '%s already-tested test(s) failed\n' "$FAILURES"; exit 1; }
 printf 'All already-tested tests passed\n'

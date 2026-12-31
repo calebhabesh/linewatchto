@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { installDismissedTransientUi } from "./test-support";
+import { installDismissedTransientUi, stubUrl } from "./test-support";
 
 for (const width of [360, 430]) {
   test(`overview titles and close scroll together at ${width}px`, async ({ page, isMobile, request }) => {
     test.skip(!isMobile);
     await page.setViewportSize({ width, height: 640 });
     await installDismissedTransientUi(page);
-    await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+    await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
     await page.goto("/");
     for (const menu of ["Status", "More"]) {
       await page.getByRole("button", { name: menu, exact: true }).click();

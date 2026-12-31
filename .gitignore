@@ -17,6 +17,8 @@ frontend/node_modules/
 frontend/.next/
 frontend/.next-scenario/
 frontend/.next-onboarding/
+frontend/.next-cleanup-check/
+frontend/.next-slot-*/
 frontend/out/
 frontend/coverage/
 frontend/.vercel/
