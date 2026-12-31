@@ -14,3 +14,17 @@ export const lineWatchAppVersionLabel = `v${lineWatchAppVersion} · ${lineWatchB
 export function releaseAssetUrl(path: string): string {
   return `${path}?v=${encodeURIComponent(lineWatchBuildLabel)}`;
 }
+
+const mapArtRevisions = Object.entries(
+  JSON.parse(process.env.NEXT_PUBLIC_LINEWATCH_MAP_ART_REVISIONS || "{}") as Record<string, string>,
+);
+
+/**
+ * A System Map's SVG or raster, addressed by the drawing's content (scripts/map-art-revisions.mjs), so
+ * a release that leaves the map alone costs riders no download. Every request for map art must use it:
+ * preloads, fetches and images share one address per file.
+ */
+export function mapArtUrl(path: string): string {
+  const revision = mapArtRevisions.find(([prefix]) => path.startsWith(prefix))?.[1];
+  return revision ? `${path}?v=${revision}` : releaseAssetUrl(path);
+}

@@ -34,6 +34,12 @@ Network content (which alerts exist, trip changes, arrivals, sources and freshne
 
 Every map's SVG is prepared the same way, from its manifest (`prepareMapArtworkMarkup`, `app/map-artwork.ts`); a map brings no preparation code of its own. The `stations`, `stationLabels` and `lines` layers must exist; inline `shape-rendering` and `image-rendering` hints are dropped so the map's CSS decides them (phones' performance mode lowers them), while text keeps its authored hints so names render as their prepared boxes and rasters do; the root fills its plane and is hidden from assistive technology. A `copy` name cutout adds one glyph copy per linked name (`stationLabelLink`), without ids, at the name's root transform, under `<defs id="<map id>-station-label-cutout-sources">`, and marks the name with `data-map-station-label-for`; a `use` cutout needs none. The overlay plane is equally the manifest's (`mapOverlayPlane`, `system-map-definition.ts`): its id and `overlayUnit`, map-wide masks over the view box with a view box of margin, and the `outlineCutouts`. What is left per map is data in the manifest (`stationLabelLink`, `stationLabels.cutout`, `outlineCutouts`) and per-map CSS that selects authored artwork (GO/UP's airport marks by `inkscape:label` in dark themes).
 
+## Addresses and releases
+
+- Request a shipped map's SVG and rasters only through `mapArtUrl` (`app/app-build.ts`): preloads, fetches and images must share one address. `scripts/map-art-revisions.mjs` hashes each map's SVG with all its rasters when a build starts, and that revision is the `?v=` of every file of the map. An unchanged map keeps its address across deploys; any changed plane changes the address of the whole set, so planes from two drawings never mix.
+- The revision is compiled into the same code as the prepared geometry. The server answers another drawing's revision with a 404 (`otherMapArtRewrites`), so an old tab or a rollback gets no map rather than one that does not match its geometry.
+- The service worker installs both SVGs and the compact rasters from the list in the offline page, checked against their SHA-256. A new shipped map must be added to `MAP_ART` in that script.
+
 ## SVG rules
 
 - One coordinate space: the root `<svg>` has the manifest's `viewBox`. Nested transforms are fine; the extractor resolves them to root coordinates.

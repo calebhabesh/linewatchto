@@ -1,4 +1,4 @@
-import { lineWatchBuildLabel } from "./app-build";
+import { mapArtUrl } from "./app-build";
 import {
   type RasterMapDensity,
   type RasterMapId,
@@ -43,6 +43,5 @@ export function rasterMapSource(
   if (process.env.NODE_ENV !== "production" && !isRasterMapPlaneForMap(map, plane)) {
     console.warn(`Attempted to resolve non-existent raster map plane "${plane}" for map "${map}".`);
   }
-  const asset = `/assets/linewatch/raster-maps/${map}-${plane}-${theme}-${density}.png`;
-  return `${asset}?v=${encodeURIComponent(lineWatchBuildLabel)}`;
+  return mapArtUrl(`/assets/linewatch/raster-maps/${map}-${plane}-${theme}-${density}.png`);
 }

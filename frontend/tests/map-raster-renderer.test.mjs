@@ -39,8 +39,8 @@ describe("stable raster map renderer", () => {
   it("reuses decoded textures across map remounts and keeps the previous texture until replacements decode", async () => {
     const source = await readFile(`${frontendRoot}/src/components/RasterMapPlane.tsx`, "utf8");
     const assets = await readFile(`${frontendRoot}/src/app/map-assets.ts`, "utf8");
-    assert.match(assets, /import \{ lineWatchBuildLabel \} from "\.\/app-build"/);
-    assert.match(assets, /\?v=\$\{encodeURIComponent\(lineWatchBuildLabel\)\}/);
+    assert.match(assets, /import \{ mapArtUrl \} from "\.\/app-build"/);
+    assert.match(assets, /return mapArtUrl\(`/);
     assert.match(source, /const decodedRasterSources = new Set<string>\(\)/);
     assert.match(source, /rasterMapSourceIsDecoded\(desiredSource\) \? desiredSource : null/);
     assert.match(source, /const decode = image\.decode\(\)\.then/);

@@ -1,8 +1,15 @@
 const CACHE_PREFIX = "linewatch-pwa";
 const CACHE_VERSION = "v4";
-const CACHE_BUILD = (new URL(self.location.href).searchParams.get("build") || "local").replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 100);
+const CACHE_BUILD = releaseLabel(new URL(self.location.href).searchParams.get("build"));
 const APP_SHELL_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-${CACHE_BUILD}-shell`;
 const STATIC_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-static`;
+// One cache of build files per release, so an old release goes as a whole. A page's files belong to the
+// release in its own ?dpl=, not to the worker that happened to serve them.
+const RELEASE_CACHE_PREFIX = `${CACHE_PREFIX}-${CACHE_VERSION}-release-`;
+// Synthetic key in each release cache: { mapArt: revisions its pages draw, activatedAt }.
+const RELEASE_RECORD_KEY = "/__linewatch/release";
+// Files now outlive a deploy, so read each again now and then in case a stored copy is bad.
+const STORED_FILE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const OFFLINE_URL = "/offline.html";
 const OFFLINE_DASHBOARD_URL = "/offline";
 // Synthetic key for the last successful start-page document of this build.
@@ -41,8 +48,6 @@ const APP_SHELL_URLS = [
   NOTIFICATION_BADGE_URL,
   "/assets/linewatch/pwa/offline-icon-512.png",
   "/assets/linewatch/logo.svg",
-  "/assets/linewatch/ttc-subway-map-custom.svg",
-  "/assets/linewatch/regional-rail-map.svg",
   ...[
     "accessibility-alert.svg", "accessible.svg", "alert-noti-2.svg", "alert-noti.svg",
     "bicycle-lockup.svg", "bicycle-repair.svg", "bike-share-toronto.svg", "cardinal-north.svg",
@@ -59,10 +64,6 @@ const APP_SHELL_URLS = [
   "/assets/fonts/texgyreheros-bold.woff2",
   "/assets/linewatch/outages/elevator.svg",
   "/assets/linewatch/outages/escalator.svg",
-  ...["ttc", "regional"].flatMap((network) =>
-    ["background", "foreground", "labels", ...(network === "ttc" ? ["badges"] : [])].flatMap((plane) =>
-      ["dark", "light", "high-contrast"].map((theme) =>
-        `/assets/linewatch/raster-maps/${network}-${plane}-${theme}-mobile.png`))),
 ];
 
 self.addEventListener("install", (event) => {
@@ -71,6 +72,9 @@ self.addEventListener("install", (event) => {
       await self.skipWaiting();
       return;
     }
+    // Only this release's caches are written: a failed install leaves the running release complete, and
+    // the next attempt continues from the files this one stored.
+    await adoptUnsplitBuildFiles().catch(() => undefined);
     const cache = await caches.open(APP_SHELL_CACHE);
     await cache.addAll(APP_SHELL_URLS);
     await cacheOfflineDashboard(cache);
@@ -84,12 +88,12 @@ self.addEventListener("activate", (event) => {
       const cacheNames = await caches.keys();
       await deleteCaches(cacheNames);
     } else {
-      const expectedCaches = new Set([APP_SHELL_CACHE, STATIC_CACHE]);
-      const cacheNames = await caches.keys();
-
-      await deleteCaches(
-        cacheNames.filter((cacheName) => cacheName.startsWith(CACHE_PREFIX) && !expectedCaches.has(cacheName)),
-      );
+      await writeReleaseRecord(CACHE_BUILD, { activatedAt: Date.now() }).catch(() => undefined);
+      const releases = await pruneReleases();
+      const expectedCaches = new Set([STATIC_CACHE, APP_SHELL_CACHE, ...pendingReleaseLabels().map(shellCacheName)]);
+      await deleteCaches((await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX)
+        && !name.startsWith(RELEASE_CACHE_PREFIX) && !expectedCaches.has(name)));
+      await pruneStaticCache(releases);
     }
 
     await self.clients.claim();
@@ -133,13 +137,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (isHashedBuildFile(url)) {
+    event.respondWith(cacheFirstBuildFile(request, event));
+    return;
+  }
+
   if (isNextStaticAsset(url)) {
     event.respondWith(cacheFirstNextStatic(request));
     return;
   }
 
-  if (isVersionedMapAsset(url) || isVersionedGeographicAsset(url)) {
-    event.respondWith(cacheFirstMapAsset(request));
+  if (isVersionedMapAsset(url)) {
+    event.respondWith(cacheFirstMapArt(request, event));
+    return;
+  }
+
+  if (isVersionedGeographicAsset(url)) {
+    event.respondWith(cacheFirstGeographicAsset(request));
     return;
   }
 
@@ -174,7 +188,10 @@ self.addEventListener("message", (event) => {
     const warm = Promise.allSettled(assets.map((value) => {
       const url = new URL(value, self.location.origin);
       if (url.origin !== self.location.origin || !(isStaticAsset(url) || isNextStaticAsset(url))) return;
-      return networkFirstStatic(new Request(url.href));
+      const request = new Request(url.href);
+      if (isHashedBuildFile(url)) return cacheFirstBuildFile(request, event);
+      if (isVersionedMapAsset(url)) return cacheFirstMapArt(request, event);
+      return networkFirstStatic(request);
     }));
     event.waitUntil(warm);
     return;
@@ -228,6 +245,112 @@ function isStaticAsset(url) {
 
 function isNextStaticAsset(url) {
   return url.pathname.startsWith("/_next/static/");
+}
+
+// Files Turbopack names by their content: chunks/<hash>.js, chunks/turbopack-<hash>.js,
+// media/<name>.<hash>.<type>. Their names fix their bytes. Anything else under /_next/static/ keeps its
+// complete address: with a deploymentId, static/<build id>/_buildManifest.js has the same path in every
+// release, and only ?dpl= tells them apart.
+function isHashedBuildFile(url) {
+  const hash = /^\/_next\/static\/(?:chunks|media)\/(?:[^/]+[.-])?([0-9a-z_~-]{13})\.[a-z0-9]+$/.exec(url.pathname)?.[1];
+  return Boolean(hash && /[0-9]/.test(hash));
+}
+
+function releaseLabel(value) {
+  return (value || "local").replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 100);
+}
+
+function releaseCacheName(label) {
+  return `${RELEASE_CACHE_PREFIX}${label}`;
+}
+
+function shellCacheName(label) {
+  return `${CACHE_PREFIX}-${CACHE_VERSION}-${label}-shell`;
+}
+
+// The release whose page asked for a build file. Unlabelled local builds have no ?dpl=.
+function releaseOf(url) {
+  return url.searchParams.has("dpl") ? releaseLabel(url.searchParams.get("dpl")) : CACHE_BUILD;
+}
+
+function workerReleaseLabel(worker) {
+  return worker?.scriptURL ? releaseLabel(new URL(worker.scriptURL).searchParams.get("build")) : null;
+}
+
+// Releases with a worker that has yet to take over: their caches are still being filled.
+function pendingReleaseLabels() {
+  return [self.registration?.installing, self.registration?.waiting].map(workerReleaseLabel).filter(Boolean);
+}
+
+async function readReleaseRecord(label) {
+  const response = await caches.match(RELEASE_RECORD_KEY, { cacheName: releaseCacheName(label) }).catch(() => undefined);
+  return response ? response.json().catch(() => null) : null;
+}
+
+async function writeReleaseRecord(label, fields) {
+  const record = { mapArt: [], activatedAt: 0, ...await readReleaseRecord(label), ...fields };
+  const cache = await caches.open(releaseCacheName(label));
+  await cache.put(RELEASE_RECORD_KEY, new Response(JSON.stringify(record)));
+}
+
+// Keeps this release, the one that ran before it (its tabs may be open), and any release being
+// installed or named by the caller. Returns the kept labels.
+async function pruneReleases(alsoKeep = []) {
+  const labels = (await caches.keys()).filter((name) => name.startsWith(RELEASE_CACHE_PREFIX))
+    .map((name) => name.slice(RELEASE_CACHE_PREFIX.length));
+  const keep = new Set([CACHE_BUILD, ...pendingReleaseLabels(), ...alsoKeep]);
+  const others = await Promise.all(labels.filter((label) => !keep.has(label))
+    .map(async (label) => ({ label, activatedAt: (await readReleaseRecord(label))?.activatedAt || 0 })));
+  const previous = others.sort((a, b) => b.activatedAt - a.activatedAt)[0];
+  if (previous?.activatedAt) keep.add(previous.label);
+  await deleteCaches(labels.filter((label) => !keep.has(label)).map(releaseCacheName));
+  return labels.filter((label) => keep.has(label));
+}
+
+// Drops from the shared cache what only a pruned release could ask for.
+async function pruneStaticCache(labels) {
+  const versions = new Set(labels);
+  for (const label of labels) for (const revision of (await readReleaseRecord(label))?.mapArt || []) versions.add(revision);
+  const cache = await caches.open(STATIC_CACHE);
+  await Promise.all((await cache.keys()).map((key) => {
+    const url = new URL(key.url);
+    const release = url.searchParams.get("dpl");
+    const stale = isHashedBuildFile(url)
+      || (release !== null && !versions.has(releaseLabel(release)))
+      || (isVersionedMapAsset(url) && !versions.has(url.searchParams.get("v")));
+    return stale && cache.delete(key);
+  }));
+}
+
+// Workers before the release caches kept build files in the shared and shell caches under ?dpl=. Move the
+// running release's and this one's, so the first upgrade downloads nothing twice; activation drops the rest.
+async function adoptUnsplitBuildFiles() {
+  const running = workerReleaseLabel(self.registration?.active);
+  for (const name of [STATIC_CACHE, ...(running ? [shellCacheName(running)] : [])]) {
+    if (!await caches.has(name)) continue;
+    const cache = await caches.open(name);
+    for (const key of await cache.keys()) {
+      const url = new URL(key.url);
+      const label = releaseOf(url);
+      if (!isHashedBuildFile(url) || (label !== CACHE_BUILD && label !== running)) continue;
+      const release = await caches.open(releaseCacheName(label));
+      if (await release.match(url.origin + url.pathname)) continue;
+      const response = await cache.match(key);
+      if (response && isStorableFile(response)) await release.put(url.origin + url.pathname, response);
+    }
+  }
+  if (running && running !== CACHE_BUILD && await caches.has(releaseCacheName(running)) && !await readReleaseRecord(running)) {
+    await writeReleaseRecord(running, { activatedAt: Date.now() });
+  }
+}
+
+// A sign-in page or error answered with 200 (a captive portal) must not be stored as a script or image.
+function isStorableFile(response) {
+  return response.ok && !response.redirected && !response.headers?.get("content-type")?.includes("text/html");
+}
+
+function isDueForReread(response) {
+  return Date.now() - Date.parse(response.headers?.get("date") ?? "") > STORED_FILE_MAX_AGE_MS;
 }
 
 async function networkFirstNavigation(request) {
@@ -303,23 +426,71 @@ async function cacheOfflineDashboard(cache) {
     const url = new URL(match[1].replaceAll("&amp;", "&"), self.location.origin);
     if (url.origin === self.location.origin && isNextStaticAsset(url)) assets.add(url.href);
   }
-  // Commit the bootstrap only after its code and styles are available. A failed
+  const mapArt = offlineMapArt(html);
+  await writeReleaseRecord(CACHE_BUILD, {
+    mapArt: [...new Set(mapArt.map(([path]) => new URL(path, self.location.origin).searchParams.get("v")))],
+  });
+  // Commit the bootstrap only after its code, styles and maps are available. A failed
   // install leaves the previous worker and its complete shell in service.
-  await cache.addAll([...assets]);
+  const stored = await Promise.all([...assets].map((asset) => installBuildFile(cache, asset)));
   // Font files referenced by the cached styles may have loaded before this
   // worker controlled the first visit.
-  for (const asset of assets) {
-    if (!new URL(asset).pathname.endsWith(".css")) continue;
-    const stylesheet = await cache.match(asset);
-    if (!stylesheet) continue;
-    const fonts = [];
-    for (const match of (await stylesheet.text()).matchAll(/url\(["']?([^\s"')]+)["']?\)/g)) {
+  const fonts = new Set();
+  await Promise.all([...assets].map(async (asset, index) => {
+    if (!new URL(asset).pathname.endsWith(".css") || !stored[index]) return;
+    for (const match of (await stored[index].text()).matchAll(/url\(["']?([^\s"')]+)["']?\)/g)) {
       const url = new URL(match[1], asset);
-      if (url.origin === self.location.origin && isNextStaticAsset(url)) fonts.push(url.href);
+      if (url.origin === self.location.origin && isNextStaticAsset(url)) fonts.add(url.href);
     }
-    await cache.addAll(fonts);
-  }
+  }));
+  await Promise.all([...[...fonts].map((font) => installBuildFile(cache, font)),
+    ...mapArt.map(([path, sha256]) => installMapArt(path, sha256))]);
   await cache.put(OFFLINE_DASHBOARD_URL, response);
+}
+
+// Puts one of this release's files in place, from any release that already holds it, and returns it.
+async function installBuildFile(shell, href) {
+  const url = new URL(href);
+  if (!isHashedBuildFile(url)) {
+    await shell.add(href);
+    return shell.match(href);
+  }
+  const key = url.origin + url.pathname;
+  const release = await caches.open(releaseCacheName(CACHE_BUILD));
+  const own = await release.match(key);
+  if (own && !isDueForReread(own)) return own;
+  const earlier = await caches.match(key);
+  const response = earlier && !isDueForReread(earlier) ? earlier : await fetch(href, { cache: own ? "reload" : "default" });
+  if (!isStorableFile(response)) throw new Error("Build file unavailable");
+  await release.put(key, response.clone());
+  return response;
+}
+
+// The compact maps of both networks in every theme, listed by the offline document of the same release:
+// [address, SHA-256] pairs, so the art always belongs to the geometry in that release's code.
+function offlineMapArt(html) {
+  const list = /<script id="linewatch-offline-map-art"[^>]*>([^<]*)<\/script>/.exec(html)?.[1];
+  return list ? Object.entries(JSON.parse(list)) : [];
+}
+
+async function installMapArt(path, sha256) {
+  const url = new URL(path, self.location.origin);
+  const cache = await caches.open(STATIC_CACHE);
+  const matches = async (response) => response?.ok
+    && hex(await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer())) === sha256;
+  if (await matches(await cache.match(url.href))) return;
+  // The same drawing under another address: an earlier worker's shell copy, or a release label.
+  const copies = [await caches.match(url.pathname), ...await cache.matchAll(url.pathname, { ignoreSearch: true })];
+  for (const copy of copies) if (await matches(copy)) return cache.put(url.href, copy);
+  for (const mode of ["default", "reload"]) {
+    const response = await fetch(url.href, { cache: mode });
+    if (await matches(response)) return cache.put(url.href, response);
+  }
+  throw new Error("Map art unavailable");
+}
+
+function hex(buffer) {
+  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function isVersionedMapAsset(url) {
@@ -397,10 +568,65 @@ async function cacheFirstScheduleFile(request) {
   return response;
 }
 
-async function cacheFirstMapAsset(request) {
-  // Match the complete URL: a new release must never reuse an older map.
+async function cacheFirstGeographicAsset(request) {
+  // Match the complete URL: a new release must never reuse older routes.
   const cachedResponse = await caches.match(request);
   return cachedResponse || networkFirstStatic(request);
+}
+
+// Without the network when any kept release holds the file: ?dpl= is new on every deploy, the bytes are not.
+async function cacheFirstBuildFile(request, event) {
+  const url = new URL(request.url);
+  const key = url.origin + url.pathname;
+  const label = releaseOf(url);
+  const keep = (response) => keepBuildFile(label, key, response);
+  const own = await caches.match(key, { cacheName: releaseCacheName(label) }).catch(() => undefined);
+  const stored = own || await caches.match(key).catch(() => undefined);
+  if (!stored) return fetchAndKeep(request, event, keep);
+  if (isDueForReread(stored)) event.waitUntil(rereadFile(request.url, keep));
+  else if (!own) event.waitUntil(keep(stored.clone()));
+  return stored;
+}
+
+async function fetchAndKeep(request, event, keep) {
+  const response = await fetch(request).catch(() => undefined);
+  if (!response?.ok) return Response.error();
+  if (isStorableFile(response)) event.waitUntil(keep(response.clone()));
+  return response;
+}
+
+async function rereadFile(href, keep) {
+  const response = await fetch(href, { cache: "reload" }).catch(() => undefined);
+  if (response && isStorableFile(response)) await keep(response);
+}
+
+async function keepBuildFile(label, key, response) {
+  try {
+    const name = releaseCacheName(label);
+    const isNewRelease = !await caches.has(name);
+    const cache = await caches.open(name);
+    await cache.put(key, response);
+    // A worker can outlive several deploys without being replaced.
+    if (isNewRelease) await pruneReleases([label]);
+  } catch { /* Quota/private mode must not discard a successful response. */ }
+}
+
+async function cacheFirstMapArt(request, event) {
+  const keep = (response) => caches.open(STATIC_CACHE).then((cache) => cache.put(request.url, response)).catch(() => undefined);
+  // Match the complete URL: ?v= names the drawing, and a page must never get another one.
+  const stored = await caches.match(request.url).catch(() => undefined);
+  if (stored) {
+    if (isDueForReread(stored)) event.waitUntil(rereadFile(request.url, keep));
+    return stored;
+  }
+  const response = await fetchAndKeep(request, event, keep);
+  return response.ok ? response : await compactMapArt(request.url) || response;
+}
+
+// Offline, a resolution never downloaded falls back to the installed compact copy of the same drawing.
+async function compactMapArt(href) {
+  const compact = href.replace(/-(balanced|desktop)\.png(?=\?|$)/, "-mobile.png");
+  return compact === href ? undefined : caches.match(compact).catch(() => undefined);
 }
 
 async function cacheFirstNextStatic(request) {
@@ -435,10 +661,8 @@ async function networkFirstStatic(request) {
       const map = await caches.match(url.pathname);
       if (map) return map;
     }
-    if (/^\/assets\/linewatch\/raster-maps\/(ttc|regional)-(background|foreground|labels|badges)-(dark|light|high-contrast)-(mobile|balanced|desktop)\.png$/.test(url.pathname)) {
-      // A compact complete map set is installed for both networks and themes.
-      // Prefer a cached exact-resolution release asset whenever available.
-      const map = await caches.match(url.pathname.replace(/-(balanced|desktop)\.png$/, "-mobile.png"));
+    if (url.pathname.startsWith("/assets/linewatch/raster-maps/")) {
+      const map = await compactMapArt(request.url);
       if (map) return map;
     }
     return Response.error();

@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { otherMapArtRewrites, readMapArt } from "./scripts/map-art-revisions.mjs";
 
 const packageJson = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -49,6 +51,9 @@ const buildLabel =
 // is the type gate there; every other build, CI's and production's included, still checks types.
 const localTestBuild = process.env.LINEWATCH_LOCAL_TEST_BUILD === "true";
 
+// Map art keeps its address across releases until the drawing itself changes.
+const mapArt = readMapArt(fileURLToPath(new URL("./public", import.meta.url)));
+
 const nextConfig: NextConfig = {
   // Lets a page from an older deploy hard-navigate instead of mixing builds.
   // Unlabelled local builds share one label, so they opt out.
@@ -69,6 +74,9 @@ const nextConfig: NextConfig = {
       packageJson.version ||
       "1.6.0",
     NEXT_PUBLIC_LINEWATCH_BUILD_LABEL: buildLabel,
+    NEXT_PUBLIC_LINEWATCH_MAP_ART_REVISIONS: JSON.stringify(mapArt.revisions),
+    // Read only by the offline page, whose HTML the service worker installs from.
+    LINEWATCH_OFFLINE_MAP_ART: JSON.stringify(mapArt.offline),
     NEXT_PUBLIC_LINEWATCH_ENVIRONMENT_LABEL: environmentLabel(),
   },
   output: "standalone",
@@ -181,7 +189,11 @@ const nextConfig: NextConfig = {
       }
     ];
     // Fallback rewrites run after dynamic routes, so the analytics relay answers its own paths.
-    return devProdAnalytics ? { fallback: apiRewrites } : apiRewrites;
+    return {
+      beforeFiles: otherMapArtRewrites(mapArt.maps),
+      afterFiles: devProdAnalytics ? [] : apiRewrites,
+      fallback: devProdAnalytics ? apiRewrites : [],
+    };
   },
   webpack: (config, { dev }) => {
     if (dev) {
