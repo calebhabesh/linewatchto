@@ -4,6 +4,12 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    # Every rebase runs all of CI again. Comment "@dependabot rebase" on the one about to be merged.
+    rebase-strategy: disabled
+    # Majors are upgraded by hand. Security updates still open for them.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-maintenance:
         patterns: ["*"]
@@ -12,6 +18,7 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    rebase-strategy: disabled
     groups:
       backend-maintenance:
         patterns: ["*"]
