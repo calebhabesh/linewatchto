@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "alerts")
@@ -112,6 +113,8 @@ public class AlertEntity {
     @CollectionTable(name = "alert_stations", joinColumns = @JoinColumn(name = "alert_id"))
     @OrderColumn(name = "sort_order")
     @Column(name = "station_id")
+    // Loads the stations of many alerts in one query instead of one query per alert.
+    @BatchSize(size = 100)
     private List<String> stationIds = new ArrayList<>();
 
     protected AlertEntity() {}

@@ -20,13 +20,13 @@ class LineSubscriptionPushPlannerTest {
     @Test
     void plannedLimitedServiceKeepsOccurrenceNotificationIdentityAndPreferenceType() {
         OffsetDateTime startsAt = OffsetDateTime.parse("2026-06-05T14:00:00Z");
-        when(dashboardService.activeAlerts()).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
             "parent", "line-1", "1", "Nightly closure", "planned", "Vaughan to Finch West", "Both directions",
             "There is no subway service.", startsAt, startsAt, List.of("affected"), false,
             "TTC Live Alerts", "Closure - Planned Track Work", null, null)));
         PushNotificationCandidate before = planner.candidatesFor("account", List.of("line-1")).getFirst();
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
             "child", "line-1", "1", "Limited service", "Vaughan to Finch West", "Both directions",
             "There is limited subway service.", List.of("affected"), startsAt, startsAt,
             "TTC Live Alerts", "Closure - Planned Track Work", "limited-service", "parent", startsAt.plusHours(3),
@@ -135,10 +135,10 @@ class LineSubscriptionPushPlannerTest {
             "There will be no subway service between St George and Sheppard West stations"
         );
 
-        when(dashboardService.activeAlerts()).thenReturn(List.of(suspension));
-        when(dashboardService.delays()).thenReturn(List.of(delay));
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of(zone));
-        when(dashboardService.plannedClosures()).thenReturn(List.of(closure));
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(suspension));
+        when(dashboardService.delays(any())).thenReturn(List.of(delay));
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of(zone));
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(closure));
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor("user_1", List.of("line-1", "line-5"));
 
@@ -242,10 +242,10 @@ class LineSubscriptionPushPlannerTest {
             null,
             null
         );
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of(zone));
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of(zone));
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
 
         PushNotificationCandidate candidate = planner.candidatesFor("user_1", List.of("line-1")).getFirst();
 
@@ -267,10 +267,10 @@ class LineSubscriptionPushPlannerTest {
             List.of(), true, "TTC Service Advisory", null, null, false, "upcoming",
             false, null, null, null, eventStart, eventStart.plusDays(2), "Weekend", null, null
         );
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(closure));
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(closure));
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor(
             "user_1",
@@ -298,10 +298,10 @@ class LineSubscriptionPushPlannerTest {
             scheduledOpening, advertisedOpening, "Sun 8:07 AM - 11:00 AM",
             "8:07 AM – 11:00 AM", "Sun, Aug 23", "Line 2 late opening"
         );
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(closure));
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(closure));
 
         assertThat(planner.candidatesFor("user_1", List.of("line-2")))
             .singleElement()
@@ -338,10 +338,10 @@ class LineSubscriptionPushPlannerTest {
             "No subway service between Jane and Ossington stations due to planned track work."
         );
 
-        when(dashboardService.activeAlerts()).thenReturn(List.of(activeClosure));
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(activeClosure));
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor("user_1", List.of("line-2"));
 
@@ -381,10 +381,10 @@ class LineSubscriptionPushPlannerTest {
             "LRT - Track Problem"
         );
 
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of(delay));
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of(delay));
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
 
         List<PushNotificationCandidate> candidates = planner.candidatesFor("user_1", List.of("line-5"));
 
@@ -410,10 +410,10 @@ class LineSubscriptionPushPlannerTest {
             OffsetDateTime.parse("2026-07-10T18:20:00Z"), OffsetDateTime.parse("2026-07-10T18:30:00Z"),
             "TTC Service Advisory", "Switch issue"
         );
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of(initial), List.of(updated));
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of(initial), List.of(updated));
 
         PushNotificationCandidate first = planner.candidatesFor("user_1", List.of("line-6")).getFirst();
         PushNotificationCandidate revision = planner.candidatesFor("user_1", List.of("line-6")).getFirst();
@@ -443,10 +443,10 @@ class LineSubscriptionPushPlannerTest {
             "11:59 PM – 6:00 AM",
             true
         );
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(website), List.of(live));
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(website), List.of(live));
 
         PushNotificationCandidate websiteCandidate = planner
             .candidatesFor("user_1", List.of("line-2")).getFirst();

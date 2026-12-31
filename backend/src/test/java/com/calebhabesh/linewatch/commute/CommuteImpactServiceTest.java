@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.commute;
 
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,11 +19,11 @@ class CommuteImpactServiceTest {
 
     @Test
     void limitedServiceMatchesDelayBucketButHasNoNumericTravelTimeEstimate() {
-        when(dashboardService.delays()).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
+        when(dashboardService.delays(any())).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
             "limited", "line-1", "1", "Limited service", "Finch to Sheppard-Yonge", null,
             "There is limited subway service.", List.of("affected"), null, null, "TTC Live Alerts", null,
             "limited-service", "planned-parent", null, false, "Limited service")));
-        when(dashboardService.activeSegmentImpacts()).thenReturn(Map.of("affected", List.of(
+        when(dashboardService.activeSegmentImpacts(any())).thenReturn(Map.of("affected", List.of(
             new AlertDashboardService.SegmentImpact("delay", "limited", "bidirectional", List.of("limited")))));
         CommuteResponses.ImpactResponse impact = service.impactFor(path(List.of("finch", "sheppard-yonge"), List.of("affected")));
         assertThat(impact.matchedImpacts()).singleElement().satisfies(match -> {
@@ -42,7 +43,7 @@ class CommuteImpactServiceTest {
             "There will be limited service.", OffsetDateTime.parse("2026-09-29T03:00:00Z"), null,
             List.of(), false, "Synthetic fixture", null, null).withServiceEffect("limited-service")
             .withPreviewStationIds(List.of("finch"));
-        when(dashboardService.plannedClosures()).thenReturn(List.of(advisory));
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(advisory));
         assertThat(service.impactFor(path(List.of("finch", "north-york-centre"), List.of("unaffected"))).matchedImpacts())
             .singleElement().satisfies(match -> {
                 assertThat(match.matchedStationIds()).containsExactly("finch");
@@ -60,7 +61,7 @@ class CommuteImpactServiceTest {
             false, "upcoming", false, null, null, null, OffsetDateTime.parse("2026-09-29T03:00:00Z"),
             OffsetDateTime.parse("2026-09-29T06:00:00Z"), "Tonight", null, null, "Limited service", "forward")
             .withServiceEffect("limited-service");
-        when(dashboardService.plannedClosures()).thenReturn(List.of(advisory));
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(advisory));
         assertThat(service.impactFor(pathWithHop(List.of("eglinton", "davisville"), "affected", "forward")).matchedImpacts()).hasSize(1);
         assertThat(service.impactFor(pathWithHop(List.of("davisville", "eglinton"), "affected", "reverse")).matchedImpacts()).isEmpty();
     }
@@ -78,7 +79,7 @@ class CommuteImpactServiceTest {
             false, "upcoming", true, null, null, null, nights.getFirst().startsAt(), nights.getFirst().endsAt(),
             "Tonight", "11:00 PM - 5:30 AM", "Mon, Nov 16 - Tue, Nov 17", "Planned Closure", "bidirectional")
             .withUpcomingWindows(nights);
-        when(dashboardService.plannedClosures()).thenReturn(List.of(upcoming));
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(upcoming));
 
         CommuteResponses.MatchedImpactResponse match = service.impactFor(path(List.of("york-mills", "eglinton"), List.of("affected")))
             .matchedImpacts().getFirst();
@@ -93,7 +94,7 @@ class CommuteImpactServiceTest {
         assertThat(json).doesNotContain("serviceWindows").contains("\"outsideTripTimes\":false");
 
         // In effect, it keeps them, the one under way included: they say whether it is over before the next trip.
-        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "nightly", "line-1", "1", "Planned Closure", "Tonight", "York Mills to Eglinton", "Both directions",
             "Nightly closure.", null, null, List.of("affected"), true, "Synthetic fixture", null, null,
             true, "active-now", true, nights.getFirst().startsAt(), nights.getFirst().endsAt(), "Tonight", null, null,
@@ -109,12 +110,12 @@ class CommuteImpactServiceTest {
     void aClosureShownAsItsActiveAlertCarriesTheClosuresWindowsAndAnIncidentNone() {
         AlertDashboardService.PlannedClosureDto.Window tonight = new AlertDashboardService.PlannedClosureDto.Window(
             OffsetDateTime.parse("2026-11-17T04:00:00Z"), OffsetDateTime.parse("2026-11-17T08:30:00Z"));
-        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "parent", "line-1", "1", "Planned Closure", "Tonight", "York Mills to Eglinton", "Both directions",
             "Nightly closure.", null, null, List.of("affected"), true, "Synthetic fixture", null, null,
             true, "active-now", true, tonight.startsAt(), tonight.endsAt(), "Tonight", null, null,
             null, null, null, "Planned Closure", "bidirectional").withUpcomingWindows(List.of(tonight))));
-        when(dashboardService.activeAlerts()).thenReturn(List.of(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(
             new AlertDashboardService.ActiveAlertDto("child", "line-1", "1", "Planned closure", "planned", "York Mills to Eglinton",
                 "Both directions", "", tonight.startsAt(), null, List.of("affected"), true, "TTC", null, null, "parent"),
             new AlertDashboardService.ActiveAlertDto("incident", "line-1", "1", "Suspension", "suspension", "York Mills to Eglinton",
@@ -153,11 +154,11 @@ class CommuteImpactServiceTest {
 
     @Test
     void returnsClearImpactWhenNoDashboardImpactsMatchThePath() {
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("finch", "north-york-centre", "sheppard-yonge"),
@@ -183,8 +184,8 @@ class CommuteImpactServiceTest {
 
     @Test
     void matchesActiveDelayByAffectedSegment() {
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of(new AlertDashboardService.DelayAlertDto(
             "delay_1",
             "line-1",
             "1",
@@ -198,9 +199,9 @@ class CommuteImpactServiceTest {
             "TTC Live Alerts",
             "Mechanical issue"
         )));
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("eglinton", "davisville", "st-clair"),
@@ -232,7 +233,7 @@ class CommuteImpactServiceTest {
 
     @Test
     void activeSuspensionMarksTravelTimeEstimateAsUnreliable() {
-        when(dashboardService.activeAlerts()).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
             "suspension_1",
             "line-1",
             "1",
@@ -249,10 +250,10 @@ class CommuteImpactServiceTest {
             "Emergency",
             "Shuttle buses operate"
         )));
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("eglinton", "davisville", "st-clair"),
@@ -275,11 +276,11 @@ class CommuteImpactServiceTest {
 
     @Test
     void stationNodeImpactMatchesAnyStationOnTheComputedPath() {
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of(new AlertDashboardService.StationNodeImpact(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of(new AlertDashboardService.StationNodeImpact(
             "st-george",
             "suspension",
             "alert_station_1",
@@ -305,10 +306,10 @@ class CommuteImpactServiceTest {
 
     @Test
     void plannedClosureMatchesByPreviewSegmentWhenNoCurrentImpactMatches() throws Exception {
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "closure_1",
             "line-2",
             "2",
@@ -337,7 +338,7 @@ class CommuteImpactServiceTest {
             null,
             "No subway service between Kipling and Jane stations"
         )));
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("kipling", "islington", "royal-york"),
@@ -420,10 +421,10 @@ class CommuteImpactServiceTest {
 
     @Test
     void activePlannedClosureWindowMarksTravelTimeUnreliable() {
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "nightly_closure_1",
             "line-1",
             "1",
@@ -451,7 +452,7 @@ class CommuteImpactServiceTest {
             null,
             null
         )));
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("eglinton", "davisville", "st-clair"),
@@ -470,7 +471,7 @@ class CommuteImpactServiceTest {
     @Test
     void linkedActiveClosureChildReplacesCanonicalClosureInCurrentDisruptions() {
         String segmentId = "line-4-sheppard-yonge-bayview";
-        when(dashboardService.activeAlerts()).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of(new AlertDashboardService.ActiveAlertDto(
             "closure-active-child",
             "line-4",
             "4",
@@ -488,9 +489,9 @@ class CommuteImpactServiceTest {
             null,
             "closure-parent"
         )));
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of(new AlertDashboardService.PlannedClosureDto(
             "closure-parent",
             "line-4",
             "4",
@@ -518,7 +519,7 @@ class CommuteImpactServiceTest {
             "11:59 PM - 3:30 AM",
             "Jul 27 - Jul 31"
         )));
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(path(
             List.of("sheppard-yonge", "bayview"),
@@ -537,9 +538,9 @@ class CommuteImpactServiceTest {
     @Test
     void reducedSpeedZoneDoesNotMatchWhenRouteTravelsOppositeDirectionOnSegment() {
         String segmentId = "line-1-lawrence-west-glencairn";
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
             "rsz_1",
             "line-1",
             "1",
@@ -561,7 +562,7 @@ class CommuteImpactServiceTest {
             null,
             null
         )));
-        when(dashboardService.activeSegmentImpacts()).thenReturn(Map.of(
+        when(dashboardService.activeSegmentImpacts(any())).thenReturn(Map.of(
             segmentId,
             List.of(new AlertDashboardService.SegmentImpact(
                 "reduced-speed-zone",
@@ -570,8 +571,8 @@ class CommuteImpactServiceTest {
                 List.of("ttc-route-1")
             ))
         ));
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(pathWithHop(
             List.of("lawrence-west", "glencairn"),
@@ -587,9 +588,9 @@ class CommuteImpactServiceTest {
     @Test
     void reducedSpeedZoneMatchesWhenRouteTravelsSameDirectionOnSegment() {
         String segmentId = "line-1-lawrence-west-glencairn";
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
             "rsz_1",
             "line-1",
             "1",
@@ -611,7 +612,7 @@ class CommuteImpactServiceTest {
             null,
             null
         )));
-        when(dashboardService.activeSegmentImpacts()).thenReturn(Map.of(
+        when(dashboardService.activeSegmentImpacts(any())).thenReturn(Map.of(
             segmentId,
             List.of(new AlertDashboardService.SegmentImpact(
                 "reduced-speed-zone",
@@ -620,8 +621,8 @@ class CommuteImpactServiceTest {
                 List.of("ttc-route-1")
             ))
         ));
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         CommuteResponses.ImpactResponse impact = service.impactFor(pathWithHop(
             List.of("glencairn", "lawrence-west"),

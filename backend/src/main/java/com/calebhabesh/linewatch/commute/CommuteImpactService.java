@@ -1,6 +1,7 @@
 package com.calebhabesh.linewatch.commute;
 
 import com.calebhabesh.linewatch.alert.AlertDashboardService;
+import com.calebhabesh.linewatch.alert.TtcDashboardReadModel;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,15 +38,17 @@ public class CommuteImpactService {
             );
         }
 
+        // One load for the whole answer: without a read model every call below reads all alerts again.
+        TtcDashboardReadModel readModel = dashboardService.createReadModel();
         Set<String> pathSegmentIds = new LinkedHashSet<>(path.segmentIds());
         Set<String> pathStationIds = new LinkedHashSet<>(path.stationIds());
         Map<String, Set<String>> pathDirectionsBySegmentId = pathDirectionsBySegmentId(path);
-        Map<String, List<AlertDashboardService.SegmentImpact>> activeSegmentImpacts = activeSegmentImpacts();
+        Map<String, List<AlertDashboardService.SegmentImpact>> activeSegmentImpacts = activeSegmentImpacts(readModel);
         Map<String, CommuteResponses.MatchedImpactResponse> matchesByIdentity = new LinkedHashMap<>();
 
-        List<AlertDashboardService.ActiveAlertDto> activeAlerts = dashboardService.activeAlerts();
-        List<AlertDashboardService.DelayAlertDto> delayAlerts = dashboardService.delays();
-        List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures();
+        List<AlertDashboardService.ActiveAlertDto> activeAlerts = dashboardService.activeAlerts(readModel);
+        List<AlertDashboardService.DelayAlertDto> delayAlerts = dashboardService.delays(readModel);
+        List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures(readModel);
         Map<String, AlertDashboardService.PlannedClosureDto> closuresById = new LinkedHashMap<>();
         plannedClosures.forEach(closure -> closuresById.putIfAbsent(closure.id(), closure));
         for (AlertDashboardService.ActiveAlertDto alert : activeAlerts) {
@@ -91,7 +94,7 @@ public class CommuteImpactService {
                 .withServiceWindows(serviceWindows(plannedClosure(closuresById, alert.relatedPlannedClosureId(), null))));
         }
 
-        for (AlertDashboardService.ReducedSpeedZoneDto zone : dashboardService.reducedSpeedZones()) {
+        for (AlertDashboardService.ReducedSpeedZoneDto zone : dashboardService.reducedSpeedZones(readModel)) {
             List<String> matchedSegmentIds = currentSegmentIntersection(
                 zone.affectedSegmentIds(),
                 pathDirectionsBySegmentId,
@@ -109,7 +112,7 @@ public class CommuteImpactService {
             ).withDisplayLocation(zone.displayLocation()));
         }
 
-        for (AlertDashboardService.StationNodeImpact impact : dashboardService.activeStationNodeImpacts()) {
+        for (AlertDashboardService.StationNodeImpact impact : dashboardService.activeStationNodeImpacts(readModel)) {
             if (!pathStationIds.contains(impact.stationId())) {
                 continue;
             }
@@ -193,8 +196,8 @@ public class CommuteImpactService {
             .toList(), closure.lastWindowEnd() != null);
     }
 
-    private Map<String, List<AlertDashboardService.SegmentImpact>> activeSegmentImpacts() {
-        Map<String, List<AlertDashboardService.SegmentImpact>> impacts = dashboardService.activeSegmentImpacts();
+    private Map<String, List<AlertDashboardService.SegmentImpact>> activeSegmentImpacts(TtcDashboardReadModel readModel) {
+        Map<String, List<AlertDashboardService.SegmentImpact>> impacts = dashboardService.activeSegmentImpacts(readModel);
         return impacts == null ? Map.of() : impacts;
     }
 
