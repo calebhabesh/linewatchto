@@ -57,6 +57,7 @@ In an emergency, a pushed commit can skip them with a line reading exactly `[ski
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.
 
 The nightly browser sweep runs everything else, so a spec outside those gates still fails within a day of the change that breaks it.
+A night whose commit a sweep already passed in the last five days is skipped (`.github/scripts/ci-already-swept.sh`); a sweep started by hand always runs.
 
 The smoke suite stays intentionally small. Add a scenario only when its failure means
 the deployed dashboard is broadly unusable and the behavior is not already
@@ -107,6 +108,20 @@ needs. Playwright's own build and CI's test build set it. Production images
 are built separately, in the publish job's `frontend/Dockerfile` from a
 context without `.next` and with no harness flag, so they have no harness
 routes.
+
+## Parallel sessions
+
+Runs share `.next`, the ports 4174 and 4175, the stub's state and one results folder, so two sessions testing at
+once break each other. When another session may be testing, take a slot (1, 2 or 3) instead of copying the
+repository; copies with `node_modules` are about 2.4 GB each, and `/tmp` is memory:
+
+```bash
+LINEWATCH_TEST_SLOT=1 npm --prefix frontend run test:smoke
+```
+
+A slot has its own ports, build folder (`frontend/.next-slot-1`) and results folder, never adopts another session's
+servers, and rebuilds only when the source changed. A slot already in use fails at once; take another. It tests the
+checkout as it is when it builds, so use a Git worktree to test a different commit.
 
 ## Local browser support
 

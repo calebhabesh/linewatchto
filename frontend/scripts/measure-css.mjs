@@ -16,7 +16,8 @@ const frontendDirectory = resolve(scriptDirectory, "..");
 const srcDirectory = join(frontendDirectory, "src");
 const globalsCssPath = join(srcDirectory, "app", "globals.css");
 const testsDirectory = join(frontendDirectory, "tests");
-const nextChunksDirectory = join(frontendDirectory, ".next", "static", "chunks");
+const distDirectory = process.env.NEXT_DIST_DIR || ".next";
+const nextChunksDirectory = join(frontendDirectory, distDirectory, "static", "chunks");
 
 function findCssFiles(dir) {
   const results = [];
@@ -80,7 +81,7 @@ function hasUncommittedCssChanges(cwd = frontendDirectory) {
  */
 export function recordBuildInfo(options = {}) {
   const cwd = options.cwd || frontendDirectory;
-  const buildDir = options.buildDir || join(cwd, ".next");
+  const buildDir = options.buildDir || join(cwd, distDirectory);
   if (!existsSync(buildDir)) {
     mkdirSync(buildDir, { recursive: true });
   }
@@ -110,8 +111,8 @@ export function recordBuildInfo(options = {}) {
  */
 export function measureBuiltCss(options = {}) {
   const cwd = options.cwd || frontendDirectory;
-  const chunksDir = options.chunksDir || (options.cwd ? join(cwd, ".next", "static", "chunks") : nextChunksDirectory);
-  const buildInfoPath = options.buildInfoPath || join(cwd, ".next", "linewatch-build-info.json");
+  const chunksDir = options.chunksDir || (options.cwd ? join(cwd, distDirectory, "static", "chunks") : nextChunksDirectory);
+  const buildInfoPath = options.buildInfoPath || join(cwd, distDirectory, "linewatch-build-info.json");
 
   if (!existsSync(chunksDir)) {
     return {

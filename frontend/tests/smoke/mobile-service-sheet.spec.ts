@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { installDismissedTransientUi } from "./test-support";
+import { installDismissedTransientUi, stubUrl } from "./test-support";
 
 test("mobile service sheet only scrolls vertically and fits its content", async ({ page, isMobile, request }) => {
   test.skip(!isMobile);
-  await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
   await installDismissedTransientUi(page);
   await page.addInitScript(() => {
     localStorage.setItem("linewatch-mobile-service-sheet-snap-v1", "halfway");
@@ -46,7 +46,7 @@ test("mobile service sheet only scrolls vertically and fits its content", async 
 
 test("compact mobile overview headings and close buttons stay inside their scroll area", async ({ page, isMobile, request }) => {
   test.skip(!isMobile);
-  await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
   await installDismissedTransientUi(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
 
@@ -89,7 +89,7 @@ test("compact mobile overview headings and close buttons stay inside their scrol
 
 test("multiple rail incidents stack without overlapping", async ({ page, isMobile, request }) => {
   test.skip(!isMobile);
-  await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
   await installDismissedTransientUi(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.addInitScript(() => {
@@ -117,7 +117,7 @@ test("multiple rail incidents stack without overlapping", async ({ page, isMobil
 
 test("service sheet expands by tap, keyboard and drag without moving the map", async ({ page, isMobile, request }) => {
   test.skip(!isMobile);
-  await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
   await installDismissedTransientUi(page);
   await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
   const sheet = page.locator(".mobile-service-sheet");
@@ -192,7 +192,7 @@ for (const preference of ["system", "app"] as const) {
   test(`station sheet remains draggable with ${preference} reduced motion`, async ({ page, request, isMobile }) => {
     test.skip(!isMobile);
     await installDismissedTransientUi(page);
-    await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+    await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
     if (preference === "system") await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     if (preference === "app") await page.locator(".linewatch-shell").evaluate(el => el.classList.add("motion-paused"));
@@ -306,7 +306,7 @@ test("service sheet enters with slide-up animation when returning to map view", 
 
 test("mobile menus extend vertically to right below the shortcut pill entries", async ({ page, request, isMobile }) => {
   test.skip(!isMobile);
-  await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
   await installDismissedTransientUi(page);
   await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
 
@@ -343,7 +343,7 @@ for (const [state, time] of [
 ]) {
   test(`overview reserves room for ${state} notice without resizing badges`, async ({ page, context, request, isMobile }) => {
     test.skip(!isMobile);
-    await request.post("http://127.0.0.1:4174/__test/mode", { data: { mode: "seeded" } });
+    await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
     await installDismissedTransientUi(page);
     await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
     const sheet = page.locator(".mobile-service-sheet");
