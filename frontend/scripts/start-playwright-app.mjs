@@ -14,6 +14,8 @@ const testEnvironment = {
     process.env.NEXT_PUBLIC_LINEWATCH_API_BASE_URL ?? "http://127.0.0.1:4174",
   // Test harness routes (next.config.ts), such as the drop-in map's.
   LINEWATCH_TEST_HARNESS: process.env.LINEWATCH_TEST_HARNESS ?? "true",
+  // Skips the build's type check and caps its workers (next.config.ts).
+  LINEWATCH_LOCAL_TEST_BUILD: "true",
 };
 
 async function hasBuildOutput() {
