@@ -26,9 +26,10 @@
 Commands run from repo root:
 
 - Local CSS/copy: inspect the diff and affected view; use a focused browser check if needed. No mandatory build or application suite.
+- To look at the running app, use `node frontend/scripts/probe.mjs --help` (screenshots, sizes, clicks; importable for more) instead of a new Playwright script. Wait for a selector, never `networkidle` or a fixed sleep. It needs the dev server up and never writes to the account.
 - Finished behavior/TypeScript change: `npm --prefix frontend run test:fast`, `npm --prefix frontend run typecheck`, and `npm --prefix frontend run lint` once. Add regression tests for meaningful behavior, not incidental spacing or implementation strings.
 - Scripts/tooling: `npm --prefix frontend run test:scripts` covers Node CLI tools; run the affected Bash suite for operational scripts. `npm --prefix frontend run test:scripts:all` covers both for CI and release.
 - Rendering, routing, dependencies, bundling, or Server/Client boundaries: also `npm --prefix frontend run build` and relevant smoke/E2E scenarios.
 - Shell, navigation, map interaction, or cross-network changes: choose affected `test:shell:*`, `test:map-fit`, `test:lifecycle`, smoke, or E2E scenarios. Use the visual suite for broad shared styling changes; a local rule in a shared file does not require it.
 - Release candidate: `npm --prefix frontend run test:release` runs the complete frontend gate. Run `mvn -f backend/pom.xml test` separately for backend verification.
-- Before Playwright, read [testing](../docs/testing.md) for build reuse, focused tiers, and platform limitations. Suites sharing mutable stubs run serially; beside another session, set `LINEWATCH_TEST_SLOT` (1-3) instead of copying the repo. While iterating run the one spec, narrowed with `-g`; run the whole suite once at the end. Review visual differences before updating snapshots.
+- Before Playwright, read [testing](../docs/testing.md) for build reuse, focused tiers, and platform limitations. For a whole spec or suite use `npm --prefix frontend run test:parallel -- SPEC`; other commands run serially; beside another session, set `LINEWATCH_TEST_SLOT` (1-3) instead of copying the repo. While iterating run the one spec, narrowed with `-g`; run the whole suite once at the end. Review visual differences before updating snapshots.

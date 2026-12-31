@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setStubMode } from "./test-support";
 import {
   demoAvailability,
   demoCancellations,
@@ -19,6 +20,8 @@ import type {
 } from "../../src/app/reliability-analytics";
 import { defaultAnalyticsQuery, emptyAnalyticsDrilldown } from "../../src/app/reliability-range";
 import { regionalGuideRoutes, stationsForGuideRoute, ttcGuideRoutes } from "../../src/app/transit-guide-data";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 // Routed responses never reach the service worker's own fetches.
 test.use({ serviceWorkers: "block" });

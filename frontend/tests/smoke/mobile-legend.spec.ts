@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { installDismissedTransientUi } from "./test-support";
+import { installDismissedTransientUi, setStubMode } from "./test-support";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 for (const width of [375, 393, 430]) {
   test(`mobile legend expands horizontally at ${width}px`, async ({ page, isMobile }) => {

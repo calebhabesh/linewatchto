@@ -9,6 +9,7 @@ flows, not repeat every data-shape or styling assertion from the fast suite.
 | Tier | Command | Purpose |
 | --- | --- | --- |
 | Fast | `npm --prefix frontend run test:fast` | Fixture contracts, pure logic, adapters, reliability range/analytics/chart primitives (`reliability-range`, `reliability-analytics`, `reliability-charts`, `reliability-panel`, `reliability-query-safety`), source guardrails, and CSS architecture checks. |
+| Check | `npm --prefix frontend run check` | The fast tier, `typecheck` and `lint` at the same time; prints one line per check, and the output of any that failed. |
 | Scripts | `npm --prefix frontend run test:scripts` | Benchmark measurements, OG image generator, Grafana alert rule validation, regional map normalizer CLI tests, and agent doc budgets (`agent-docs.test.mjs`: AGENTS.md line limits, domain invariant sizes, owner names, links). |
 | All script tools | `npm --prefix frontend run test:scripts:all` | Node script tool tests plus operational shell suites (production release, off-host backup `prod-backup-offsite.test.sh`, staging, AWS lab). Run in CI. |
 | Smoke | `npm --prefix frontend run test:smoke` | A small Chromium desktop/mobile release gate: dashboard boot, map-to-detail flow, cross-network search, and source-honest fallback. |
@@ -67,6 +68,23 @@ represented by an existing smoke flow. Feature-specific browser coverage
 belongs in the E2E regression suite. Pixel-level expectations belong in the
 visual suite.
 
+## Waiting for CI
+
+Run one of these in the background; it exits when there is an answer. Do not add a sleep, or wait for a second run
+(such as the nightly sweep) in the same command: the slower one hides the other's failure.
+
+```bash
+# A pull request: stops at the first failed job. The first line waits until the jobs exist.
+until [ "$(gh pr checks 123 --json name -q length 2>/dev/null || echo 0)" -ge 3 ]; do sleep 5; done
+gh pr checks 123 --watch --fail-fast
+
+# A push to main, or a deploy: the run's ID appears a few seconds after the push.
+until id=$(gh run list --commit "$SHA" --workflow ci.yml --json databaseId -q '.[0].databaseId') && [ -n "$id" ]; do sleep 2; done
+gh run watch "$id" --exit-status
+```
+
+`gh run view --job ID --log-failed` prints only the failed step.
+
 ## Choosing the right layer
 
 - Put data transformation, validation, matching, timing, and fallback rules in
@@ -83,8 +101,7 @@ visual suite.
 - Avoid fixed sleeps. Prefer a visible element, an attribute, or `expect.poll`
   tied to the state that the rider actually depends on.
 - Keep each test independent. The shared API stub is mutable, so Playwright is
-  intentionally limited to one worker until scenarios are isolated by browser
-  context.
+  limited to one worker except in `test:parallel`, where each worker has its own.
 
 ## Build reuse
 
@@ -124,6 +141,20 @@ LINEWATCH_TEST_SLOT=1 npm --prefix frontend run test:smoke
 A slot has its own ports, build folder (`frontend/.next-slot-1`) and results folder, never adopts another session's
 servers, and rebuilds only when the source changed. A slot already in use fails at once; take another. It tests the
 checkout as it is when it builds, so use a Git worktree to test a different commit.
+
+## Several tests at once
+
+`test:parallel` takes `playwright test` arguments and gives each worker its own API stub, app server and copy of
+one shared build, so tests cannot see each other's scenario:
+
+```bash
+npm --prefix frontend run test:parallel -- dashboard.spec.ts --project=desktop-chrome
+```
+
+It uses four workers (`--workers` takes 1 to 8; past four, tests mostly slow each other down). Tests that time
+frames or read CPU and GPU at rest (`ONE_AT_A_TIME` in `frontend/scripts/lib/test-lanes.mjs`) then run alone, and
+so does anything that failed side by side; only a failure that repeats alone counts. A new spec must set its stub
+mode before it loads a page. Every other command, CI's included, still uses one worker.
 
 ## Local browser support
 

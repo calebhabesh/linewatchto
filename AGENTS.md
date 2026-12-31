@@ -10,6 +10,7 @@ Keep the usable map and status dashboard first; this is not a landing page.
 - During design iteration, use the smallest useful check. Pure CSS/copy needs no application suite; use a focused browser check for layout uncertainty. Do not run builds, smoke, E2E, or visual suites after every tweak.
 - For behavior changes, add meaningful regression coverage and validate risky auth, persistence, freshness, and notification paths early. Run the affected layer's final checks once when stable; reuse unchanged passing results.
 - The local dev account (`user_dev` in the `linewatch` database) is the owner's sandbox: its commutes and stations change only when they change them. Never seed, edit, or delete them from code, scripts, or browser checks; use stubbed responses or an [alert scenario](docs/operations-guide.md#alert-scenarios), which has its own database, for synthetic data.
+- Never block on a wait: no foreground `sleep`, `--watch` or polling loop. Run anything over a minute (suites, CI, deploys, benchmarks) in the background, one watcher per target, and carry on or end the turn; you are told when it exits. [Waiting for CI](docs/testing.md#waiting-for-ci).
 - Preserve unrelated user changes and existing patterns. Keep refactors and dependencies justified by the task. Report checks and material gaps honestly; do not ask permission for routine edits or checks.
 
 ## Scope and commands
@@ -18,7 +19,7 @@ Read the scoped guide before editing that directory, including when starting at 
 
 | Area | Guide / architecture | Common checks |
 | --- | --- | --- |
-| Web | [frontend/AGENTS.md](frontend/AGENTS.md): Next.js App Router, React, TypeScript | `npm --prefix frontend run test:fast`, `run typecheck`, `run lint` (same prefix) |
+| Web | [frontend/AGENTS.md](frontend/AGENTS.md): Next.js App Router, React, TypeScript | `npm --prefix frontend run check`: `test:fast`, `typecheck` and `lint` at once |
 | API | [backend/AGENTS.md](backend/AGENTS.md): Java 21, Spring Boot, Flyway, PostgreSQL/PostGIS, Redis | `mvn -f backend/pom.xml test` |
 | Native | [mobile/AGENTS.md](mobile/AGENTS.md): empty Android/iOS workspace | Platform checks once a native project exists |
 

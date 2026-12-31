@@ -1,10 +1,16 @@
 import { defineConfig, devices } from "@playwright/test";
+import { laneCount, testLane } from "./scripts/lib/test-lanes.mjs";
 import { testSlot } from "./scripts/lib/test-slot.mjs";
 
 // LINEWATCH_TEST_SLOT=1, 2 or 3 gives a run its own ports, build folder and results folder, so
 // sessions can test side by side in one checkout (docs/testing.md, "Parallel sessions").
 const slot = testSlot();
 if (slot) Object.assign(process.env, slot.env);
+
+// scripts/run-parallel-browser-tests.mjs sets this. Each worker then has its own app and stub; the
+// worker's index is only set inside workers, so the specs and baseURL below read that worker's address.
+const lanes = laneCount();
+if (lanes) Object.assign(process.env, testLane(Number(process.env.TEST_PARALLEL_INDEX ?? 0)));
 
 const appPort = process.env.LINEWATCH_APP_PORT ?? (process.env.LINEWATCH_SMOKE_APP_URL ? new URL(process.env.LINEWATCH_SMOKE_APP_URL).port : "4175");
 const appUrl = process.env.LINEWATCH_SMOKE_APP_URL ?? `http://127.0.0.1:${appPort}`;
@@ -24,10 +30,10 @@ export default defineConfig({
   outputDir: slot?.outputDir ?? "/tmp/linewatch-playwright-test-results",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  // The API stub has intentionally mutable scenario state. Keep a single
-  // worker until scenarios are isolated per browser context.
-  fullyParallel: false,
-  workers: 1,
+  // The API stub has intentionally mutable scenario state, so workers must never share one:
+  // a single worker, unless each has its own lane.
+  fullyParallel: lanes > 1,
+  workers: lanes || 1,
   reporter: "list",
   expect: {
     toHaveScreenshot: {
@@ -40,7 +46,15 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
-  webServer: [
+  webServer: lanes ? Array.from({ length: lanes }, (_, index) => testLane(index)).flatMap((env) => [
+    { command: "node tests/smoke/api-stub.mjs", url: `${env.LINEWATCH_SMOKE_STUB_URL}/__test/health`, env, timeout: 30_000 },
+    {
+      command: `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port ${env.LINEWATCH_APP_PORT}`,
+      url: `${env.LINEWATCH_SMOKE_APP_URL}/healthz`,
+      env: { ...env, NODE_ENV: "production" },
+      timeout: 30_000,
+    },
+  ]) : [
     {
       command: "node tests/smoke/api-stub.mjs",
       url: `${stubUrl}/__test/health`,

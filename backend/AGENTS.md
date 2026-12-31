@@ -16,6 +16,6 @@ Preserve fixture/demo boundaries for isolated tests and demos.
 ## Checks and development
 
 - Targeted test: `mvn -f backend/pom.xml -Dtest=ClassName test`.
-- Finished backend change: `mvn -f backend/pom.xml test` once, with integration coverage for affected persistence, ingestion, security, and contracts.
+- Finished backend change: `scripts/backend-test-parallel.sh` once (all tests in four JVMs, about half the time of `mvn -f backend/pom.xml test`), with integration coverage for affected persistence, ingestion, security, and contracts.
 - Local backend: `mvn -f backend/pom.xml spring-boot:run`. TTC alert polling is off by default; `scripts/dev-live-backend.sh` enables the dev-live profile.
 - For isolated alert reproduction or generated scenario changes, read [scenario workflow](../docs/operations-guide.md#alert-scenarios); edit catalogs, then regenerate fixtures.

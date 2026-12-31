@@ -28,6 +28,7 @@
     "test:fast": "NODE_COMPILE_CACHE=node_modules/.cache/node-test node --test --test-reporter=dot tests/*.test.mjs",
     "test:fixtures": "npm run test:fast",
     "test:scripts": "node --test ../scripts/tests/*.test.mjs",
+    "test:parallel": "node scripts/run-parallel-browser-tests.mjs",
     "test:smoke": "playwright test smoke.spec.ts --project=desktop-chrome --project=mobile-chromium",
     "test:browser-compat": "playwright test browser-compat.spec.ts animation-budget.spec.ts --project=desktop-chrome --project=desktop-firefox --project=desktop-webkit --project=mobile-chromium",
     "test:map-fit": "playwright test mobile-map-fit.spec.ts --project=mobile-chromium --project=mobile-webkit",
@@ -51,7 +52,8 @@
     "test:browser-sweep": "LINEWATCH_BROWSER_SWEEP=1 playwright test --project=desktop-chrome --project=mobile-chromium",
     "test:visual": "playwright test visual-baselines.spec.ts desktop-visual-acceptance.spec.ts opaque-surfaces.spec.ts",
     "test:visual:update": "playwright test visual-baselines.spec.ts desktop-visual-acceptance.spec.ts opaque-surfaces.spec.ts --update-snapshots",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && node node_modules/typescript-7/bin/tsc --noEmit",
+    "check": "node scripts/check.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.17.0",
@@ -71,6 +73,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "^8.5.23",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "typescript-7": "npm:typescript@7.1.2"
   }
 }
