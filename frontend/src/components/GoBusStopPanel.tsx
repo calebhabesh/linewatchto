@@ -20,6 +20,7 @@ import { SurfaceStopDisruption, SurfaceStopImpacts, useFreshSurfaceNotices } fro
 import { SurfaceCardBackLink, SurfaceNoticeBackLink, SurfaceRouteBackLink, SurfaceSearchBackLink, type SurfaceCardBack, type SurfaceNoticeBack, type SurfaceRouteBack, type SurfaceSearchBack } from "./SurfaceRoutePanel";
 import { isWellFormedStopCode } from "../app/surface-stop-link";
 import { SurfaceRouteCard } from "./SurfaceConnectionsSection";
+import { pollWhileVisible } from "../app/visible-polling";
 
 /** Next Service answers are cached for 30 s on the server; reading faster gains nothing. */
 const REFRESH_MS = 30_000;
@@ -82,11 +83,11 @@ export function GoBusStopPanel({ stopCode, fallbackName = null, routeColor, onCl
       });
     };
     load();
-    const refresh = window.setInterval(load, REFRESH_MS);
+    const stopPolling = pollWhileVisible(load, REFRESH_MS);
     return () => {
       active = false;
       controller?.abort();
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [stopCode]);
 
