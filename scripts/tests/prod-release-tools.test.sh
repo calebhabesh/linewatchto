@@ -418,6 +418,32 @@ EOF
   assert_contains "$output" "scripts/prod-deploy.sh $TEST_SHA"
 }
 
+test_one_failed_image_build_fails_the_release() {
+  local temp_dir="$TEST_TMP/failed-image-build"
+  local fake_docker="$temp_dir/docker"
+  local log="$temp_dir/docker.log"
+  local output status=0
+
+  mkdir -p "$temp_dir"
+  cat > "$fake_docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
+case "$*" in
+  *"imagetools inspect "*) exit 1 ;;
+  "buildx build "*linewatch-postgres:*) echo 'postgres build broke' >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$fake_docker"
+
+  output="$(FAKE_DOCKER_LOG="$log" DOCKER_BIN="$fake_docker" LINEWATCH_SKIP_CLEAN_CHECK=true \
+    LINEWATCH_RELEASE_SHA="$TEST_SHA" "$ROOT_DIR/scripts/prod-build-push.sh" 2>&1)" || status=$?
+
+  [[ "$status" != 0 ]] || fail "a failed image build must fail the release"
+  assert_contains "$output" "postgres build broke"
+  assert_contains "$output" "image build failed: postgres"
+  assert_contains "$(cat "$log")" "linewatch-frontend:$TEST_SHA"
+}
+
 make_fake_release_registry() {
   local path="$1"
 
@@ -1181,6 +1207,7 @@ run_test "release env writes reject directory output paths" test_rejects_directo
 run_test "release env writes reject empty output paths" test_rejects_empty_release_output
 run_test "release builds require a clean Git worktree" test_requires_clean_git_worktree
 run_test "build script targets ARM64 registry images" test_build_script_targets_arm64_registry_images
+run_test "one failed image build fails the release" test_one_failed_image_build_fails_the_release
 run_test "publisher records and validates the pushed image digests" test_publish_records_and_validates_exact_image_digests
 run_test "manifest verification rejects the wrong architecture" test_manifest_verification_rejects_wrong_architecture
 run_test "manifest verification rejects a changed registry digest" test_manifest_verification_rejects_changed_digest
