@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { setStubMode } from "./test-support";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 const WELCOME_SEEN_STORAGE_KEY = "linewatch-welcome-seen-v1";
 const DISCLAIMER_ACK_STORAGE_KEY = "linewatch-unofficial-notice-ack-v1";

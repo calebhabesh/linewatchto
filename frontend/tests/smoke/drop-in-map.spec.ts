@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { setStubMode } from "./test-support";
 import { mapArtworkUrl } from "../../src/app/map-manifests";
 import manifest from "../fixtures/drop-in-map/drop-in-map-manifest";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 /*
  * Drop-in proof (plan 10 phase 6): a third System Map from an SVG, a manifest,

@@ -81,8 +81,7 @@ visual suite.
 - Avoid fixed sleeps. Prefer a visible element, an attribute, or `expect.poll`
   tied to the state that the rider actually depends on.
 - Keep each test independent. The shared API stub is mutable, so Playwright is
-  intentionally limited to one worker until scenarios are isolated by browser
-  context.
+  limited to one worker except in `test:parallel`, where each worker has its own.
 
 ## Build reuse
 
@@ -122,6 +121,20 @@ LINEWATCH_TEST_SLOT=1 npm --prefix frontend run test:smoke
 A slot has its own ports, build folder (`frontend/.next-slot-1`) and results folder, never adopts another session's
 servers, and rebuilds only when the source changed. A slot already in use fails at once; take another. It tests the
 checkout as it is when it builds, so use a Git worktree to test a different commit.
+
+## Several tests at once
+
+`test:parallel` takes `playwright test` arguments and gives each worker its own API stub, app server and copy of
+one shared build, so tests cannot see each other's scenario:
+
+```bash
+npm --prefix frontend run test:parallel -- dashboard.spec.ts --project=desktop-chrome
+```
+
+It uses four workers (`--workers` takes 1 to 8; past four, tests mostly slow each other down). Tests that time
+frames or read CPU and GPU at rest (`ONE_AT_A_TIME` in `frontend/scripts/lib/test-lanes.mjs`) then run alone, and
+so does anything that failed side by side; only a failure that repeats alone counts. A new spec must set its stub
+mode before it loads a page. Every other command, CI's included, still uses one worker.
 
 ## Local browser support
 

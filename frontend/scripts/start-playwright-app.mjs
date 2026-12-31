@@ -111,6 +111,9 @@ if (!(await isBuildFresh())) {
   }
 }
 
+// The parallel runner builds once, before it starts several app servers.
+if (process.argv.includes("--build-only")) process.exit(0);
+
 const appPort = process.env.LINEWATCH_APP_PORT ?? (process.env.LINEWATCH_SMOKE_APP_URL ? new URL(process.env.LINEWATCH_SMOKE_APP_URL).port : "4175");
 const server = spawn(
   "npm",

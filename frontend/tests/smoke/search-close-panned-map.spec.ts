@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { installDismissedTransientUi } from './test-support';
+import { installDismissedTransientUi, setStubMode } from './test-support';
+
+test.beforeEach(({ request }) => setStubMode(request, 'seeded'));
 
 for (const network of ['ttc', 'regional'] as const) {
   test(`${network}: map does not move when opening and closing search after user pan`, async ({ page, isMobile }) => {
