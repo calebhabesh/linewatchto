@@ -168,7 +168,7 @@ public class PushNotificationEventEntity {
         event.notificationKey = activeEvent.notificationKey;
         event.sourceIncidentKey = activeEvent.sourceIncidentKey;
         event.notificationState = "CLEARED";
-        event.dedupeKey = activeEvent.dedupeKey + "|cleared";
+        event.dedupeKey = PushDedupeKeys.cleared(activeEvent.dedupeKey);
         event.eventType = "service-restored";
         event.reminderBucket = "on-change";
         event.title = notification.title();
@@ -222,14 +222,13 @@ public class PushNotificationEventEntity {
         event.notificationKey = observation.getNotificationKey();
         event.sourceIncidentKey = observation.getSourceIncidentKey();
         event.notificationState = "CLEARED";
-        event.dedupeKey = observation.getAccountId()
+        event.dedupeKey = PushDedupeKeys.cleared(observation.getAccountId()
             + "|line|"
             + observation.getLineId()
             + "|"
             + observation.getEventType()
             + "|on-change|"
-            + observation.getNotificationKey()
-            + "|cleared";
+            + observation.getNotificationKey());
         event.eventType = "service-restored";
         event.reminderBucket = "on-change";
         event.title = notification.title();
@@ -282,7 +281,7 @@ public class PushNotificationEventEntity {
 
     /** Keeps a later occurrence of the same source incident from deduping against an earlier one. */
     void scopeDedupeKeyToOccurrenceAfter(String clearedEventId) {
-        this.dedupeKey = PushNotificationDispatchService.occurrenceDedupeKey(dedupeKey, clearedEventId);
+        this.dedupeKey = PushDedupeKeys.occurrence(dedupeKey, clearedEventId);
     }
 
     public void markReclassified() {
