@@ -565,9 +565,9 @@ class SavedCommuteServiceTest {
         when(commuteRepository.findByAccountIdOrderByCreatedAtAsc("user_1")).thenReturn(List.of(commute));
         when(stationRepository.findAllById(List.of("vaughan-metropolitan-centre", "union"))).thenReturn(List.of(vaughan, union));
         when(commutePathService.path(leg("vaughan-metropolitan-centre", "union"))).thenReturn(path);
-        when(dashboardService.activeAlerts()).thenReturn(List.of());
-        when(dashboardService.delays()).thenReturn(List.of());
-        when(dashboardService.reducedSpeedZones()).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
+        when(dashboardService.activeAlerts(any())).thenReturn(List.of());
+        when(dashboardService.delays(any())).thenReturn(List.of());
+        when(dashboardService.reducedSpeedZones(any())).thenReturn(List.of(new AlertDashboardService.ReducedSpeedZoneDto(
             "rsz-line-1",
             "line-1",
             "1",
@@ -589,9 +589,9 @@ class SavedCommuteServiceTest {
             null,
             null
         )));
-        when(dashboardService.activeSegmentImpacts()).thenReturn(Map.of());
-        when(dashboardService.plannedClosures()).thenReturn(List.of());
-        when(dashboardService.activeStationNodeImpacts()).thenReturn(List.of());
+        when(dashboardService.activeSegmentImpacts(any())).thenReturn(Map.of());
+        when(dashboardService.plannedClosures(any())).thenReturn(List.of());
+        when(dashboardService.activeStationNodeImpacts(any())).thenReturn(List.of());
 
         return serviceWithRealImpactMatching.list(account).commutes().getFirst().outboundLeg().impact();
     }

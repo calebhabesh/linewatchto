@@ -1,6 +1,7 @@
 package com.calebhabesh.linewatch.push;
 
 import com.calebhabesh.linewatch.alert.AlertDashboardService;
+import com.calebhabesh.linewatch.alert.TtcDashboardReadModel;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -48,13 +49,15 @@ public class LineSubscriptionPushPlanner {
             : followUpPolicy;
         List<PushNotificationCandidate> candidates = new ArrayList<>();
         Instant now = clock.instant();
-        List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures();
+        // One load for the whole answer: without a read model every call below reads all alerts again.
+        TtcDashboardReadModel readModel = dashboardService.createReadModel();
+        List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures(readModel);
         Map<String, AlertDashboardService.PlannedClosureDto> closuresById = new HashMap<>();
         for (AlertDashboardService.PlannedClosureDto closure : plannedClosures) {
             closuresById.putIfAbsent(closure.id(), closure);
         }
 
-        for (AlertDashboardService.ActiveAlertDto alert : dashboardService.activeAlerts()) {
+        for (AlertDashboardService.ActiveAlertDto alert : dashboardService.activeAlerts(readModel)) {
             if (subscribedLineIds.contains(alert.lineId())
                 && ("suspension".equals(alert.severity()) || "planned".equals(alert.severity()))) {
                 boolean activePlannedClosure = "planned".equals(alert.severity());
@@ -101,7 +104,7 @@ public class LineSubscriptionPushPlanner {
             }
         }
 
-        for (AlertDashboardService.DelayAlertDto delay : dashboardService.delays()) {
+        for (AlertDashboardService.DelayAlertDto delay : dashboardService.delays(readModel)) {
             if (subscribedLineIds.contains(delay.lineId())) {
                 boolean planned = delay.relatedPlannedClosureId() != null;
                 String eventType = planned ? "planned-closure" : "delay";
@@ -132,7 +135,7 @@ public class LineSubscriptionPushPlanner {
             }
         }
 
-        for (AlertDashboardService.ReducedSpeedZoneDto zone : dashboardService.reducedSpeedZones()) {
+        for (AlertDashboardService.ReducedSpeedZoneDto zone : dashboardService.reducedSpeedZones(readModel)) {
             if (subscribedLineIds.contains(zone.lineId())) {
                 candidates.add(createLineCandidate(
                     accountId,

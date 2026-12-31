@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.cache.DashboardCacheProperties;
 import com.calebhabesh.linewatch.cache.DashboardCacheService;
+import com.calebhabesh.linewatch.commute.CommuteImpactService;
+import com.calebhabesh.linewatch.commute.CommuteResponses;
 import com.calebhabesh.linewatch.dashboard.DashboardResponses;
 import com.calebhabesh.linewatch.dashboard.TtcDashboardService;
 import com.calebhabesh.linewatch.ingestion.AlertIngestionProperties;
@@ -22,6 +24,8 @@ import com.calebhabesh.linewatch.map.MapResponses;
 import com.calebhabesh.linewatch.map.MapDashboardService;
 import com.calebhabesh.linewatch.performance.TtcPerformanceResponses;
 import com.calebhabesh.linewatch.performance.TtcPerformanceService;
+import com.calebhabesh.linewatch.push.LineSubscriptionPushPlanner;
+import com.calebhabesh.linewatch.push.PushNotificationFormatter;
 import com.calebhabesh.linewatch.station.LineSegmentEntity;
 import com.calebhabesh.linewatch.station.LineSegmentRepository;
 import com.calebhabesh.linewatch.station.StationEntity;
@@ -365,6 +369,36 @@ class TtcDashboardReadModelTest {
         assertThat(map).isNotNull();
         assertThat(status).isNotNull();
         assertThat(map.segments()).hasSize(1);
+    }
+
+    /** Push rounds and My Commutes ask once per commute leg and account, so repeated loads multiply. */
+    @Test
+    void commuteAndLinePushChecksEachLoadTheAlertsOnce() {
+        OffsetDateTime completedAt = OffsetDateTime.parse("2026-06-01T11:58:00Z");
+        when(ingestionRunStore.findLatestSuccessful()).thenReturn(Optional.of(new IngestionRunSnapshot(
+            100L, "success", completedAt.minusSeconds(5), completedAt, 10, 10, 0, 0, completedAt, null
+        )));
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc())
+            .thenReturn(List.of(segment("seg-1", "line-1", "finch", "sheppard", 1)));
+        when(alertRepository.findByActiveTrueAndType(AlertDashboardService.ACTIVE_ALERT_TYPE))
+            .thenReturn(List.of(createAlert("alt-1", "active-alert", "suspension", "Suspension", "finch", "sheppard")));
+        when(alertRepository.findByActiveTrueAndType(AlertDashboardService.PLANNED_CLOSURE_TYPE)).thenReturn(List.of());
+
+        var impact = new CommuteImpactService(alertDashboardService).impactFor(new CommuteResponses.PathResponse(
+            "available", List.of("finch", "sheppard"), List.of("seg-1"), List.of(), List.of("line-1"), List.of(),
+            300, "schedule", "Finch to Sheppard"
+        ));
+
+        assertThat(impact.matchedImpacts()).extracting(CommuteResponses.MatchedImpactResponse::id).contains("alt-1");
+        verify(alertRepository, times(1)).findByActiveTrueAndType(AlertDashboardService.ACTIVE_ALERT_TYPE);
+        verify(alertRepository, times(1)).findByActiveTrueAndType(AlertDashboardService.PLANNED_CLOSURE_TYPE);
+
+        var candidates = new LineSubscriptionPushPlanner(alertDashboardService, CLOCK, new PushNotificationFormatter())
+            .candidatesFor("account", List.of("line-1"));
+
+        assertThat(candidates).hasSize(1);
+        verify(alertRepository, times(2)).findByActiveTrueAndType(AlertDashboardService.ACTIVE_ALERT_TYPE);
+        verify(alertRepository, times(2)).findByActiveTrueAndType(AlertDashboardService.PLANNED_CLOSURE_TYPE);
     }
 
     @Test
