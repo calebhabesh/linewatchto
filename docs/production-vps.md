@@ -69,7 +69,7 @@ postgres: 8 GB
 backend: 6 GB
 frontend: 1 GB
 redis: 1 GB
-caddy: 512 MB
+caddy: 1 GB (each request held while the backend restarts takes about 100 KB)
 schedule-assets: 3 GB (the TTC bus generator peaks near 1.5 GB for about a minute)
 alloy: 512 MB, only when the observability profile is enabled
 ```

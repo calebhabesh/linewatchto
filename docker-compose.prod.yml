@@ -133,7 +133,8 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    mem_limit: 512m
+    # Each request held while the backend restarts takes about 100 KB (Caddyfile).
+    mem_limit: 1g
     # No published ports: the cloudflared service reaches Caddy over linewatch-net.
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
