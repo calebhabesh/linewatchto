@@ -2,7 +2,12 @@ package com.calebhabesh.linewatch.arrival.live;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.arrival.schedule.GtfsScheduleReadRepository;
@@ -25,6 +30,45 @@ class GtfsRtSubwayArrivalIndexerTest {
 
     @Mock
     private LineSegmentRepository lineSegmentRepository;
+
+    @Test
+    void readsMappingsAndSegmentsOncePerImport() {
+        GtfsRtSubwayArrivalIndexer indexer = new GtfsRtSubwayArrivalIndexer(repository, lineSegmentRepository);
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            new LineSegmentEntity("seg", "line-2", "st-george", "bay", null, "M 0 0", 1, "eastbound", null, false, null, null)
+        ));
+        when(repository.findActiveImportId()).thenReturn(Optional.of(42L));
+        when(repository.findStationMappings(42L, "line-2", List.of("13756", "unmapped"))).thenReturn(List.of(
+            new GtfsScheduleReadRepository.StationMapping("13756", "st-george", 15)));
+        when(repository.findStationMappings(42L, "line-2", List.of("13753"))).thenReturn(List.of(
+            new GtfsScheduleReadRepository.StationMapping("13753", "bay", 16)));
+
+        assertThat(stationsIn(indexer, "13756", "unmapped")).containsExactly("st-george");
+        // The same stops again read nothing, a stop without a mapping included.
+        assertThat(stationsIn(indexer, "13756", "unmapped")).containsExactly("st-george");
+        // A stop not seen before is read on its own.
+        assertThat(stationsIn(indexer, "13756", "13753")).containsExactly("st-george", "bay");
+        verify(repository, times(2)).findStationMappings(anyLong(), anyString(), anyList());
+        verify(lineSegmentRepository, times(1)).findAllByOrderBySortOrderAsc();
+
+        // A new import replaces everything.
+        when(repository.findActiveImportId()).thenReturn(Optional.of(43L));
+        when(repository.findStationMappings(43L, "line-2", List.of("13756"))).thenReturn(List.of(
+            new GtfsScheduleReadRepository.StationMapping("13756", "spadina", 14)));
+        assertThat(stationsIn(indexer, "13756")).containsExactly("spadina");
+        verify(lineSegmentRepository, times(2)).findAllByOrderBySortOrderAsc();
+    }
+
+    private List<String> stationsIn(GtfsRtSubwayArrivalIndexer indexer, String... stopIds) {
+        OffsetDateTime at = epoch(1782987933);
+        List<GtfsRtSubwayStopTimeUpdate> stops = new java.util.ArrayList<>();
+        for (int index = 0; index < stopIds.length; index++) {
+            stops.add(new GtfsRtSubwayStopTimeUpdate(stopIds[index], 18 + index, at.plusMinutes(index + 1)));
+        }
+        return indexer.index(new GtfsRtSubwayTripUpdateFeed(at, List.of(
+            new GtfsRtSubwayTripUpdate("trip|East", "trip", "2", "line-2", "Eastbound", "232", stops)
+        )), at).arrivals().stream().map(GtfsRtSubwayStationArrival::stationId).toList();
+    }
 
     @Test
     void indexesTripUpdatesThroughActiveGtfsStationStopMappings() {
