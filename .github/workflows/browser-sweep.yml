@@ -45,10 +45,11 @@ jobs:
           LINEWATCH_TEST_HARNESS: "true"
 
       # desktop-chrome uses the runner's installed Google Chrome; mobile-chromium needs Chromium.
+      # The runner already has the system packages both need (see ci.yml).
       - name: Install Chromium
         working-directory: frontend
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Browser specs
         run: npm --prefix frontend run test:browser-sweep -- --shard=${{ matrix.shard }}/8
