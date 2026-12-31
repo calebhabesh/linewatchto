@@ -110,4 +110,30 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <!-- scripts/backend-test-parallel.sh: four test JVMs, each with its own database. -->
+            <id>parallel-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <forkCount>4</forkCount>
+                            <reuseForks>true</reuseForks>
+                            <environmentVariables>
+                                <SPRING_DATASOURCE_URL>jdbc:postgresql://127.0.0.1:5434/linewatch_test_${surefire.forkNumber}</SPRING_DATASOURCE_URL>
+                            </environmentVariables>
+                            <!-- Some test classes read the address from here instead. -->
+                            <systemPropertyVariables>
+                                <spring.datasource.url>jdbc:postgresql://127.0.0.1:5434/linewatch_test_${surefire.forkNumber}</spring.datasource.url>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
