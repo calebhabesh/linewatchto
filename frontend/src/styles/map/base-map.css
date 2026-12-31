@@ -60,6 +60,7 @@
   --visual-viewport-offset-left: initial;
   --visual-viewport-scale: initial;
   --visual-keyboard-inset: initial;
+  --commute-preview-left-inset: initial;
 }
 
 /* Center commits the camera atomically, then briefly repaints this lightweight
@@ -314,12 +315,10 @@
   stroke: #f8fafc !important;
 }
 
-.linewatch-backdrop--plain-light ~ main [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]),
 .linewatch-backdrop--plain-light [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]) {
   stroke: #f8fafc !important;
 }
 
-.linewatch-backdrop--plain-dark ~ main [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]),
 .linewatch-backdrop--plain-dark [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]),
 .dark [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]) {
   stroke: #0e1622 !important;

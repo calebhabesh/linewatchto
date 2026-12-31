@@ -1525,8 +1525,13 @@
 }
 
 @media (max-width: 767px) {
-  .linewatch-shell.mobile-map-inspector {
+  /* Every surface that paints with --panel. Set on the shell, or on
+     `> :not(main)`, it restyles the whole map as a station opens. */
+  .linewatch-shell.mobile-map-inspector :is(.mobile-impact-inspector, .floating-panel-scroll, .opening-unofficial-notice, .panel, .commute-panel, .analytics-panel, .health-panel) {
     --panel: var(--panel-opaque);
+  }
+
+  .linewatch-shell.mobile-map-inspector {
     --mobile-inspector-height: calc(50dvh - var(--mobile-safe-bottom));
     --mobile-inspector-total-height: 50dvh;
   }
