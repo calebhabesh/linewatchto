@@ -22,7 +22,7 @@ jobs:
   sweep:
     name: Browser specs (${{ matrix.shard }} of 8)
     runs-on: ubuntu-latest
-    # A shard takes about 12 minutes; one machine took over an hour for all of them.
+    # A shard takes 8 to 15 minutes; one machine took over an hour for all of them.
     timeout-minutes: 40
     # The API stub's state is shared, so tests cannot run side by side on one machine. Each shard is
     # its own runner with its own stub, app and build. Playwright splits whole spec files.
