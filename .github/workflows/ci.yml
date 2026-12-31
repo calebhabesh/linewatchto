@@ -153,19 +153,24 @@ jobs:
           - { name: surface 5, suites: "test:surface --shard=5/6" }
           - { name: map interactions 1, suites: "test:map-interactions --shard=1/2" }
           - { name: map interactions 2, suites: "test:map-interactions --shard=2/2" }
-          - { name: compatibility 1, suites: "test:browser-compat --shard=1/2", browsers: chromium firefox webkit }
-          - { name: compatibility 2, suites: "test:browser-compat --shard=2/2", browsers: chromium firefox webkit }
-          - name: map fit and surface 6
+          - { name: compatibility 1, suites: "test:browser-compat --shard=1/2" }
+          # The two suites that need Firefox or WebKit share this runner, so only it pays for their
+          # system packages. Playwright puts Chrome and Chromium in the first compatibility shard; if
+          # that changes, the shard fails on a missing browser.
+          - name: compatibility 2 and map fit
             suites: |
+              test:browser-compat --shard=2/2
               test:map-fit
+            browsers: chromium firefox webkit
+          - name: drop-in, offline and surface 6
+            suites: |
+              test:drop-in-map
+              test:offline
               test:surface --shard=6/6
-            browsers: chromium webkit
-          - name: smoke, analytics, drop-in, offline and surface 1
+          - name: smoke, analytics and surface 1
             suites: |
               test:smoke
               test:analytics
-              test:drop-in-map
-              test:offline
               test:surface --shard=1/6
     steps:
       - name: Checkout
