@@ -16,7 +16,14 @@ import {
   getEstimatedTrainMarkers,
   reconcileEstimatedTrainSnapshot,
   scheduleEstimatedTrainMarkerAnimation,
+  wakeEstimatedTrainMarkerAnimations,
 } from "../src/app/train-markers.ts";
+import {
+  TRAIN_MARKER_STEP_PX,
+  trainMarkerDrawIntervalMs,
+  trainMarkerNextDrawAt,
+  trainMarkerTravel,
+} from "../src/app/train-marker-steps.ts";
 
 describe("estimated train marker frame scheduler", () => {
   it("uses one monotonic clock and isolates a failed marker from the shared cadence", () => {
@@ -52,6 +59,99 @@ describe("estimated train marker frame scheduler", () => {
         globalThis.window = originalWindow;
       }
     }
+  });
+});
+
+describe("train marker frames nobody can see", () => {
+  /** A window whose frames and timers run by hand. */
+  function withFrames(run) {
+    const originalWindow = globalThis.window;
+    const frames = [];
+    const timers = new Map();
+    let nextTimer = 1;
+    globalThis.window = {
+      requestAnimationFrame: (callback) => frames.push(callback),
+      cancelAnimationFrame: () => { frames.length = 0; },
+      setTimeout: (callback, wait) => { timers.set(nextTimer, { callback, wait }); return nextTimer++; },
+      clearTimeout: (id) => timers.delete(id),
+    };
+    try {
+      run({ frames, timers });
+    } finally {
+      if (originalWindow === undefined) delete globalThis.window;
+      else globalThis.window = originalWindow;
+    }
+  }
+
+  it("waits on one timer, not a frame loop, until the earliest marker is due", () => withFrames(({ frames, timers }) => {
+    const cancels = [900, 400, 600].map((wait) =>
+      scheduleEstimatedTrainMarkerAnimation(() => false, performance.now() + wait));
+    assert.equal(frames.length, 0);
+    assert.equal(timers.size, 1);
+    const [[id, { callback, wait }]] = timers;
+    assert.ok(wait > 300 && wait <= 400, `waits ${wait} ms`);
+    timers.delete(id);
+    callback();
+    assert.equal(frames.length, 1);
+    cancels.forEach((cancel) => cancel());
+    assert.equal(frames.length, 0);
+    assert.equal(timers.size, 0);
+  }));
+
+  it("runs waiting markers in the next frame when the camera zooms in", () => withFrames(({ frames, timers }) => {
+    let runs = 0;
+    const cancel = scheduleEstimatedTrainMarkerAnimation(() => { runs += 1; return performance.now() + 500; }, performance.now() + 500);
+    wakeEstimatedTrainMarkerAnimations();
+    assert.equal(frames.length, 1);
+    frames.shift()();
+    assert.equal(runs, 1);
+    assert.equal(frames.length, 0, "back to waiting, not looping");
+    assert.equal(timers.size, 1);
+    cancel();
+    assert.equal(timers.size, 0);
+  }));
+
+  it("keeps a frame loop for a marker that changes every frame, without running the waiting ones", () => withFrames(({ frames }) => {
+    let fast = 0;
+    let slow = 0;
+    const cancels = [
+      scheduleEstimatedTrainMarkerAnimation(() => { fast += 1; return true; }),
+      scheduleEstimatedTrainMarkerAnimation(() => { slow += 1; return true; }, performance.now() + 60_000),
+    ];
+    for (let i = 0; i < 5; i += 1) frames.shift()();
+    assert.deepEqual([fast, slow], [5, 0]);
+    cancels.forEach((cancel) => cancel());
+  }));
+
+  it("never steps further than a quarter pixel plus one frame's movement, at any speed or zoom", () => {
+    const frame = 1000 / 60;
+    for (const travel of [0.25, 0.4, 0.9, 2.6, 5, 8, 20, 200]) {
+      for (const duration of [650, 1_000, 1_200]) {
+        const speed = travel / duration;
+        const interval = trainMarkerDrawIntervalMs(travel, duration);
+        let drawnAt = 1_003.7;
+        for (let now = drawnAt; now < 1_003.7 + duration; now += frame) {
+          if (trainMarkerNextDrawAt(drawnAt, interval) > now) continue;
+          const step = (now - drawnAt) * speed;
+          assert.ok(step <= TRAIN_MARKER_STEP_PX + speed * frame + 1e-9, `${travel} px in ${duration} ms stepped ${step} px`);
+          drawnAt = now;
+        }
+      }
+    }
+    assert.equal(trainMarkerDrawIntervalMs(20, 650), 0, "a fast marker draws every frame");
+  });
+
+  it("leaves a glide too short to see undrawn, until the zoom makes it visible", () => {
+    assert.equal(trainMarkerDrawIntervalMs(0.2, 1_000), Infinity);
+    assert.equal(trainMarkerDrawIntervalMs(0, 1_000), Infinity);
+    assert.ok(Number.isFinite(trainMarkerDrawIntervalMs(0.2 * 8, 1_000)));
+  });
+
+  it("counts a turn on the spot as movement, the short way round", () => {
+    const at = (angle) => ({ point: { x: 10, y: 10 }, angle });
+    assert.equal(trainMarkerTravel(at(0), at(360), 1), 0);
+    assert.ok(Math.abs(trainMarkerTravel(at(359), at(1), 1) - trainMarkerTravel(at(0), at(2), 1)) < 1e-9);
+    assert.ok(trainMarkerTravel(at(0), at(90), 1.8) > 100);
   });
 });
 
@@ -296,7 +396,7 @@ describe("estimated train marker data adapter", () => {
     assert.equal(transition(250).opacity, 0);
     assert.equal(transition(300).sample.progress, 1);
     assert.deepEqual(transition(500), {
-      sample: { from: previous, to: target, progress: 1 }, opacity: 1, done: true,
+      sample: { from: previous, to: target, progress: 1 }, opacity: 1, correction: true, done: true,
     });
   });
 

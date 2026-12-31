@@ -659,7 +659,7 @@ describe("asset-backed map layering", () => {
     assert.match(ttcTrainMarkerLayerSource, /data-train-marker-travel-direction=\{placement\.travelDirection\(marker, segmentById\)\}[\s\S]*?pointerEvents="none"/);
     assert.match(interactiveMapSource, /animate=\{!mapEffectMotionPaused\}/);
     assert.match(interactiveMapSource, /mapEffectMotionPaused = reducedMotion \|\| !pageVisible/);
-    assert.match(ttcTrainMarkerLayerSource, /scheduleEstimatedTrainMarkerAnimation\(update\)/);
+    assert.match(ttcTrainMarkerLayerSource, /scheduleEstimatedTrainMarkerAnimation\(update/);
     assert.doesNotMatch(ttcMapRendererSource, /estimatedTrainMarkerFrameIntervalMs|MOBILE_TRAIN_MARKER_FRAME_INTERVAL_MS/);
     assert.doesNotMatch(ttcMapRendererSource, /runtime\.animationFrame = window\.requestAnimationFrame\(update\)/);
     assert.doesNotMatch(ttcMapRendererSource, /estimated-train-marker-mobile-dot/);

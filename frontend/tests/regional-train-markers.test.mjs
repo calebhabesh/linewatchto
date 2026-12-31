@@ -54,7 +54,7 @@ describe("regional estimated train marker rendering", () => {
     assert.match(trainMarkerLayerSource, /key=\{estimatedTrainMarkerRenderKey\(marker\)\}/);
     assert.match(trainMarkerLayerSource, /estimatedTrainMarkerMotionWaypoints/);
     assert.match(trainMarkerLayerSource, /if \(current\?\.targetObservationKey === targetObservationKey && animate\) return;/);
-    assert.match(trainMarkerLayerSource, /scheduleEstimatedTrainMarkerAnimation\(update\)/);
+    assert.match(trainMarkerLayerSource, /scheduleEstimatedTrainMarkerAnimation\(update/);
     assert.doesNotMatch(trainMarkerLayerSource, /requestAnimationFrame\(update\)/);
     assert.match(regionalMapSource, /animate=\{!mapEffectMotionPaused\}/);
     assert.doesNotMatch(regionalMapSource, /existingMarkersByKey|appendRegionalTrainMarkerGlyph/);

@@ -853,10 +853,11 @@ describe("network-scoped regional dashboard", () => {
       "persistenceBlocked: cameraOwnedBySelection",
       "automaticRefitBlocked: cameraOwnedBySelection",
       "defaultFrame,",
-      "cameraFollower: chooserFollower",
+      "cameraFollower,",
       "containerRef: viewportRef",
       "mapRef: stageRef",
     ]) assert.ok(options.includes(option), option);
+    assert.match(regionalMapSource, /chooserFollower\.writeCamera\(camera\)/);
     assert.match(regionalMapSource, /mobileCenterStationId: "union"/);
     // No second camera: no camera state, transform writer, wheel maths or pinch tracking.
     assert.doesNotMatch(regionalMapSource, /useState<Camera>|setCamera\(|const writeMapTransform|const animateCameraTo|pinchGestureRef|useMapCameraMotion/);
