@@ -18,7 +18,7 @@ export function ChangeText({ change }: { change: AnalyticsChange }) {
 }
 
 const PLACEHOLDER_LABELS = [
-  "Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Share Affected",
+  "Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Stations Affected",
 ];
 
 /** Null KPIs keep the row's dimensions while the first range loads. */

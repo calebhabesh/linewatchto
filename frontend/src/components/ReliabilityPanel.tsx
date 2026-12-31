@@ -500,7 +500,7 @@ const PANEL_PRESETS: { preset: AnalyticsPreset; label: string; title: string }[]
   { preset: "all", label: "All", title: "All history" },
 ];
 const NO_LINES: AnalyticsLineOption[] = [];
-const KPI_PLACEHOLDERS = ["Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Share Affected"];
+const KPI_PLACEHOLDERS = ["Service-Stopped Hours", "Delay Incidents", "Median Time to Clear", "Stations Affected"];
 
 function ObservedDisruptions() {
   const { networkId, reliability } = useDashboardData();

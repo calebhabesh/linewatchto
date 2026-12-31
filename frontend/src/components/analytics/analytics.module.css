@@ -166,6 +166,8 @@
 
 .results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; transition: opacity 120ms ease-out; }
 .results[data-loading] { opacity: 0.55; }
+/* A warmed network swaps in before this shows. */
+.results[data-switching] { opacity: 0.55; transition: opacity 160ms ease-out 200ms; }
 .compareNote { margin: 0; color: var(--guide-muted); font-size: 14px; line-height: 1.5; }
 
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; overflow: hidden; border-radius: 8px; background: var(--guide-surface); box-shadow: var(--guide-shadow); }
@@ -252,9 +254,10 @@
 
 .headingActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .exportWrap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.exportButton { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--guide-text) 18%, transparent); border-radius: 8px; background: var(--guide-surface); color: var(--guide-text); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.exportButton:hover:not([aria-disabled="true"]) { background: var(--guide-surface-hover); border-color: var(--guide-accent); }
-.backLink { border-color: color-mix(in srgb, var(--guide-accent) 45%, transparent); background: var(--guide-accent-soft); }
+.exportButton { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: var(--guide-surface-subtle); color: var(--guide-text); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.exportButton:hover:not([aria-disabled="true"]) { background: var(--guide-surface-hover); }
+.backLink { background: var(--guide-accent-soft); }
+.backLink:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--guide-accent) 26%, var(--guide-surface)); }
 .backLink > svg { margin-inline: -3px; color: var(--guide-accent); }
 .exportButton[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .exportStatus { display: inline-flex; max-width: 340px; align-items: flex-start; gap: 6px; padding: 6px 10px; border-radius: 6px; background: var(--guide-warning-soft); color: var(--guide-text); font-size: 13px; line-height: 1.4; }
@@ -285,7 +288,7 @@
 
 .tableToggle { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--guide-muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .tableToggle:hover { background: var(--guide-surface-hover); color: var(--guide-text); }
-.tableToggle[aria-pressed="true"] { border-color: var(--guide-accent); background: var(--guide-accent-soft); color: var(--guide-accent); }
+.tableToggle[aria-pressed="true"] { background: var(--guide-accent-soft); color: var(--guide-accent); }
 
 .chartLegend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
 .legendList { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--guide-muted); font-size: 13px; }
@@ -456,9 +459,9 @@
 .metricTrack > i { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--guide-text); transform: translateX(-50%); }
 
 .filterChips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.filterChip { display: inline-flex; min-height: 30px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--guide-accent); border-radius: 6px; background: var(--guide-accent-soft); color: var(--guide-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.clearFiltersBtn { min-height: 30px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--guide-text) 18%, transparent); border-radius: 6px; background: transparent; color: var(--guide-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.clearFiltersBtn:hover { color: var(--guide-text); }
+.filterChip { display: inline-flex; min-height: 30px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: var(--guide-accent-soft); color: var(--guide-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.clearFiltersBtn { min-height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: var(--guide-surface-subtle); color: var(--guide-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.clearFiltersBtn:hover { background: var(--guide-surface-hover); color: var(--guide-text); }
 
 .episodeList { display: grid; margin: 0; padding: 0; list-style: none; }
 .episodeItem { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--analytics-line); }
@@ -479,12 +482,12 @@
 .episodeSkeletonList { display: grid; gap: 8px; }
 .episodeSkeletonRow { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--analytics-line); border-radius: 8px; }
 .loadMoreRow { display: flex; justify-content: center; padding-top: 4px; }
-.loadMoreBtn { min-height: 38px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--guide-text) 20%, transparent); border-radius: 8px; background: var(--guide-surface-subtle); color: var(--guide-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.loadMoreBtn { min-height: 38px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: var(--guide-surface-subtle); color: var(--guide-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .loadMoreBtn:hover:not(:disabled) { background: var(--guide-surface-hover); }
 .loadMoreBtn:disabled { opacity: 0.55; cursor: default; }
 
 :global(.high-contrast) :is(.controls, .section, .kpis, .takeaways, .breakdown, .moduleCard, .empty, .notice, .presets, .segmentedSmall, .exportButton, .tableToggle) { border: 1px solid #fff; }
-:global(.high-contrast) :is(.selectTrigger, .compareToggle) { border-color: #fff; }
+:global(.high-contrast) :is(.selectTrigger, .compareToggle, .filterChip, .clearFiltersBtn, .loadMoreBtn) { border-color: #fff; }
 :global(.high-contrast) .compareToggle[aria-pressed="true"],
 :global(.high-contrast) .tableToggle[aria-pressed="true"] { background: #fff; color: #000; }
 

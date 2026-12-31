@@ -2,7 +2,7 @@
 
 import { ChevronLeft, CloudOff, Database, FlaskConical, Info, RefreshCw, TriangleAlert } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   analyticsEmptyState,
   analyticsKpis,
@@ -27,7 +27,7 @@ import {
   type AnalyticsDrilldown,
   type AnalyticsLineOption,
 } from "../../app/reliability-range";
-import { useReliabilityAnalytics } from "../../hooks/useReliabilityAnalytics";
+import { useReliabilityAnalytics, warmReliabilityAnalytics } from "../../hooks/useReliabilityAnalytics";
 import { prefersReducedMotion } from "../disclosure-motion";
 import { followScrollTo } from "../follow-scroll";
 import { AnalyticsControls } from "./AnalyticsControls";
@@ -43,10 +43,12 @@ import { SectionNav, type AnalyticsSection } from "./SectionNav";
 import { OnTimePerformanceModule, TtcDelayLogModule, TtcPerformanceHistoryModule } from "./SupplementalSourceModules";
 import { BreakdownModule, HowLongModule, TrendModule } from "./TrendAndBreakdownModules";
 import { WhenModule, WhereModule } from "./WhenAndWhereModules";
-import { useAnalyticsQuery } from "./use-analytics-query";
+import { useAnalyticsNetwork, useAnalyticsQuery } from "./use-analytics-query";
 import styles from "./analytics.module.css";
 
 const TIME_FORMAT = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" });
+/** A slow answer stops holding the switch back; the page then shows its own loading state. */
+const SWITCH_WAIT_MS = 2_500;
 const SECTIONS: Record<AnalyticsNetworkId, readonly AnalyticsSection[]> = {
   ttc: [
     { id: "overview", label: "Overview" },
@@ -95,11 +97,14 @@ function Notice({ tone, icon, children, actions }: {
   );
 }
 
-export function AnalyticsDashboard({ networkId, title, lines }: {
-  networkId: AnalyticsNetworkId;
-  title: string;
-  lines: AnalyticsLineOption[];
+export type AnalyticsNetworkPage = { title: string; documentTitle: string; lines: AnalyticsLineOption[] };
+
+export function AnalyticsDashboard({ initialNetworkId, networks }: {
+  initialNetworkId: AnalyticsNetworkId;
+  networks: Record<AnalyticsNetworkId, AnalyticsNetworkPage>;
 }) {
+  const [networkId, showUrl] = useAnalyticsNetwork(initialNetworkId);
+  const { title, documentTitle, lines } = networks[networkId];
   const [query, setQuery] = useAnalyticsQuery(lines);
   const analytics = useReliabilityAnalytics(networkId, query, lines);
   const { availability, range, summary, loading, error, online, demo, demoModule, loadedAt } = analytics;
@@ -140,7 +145,61 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
   const coverage = summary?.coverage ?? null;
   const collecting = availability && range?.clipped && !demo ? collectionNotice(availability) : null;
 
-  const otherQuery = serializeAnalyticsQuery(analyticsQueryForOtherNetwork(current));
+  const otherNetworkQuery = analyticsQueryForOtherNetwork(current);
+  const otherQuery = serializeAnalyticsQuery(otherNetworkQuery);
+  const hrefs = {
+    ttc: `/ttc/analytics${ttc ? serializeAnalyticsQuery(current) : otherQuery}`,
+    regional: `/go-up/analytics${ttc ? otherQuery : serializeAnalyticsQuery(current)}`,
+  };
+  // The selector slides on the press; this network's numbers stay until the other's are here.
+  const [switchingTo, setSwitchingTo] = useState<AnalyticsNetworkId | null>(null);
+  const switchId = useRef(0);
+  const switching = switchingTo !== null && switchingTo !== networkId;
+
+  useEffect(() => {
+    // Filters or Back used mid-switch win over it.
+    const cancel = () => {
+      switchId.current += 1;
+      setSwitchingTo(null);
+    };
+    window.addEventListener("popstate", cancel);
+    return () => {
+      switchId.current += 1;
+      window.removeEventListener("popstate", cancel);
+    };
+  }, []);
+
+  useEffect(() => {
+    // Keeps whatever the site adds around the page's own title.
+    const left = networks[networkId === "ttc" ? "regional" : "ttc"].documentTitle;
+    if (document.title.includes(left)) document.title = document.title.replace(left, documentTitle);
+  }, [documentTitle, networkId, networks]);
+
+  function warmNetwork(target: AnalyticsNetworkId) {
+    if (target !== networkId && query && !demo) void warmReliabilityAnalytics(target, otherNetworkQuery);
+  }
+
+  async function switchNetwork(target: AnalyticsNetworkId) {
+    const id = ++switchId.current;
+    if (target === networkId) return setSwitchingTo(null);
+    setSwitchingTo(target);
+    if (!demo) {
+      await Promise.race([
+        warmReliabilityAnalytics(target, otherNetworkQuery),
+        new Promise((resolve) => window.setTimeout(resolve, SWITCH_WAIT_MS)),
+      ]);
+    }
+    if (id !== switchId.current) return;
+    showUrl(hrefs[target]);
+    setSwitchingTo(null);
+  }
+
+  function changeQuery(next: typeof current) {
+    switchId.current += 1;
+    setSwitchingTo(null);
+    setQuery(next);
+  }
+
   const announcement = loading || !range || failed
     ? ""
     : `${title}, ${formatServiceDateRange(range.requestedFrom, range.requestedTo)}${
@@ -169,6 +228,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
             Back to LineWatchTO
           </a>
           <ExportControl
+            key={networkId}
             networkId={networkId}
             from={range?.from ?? null}
             to={range?.to ?? null}
@@ -178,11 +238,10 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
             demo={demo}
           />
           <AnalyticsNetworkSwitch
-            networkId={networkId}
-            hrefs={{
-              ttc: `/ttc/analytics${ttc ? serializeAnalyticsQuery(current) : otherQuery}`,
-              regional: `/go-up/analytics${ttc ? otherQuery : serializeAnalyticsQuery(current)}`,
-            }}
+            shown={switchingTo ?? networkId}
+            hrefs={hrefs}
+            onWarm={warmNetwork}
+            onChange={(target) => void switchNetwork(target)}
           />
         </div>
       </header>
@@ -194,7 +253,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
         ready={query !== null}
         range={range}
         bounds={availability}
-        onChange={setQuery}
+        onChange={changeQuery}
       />
 
       <p className="sr-only" aria-live="polite">{announcement}</p>
@@ -279,7 +338,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
           ) : null}
         </section>
       ) : failed ? null : (
-        <div className={styles.results} data-loading={loading || undefined} aria-busy={loading || undefined}>
+        <div className={styles.results} data-loading={loading || undefined} data-switching={switching || undefined} aria-busy={loading || switching || undefined}>
           {empty === "no-disruptions" ? (
             <Notice tone="info" icon={<Info size={18} aria-hidden="true" />}>
               <strong>No disruptions observed in this range</strong>
@@ -323,7 +382,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
                   : ttc ? "By Line" : "By Corridor"}
               </h3>
               <AnalyticsTable
-                key={scope}
+                key={`${networkId}-${scope}`}
                 networkId={networkId}
                 scope={scope}
                 rows={summary?.rows ?? null}
@@ -336,7 +395,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
           </Section>
 
           {availability && range && range.from && range.to ? (
-            <>
+            <Fragment key={networkId}>
               <Section id="over-time" title="Over Time" intro="Whether service is getting better or worse.">
                 <TrendModule
                   networkId={networkId}
@@ -457,7 +516,7 @@ export function AnalyticsDashboard({ networkId, title, lines }: {
                   />
                 </Section>
               ) : null}
-            </>
+            </Fragment>
           ) : null}
         </div>
       )}

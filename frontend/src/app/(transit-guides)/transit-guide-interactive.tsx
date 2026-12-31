@@ -10,15 +10,20 @@ import {
   readVisualPreferencesFromStorage,
   visualPreferenceStorageKeys,
 } from "../visual-preferences";
+import { TransitLineBadge } from "../../components/TransitLineBadge";
 import styles from "./transit-guide.module.css";
+
+type DirectoryLine = { id: string; number: string; name: string };
 
 type DirectoryStation = {
   id: string;
   name: string;
   href: string;
   wheelchairAccessible: boolean;
-  routes: Array<{ id: string; name: string; color: string }>;
+  lineIds: string[];
 };
+
+type FinderStation = { id: string; name: string; href: string; network: string; lineIds: string[] };
 
 function applyStoredDisplayPreferences() {
   const shell = document.querySelector<HTMLElement>("[data-guide-shell]");
@@ -105,65 +110,159 @@ export function GuideNav() {
   );
 }
 
-export function StationDirectoryFilter({ stations }: { stations: DirectoryStation[] }) {
-  const [query, setQuery] = useState("");
-  const normalizedQuery = query.trim().toLocaleLowerCase("en-CA");
-  const filteredStations = useMemo(
-    () => normalizedQuery
-      ? stations.filter((station) => station.name.toLocaleLowerCase("en-CA").includes(normalizedQuery))
-      : stations,
-    [normalizedQuery, stations],
+function normalizeStationName(value: string) {
+  return value.trim().toLocaleLowerCase("en-CA").replace(/[’']/g, "").replace(/[-.\s]+/g, " ");
+}
+
+function StationSearchField({
+  value,
+  onChange,
+  controls,
+  clearLabel,
+  large = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  controls: string;
+  clearLabel: string;
+  large?: boolean;
+}) {
+  return (
+    <label className={large ? `${styles.search} ${styles.searchLarge}` : styles.search}>
+      <Search size={18} aria-hidden="true" />
+      <span className="sr-only">Search stations</span>
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search stations"
+        autoComplete="off"
+        aria-controls={controls}
+      />
+      {value ? (
+        <button type="button" onClick={() => onChange("")} aria-label={clearLabel}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      ) : null}
+    </label>
   );
+}
+
+const FINDER_LIMIT = 6;
+
+/** Goes straight to a station's guide on either network, from the Explore page. */
+export function StationFinder({ stations }: { stations: FinderStation[] }) {
+  const [query, setQuery] = useState("");
+  const normalizedQuery = normalizeStationName(query);
+  const matches = useMemo(() => {
+    if (!normalizedQuery) return [];
+    const rank = (name: string) => name.startsWith(normalizedQuery) ? 0 : name.includes(` ${normalizedQuery}`) ? 1 : 2;
+    return stations
+      .map((station) => ({ station, name: normalizeStationName(station.name) }))
+      .filter(({ name }) => name.includes(normalizedQuery))
+      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+      .slice(0, FINDER_LIMIT)
+      .map(({ station }) => station);
+  }, [normalizedQuery, stations]);
 
   return (
-    <div className={styles.directoryFilter}>
-      <div className={styles.directoryToolbar}>
-        <label className={styles.directorySearch}>
-          <Search size={17} aria-hidden="true" />
-          <span className="sr-only">Search stations</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search stations"
-            aria-controls="station-directory-list"
-          />
-          {query ? (
-            <button type="button" onClick={() => setQuery("")} aria-label="Clear station filter">
-              <X size={16} aria-hidden="true" />
-            </button>
-          ) : null}
-        </label>
-        <p className={styles.directoryCount} aria-live="polite">
-          {filteredStations.length} of {stations.length} Stations
-        </p>
+    <form
+      className={styles.finder}
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (matches[0]) window.location.assign(matches[0].href);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setQuery("");
+      }}
+    >
+      <StationSearchField value={query} onChange={setQuery} controls="station-finder-results" clearLabel="Clear search" large />
+      <div id="station-finder-results" className={styles.finderResults} hidden={!normalizedQuery} aria-live="polite">
+        {matches.length ? (
+          <ul>
+            {matches.map((station) => (
+              <li key={station.id}>
+                <a href={station.href}>
+                  <span>{station.name}</span>
+                  <small>{station.network}</small>
+                  <span className={styles.badgeRow}>
+                    {station.lineIds.map((lineId) => <TransitLineBadge key={lineId} lineId={lineId} size={20} decorative />)}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No stations match “{query.trim()}”.</p>
+        )}
       </div>
-      {filteredStations.length ? (
-        <ul className={styles.directory} id="station-directory-list">
-          {filteredStations.map((station) => (
-            <li key={station.id}>
-              <a href={station.href}>
-                <span className={styles.directoryStationName}>{station.name}</span>
-                <span className={styles.stationDirectoryBadges}>
-                  {station.wheelchairAccessible ? (
-                    <Image src="/assets/linewatch/accessible.svg" alt="Accessible" width={15} height={15} />
-                  ) : null}
-                  {station.routes.map((route) => (
-                    <span
-                      key={route.id}
-                      className={styles.stationDirectoryBadge}
-                      style={{ backgroundColor: route.color }}
-                      title={route.name}
-                    />
-                  ))}
-                </span>
-              </a>
-            </li>
+    </form>
+  );
+}
+
+export function StationDirectoryFilter({ stations, lines }: { stations: DirectoryStation[]; lines: DirectoryLine[] }) {
+  const [query, setQuery] = useState("");
+  const [lineId, setLineId] = useState<string | null>(null);
+  const normalizedQuery = normalizeStationName(query);
+  const groups = useMemo(() => {
+    const byLetter = new Map<string, DirectoryStation[]>();
+    const matching = stations
+      .filter((station) => (!lineId || station.lineIds.includes(lineId)) && normalizeStationName(station.name).includes(normalizedQuery))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const station of matching) {
+      const letter = station.name[0].toLocaleUpperCase("en-CA");
+      byLetter.set(letter, [...(byLetter.get(letter) ?? []), station]);
+    }
+    return [...byLetter];
+  }, [lineId, normalizedQuery, stations]);
+  const count = groups.reduce((total, [, members]) => total + members.length, 0);
+
+  return (
+    <div>
+      <div className={styles.directoryToolbar}>
+        <StationSearchField value={query} onChange={setQuery} controls="station-directory-list" clearLabel="Clear station filter" />
+        <div className={styles.lineFilter} role="group" aria-label="Filter by line">
+          {lines.map((line) => (
+            <button
+              key={line.id}
+              type="button"
+              aria-pressed={lineId === line.id}
+              aria-label={line.name}
+              title={line.name}
+              onClick={() => setLineId(lineId === line.id ? null : line.id)}
+            >
+              <TransitLineBadge lineId={line.id} size={28} decorative />
+            </button>
           ))}
-        </ul>
-      ) : (
-        <p className={styles.directoryEmpty}>No stations match “{query.trim()}”.</p>
-      )}
+        </div>
+        <p className={styles.note} aria-live="polite">{count} of {stations.length} Stations</p>
+      </div>
+      <div id="station-directory-list" className={styles.directory}>
+        {groups.map(([letter, members]) => (
+          <section key={letter}>
+            <h3>{letter}</h3>
+            <ul>
+              {members.map((station) => (
+                <li key={station.id}>
+                  <a href={station.href}>
+                    <span>{station.name}</span>
+                    <span className={styles.badgeRow}>
+                      {station.wheelchairAccessible ? (
+                        <Image src="/assets/linewatch/accessible.svg" alt="Accessible" width={16} height={16} className={styles.accessibleIcon} />
+                      ) : null}
+                      {station.lineIds.map((id) => <TransitLineBadge key={id} lineId={id} size={18} decorative />)}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {count === 0 ? (
+          <p>{query.trim() ? `No stations match “${query.trim()}”${lineId ? " on this line" : ""}.` : "No stations on this line."}</p>
+        ) : null}
+      </div>
     </div>
   );
 }

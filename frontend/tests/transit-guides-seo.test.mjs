@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  guideRouteStops,
   regionalGuideRoutes,
   regionalGuideStations,
   stationsForGuideRoute,
@@ -25,9 +26,9 @@ describe("crawlable transit guides", () => {
   it("keeps the information pages server-only and connects them with crawlable links", () => {
     assert.doesNotMatch(guideComponents, /["']use client["']/);
     assert.doesNotMatch(guideLayout, /["']use client["']/);
-    assert.match(guideLayout, /href="\/explore"/);
-    assert.match(guideLayout, /href="\/ttc"/);
-    assert.match(guideLayout, /href="\/go-up"/);
+    assert.match(guideLayout, /href: "\/explore"/);
+    assert.match(guideLayout, /href: "\/ttc"/);
+    assert.match(guideLayout, /href: "\/go-up"/);
     assert.match(guideComponents, /href={stationGuidePath\(station\)}/);
     assert.match(guideComponents, /href={routeGuidePath\(route\)}/);
     assert.match(nextConfig, /staticGuideSources/);
@@ -59,6 +60,15 @@ describe("crawlable transit guides", () => {
 
     for (const route of [...ttcGuideRoutes, ...regionalGuideRoutes]) {
       assert.equal(stationsForGuideRoute(route).length, route.stationIds.length);
+    }
+  });
+
+  it("places a branch stop after the station it leaves the line at", () => {
+    for (const route of [...ttcGuideRoutes, ...regionalGuideRoutes]) {
+      const stops = guideRouteStops(route);
+      assert.deepEqual(stops.map((stop) => stop.station.id).sort(), [...route.stationIds].sort());
+      const branches = stops.flatMap((stop, index) => (stop.branchFrom ? [[stop.station.id, stop.branchFrom.id, stops[index - 1].station.id]] : []));
+      assert.deepEqual(branches, route.id === "regional-lw" ? [["hamilton", "aldershot", "aldershot"]] : []);
     }
   });
 

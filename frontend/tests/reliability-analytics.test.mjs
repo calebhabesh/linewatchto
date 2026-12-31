@@ -85,7 +85,7 @@ describe("analytics KPIs", () => {
       ["Service-Stopped Hours", "1.5", null],
       ["Delay Incidents", "9", null],
       ["Median Time to Clear", "10 min", null],
-      ["Line Share Affected", "11.6%", null],
+      ["Stations Affected", "11.6%", null],
       ["Coverage and Confidence", "99.0%", null],
     ]);
     assert.match(kpis[2].detail, /9 in 10 cleared within 4 hr 5 min/);
@@ -118,7 +118,7 @@ describe("analytics KPIs", () => {
   });
 
   it("names corridors and stations", () => {
-    assert.equal(analyticsKpis(summary(), { ...scope, networkId: "regional" })[3].label, "Corridor Share Affected");
+    assert.equal(analyticsKpis(summary(), { ...scope, networkId: "regional" })[3].label, "Stations Affected");
     assert.equal(analyticsKpis(summary(), { ...scope, line: true, station: true })[3].label, "Service Time Affected");
   });
 });

@@ -181,9 +181,27 @@ for (const network of NETWORKS) {
 
     const other = page.getByRole("navigation", { name: "Analytics Network" }).locator(`a[href^="${network.other}"]`);
     await expect(other).toHaveAttribute("href", `${network.other}?compare=1`);
+    // The switch happens in place: no reload, no loading state, and Back returns the same way.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { analyticsStates: seen });
+      new MutationObserver(() => {
+        seen.push(document.querySelector("[data-analytics-state]")!.getAttribute("data-analytics-state")!);
+      }).observe(document.querySelector("[data-analytics-state]")!, { attributes: true });
+    });
+    const otherTitle = NETWORKS.find((candidate) => candidate.id !== network.id)!.title;
     await other.click();
-    await ready(page);
+    await expect(page.getByRole("heading", { level: 1, name: otherTitle })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${network.other}\\?compare=1$`));
+    await expect(page).toHaveTitle(network.id === "ttc" ? /^GO & UP Rail/ : /^TTC Subway/);
+    const states = await page.evaluate(() => (window as unknown as { analyticsStates?: string[] }).analyticsStates);
+    expect(states).toBeDefined();
+    expect(states).not.toContain("loading");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: network.title })).toBeVisible();
+    await expect(bodyRows(page)).toHaveCount(network.stations);
+    await page.goForward();
+    await expect(page.getByRole("heading", { level: 1, name: otherTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: "Compare" })).toHaveAttribute("aria-pressed", "true");
   });
 

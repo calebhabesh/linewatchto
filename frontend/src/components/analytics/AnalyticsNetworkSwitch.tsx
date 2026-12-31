@@ -1,26 +1,21 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import type { AnalyticsNetworkId } from "../../app/reliability-analytics";
 import styles from "./analytics.module.css";
 
-/** The main map's TTC and GO/UP selector, as links between the two analytics pages. */
-export function AnalyticsNetworkSwitch({ networkId, hrefs }: {
-  networkId: AnalyticsNetworkId;
+/** The main map's TTC and GO/UP selector. Links, so each network can still open in its own tab. */
+export function AnalyticsNetworkSwitch({ shown, hrefs, onWarm, onChange }: {
+  /** The pressed network, which the page may still be loading. */
+  shown: AnalyticsNetworkId;
   hrefs: Record<AnalyticsNetworkId, string>;
+  onWarm: (target: AnalyticsNetworkId) => void;
+  onChange: (target: AnalyticsNetworkId) => void;
 }) {
-  // Slides on the press, while the other page loads.
-  const [shown, setShown] = useState(networkId);
-  useEffect(() => {
-    // Back can restore this page as it was left, mid-switch.
-    const reset = () => setShown(networkId);
-    window.addEventListener("pageshow", reset);
-    return () => window.removeEventListener("pageshow", reset);
-  }, [networkId]);
-
   function press(event: MouseEvent, target: AnalyticsNetworkId) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    setShown(target);
+    event.preventDefault();
+    onChange(target);
   }
 
   return (
@@ -32,6 +27,9 @@ export function AnalyticsNetworkSwitch({ networkId, hrefs }: {
           className="network-selector-btn"
           href={hrefs[id]}
           aria-current={shown === id ? "page" : undefined}
+          onPointerEnter={() => onWarm(id)}
+          onPointerDown={() => onWarm(id)}
+          onFocus={() => onWarm(id)}
           onClick={(event) => press(event, id)}
         >
           <span className="network-btn-text">{label}</span>

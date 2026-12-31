@@ -520,10 +520,14 @@ export function analyticsKpis(
     },
     {
       id: "share-affected",
-      label: scope.station ? "Service Time Affected" : `${lineNoun} Share Affected`,
+      label: scope.station ? "Service Time Affected" : "Stations Affected",
       value: observed ? formatPercentage(totals.weightedImpactPercentage) : "—",
       unit: null,
-      detail: observed ? `${formatPercentage(totals.anyAlertPercentage)} of time with any alert` : "No covered service",
+      detail: !observed
+        ? "No covered service"
+        : scope.station
+          ? `${formatPercentage(totals.anyAlertPercentage)} of time with any alert`
+          : "On average, at any given time",
       change: observed && previous && previous.totals.observedMinutes > 0
         ? pointsChange(totals.weightedImpactPercentage, previous.totals.weightedImpactPercentage)
         : null,
