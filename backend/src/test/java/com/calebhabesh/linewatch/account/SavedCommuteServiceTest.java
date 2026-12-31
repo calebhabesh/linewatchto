@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import static com.calebhabesh.linewatch.commute.RouteRequestMatchers.leg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -52,6 +53,18 @@ class SavedCommuteServiceTest {
         false,
         Instant.parse("2026-06-05T14:00:00Z")
     );
+
+    @BeforeEach
+    void routeAndMatchEachAnswerWithTheStubs() {
+        when(commutePathService.forOneAnswer()).thenReturn(commutePathService::path);
+        when(commuteImpactService.forOneAnswer()).thenReturn(commuteImpactService::impactFor);
+    }
+
+    private static RegionalCommuteImpactService regionalImpacts() {
+        RegionalCommuteImpactService impacts = mock(RegionalCommuteImpactService.class);
+        when(impacts.forOneAnswer()).thenReturn(impacts::impactFor);
+        return impacts;
+    }
 
     private void stubCommutePathAndImpact(String originStationId, String destinationStationId) {
         CommuteResponses.PathResponse path = new CommuteResponses.PathResponse(
@@ -599,7 +612,7 @@ class SavedCommuteServiceTest {
     @Test
     void theListCarriesLineNoticesOnlyForARiderOfGoOrUp() {
         RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
-        RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);
+        RegionalCommuteImpactService regionalImpactService = regionalImpacts();
         RegionalCommuteLineNotices lineNotices = mock(RegionalCommuteLineNotices.class);
         SavedCommuteService regionalService = new SavedCommuteService(
             commuteRepository, stationRepository, commutePathService, commuteImpactService,
@@ -637,7 +650,7 @@ class SavedCommuteServiceTest {
     @Test
     void theNextTripSaysWhenItsOwnDayHasNoScheduledTrains() {
         RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
-        RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);
+        RegionalCommuteImpactService regionalImpactService = regionalImpacts();
         com.calebhabesh.linewatch.regional.RegionalServiceDays serviceDays =
             mock(com.calebhabesh.linewatch.regional.RegionalServiceDays.class);
         SavedCommuteService regionalService = new SavedCommuteService(
@@ -683,7 +696,7 @@ class SavedCommuteServiceTest {
     @Test
     void createsNetworkScopedRegionalCommuteWithRouteNotificationRules() {
         RegionalCommutePathService regionalPathService = mock(RegionalCommutePathService.class);
-        RegionalCommuteImpactService regionalImpactService = mock(RegionalCommuteImpactService.class);
+        RegionalCommuteImpactService regionalImpactService = regionalImpacts();
         SavedCommuteService regionalService = new SavedCommuteService(
             commuteRepository,
             stationRepository,

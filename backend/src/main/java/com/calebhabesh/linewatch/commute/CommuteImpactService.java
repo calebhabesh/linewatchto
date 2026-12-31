@@ -10,7 +10,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 
 @Service
 public class CommuteImpactService {
@@ -26,7 +29,23 @@ public class CommuteImpactService {
         this.dashboardService = dashboardService;
     }
 
+    /**
+     * Matches for every path of one answer (a rider's whole commute list) against one read of the
+     * alerts, made when the first path needs it. Keep it for that answer only: it never reads again.
+     */
+    public Function<CommuteResponses.PathResponse, CommuteResponses.ImpactResponse> forOneAnswer() {
+        Supplier<TtcDashboardReadModel> alerts = SingletonSupplier.of(dashboardService::createReadModel);
+        return path -> impactFor(path, alerts);
+    }
+
     public CommuteResponses.ImpactResponse impactFor(CommuteResponses.PathResponse path) {
+        return impactFor(path, dashboardService::createReadModel);
+    }
+
+    private CommuteResponses.ImpactResponse impactFor(
+        CommuteResponses.PathResponse path,
+        Supplier<TtcDashboardReadModel> alerts
+    ) {
         if (path == null || !path.available()) {
             return new CommuteResponses.ImpactResponse(
                 "unavailable",
@@ -39,7 +58,7 @@ public class CommuteImpactService {
         }
 
         // One load for the whole answer: without a read model every call below reads all alerts again.
-        TtcDashboardReadModel readModel = dashboardService.createReadModel();
+        TtcDashboardReadModel readModel = alerts.get();
         Set<String> pathSegmentIds = new LinkedHashSet<>(path.segmentIds());
         Set<String> pathStationIds = new LinkedHashSet<>(path.stationIds());
         Map<String, Set<String>> pathDirectionsBySegmentId = pathDirectionsBySegmentId(path);
