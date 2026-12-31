@@ -249,6 +249,12 @@ test.describe("still at rest", () => {
 
   test("GO/UP train markers moving less than a pixel a second wait between draws", async ({ page, request, isMobile }) => {
     await setStubMode(request, "regional-live");
+    // Trains advance by the clock, which the setup froze.
+    await page.addInitScript(() => {
+      const RealDate = Object.getPrototypeOf(Date);
+      if (typeof RealDate === "function" && "now" in RealDate) window.Date = RealDate;
+      localStorage.setItem("linewatch-pwa-install-dismissed-at-v1", String(Date.now()));
+    });
     // Twelve timed trains on a 20-minute link: each advances every second, by a fraction of a pixel.
     const stamp = new Date().toISOString();
     await page.route("**/api/regional/trains", async route => {
