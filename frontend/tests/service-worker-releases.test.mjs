@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { otherMapArtRewrites, readMapArt } from "../scripts/map-art-revisions.mjs";
+import { otherRevisionRewrites, readAssetRevisions } from "../scripts/asset-revisions.mjs";
 
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const ORIGIN = "https://linewatch.test";
@@ -366,39 +366,51 @@ test("the first visit does not wait for its files to be stored", async () => {
 
 const publicDirectory = fileURLToPath(new URL("../public", import.meta.url));
 
-test("a map's revision follows its own artwork only, and the offline list matches the files", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "linewatch-map-art-"));
+test("each address follows its own content, and the offline list matches the files", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "linewatch-asset-revisions-"));
   try {
     const assets = path.join(root, "assets/linewatch");
-    mkdirSync(path.join(assets, "raster-maps"), { recursive: true });
+    for (const folder of ["raster-maps", "geographic"]) mkdirSync(path.join(assets, folder), { recursive: true });
     const write = (name, body) => writeFileSync(path.join(assets, name), body);
     write("ttc-subway-map-custom.svg", "ttc"); write("regional-rail-map.svg", "regional");
     write("raster-maps/ttc-labels-dark-mobile.png", "1"); write("raster-maps/regional-labels-dark-mobile.png", "2");
     write("raster-maps/ttc-labels-dark-desktop.png", "3");
-    const before = readMapArt(root).maps;
-    assert.deepEqual(readMapArt(root).maps, before);
-    write("raster-maps/ttc-labels-dark-desktop.png", "4");
-    const after = readMapArt(root).maps;
-    assert.notEqual(after[0].revision, before[0].revision);
-    assert.equal(after[1].revision, before[1].revision);
+    write("geographic/ttc-catalog.json", "{}"); write("geographic/regional-catalog.json", "{}");
+    const before = readAssetRevisions(root).revisions;
+    assert.deepEqual(readAssetRevisions(root).revisions, before);
+    write("raster-maps/ttc-labels-dark-desktop.png", "4"); write("geographic/ttc-catalog.json", "[]");
+    const after = readAssetRevisions(root).revisions;
+    const changed = Object.keys(before).filter((prefix) => before[prefix] !== after[prefix]).map((prefix) => prefix.slice("/assets/linewatch/".length));
+    assert.deepEqual(changed, ["ttc-subway-map-custom.svg", "raster-maps/ttc-", "geographic/ttc-catalog.json"]);
+    assert.equal(after["/assets/linewatch/ttc-subway-map-custom.svg"], after["/assets/linewatch/raster-maps/ttc-"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  const { offline } = readMapArt(publicDirectory);
+  const { offlineMapArt } = readAssetRevisions(publicDirectory);
   // Two SVGs, and four TTC and three GO/UP planes in three themes.
-  assert.equal(Object.keys(offline).length, 2 + (4 + 3) * 3);
-  for (const [url, digest] of Object.entries(offline)) {
+  assert.equal(Object.keys(offlineMapArt).length, 2 + (4 + 3) * 3);
+  for (const [url, digest] of Object.entries(offlineMapArt)) {
     assert.equal(sha256(readFileSync(path.join(publicDirectory, url.split("?")[0]))), digest);
   }
 });
 
-test("the server refuses another drawing's revision but still answers release labels", () => {
-  const { maps } = readMapArt(publicDirectory);
-  const refused = (value, revision) => otherMapArtRewrites(maps).filter((rule) => rule.missing[0].value === revision)
-    .every(({ has, missing }) => new RegExp(`^${has[0].value}$`).test(value) && !new RegExp(`^${missing[0].value}$`).test(value));
-  for (const { revision } of maps) {
-    assert.equal(refused(revision, revision), false);
-    assert.equal(refused("0123456789abcdef", revision), true);
-    assert.equal(refused("prod-3346ff22f02f", revision), false);
+test("the server refuses another revision but still answers release labels", () => {
+  const { revisions } = readAssetRevisions(publicDirectory);
+  for (const { has, missing } of otherRevisionRewrites(revisions)) {
+    const refused = (value) => new RegExp(`^${has[0].value}$`).test(value) && !new RegExp(`^${missing[0].value}$`).test(value);
+    assert.equal(refused(missing[0].value), false);
+    assert.equal(refused("0123456789abcdef"), true);
+    assert.equal(refused("prod-3346ff22f02f"), false);
+  }
+});
+
+test("pages address maps and geographic files by revision, and anything else by release", async () => {
+  process.env.NEXT_PUBLIC_LINEWATCH_ASSET_REVISIONS = JSON.stringify({ "/assets/linewatch/raster-maps/ttc-": REVISION });
+  try {
+    const { lineWatchBuildLabel, releaseAssetUrl } = await import("../src/app/app-build.ts?revisions");
+    assert.equal(releaseAssetUrl(MAP), `${MAP}?v=${REVISION}`);
+    assert.equal(releaseAssetUrl("/assets/linewatch/other.json"), `/assets/linewatch/other.json?v=${lineWatchBuildLabel}`);
+  } finally {
+    delete process.env.NEXT_PUBLIC_LINEWATCH_ASSET_REVISIONS;
   }
 });

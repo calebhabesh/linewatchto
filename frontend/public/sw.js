@@ -154,7 +154,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isVersionedGeographicAsset(url)) {
-    event.respondWith(cacheFirstGeographicAsset(request));
+    event.respondWith(cacheFirstGeographicAsset(request, event));
     return;
   }
 
@@ -533,14 +533,14 @@ function isVersionedMapAsset(url) {
     || (url.pathname.startsWith("/assets/linewatch/raster-maps/") && url.pathname.endsWith(".png"));
 }
 
-// Routes, stops, catalogs and search indexes: fixed names, addressed per release by ?v=.
+// Routes, stops, catalogs and search indexes: fixed names, addressed by ?v=.
 function isVersionedGeographicAsset(url) {
   const version = url.searchParams.get("v");
   if (!version || version === "local" || version === "dev") return false;
   return url.pathname.startsWith("/assets/linewatch/geographic/") && url.pathname.endsWith(".json");
 }
 
-// Keep one release of each geographic file: every deploy adds a new ?v= copy of several MB.
+// Keep one copy of each geographic file: some are over a megabyte.
 async function dropOtherGeographicReleases(cache, request) {
   const url = new URL(request.url);
   if (!isVersionedGeographicAsset(url)) return;
@@ -600,10 +600,11 @@ async function cacheFirstScheduleFile(request) {
   return response;
 }
 
-async function cacheFirstGeographicAsset(request) {
-  // Match the complete URL: a new release must never reuse older routes.
-  const cachedResponse = await caches.match(request);
-  return cachedResponse || networkFirstStatic(request);
+async function cacheFirstGeographicAsset(request, event) {
+  // Match the complete URL: a new release must never reuse other routes.
+  const stored = await caches.match(request);
+  if (stored && isDueForReread(stored)) event.waitUntil(networkFirstStatic(new Request(request.url, { cache: "reload" })));
+  return stored || networkFirstStatic(request);
 }
 
 // Without the network when any kept release holds the file: ?dpl= is new on every deploy, the bytes are not.

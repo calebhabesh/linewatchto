@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LineWatchShell } from "../../components/LineWatchShell";
 import { fallbackDashboardData } from "../dashboard-data";
-import { mapArtUrl } from "../app-build";
+import { releaseAssetUrl } from "../app-build";
 import { rasterMapSource } from "../map-assets";
 import { lineWatchSeoTitle } from "../seo";
 
@@ -16,7 +16,7 @@ export default function OfflineDashboard() {
   return (
     <>
       <link rel="preload" as="fetch" crossOrigin="anonymous"
-        href={mapArtUrl("/assets/linewatch/ttc-subway-map-custom.svg")} />
+        href={releaseAssetUrl("/assets/linewatch/ttc-subway-map-custom.svg")} />
       {(["background", "foreground", "labels"] as const).map((plane) => (
         <link key={plane} rel="preload" as="image"
           media="(max-width: 767px), (pointer: coarse)"

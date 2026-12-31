@@ -36,8 +36,8 @@ Every map's SVG is prepared the same way, from its manifest (`prepareMapArtworkM
 
 ## Addresses and releases
 
-- Request a shipped map's SVG and rasters only through `mapArtUrl` (`app/app-build.ts`): preloads, fetches and images must share one address. `scripts/map-art-revisions.mjs` hashes each map's SVG with all its rasters when a build starts, and that revision is the `?v=` of every file of the map. An unchanged map keeps its address across deploys; any changed plane changes the address of the whole set, so planes from two drawings never mix.
-- The revision is compiled into the same code as the prepared geometry. The server answers another drawing's revision with a 404 (`otherMapArtRewrites`), so an old tab or a rollback gets no map rather than one that does not match its geometry.
+- Request a shipped map's SVG and rasters only through `releaseAssetUrl` (`app/app-build.ts`): preloads, fetches and images must share one address. `scripts/asset-revisions.mjs` hashes each map's SVG with all its rasters when a build starts, and that revision is the `?v=` of every file of the map. An unchanged map keeps its address across deploys; any changed plane changes the address of the whole set, so planes from two drawings never mix.
+- The revision is compiled into the same code as the prepared geometry. The server answers another drawing's revision with a 404 (`otherRevisionRewrites`), so an old tab or a rollback gets no map rather than one that does not match its geometry.
 - The service worker installs both SVGs and the compact rasters from the list in the offline page, checked against their SHA-256. A new shipped map must be added to `MAP_ART` in that script.
 
 ## SVG rules

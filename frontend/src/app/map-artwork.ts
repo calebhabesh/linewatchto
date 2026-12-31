@@ -4,7 +4,7 @@
  * Concurrent loads of one URL share a request; a failure clears it so the
  * next load retries; a success is cached for instant reuse.
  */
-import { mapArtUrl } from "./app-build.ts";
+import { releaseAssetUrl } from "./app-build.ts";
 import { mapArtworkUrl, type MapManifest } from "./map-manifests.ts";
 
 export type MapArtworkSource = {
@@ -193,7 +193,7 @@ export function preloadMapArtwork({ url, prepare }: MapArtworkSource): Promise<s
   const existing = pendingLoads.get(url);
   if (existing) return existing;
 
-  const load = fetch(mapArtUrl(url))
+  const load = fetch(releaseAssetUrl(url))
     .then((response) => {
       if (!response.ok) throw new Error(`Map artwork unavailable: ${url}`);
       return response.text();
