@@ -10,7 +10,7 @@ Preserve fixture/demo boundaries for isolated tests and demos.
 - Preserve source-ID upserts, source namespaces, run tracking, independently gated provider freshness, and last-good data on failed refreshes. Retention is not permission to present stale rows as current.
 - GTFS imports must remain bounded-memory: streaming passes, transactional batches of 1,000, and a 1 GB heap budget. Failed imports must not deactivate the active schedule.
 - Preserve Flyway migration history; add migrations for schema changes. Verify persistence and API compatibility, account ownership checks, input caps, and rate limits when affected.
-- Redis misses/outages fall back to computation; successful ingestion evicts affected dashboard keys. Keep cache keys network-scoped.
+- Redis misses/outages fall back to computation; successful ingestion evicts affected dashboard keys. Keep cache keys network-scoped. Reach Redis only through the shared `StringRedisTemplate` (`FailFastRedisTemplate`), which bounds what an outage costs a request; an eviction Redis missed must happen before anything is read from it again.
 - Actuator stays on private management port 9090 with edge blocking.
 
 ## Checks and development

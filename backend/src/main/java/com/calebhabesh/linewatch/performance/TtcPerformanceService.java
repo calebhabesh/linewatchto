@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import com.calebhabesh.linewatch.cache.DashboardCacheProperties;
 import com.calebhabesh.linewatch.cache.DashboardCacheService;
+import com.calebhabesh.linewatch.cache.FailFastRedisTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -203,6 +204,8 @@ public class TtcPerformanceService {
             if (json != null && !json.isBlank()) {
                 return objectMapper.readValue(json, TtcPerformanceResponses.SnapshotResponse.class);
             }
+        } catch (FailFastRedisTemplate.SkippedException skipped) {
+            return null;
         } catch (Exception e) {
             log.warn("Failed to load performance snapshot from Redis", e);
         }

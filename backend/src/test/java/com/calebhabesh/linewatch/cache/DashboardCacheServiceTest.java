@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import tools.jackson.core.type.TypeReference;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -141,6 +142,57 @@ class DashboardCacheServiceTest {
 
         assertThat(result).containsExactly("computed");
         assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void leavesRedisAloneUntilAFailedEvictionSucceeds() {
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get("linewatch:dashboard:v1:test")).thenReturn("[\"old\"]");
+        when(redis.keys("linewatch:dashboard:v1:*"))
+            .thenThrow(new RedisConnectionFailureException("down"))
+            .thenThrow(new RedisConnectionFailureException("down"))
+            .thenThrow(new RedisConnectionFailureException("down"))
+            .thenThrow(new RedisConnectionFailureException("down"))
+            .thenReturn(Set.of("linewatch:dashboard:v1:test"));
+
+        cache.evictDashboard();
+        // The two reads and the write each find the eviction still unconfirmed.
+        assertThat(readTest()).containsExactly("computed");
+        verify(values, never()).get(any());
+        verify(values, never()).set(any(), any(), any(Duration.class));
+
+        when(redis.delete(Set.of("linewatch:dashboard:v1:test"))).thenAnswer(call -> {
+            when(values.get("linewatch:dashboard:v1:test")).thenReturn(null);
+            return 1L;
+        });
+        assertThat(readTest()).containsExactly("computed");
+        verify(redis).delete(Set.of("linewatch:dashboard:v1:test"));
+        verify(values).set(eq("linewatch:dashboard:v1:test"), eq("[\"computed\"]"), eq(Duration.ofSeconds(30)));
+    }
+
+    @Test
+    void anEvictionRequestedDuringAnotherIsNotLost() {
+        when(redis.opsForValue()).thenReturn(values);
+        AtomicInteger listings = new AtomicInteger();
+        when(redis.keys("linewatch:dashboard:v1:*")).thenAnswer(call -> {
+            if (listings.incrementAndGet() == 1) {
+                // A second ingestion finishes after these keys were listed.
+                Thread second = new Thread(cache::evictDashboard);
+                second.start();
+                second.join();
+            }
+            return Set.of();
+        });
+
+        cache.evictDashboard();
+        assertThat(listings).hasValue(1);
+        readTest();
+        assertThat(listings).hasValue(2);
+    }
+
+    private List<String> readTest() {
+        return cache.getOrCompute(
+            "test", new TypeReference<List<String>>() {}, Duration.ofSeconds(30), () -> List.of("computed"));
     }
 
     @Test
