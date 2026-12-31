@@ -185,13 +185,20 @@ jobs:
           LINEWATCH_TEST_HARNESS: "true"
 
       # Usually under a minute; a hung download fails fast so the job can be re-run.
+      # Chromium alone needs no system packages: the runner has them for its own Chrome. Skipping apt
+      # matters because a slow Ubuntu mirror can take over ten minutes to send Playwright's extra fonts.
       # desktop-chrome uses the runner's own Google Chrome.
       - name: Install Playwright browsers
         working-directory: frontend
         timeout-minutes: 10
         env:
-          BROWSERS: ${{ matrix.browsers || 'chromium' }}
-        run: npx playwright install --with-deps $BROWSERS
+          BROWSERS: ${{ matrix.browsers }}
+        run: |
+          if [[ -n "$BROWSERS" ]]; then
+            npx playwright install --with-deps $BROWSERS
+          else
+            npx playwright install chromium
+          fi
 
       # Runs every suite even after one fails, so one run shows every failure.
       - name: Browser tests
