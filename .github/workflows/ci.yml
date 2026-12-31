@@ -8,6 +8,12 @@ on:
   # Run by hand on any branch. Publishing stays limited to pushes to main.
   workflow_dispatch:
 
+# A new push to a pull request stops the run for the commit it replaced. Every other run has a group of
+# its own: a run on main publishes that commit's images and must never be stopped by the next one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Says whether Backend and Frontend can be skipped. On a pull request, when only Markdown changed and
   # the tests that read it pass here; GitHub counts the skipped jobs as passed for main's merge rule.
@@ -98,27 +104,19 @@ jobs:
       - name: Test backend
         run: mvn -f backend/pom.xml test
 
-  frontend:
-    name: Frontend
+  # Everything about the frontend that needs no browser.
+  frontend-checks:
+    name: Frontend checks
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
-    # The job takes 27-33 minutes. Without a limit a hung step runs for GitHub's
-    # six-hour default (the browser install once hung for over 40 minutes).
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Set up Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm --prefix frontend ci
+      - name: Set up Node and frontend dependencies
+        uses: ./.github/actions/setup-frontend
 
       - name: Check frontend dependency advisories
         run: npm --prefix frontend audit --omit=dev --audit-level=high
@@ -135,9 +133,50 @@ jobs:
       - name: Lint
         run: npm --prefix frontend run lint
 
-      # A test build: the browser steps below reuse it. The harness routes are
-      # for drop-in-map.spec.ts; production images build separately, without
-      # them (frontend/Dockerfile, scripts/prod-build-push.sh).
+  # The browser suites, split over runners. The API stub's state is shared, so tests cannot run side by
+  # side on one machine; each runner has its own stub, app and build. Every suite listed here runs in
+  # full: scripts/tests/ci-browser-shards.test.mjs checks that no shard is missing. When a runner takes
+  # much longer than the others, raise its suite's shard count.
+  browser:
+    name: Browser (${{ matrix.name }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: surface 2, suites: "test:surface --shard=2/6" }
+          - { name: surface 3, suites: "test:surface --shard=3/6" }
+          - { name: surface 4, suites: "test:surface --shard=4/6" }
+          - { name: surface 5, suites: "test:surface --shard=5/6" }
+          - { name: map interactions 1, suites: "test:map-interactions --shard=1/2" }
+          - { name: map interactions 2, suites: "test:map-interactions --shard=2/2" }
+          - { name: compatibility 1, suites: "test:browser-compat --shard=1/2", browsers: chromium firefox webkit }
+          - { name: compatibility 2, suites: "test:browser-compat --shard=2/2", browsers: chromium firefox webkit }
+          - name: map fit and surface 6
+            suites: |
+              test:map-fit
+              test:surface --shard=6/6
+            browsers: chromium webkit
+          - name: smoke, analytics, drop-in, offline and surface 1
+            suites: |
+              test:smoke
+              test:analytics
+              test:drop-in-map
+              test:offline
+              test:surface --shard=1/6
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node and frontend dependencies
+        uses: ./.github/actions/setup-frontend
+
+      # A test build, made on each runner: at about 30 seconds it beats waiting for a shared one. The
+      # harness routes are for drop-in-map.spec.ts; production images build separately, without them
+      # (frontend/Dockerfile, scripts/prod-build-push.sh).
       - name: Build
         run: npm --prefix frontend run build
         env:
@@ -146,59 +185,60 @@ jobs:
           LINEWATCH_TEST_HARNESS: "true"
 
       # Usually under a minute; a hung download fails fast so the job can be re-run.
-      - name: Install cross-browser Playwright runtimes
+      # desktop-chrome uses the runner's own Google Chrome.
+      - name: Install Playwright browsers
         working-directory: frontend
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium firefox webkit
+        env:
+          BROWSERS: ${{ matrix.browsers || 'chromium' }}
+        run: npx playwright install --with-deps $BROWSERS
 
-      - name: Browser smoke tests
-        run: npm --prefix frontend run test:smoke
+      # Runs every suite even after one fails, so one run shows every failure.
+      - name: Browser tests
         env:
           LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Cross-browser map geometry
-        run: npm --prefix frontend run test:browser-compat
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Mobile rotated map viewport fit
-        run: npm --prefix frontend run test:map-fit
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Map chooser and background camera regressions
-        run: npm --prefix frontend run test:map-interactions
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Surface routes, stops, vehicles and search
-        run: npm --prefix frontend run test:surface
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Reliability analytics
-        run: npm --prefix frontend run test:analytics
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Drop-in System Map proof
-        run: npm --prefix frontend run test:drop-in-map
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
-
-      - name: Offline dashboard snapshot gate
-        run: npm --prefix frontend run test:offline
-        env:
-          LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
+          SUITES: ${{ matrix.suites }}
+        shell: bash
+        run: |
+          failed=0
+          while read -r suite args; do
+            [[ -n "$suite" ]] || continue
+            echo "::group::$suite $args"
+            # Evidence goes in a folder per suite: Playwright empties its output folder when it starts.
+            npm --prefix frontend run "$suite" -- $args --output="$RUNNER_TEMP/browser-failures/${suite#test:}" < /dev/null || {
+              failed=1
+              echo "::error::$suite $args failed"
+            }
+            echo "::endgroup::"
+          done <<< "$SUITES"
+          exit "$failed"
 
       - name: Upload browser failure evidence
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: frontend-browser-failures
-          path: /tmp/linewatch-playwright-test-results
+          name: frontend-browser-failures-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/browser-failures
           if-no-files-found: ignore
           retention-days: 7
+
+  # The one check main's merge rule requires for the frontend, and the one ci-already-tested.sh reads.
+  # always(): GitHub counts a skipped required check as passed, so this must run, and fail, when a job
+  # above failed or was cancelled. It is skipped only when the tests were skipped on purpose.
+  frontend:
+    name: Frontend
+    needs: [tested, frontend-checks, browser]
+    if: ${{ always() && needs.tested.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every frontend job to have passed
+        env:
+          CHECKS: ${{ needs.frontend-checks.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "Frontend checks: $CHECKS. Browser suites: $BROWSER."
+          [[ "$CHECKS" == success && "$BROWSER" == success ]]
 
   publish:
     name: Publish production images
