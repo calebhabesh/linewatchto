@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +22,7 @@ public class RegionalScheduleHealthController {
     private final RegionalGtfsScheduleRepository repository;
     private final RegionalArrivalProperties properties;
     private final Clock clock;
+    private ImportCoverage importCoverage;
 
     public RegionalScheduleHealthController(
         RegionalGtfsScheduleRepository repository,
@@ -36,7 +38,7 @@ public class RegionalScheduleHealthController {
     public Response health() {
         LocalDate today = LocalDate.now(clock.withZone(TORONTO));
         LocalDate requiredThrough = today.plusDays(Math.max(0, properties.getScheduleLookaheadDays()));
-        List<RegionalGtfsScheduleRepository.Coverage> coverage = repository.activeCoverage();
+        List<RegionalGtfsScheduleRepository.Coverage> coverage = activeCoverage();
         Set<String> covered = new HashSet<>();
         coverage.forEach(row -> covered.add(row.lineId() + ":" + row.stationId()));
         List<String> missing = new ArrayList<>();
@@ -72,6 +74,21 @@ public class RegionalScheduleHealthController {
                 : "Regional static schedule coverage is incomplete; see missingStationLines and sources."
         );
     }
+
+    /**
+     * Counting every active departure is slow and only an import changes the answer, so it is kept per
+     * import. The signature is read before the count: an import landing between the two is counted again
+     * on the next call, never kept under the older import's name.
+     */
+    private synchronized List<RegionalGtfsScheduleRepository.Coverage> activeCoverage() {
+        String signature = repository.activeImportSignature();
+        if (importCoverage == null || !Objects.equals(importCoverage.signature(), signature)) {
+            importCoverage = new ImportCoverage(signature, repository.activeCoverage());
+        }
+        return importCoverage.coverage();
+    }
+
+    private record ImportCoverage(String signature, List<RegionalGtfsScheduleRepository.Coverage> coverage) {}
 
     public record Response(
         String status,

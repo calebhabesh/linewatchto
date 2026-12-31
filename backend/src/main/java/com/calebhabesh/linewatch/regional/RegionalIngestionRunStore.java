@@ -191,12 +191,20 @@ public class RegionalIngestionRunStore {
     }
 
     public Optional<OffsetDateTime> findFirstRequiredSourceFetchAt() {
-        return Optional.ofNullable(jdbc.queryForObject("""
-            select min(runs.started_at)
-            from metrolinx_ingestion_source_runs sources
-            join ingestion_runs runs on runs.id = sources.run_id
-            where runs.run_type = :runType and sources.required = true
-            """, Map.of("runType", RUN_TYPE), OffsetDateTime.class));
+        // Walks runs oldest first and stops at the first match; min() over the join reads every run kept.
+        return jdbc.query("""
+            select runs.started_at
+            from ingestion_runs runs
+            where runs.run_type = :runType
+              and exists (
+                  select 1 from metrolinx_ingestion_source_runs sources
+                  where sources.run_id = runs.id and sources.required = true
+              )
+            order by runs.started_at
+            limit 1
+            """, Map.of("runType", RUN_TYPE),
+            (resultSet, rowNumber) -> resultSet.getObject("started_at", OffsetDateTime.class)
+        ).stream().findFirst();
     }
 
     public record SourceStatus(
