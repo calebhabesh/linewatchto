@@ -44,7 +44,9 @@ default; use the build-reuse procedure below only when the build matches the
 code being tested.
 
 CI runs fast frontend tests, operational script tool tests (`test:scripts:all`), smoke gate, browser compatibility,
-mobile map fit, map interactions, and the offline snapshot gate. A `main` push from a merged
+mobile map fit, map interactions, and the offline snapshot gate. The browser suites are split over several runners,
+each with its own build and API stub (the `browser` matrix in `ci.yml`); the `Frontend` check passes only when all of
+them and the `Frontend checks` job pass. A `main` push from a merged
 pull request skips both jobs when that pull request already passed them with exactly the same files
 (`.github/scripts/ci-already-tested.sh`); a direct push, or any doubt, runs them. Starting CI by hand always runs them.
 A pull request that changes only Markdown skips both jobs once the tests that read Markdown pass
@@ -98,7 +100,7 @@ npm --prefix frontend run test:smoke
 
 Only reuse a build compiled with the API base URL shown above. CI uses this
 path so its build validation, smoke gate, compatibility check and drop-in map
-proof (`test:drop-in-map`) share one artifact. `LINEWATCH_TEST_HARNESS=true`
+proof (`test:drop-in-map`) never build twice on a runner. `LINEWATCH_TEST_HARNESS=true`
 adds the test harness routes (`*.harness.tsx` under
 `frontend/src/app/test-harness/`), which only `tests/smoke/drop-in-map.spec.ts`
 needs. Playwright's own build and CI's test build set it. Production images
