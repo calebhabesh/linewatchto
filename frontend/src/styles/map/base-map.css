@@ -43,7 +43,9 @@
      and nothing in the stage reads them. Pinned here, the stage's style stays
      the same, so Chromium stops each such restyle at the stage instead of
      restyling every artwork and overlay element under it (plan 11 phase 4).
-     A shell variable the stage starts to read must leave this list. */
+     A shell variable the stage starts to read must leave this list. Chromium
+     ignores a pin on some page loads (about 1 in 30 for each variable), so
+     prefer setting a variable on the elements that read it. */
   --panel: initial;
   --mobile-inspector-height: initial;
   --mobile-inspector-total-height: initial;
@@ -319,8 +321,12 @@
   stroke: #f8fafc !important;
 }
 
+/* The last selector is for phones with the dot background off. Never
+   `.linewatch-backdrop ~ main`: that restyles the whole map whenever a sheet
+   is added to the shell. */
 .linewatch-backdrop--plain-dark [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]),
-.dark [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]) {
+.dark [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]),
+.high-contrast main[data-plain-backdrop] [data-system-map="regional"] .map-stage :is(#regional-route-lw-div, [inkscape\:label="LW-DIV"]) {
   stroke: #0e1622 !important;
 }
 
