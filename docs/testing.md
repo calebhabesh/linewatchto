@@ -57,6 +57,7 @@ In an emergency, a pushed commit can skip them with a line reading exactly `[ski
 CI builds and publishes native ARM64 production images and checks the published frontend `/healthz` endpoint.
 
 The nightly browser sweep runs everything else, so a spec outside those gates still fails within a day of the change that breaks it.
+A night whose commit a sweep already passed in the last five days is skipped (`.github/scripts/ci-already-swept.sh`); a sweep started by hand always runs.
 
 The smoke suite stays intentionally small. Add a scenario only when its failure means
 the deployed dashboard is broadly unusable and the behavior is not already
