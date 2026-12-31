@@ -28,6 +28,7 @@
     "test:fast": "NODE_COMPILE_CACHE=node_modules/.cache/node-test node --test --test-reporter=dot tests/*.test.mjs",
     "test:fixtures": "npm run test:fast",
     "test:scripts": "node --test ../scripts/tests/*.test.mjs",
+    "test:parallel": "node scripts/run-parallel-browser-tests.mjs",
     "test:smoke": "playwright test smoke.spec.ts --project=desktop-chrome --project=mobile-chromium",
     "test:browser-compat": "playwright test browser-compat.spec.ts animation-budget.spec.ts --project=desktop-chrome --project=desktop-firefox --project=desktop-webkit --project=mobile-chromium",
     "test:map-fit": "playwright test mobile-map-fit.spec.ts --project=mobile-chromium --project=mobile-webkit",

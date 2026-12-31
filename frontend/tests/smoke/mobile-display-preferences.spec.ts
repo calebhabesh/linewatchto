@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { installDismissedTransientUi } from "./test-support";
+import { installDismissedTransientUi, setStubMode } from "./test-support";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 test("mobile display switches toggle with touch and keyboard", async ({ page, isMobile }) => {
   test.skip(!isMobile);

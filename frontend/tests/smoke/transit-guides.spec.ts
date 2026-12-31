@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { setStubMode } from "./test-support";
+
+test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
 const guideTemplates = [
   { path: "/explore", heading: "Explore Toronto Rapid Transit" },
