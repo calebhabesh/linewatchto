@@ -5,6 +5,7 @@ import type { NetworkSegment } from "../../app/linewatch-data";
 import type { MapPoint } from "../../app/map-geometry";
 import {
   createEstimatedTrainMarkerTransition,
+  estimatedTrainMarkerMotionDurationMs,
   estimatedTrainMarkerMotionWaypoints,
   estimatedTrainMarkerObservationKey,
   estimatedTrainMarkerRenderKey,
@@ -15,12 +16,14 @@ import {
   TRAIN_MARKER_WINDOWS,
   type EstimatedTrainMarker,
 } from "../../app/train-markers";
+import { trainMarkerDrawIntervalMs, trainMarkerNextDrawAt, trainMarkerTravel } from "../../app/train-marker-steps";
 
 /*
  * Every System Map's estimated train markers: schematic placements along the
  * map's segments, never live positions. Each marker glides from where it was
- * drawn to its next estimate (app/train-markers.ts); the map says where a
- * marker sits on its artwork (`MapTrainMarkerPlacement`).
+ * drawn to its next estimate (app/train-markers.ts), in steps no rider can
+ * see (app/train-marker-steps.ts); the map says where a marker sits on its
+ * artwork (`MapTrainMarkerPlacement`).
  */
 
 /** Where a marker sits on the map, and which way it points (degrees). */
@@ -38,6 +41,7 @@ export type MapTrainMarkerPlacement = {
   scale: number;
 };
 
+/** Where a marker is drawn now. */
 type MotionRuntime = {
   marker: EstimatedTrainMarker;
   frame: MapTrainMarkerFrame;
@@ -55,6 +59,7 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
   placement,
   stations,
   animate,
+  devicePixelsPerUnit,
   pressable = false,
   selectedKey = null,
 }: {
@@ -66,6 +71,8 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
   /** The network's stations, which markers name. */
   stations: ReadonlyArray<{ id: string; name: string }>;
   animate: boolean;
+  /** Device pixels per map unit at the camera's current zoom. */
+  devicePixelsPerUnit: () => number;
   /** Markers take presses (the map's tap path reads `data-marker-key`) and show a pointer. */
   pressable?: boolean;
   /** The train whose card is open (its render key): ringed like a selected vehicle. */
@@ -90,6 +97,7 @@ export const MapTrainMarkerLayer = memo(function MapTrainMarkerLayer({
           placement={placement}
           stationName={stationName}
           animate={animate}
+          devicePixelsPerUnit={devicePixelsPerUnit}
           pressable={pressable}
           selected={selectedKey === estimatedTrainMarkerRenderKey(marker)}
         />
@@ -105,6 +113,7 @@ function AnimatedTrainMarker({
   placement,
   stationName,
   animate,
+  devicePixelsPerUnit,
   pressable,
   selected,
 }: {
@@ -114,6 +123,7 @@ function AnimatedTrainMarker({
   placement: MapTrainMarkerPlacement;
   stationName: (stationId: string) => string | undefined;
   animate: boolean;
+  devicePixelsPerUnit: () => number;
   pressable: boolean;
   selected: boolean;
 }) {
@@ -126,10 +136,9 @@ function AnimatedTrainMarker({
     if (!group || !targetFrame) return;
     const draw = (frame: MapTrainMarkerFrame, shown: EstimatedTrainMarker, opacity: number) => {
       group.style.opacity = String(opacity);
-      group.setAttribute(
-        "transform",
-        `translate(${frame.point.x} ${frame.point.y}) rotate(${frame.angle})${placement.scale === 1 ? "" : ` scale(${placement.scale})`}`,
-      );
+      const transform = `translate(${frame.point.x} ${frame.point.y}) rotate(${frame.angle})${placement.scale === 1 ? "" : ` scale(${placement.scale})`}`;
+      // Most of a second's estimates leave a train where it is; writing the same place would repaint it.
+      if (group.getAttribute("transform") !== transform) group.setAttribute("transform", transform);
       group.dataset.trainMarkerId = shown.id;
       group.dataset.trainMarkerDirection = shown.direction;
       group.dataset.trainMarkerSegmentId = shown.segmentId;
@@ -152,6 +161,9 @@ function AnimatedTrainMarker({
     const runtime: MotionRuntime = { ...current, targetObservationKey, cancelAnimation: null };
     motionRef.current = runtime;
 
+    const duration = estimatedTrainMarkerMotionDurationMs(waypoints);
+    const travel = trainMarkerTravel(current.frame, settledFrame, placement.scale);
+    let drawnAt = performance.now();
     let previousSample: ReturnType<typeof sampleEstimatedTrainMarkerMotion> | null = null;
     let previousMotion: ReturnType<typeof motionFrame> = null;
     const settle = () => {
@@ -160,28 +172,40 @@ function AnimatedTrainMarker({
       runtime.frame = settledFrame;
       runtime.cancelAnimation = null;
     };
-    const update = (now: number) => {
-      const { sample, opacity, done } = transition(now);
+    const update = (now: number): boolean | number => {
+      const { sample, opacity, correction, done } = transition(now);
+      // Read the zoom each time: zooming in makes a smaller step visible.
+      const interval = trainMarkerDrawIntervalMs(travel * devicePixelsPerUnit(), duration);
+      if (done || (!correction && interval === Infinity)) {
+        settle();
+        return false;
+      }
+      if (!correction) {
+        const dueAt = trainMarkerNextDrawAt(drawnAt, interval);
+        if (dueAt > now) return dueAt;
+      }
       const motion = sample === previousSample ? previousMotion : motionFrame(sample, segmentById, placement);
       previousSample = sample;
       previousMotion = motion;
-      if (!motion || done) {
+      if (!motion) {
         settle();
         return false;
       }
       draw(motion.frame, motion.marker, opacity);
+      drawnAt = now;
       runtime.marker = motion.marker;
       runtime.frame = motion.frame;
-      return true;
+      return correction || trainMarkerNextDrawAt(now, interval);
     };
-    if (update(performance.now())) {
-      runtime.cancelAnimation = scheduleEstimatedTrainMarkerAnimation(update);
+    const next = update(performance.now());
+    if (next !== false) {
+      runtime.cancelAnimation = scheduleEstimatedTrainMarkerAnimation(update, next === true ? 0 : next);
     }
     return () => {
       runtime.cancelAnimation?.();
       runtime.cancelAnimation = null;
     };
-  }, [animate, marker, placement, segmentById, segments]);
+  }, [animate, devicePixelsPerUnit, marker, placement, segmentById, segments]);
 
   return (
     <g
