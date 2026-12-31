@@ -1528,7 +1528,7 @@
   /* Every surface that paints with --panel. Set on the shell, or on
      `> :not(main)`, it restyles the whole map as a station opens (a pin on the stage does not
      always stop that, base-map.css). */
-  .linewatch-shell.mobile-map-inspector :is(.mobile-impact-inspector, .floating-panel-scroll, .opening-unofficial-notice, .panel, .commute-panel, .analytics-panel, .health-panel) {
+  .linewatch-shell.mobile-map-inspector :is(.mobile-impact-inspector, .floating-panel-scroll, .opening-unofficial-notice, .panel, .commute-panel, .analytics-panel, .health-panel, .map-control-rail) {
     --panel: var(--panel-opaque);
   }
 

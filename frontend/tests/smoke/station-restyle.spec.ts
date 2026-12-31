@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installDismissedTransientUi, setStubMode } from "./test-support";
 
+const WEIGHT = 10_000;
+
 type TraceEvent = { name: string; args?: { elementCount?: number } };
 
 /** The most elements any one style recalculation touched while `run` ran. A count, so a slow machine does not change it. */
@@ -27,7 +29,15 @@ test("opening and closing a station does not restyle the whole map", async ({ pa
   const openAndClose = async () => {
     await page.goto("/");
     await expect(page.locator('.map-stage[data-raster-map-ready="true"]').first()).toBeAttached();
-    const mapElements = await page.locator(".map-stage *").count();
+    // Weight inside the stage, so a restyle of the whole map stands out whatever the stub's map draws.
+    await page.evaluate((count) => {
+      for (const stage of document.querySelectorAll(".map-stage")) {
+        const weight = document.createElement("div");
+        weight.style.cssText = "position: absolute; visibility: hidden";
+        weight.append(...Array.from({ length: count }, () => document.createElement("i")));
+        stage.append(weight);
+      }
+    }, WEIGHT);
     const open = await largestRestyle(page, async () => {
       await page.getByRole("button", { name: "Stub Station station details", exact: true }).dispatchEvent("click");
       await expect(sheet).toBeVisible();
@@ -38,16 +48,15 @@ test("opening and closing a station does not restyle the whole map", async ({ pa
       await expect(sheet).toHaveCount(0);
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     });
-    return { mapElements, open, close };
+    return { open, close };
   };
   // Chromium ignores .map-stage's pinned variables on a few page loads (base-map.css), so the best of three
   // loads counts. A rule or variable that restyles the map does it on every load.
   const runs = [];
   for (let load = 0; load < 3; load += 1) runs.push(await openAndClose());
   console.log("station restyle", runs);
-  expect(runs[0].mapElements).toBeGreaterThan(4_000);
   expect(Math.min(...runs.map(({ open }) => open))).toBeGreaterThan(0);
   for (const step of ["open", "close"] as const) {
-    expect(Math.min(...runs.map((run) => run[step])), step).toBeLessThan(runs[0].mapElements / 2);
+    expect(Math.min(...runs.map((run) => run[step])), step).toBeLessThan(WEIGHT);
   }
 });

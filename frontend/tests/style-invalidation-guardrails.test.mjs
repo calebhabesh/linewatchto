@@ -89,11 +89,11 @@ describe("style invalidation guardrails", () => {
   it("makes every surface that paints with --panel opaque behind a phone sheet", () => {
     const scoped = rules.find(({ selector }) => selector.startsWith(".linewatch-shell.mobile-map-inspector :is(") );
     assert.match(scoped?.body ?? "", /--panel:\s*var\(--panel-opaque\)/);
-    const readers = rules.filter(({ body }) => body.includes("var(--panel)"))
+    const readers = rules.filter(({ body }) => /var\(--panel\s*[,)]/.test(body))
       .flatMap(({ selector }) => selector.split(","))
       .map((selector) => selector.trim().split(/\s+/).pop())
-      // The station panel sets its own; the hint sits inside the impact inspector; the theme wires up utilities.
-      .filter((subject) => subject.startsWith(".") && !/^\.(?:station-detail-panel|mobile-impact-inspector-scroll-hint|bg-)/.test(subject));
+      // The station panel sets its own; a stop dot sits in one; the hint and the layers row inherit from their parents.
+      .filter((subject) => subject.startsWith(".") && !/^\.(?:station-detail-panel|mobile-impact-inspector-scroll-hint|map-view-layers-row|surface-route-stop-dot|bg-)/.test(subject));
     assert.ok(readers.length > 4);
     assert.deepEqual(readers.filter((subject) => !new RegExp(`\\${subject}(?![\\w-])`).test(scoped.selector)), []);
   });
