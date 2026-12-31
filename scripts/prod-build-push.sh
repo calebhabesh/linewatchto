@@ -60,10 +60,24 @@ build_and_push() {
     "$context"
 }
 
-build_and_push backend "$ROOT_DIR/backend/Dockerfile" "$ROOT_DIR"
-build_and_push postgres "$ROOT_DIR/infra/postgres/Dockerfile" "$ROOT_DIR"
-build_and_push schedule-assets "$ROOT_DIR/services/schedule-assets/Dockerfile" "$ROOT_DIR"
-build_and_push frontend "$ROOT_DIR/frontend/Dockerfile" "$ROOT_DIR/frontend" \
+# The images share nothing, so they build at the same time. Each has its own log, printed whole when
+# the build ends, and one failure fails the release after the others have finished.
+BUILD_LOGS="$(mktemp -d)"
+BUILD_PIDS=()
+BUILD_NAMES=()
+# Background builds ignore Ctrl-C, so stopping the script stops them here.
+trap 'kill "${BUILD_PIDS[@]}" 2>/dev/null || true; rm -rf "$BUILD_LOGS"' EXIT
+
+start_build() {
+  build_and_push "$@" > "$BUILD_LOGS/$1" 2>&1 &
+  BUILD_PIDS+=("$!")
+  BUILD_NAMES+=("$1")
+}
+
+start_build backend "$ROOT_DIR/backend/Dockerfile" "$ROOT_DIR"
+start_build postgres "$ROOT_DIR/infra/postgres/Dockerfile" "$ROOT_DIR"
+start_build schedule-assets "$ROOT_DIR/services/schedule-assets/Dockerfile" "$ROOT_DIR"
+start_build frontend "$ROOT_DIR/frontend/Dockerfile" "$ROOT_DIR/frontend" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_APP_VERSION=$FRONTEND_APP_VERSION" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_BUILD_LABEL=prod-$SHORT_SHA" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_SUPPORT_URL=${NEXT_PUBLIC_LINEWATCH_SUPPORT_URL:-$DEFAULT_SUPPORT_URL}" \
@@ -71,6 +85,18 @@ build_and_push frontend "$ROOT_DIR/frontend/Dockerfile" "$ROOT_DIR/frontend" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_TRAIN_MARKER_REFRESH_MS=${NEXT_PUBLIC_LINEWATCH_TRAIN_MARKER_REFRESH_MS:-4000}" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_GOOGLE_SITE_VERIFICATION=${NEXT_PUBLIC_LINEWATCH_GOOGLE_SITE_VERIFICATION:-}" \
   --build-arg "NEXT_PUBLIC_LINEWATCH_BING_SITE_VERIFICATION=${NEXT_PUBLIC_LINEWATCH_BING_SITE_VERIFICATION:-}"
+
+failed_builds=()
+for index in "${!BUILD_PIDS[@]}"; do
+  name="${BUILD_NAMES[$index]}"
+  status=0
+  wait "${BUILD_PIDS[$index]}" || status=$?
+  printf '== %s image\n' "$name"
+  cat "$BUILD_LOGS/$name"
+  ((status == 0)) || failed_builds+=("$name")
+done
+BUILD_PIDS=()
+((${#failed_builds[@]} == 0)) || linewatch_die "image build failed: ${failed_builds[*]}"
 
 cat <<EOF
 Available LineWatchTO release:

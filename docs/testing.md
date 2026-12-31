@@ -26,7 +26,7 @@ flows, not repeat every data-shape or styling assertion from the fast suite.
 | Analytics | `npm --prefix frontend run test:analytics` | Reliability Analytics pages (`/ttc/analytics` and `/go-up/analytics`): date presets, clipping, charts, table views, drill-down, CSV export, offline/demo/error states, and responsive themes on desktop-chrome and mobile-chromium. Also in CI. |
 | Map budgets | `npm --prefix frontend run test:map-budgets` | Manual, local only (real Chrome on a display and GPU; skipped in CI). Plan 09's budgets for every System Map at 2560 × 1309 on heavy data: tile-memory warnings, frame p95, frames over 20 ms, long animation frames, drawing-layer area at rest and one camera commit per gesture, across a wheel burst, a released drag and a hover sweep; plus a phone pass at 4× CPU (station-tap INP, longest frame during a live refresh, layers during a pinch). `LINEWATCH_MAP_BUDGET_URL=http://localhost:3000` measures live data. Run after changing map layers, overlays, gestures or what a selection renders. |
 | Map zoom memory | `npm --prefix frontend run test:map-zoom-memory` | Manual, local only (real Chrome on a display and GPU; skipped in CI). Fast-zooms TTC and GO/UP at 2560 × 1309 with the alert chooser open and fails if Chrome logs too many `tile memory limits exceeded` warnings, the cause of page-wide flicker. Run after changing map layers, overlay effects, or zoom handling. |
-| Browser sweep | `npm --prefix frontend run test:browser-sweep` | Every browser spec on desktop-chrome and mobile-chromium except the screenshot baselines and tests tagged `@frame-timing` (frame-by-frame fades, mid-gesture cameras and CPU-throttled input, which GitHub's GPU-less runners draw too slowly for; run those locally). Real-Chrome budget specs skip on CI. Runs nightly in GitHub Actions (`.github/workflows/browser-sweep.yml`, 08:00 UTC, or by hand); it never deploys or blocks a deploy, it only reports. Most of these specs are in no CI gate, so a red sweep is the first sign one has gone stale. |
+| Browser sweep | `npm --prefix frontend run test:browser-sweep` | Every browser spec on desktop-chrome and mobile-chromium except the screenshot baselines and tests tagged `@frame-timing` (frame-by-frame fades, mid-gesture cameras and CPU-throttled input, which GitHub's GPU-less runners draw too slowly for; run those locally). Real-Chrome budget specs skip on CI. Runs nightly in GitHub Actions, split over eight runners (`.github/workflows/browser-sweep.yml`, 08:00 UTC, or by hand); it never deploys or blocks a deploy, it only reports. Most of these specs are in no CI gate, so a red sweep is the first sign one has gone stale. |
 | Full release gate | `npm --prefix frontend run test:release` | Consolidated release candidate verification: runs fast tests, all script tools, typecheck, lint, build, smoke, browser-compat, map-fit, map-interactions, offline, and lifecycle gates. |
 
 `test:fixtures` remains as a backwards-compatible alias for `test:fast`, and
@@ -44,7 +44,9 @@ default; use the build-reuse procedure below only when the build matches the
 code being tested.
 
 CI runs fast frontend tests, operational script tool tests (`test:scripts:all`), smoke gate, browser compatibility,
-mobile map fit, map interactions, and the offline snapshot gate. A `main` push from a merged
+mobile map fit, map interactions, and the offline snapshot gate. The browser suites are split over several runners,
+each with its own build and API stub (the `browser` matrix in `ci.yml`); the `Frontend` check passes only when all of
+them and the `Frontend checks` job pass. A `main` push from a merged
 pull request skips both jobs when that pull request already passed them with exactly the same files
 (`.github/scripts/ci-already-tested.sh`); a direct push, or any doubt, runs them. Starting CI by hand always runs them.
 A pull request that changes only Markdown skips both jobs once the tests that read Markdown pass
@@ -98,7 +100,7 @@ npm --prefix frontend run test:smoke
 
 Only reuse a build compiled with the API base URL shown above. CI uses this
 path so its build validation, smoke gate, compatibility check and drop-in map
-proof (`test:drop-in-map`) share one artifact. `LINEWATCH_TEST_HARNESS=true`
+proof (`test:drop-in-map`) never build twice on a runner. `LINEWATCH_TEST_HARNESS=true`
 adds the test harness routes (`*.harness.tsx` under
 `frontend/src/app/test-harness/`), which only `tests/smoke/drop-in-map.spec.ts`
 needs. Playwright's own build and CI's test build set it. Production images
