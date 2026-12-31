@@ -41,7 +41,13 @@
     ".next-onboarding/types/**/*.ts",
     ".next-onboarding/dev/types/**/*.ts",
     ".next-cleanup-check/types/**/*.ts",
-    ".next-cleanup-check/dev/types/**/*.ts"
+    ".next-cleanup-check/dev/types/**/*.ts",
+    ".next-slot-1/types/**/*.ts",
+    ".next-slot-1/dev/types/**/*.ts",
+    ".next-slot-2/types/**/*.ts",
+    ".next-slot-2/dev/types/**/*.ts",
+    ".next-slot-3/types/**/*.ts",
+    ".next-slot-3/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -20,6 +20,9 @@ import {
 import { createScheduleAssetService } from "../../services/schedule-assets/lib/service.mjs";
 import { failureSummary, generateGo } from "../../services/schedule-assets/lib/generate.mjs";
 
+// These tests check what is published, not how small it is.
+process.env.SCHEDULE_ASSETS_BROTLI_QUALITY = "1";
+
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const geographic = join(repo, "frontend/public/assets/linewatch/geographic");
 const scriptsDir = join(repo, "scripts");

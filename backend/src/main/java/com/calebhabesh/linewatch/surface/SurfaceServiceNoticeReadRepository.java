@@ -52,11 +52,13 @@ public class SurfaceServiceNoticeReadRepository {
             return List.of();
         }
 
-        // Fetch routes
+        // Routes and stops of ended notices stay in the tables, so read only those of active ones.
         String routeSql = """
-            select notice_id, route_id
-            from surface_service_notice_routes
-            order by sort_order
+            select child.notice_id, child.route_id
+            from surface_service_notice_routes child
+            join surface_service_notices notice on notice.id = child.notice_id
+            where notice.active = true
+            order by child.sort_order
             """;
         Map<String, List<String>> routesMap = new HashMap<>();
         jdbc.query(routeSql, (rs, rowNum) -> {
@@ -68,9 +70,11 @@ public class SurfaceServiceNoticeReadRepository {
 
         // Fetch stops
         String stopSql = """
-            select notice_id, stop_id, stop_name
-            from surface_service_notice_stops
-            order by sort_order
+            select child.notice_id, child.stop_id, child.stop_name
+            from surface_service_notice_stops child
+            join surface_service_notices notice on notice.id = child.notice_id
+            where notice.active = true
+            order by child.sort_order
             """;
         Map<String, List<SurfaceServiceNotice.StopDetail>> stopsMap = new HashMap<>();
         jdbc.query(stopSql, (rs, rowNum) -> {
