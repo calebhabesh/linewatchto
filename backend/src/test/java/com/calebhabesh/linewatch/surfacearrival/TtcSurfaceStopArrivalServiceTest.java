@@ -28,6 +28,11 @@ class TtcSurfaceStopArrivalServiceTest {
     private static final String WEST = "West - 504A King towards Dundas West Station";
     private static final String EAST = "East - 504A King towards Distillery";
 
+    private static final TtcSurfaceStopRepository.ActiveCatalog CATALOG = new TtcSurfaceStopRepository.ActiveCatalog(
+        7, true, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-12-19"));
+    private static final TtcSurfaceStopRepository.Stop STOP = new TtcSurfaceStopRepository.Stop(
+        "2120", "2120", "King St West at Spadina Ave", null, 43.6, -79.39);
+
     private final TtcSurfaceStopRepository stops = mock(TtcSurfaceStopRepository.class);
     private final TtcSurfaceScheduledArrivalRepository scheduled = mock(TtcSurfaceScheduledArrivalRepository.class);
     private final TtcSurfaceArrivalCache cache = new TtcSurfaceArrivalCache();
@@ -39,14 +44,10 @@ class TtcSurfaceStopArrivalServiceTest {
         properties.setTtcEnabled(true);
         service = new TtcSurfaceStopArrivalService(stops, cache, scheduled, properties,
             Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
-        when(stops.activeCatalog()).thenReturn(Optional.of(new TtcSurfaceStopRepository.ActiveCatalog(
-            7, true, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-12-19"))));
-        when(stops.findStop(7, "2120")).thenReturn(Optional.of(new TtcSurfaceStopRepository.Stop(
-            "2120", "2120", "King St West at Spadina Ave", null, 43.6, -79.39)));
-        when(stops.routes(7, "2120")).thenReturn(List.of(
+        when(stops.lookupStop("2120")).thenReturn(Optional.of(new TtcSurfaceStopRepository.StopLookup(CATALOG, STOP, List.of(
             new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", EAST),
             new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", WEST),
-            new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "")));
+            new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "")))));
         when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of(
             scheduledRow("trip-9", WEST, 2),     // before the last prediction, no prediction of its own
             scheduledRow("trip-1", WEST, 3),     // the predicted trip itself
@@ -147,7 +148,8 @@ class TtcSurfaceStopArrivalServiceTest {
 
     @Test
     void unknownAndMalformedStopCodesAreNotFound() {
-        when(stops.findStop(7, "1")).thenReturn(Optional.empty());
+        when(stops.lookupStop("1")).thenReturn(Optional.of(
+            new TtcSurfaceStopRepository.StopLookup(CATALOG, null, List.of())));
         when(stops.findStopInOtherImport(7, "1")).thenReturn(Optional.empty());
 
         assertThat(service.arrivals("1")).isEmpty();
@@ -159,7 +161,8 @@ class TtcSurfaceStopArrivalServiceTest {
 
     @Test
     void stopOnlyInAnOlderScheduleSaysItIsNotInTheCurrentSchedule() {
-        when(stops.findStop(7, "15100")).thenReturn(Optional.empty());
+        when(stops.lookupStop("15100")).thenReturn(Optional.of(
+            new TtcSurfaceStopRepository.StopLookup(CATALOG, null, List.of())));
         when(stops.findStopInOtherImport(7, "15100")).thenReturn(Optional.of(new TtcSurfaceStopRepository.Stop(
             "15100", "15100", "Queen St East at Broadview Ave", null, 43.65, -79.35)));
 
@@ -173,8 +176,9 @@ class TtcSurfaceStopArrivalServiceTest {
     @Test
     void scheduleWithoutAStopCatalogIsUnavailableNotEmpty() {
         TtcSurfaceStopRepository noCatalog = mock(TtcSurfaceStopRepository.class);
-        when(noCatalog.activeCatalog()).thenReturn(Optional.of(new TtcSurfaceStopRepository.ActiveCatalog(
-            6, false, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-12-19"))));
+        when(noCatalog.lookupStop("2120")).thenReturn(Optional.of(new TtcSurfaceStopRepository.StopLookup(
+            new TtcSurfaceStopRepository.ActiveCatalog(
+                6, false, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-12-19")), null, List.of())));
         var response = new TtcSurfaceStopArrivalService(noCatalog, cache, scheduled, properties,
             Clock.fixed(NOW.toInstant(), ZoneOffset.UTC)).arrivals("2120").orElseThrow();
 
@@ -183,9 +187,33 @@ class TtcSurfaceStopArrivalServiceTest {
     }
 
     @Test
+    void noActiveScheduleIsUnavailable() {
+        when(stops.lookupStop("2120")).thenReturn(Optional.empty());
+
+        var response = service.arrivals("2120").orElseThrow();
+
+        assertThat(response.availability()).isEqualTo("unavailable");
+        assertThat(response.schedule().state()).isEqualTo("unavailable");
+        verifyNoInteractions(scheduled);
+    }
+
+    @Test
+    void stopWithoutRoutesStillAnswers() {
+        when(stops.lookupStop("2120")).thenReturn(Optional.of(
+            new TtcSurfaceStopRepository.StopLookup(CATALOG, STOP, List.of())));
+        when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of());
+
+        var response = service.arrivals("2120").orElseThrow();
+
+        assertThat(response.availability()).isEqualTo("no-departures");
+        assertThat(response.stopName()).isEqualTo("King St West at Spadina Ave");
+        assertThat(response.routes()).isEmpty();
+    }
+
+    @Test
     void realtimeTripWithoutAStaticHeadsignJoinsTheRoutesOnlyDirection() {
-        when(stops.routes(7, "2120")).thenReturn(List.of(
-            new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "North - 510 Spadina")));
+        when(stops.lookupStop("2120")).thenReturn(Optional.of(new TtcSurfaceStopRepository.StopLookup(CATALOG, STOP, List.of(
+            new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "North - 510 Spadina")))));
         when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of());
         cache.replace(snapshot(NOW, new TtcSurfaceStopArrival("2120", "510", "510", "Spadina", "streetcar", "",
             null, NOW.plusMinutes(3), "-20678", "live")));

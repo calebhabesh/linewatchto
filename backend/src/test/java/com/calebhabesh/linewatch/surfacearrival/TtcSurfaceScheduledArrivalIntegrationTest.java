@@ -1,11 +1,15 @@
 package com.calebhabesh.linewatch.surfacearrival;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.arrival.schedule.GtfsImportModels;
 import com.calebhabesh.linewatch.arrival.schedule.GtfsScheduleImportRepository;
 import com.calebhabesh.linewatch.arrival.schedule.GtfsScheduleReadRepository;
 import com.calebhabesh.linewatch.arrival.schedule.GtfsServiceTime;
+import com.calebhabesh.linewatch.station.StationEntity;
+import com.calebhabesh.linewatch.station.StationRepository;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
@@ -22,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
@@ -55,7 +60,8 @@ class TtcSurfaceScheduledArrivalIntegrationTest {
             long importId = seedFixture(jdbc, writes);
 
             // 1. Exact SQL query counts:
-            // - TtcSurfaceStopArrivalService.arrivals(stopCode): 4 queries (catalog, stop, routes, single CTE)
+            // - TtcSurfaceStopArrivalService.arrivals(stopCode): 2 queries (stop lookup, single CTE)
+            // - TtcSurfaceArrivalService.arrivals(stationId): 2 queries after the station (active import, single CTE)
             // - TtcSurfaceScheduledArrivalRepository.arrivals(stationId, ...): 2 queries (activeImport, single CTE)
             // - TtcSurfaceScheduledArrivalRepository.arrivals(importId, stationId, ...): 1 query
             // - TtcSurfaceScheduledArrivalRepository.stopArrivals(stopId, ...): 2 queries (activeImport, single CTE)
@@ -73,13 +79,26 @@ class TtcSurfaceScheduledArrivalIntegrationTest {
 
             counter.reset();
             var serviceResponse = stopService.arrivals(STOP_CODE).orElseThrow();
-            assertThat(counter.count()).as("TtcSurfaceStopArrivalService.arrivals query count").isEqualTo(4);
+            assertThat(counter.count()).as("TtcSurfaceStopArrivalService.arrivals query count").isEqualTo(2);
             assertThat(serviceResponse.availability()).isEqualTo("available");
             // Blue Night route 395 has nothing in the 2h daytime horizon; 24h lookahead still surfaces it.
             assertThat(serviceResponse.routes())
                 .filteredOn(route -> route.route().equals("395"))
                 .singleElement()
                 .satisfies(route -> assertThat(route.departures()).isNotEmpty());
+
+            StationRepository stations = mock(StationRepository.class);
+            when(stations.findById(STATION_ID)).thenReturn(Optional.of(
+                new StationEntity(STATION_ID, "Station", 0, 0, false, 1, null)));
+            TtcSurfaceScheduleCatalog catalog = new TtcSurfaceScheduleCatalog(jdbc);
+            catalog.active();
+            TtcSurfaceArrivalService stationService = new TtcSurfaceArrivalService(
+                stations, new TtcSurfaceArrivalCache(), catalog, properties,
+                Clock.fixed(tuesdayMorning.toInstant(), ZoneOffset.UTC), repository);
+            counter.reset();
+            assertThat(stationService.arrivals(STATION_ID).arrivals())
+                .anySatisfy(arrival -> assertThat(arrival.tripId()).isNotBlank());
+            assertThat(counter.count()).as("TtcSurfaceArrivalService.arrivals query count").isEqualTo(2);
 
             counter.reset();
             var stationRows = repository.arrivals(STATION_ID, tuesdayMorning, Duration.ofHours(2));

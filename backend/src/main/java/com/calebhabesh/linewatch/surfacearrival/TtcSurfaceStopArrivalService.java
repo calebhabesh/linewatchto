@@ -59,24 +59,23 @@ public class TtcSurfaceStopArrivalService {
         if (stopCode == null || !STOP_CODE.matcher(stopCode).matches()) return Optional.empty();
         OffsetDateTime now = OffsetDateTime.now(clock);
         int horizonMinutes = (int) properties.getHorizon().toMinutes();
-        Optional<TtcSurfaceStopRepository.ActiveCatalog> catalog = stops.activeCatalog();
-        if (catalog.isEmpty() || !catalog.get().stopCatalogAvailable()) {
+        Optional<TtcSurfaceStopRepository.StopLookup> lookup = stops.lookupStop(stopCode);
+        if (lookup.isEmpty() || !lookup.get().catalog().stopCatalogAvailable()) {
             return Optional.of(new StopArrivalsResponse("ttc", stopCode, null, null, null, null, null,
                 "unavailable", "TTC stop data has not loaded yet.", now, horizonMinutes,
                 liveSource(now, Set.copyOf(MODES)), new ScheduleSource("unavailable", null, null,
                     TtcSurfaceScheduledArrivalRepository.SOURCE), List.of()));
         }
-        TtcSurfaceStopRepository.ActiveCatalog active = catalog.get();
-        Optional<TtcSurfaceStopRepository.Stop> found = stops.findStop(active.importId(), stopCode);
-        if (found.isEmpty()) {
-            return stops.findStopInOtherImport(active.importId(), stopCode).map(stop -> new StopArrivalsResponse(
-                "ttc", stopCode, stop.stopId(), stop.stopName(), stop.stationId(), stop.latitude(), stop.longitude(),
+        TtcSurfaceStopRepository.ActiveCatalog active = lookup.get().catalog();
+        TtcSurfaceStopRepository.Stop stop = lookup.get().stop();
+        if (stop == null) {
+            return stops.findStopInOtherImport(active.importId(), stopCode).map(older -> new StopArrivalsResponse(
+                "ttc", stopCode, older.stopId(), older.stopName(), older.stationId(), older.latitude(), older.longitude(),
                 "not-in-schedule", "This stop is not in the current TTC schedule.", now, horizonMinutes,
                 liveSource(now, Set.copyOf(MODES)), new ScheduleSource("unavailable", active.serviceStart(),
                     active.serviceEnd(), TtcSurfaceScheduledArrivalRepository.SOURCE), List.of()));
         }
-        TtcSurfaceStopRepository.Stop stop = found.get();
-        List<TtcSurfaceStopRepository.StopRoute> routes = stops.routes(active.importId(), stop.stopId());
+        List<TtcSurfaceStopRepository.StopRoute> routes = lookup.get().routes();
         Set<String> modes = new HashSet<>();
         routes.forEach(route -> modes.add(route.mode()));
         if (modes.isEmpty()) modes.addAll(MODES);
