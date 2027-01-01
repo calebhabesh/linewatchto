@@ -6,6 +6,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class RegionalCommutePathServiceTest {
         RegionalGtfsScheduleRepository repository = repository("go:1:100", lakeshoreWestLinks(
             pair("union", "clarkson", 1_800) // Express and local trips both stop at Union and Clarkson.
         ));
-        var path = new RegionalCommutePathService(repository).path("union", "clarkson");
+        var path = service(repository).path("union", "clarkson");
 
         assertThat(path.stationIds()).containsExactly("union", "exhibition", "mimico", "long-branch", "port-credit", "clarkson");
         assertThat(path.estimatedTravelSeconds()).isEqualTo(1_800);
@@ -63,8 +64,8 @@ class RegionalCommutePathServiceTest {
             pair("exhibition", "union", 540),
             pair("exhibition", "mimico", 420)
         ));
-        var outbound = new RegionalCommutePathService(repository).path("union", "mimico");
-        var inbound = new RegionalCommutePathService(repository).path("mimico", "union");
+        var outbound = service(repository).path("union", "mimico");
+        var inbound = service(repository).path("mimico", "union");
 
         assertThat(outbound.estimatedTravelSeconds()).isEqualTo(480 + 420);
         // Mimico to Exhibition has no inbound time, so it borrows the outbound run time.
@@ -81,7 +82,7 @@ class RegionalCommutePathServiceTest {
         pairs.add(pair("danforth", "scarborough", 360, "regional-le"));
         RegionalGtfsScheduleRepository repository = repository("go:1:100", pairs);
 
-        var path = new RegionalCommutePathService(repository).path("oakville", "scarborough");
+        var path = service(repository).path("oakville", "scarborough");
 
         assertThat(path.transferStationIds()).containsExactly("union");
         assertThat(path.estimatedTravelSeconds())
@@ -94,7 +95,7 @@ class RegionalCommutePathServiceTest {
         RegionalGtfsScheduleRepository repository = repository("go:1:100", List.of(
             pair("union", "exhibition", 480)
         ));
-        var path = new RegionalCommutePathService(repository).path("union", "mimico");
+        var path = service(repository).path("union", "mimico");
 
         assertThat(path.estimatedTravelSeconds()).isEqualTo(480 + RegionalCommutePathService.GO_SEGMENT_SECONDS);
         assertThat(path.weightSource()).isEqualTo(RegionalCommutePathService.MIXED_SOURCE);
@@ -106,16 +107,16 @@ class RegionalCommutePathServiceTest {
         RegionalGtfsScheduleRepository repository = repository("go:1:100", List.of(
             pair("union", "exhibition", 480)
         ));
-        RegionalCommutePathService pathService = new RegionalCommutePathService(repository);
+        RegionalCommutePathService pathService = service(repository);
 
         assertThat(pathService.path("union", "exhibition").estimatedTravelSeconds()).isEqualTo(480);
         assertThat(pathService.path("exhibition", "union").estimatedTravelSeconds()).isEqualTo(480);
-        verify(repository, times(1)).scheduledStationPairTimes();
+        verify(repository, times(1)).loadActiveSchedule();
 
         when(repository.activeImportSignature()).thenReturn("go:2:200");
-        when(repository.scheduledStationPairTimes()).thenReturn(List.of(pair("union", "exhibition", 540)));
+        when(repository.loadActiveSchedule()).thenReturn(schedule("go:2:200", List.of(pair("union", "exhibition", 540))));
         assertThat(pathService.path("union", "exhibition").estimatedTravelSeconds()).isEqualTo(540);
-        verify(repository, times(2)).scheduledStationPairTimes();
+        verify(repository, times(2)).loadActiveSchedule();
     }
 
     @Test
@@ -123,11 +124,11 @@ class RegionalCommutePathServiceTest {
         RegionalGtfsScheduleRepository repository = repository("go:1:100", List.of(
             pair("union", "exhibition", 480)
         ));
-        RegionalCommutePathService pathService = new RegionalCommutePathService(repository);
+        RegionalCommutePathService pathService = service(repository);
         assertThat(pathService.path("union", "exhibition").estimatedTravelSeconds()).isEqualTo(480);
 
         when(repository.activeImportSignature()).thenReturn("go:2:200");
-        when(repository.scheduledStationPairTimes()).thenThrow(new IllegalStateException("database down"));
+        when(repository.loadActiveSchedule()).thenThrow(new IllegalStateException("database down"));
         assertThat(pathService.path("union", "exhibition").estimatedTravelSeconds()).isEqualTo(480);
 
         when(repository.activeImportSignature()).thenThrow(new IllegalStateException("database down"));
@@ -137,11 +138,19 @@ class RegionalCommutePathServiceTest {
     @Test
     void usesTopologyWeightsWithoutAnActiveImport() {
         RegionalGtfsScheduleRepository repository = repository("", List.of());
-        var path = new RegionalCommutePathService(repository).path("union", "mimico");
+        var path = service(repository).path("union", "mimico");
 
         assertThat(path.estimatedTravelSeconds()).isEqualTo(2 * RegionalCommutePathService.GO_SEGMENT_SECONDS);
         assertThat(path.weightSource()).isEqualTo(RegionalCommutePathService.TOPOLOGY_SOURCE);
-        verify(repository, times(0)).scheduledStationPairTimes();
+        verify(repository, times(0)).loadActiveSchedule();
+    }
+
+    private static RegionalCommutePathService service(RegionalGtfsScheduleRepository repository) {
+        return new RegionalCommutePathService(new RegionalActiveSchedule(repository, Clock.systemUTC(), Runnable::run));
+    }
+
+    private static RegionalSchedule schedule(String signature, List<RegionalGtfsScheduleRepository.StationPairTime> pairs) {
+        return new RegionalSchedule(signature, RegionalTimetable.of(List.of(), List.of(), List.of()), pairs, List.of());
     }
 
     private static RegionalGtfsScheduleRepository repository(
@@ -149,7 +158,7 @@ class RegionalCommutePathServiceTest {
     ) {
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn(signature);
-        when(repository.scheduledStationPairTimes()).thenReturn(pairs);
+        when(repository.loadActiveSchedule()).thenReturn(schedule(signature, pairs));
         return repository;
     }
 

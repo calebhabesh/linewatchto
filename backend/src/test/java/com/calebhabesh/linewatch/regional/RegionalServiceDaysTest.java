@@ -1,7 +1,6 @@
 package com.calebhabesh.linewatch.regional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -33,6 +32,7 @@ class RegionalServiceDaysTest {
 
     private final RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
     private final List<StationService> trains = new ArrayList<>();
+    private final List<RegionalTimetable.ServiceException> exceptions = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -50,10 +50,12 @@ class RegionalServiceDaysTest {
         train("regional-up", "union", "2:daily", false, 5 * H, 25 * H);
         train("regional-up", "bloor", "2:daily", true, 5 * H, 25 * H);
         when(repository.activeImportSignature()).thenReturn("go:1,up:2");
-        when(repository.stationServices(anyInt(), anyInt())).thenReturn(trains);
-        when(repository.activeCalendars()).thenReturn(List.of(new RegionalTimetable.ServiceCalendar(
-            "2:daily", EnumSet.allOf(DayOfWeek.class), LocalDate.of(2026, 12, 22), LocalDate.of(2027, 6, 20))));
-        when(repository.activeExceptions()).thenReturn(List.of(
+        when(repository.loadActiveSchedule()).thenAnswer(call -> new RegionalSchedule(
+            repository.activeImportSignature(),
+            RegionalTimetable.of(List.of(), List.of(new RegionalTimetable.ServiceCalendar(
+                "2:daily", EnumSet.allOf(DayOfWeek.class), LocalDate.of(2026, 12, 22), LocalDate.of(2027, 6, 20))), exceptions),
+            List.of(), List.copyOf(trains)));
+        exceptions.addAll(List.of(
             runs("1:weekday", LocalDate.of(2026, 12, 24)), runs("1:holiday", LocalDate.of(2026, 12, 25)),
             runs("1:holiday", LocalDate.of(2026, 12, 26)), runs("1:holiday", SUNDAY), runs("1:holiday", MONDAY),
             runs("1:weekday", TUESDAY)));
@@ -170,7 +172,8 @@ class RegionalServiceDaysTest {
             runs("1:holiday", SUNDAY), runs("1:holiday", MONDAY), runs("1:weekday", TUESDAY)));
         for (LocalDate day : List.of(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 3),
             LocalDate.of(2027, 1, 9), LocalDate.of(2027, 1, 10))) dates.add(runs("1:holiday", day));
-        when(repository.activeExceptions()).thenReturn(dates);
+        exceptions.clear();
+        exceptions.addAll(dates);
         var sunday = at("2026-12-27T15:00:00Z").today();
         assertThat(sunday.get("regional-mi").noWeekendService()).isTrue();
         assertThat(sunday.get("regional-lw").noWeekendService()).isFalse();
@@ -181,7 +184,7 @@ class RegionalServiceDaysTest {
         assertThat(at("2026-12-28T15:00:00Z").today().get("regional-mi").noWeekendService()).isFalse();
 
         // Trains the weekend after next: this weekend is a closure, not the pattern.
-        dates.add(runs("1:weekday", LocalDate.of(2027, 1, 9)));
+        exceptions.add(runs("1:weekday", LocalDate.of(2027, 1, 9)));
         assertThat(at("2026-12-27T15:00:00Z").today().get("regional-mi").noWeekendService()).isFalse();
     }
 
@@ -201,14 +204,23 @@ class RegionalServiceDaysTest {
     }
 
     @Test
+    void aNewTimetableThatCannotBeReadSaysNothingRatherThanTheOldOne() {
+        RegionalServiceDays days = at("2026-12-27T15:00:00Z");
+        assertThat(days.today()).isNotEmpty();
+        when(repository.activeImportSignature()).thenReturn("go:3,up:2");
+        when(repository.loadActiveSchedule()).thenThrow(new IllegalStateException("down"));
+        assertThat(days.today()).isEmpty();
+    }
+
+    @Test
     void theTimetableIsReadOncePerImport() {
         RegionalServiceDays days = at("2026-12-27T15:00:00Z");
         days.today();
         days.today();
-        verify(repository, times(1)).stationServices(anyInt(), anyInt());
+        verify(repository, times(1)).loadActiveSchedule();
         when(repository.activeImportSignature()).thenReturn("go:3,up:2");
         days.today();
-        verify(repository, times(2)).stationServices(anyInt(), anyInt());
+        verify(repository, times(2)).loadActiveSchedule();
     }
 
     @Test
@@ -235,7 +247,8 @@ class RegionalServiceDaysTest {
     }
 
     private RegionalServiceDays at(String instant) {
-        return new RegionalServiceDays(repository, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
+        Clock clock = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+        return new RegionalServiceDays(new RegionalActiveSchedule(repository, clock, Runnable::run), clock);
     }
 
     private void train(String line, String station, String service, boolean toUnion, int first, int last) {

@@ -26,6 +26,7 @@ public class RegionalGtfsScheduleRefreshJob implements ApplicationRunner {
     private final RegionalArrivalProperties properties;
     private final RegionalGtfsScheduleImportService importService;
     private final RegionalGtfsScheduleRepository repository;
+    private final RegionalActiveSchedule activeSchedule;
     private final HttpClient httpClient;
     private final Clock clock;
 
@@ -33,12 +34,14 @@ public class RegionalGtfsScheduleRefreshJob implements ApplicationRunner {
         RegionalArrivalProperties properties,
         RegionalGtfsScheduleImportService importService,
         RegionalGtfsScheduleRepository repository,
+        RegionalActiveSchedule activeSchedule,
         @Qualifier("regionalScheduleHttpClient") HttpClient httpClient,
         Clock clock
     ) {
         this.properties = properties;
         this.importService = importService;
         this.repository = repository;
+        this.activeSchedule = activeSchedule;
         this.httpClient = httpClient;
         this.clock = clock;
     }
@@ -48,6 +51,7 @@ public class RegionalGtfsScheduleRefreshJob implements ApplicationRunner {
         if (!properties.isScheduleEnabled()) return;
         importConfiguredPath("go", properties.getGoScheduleZipPath(), properties.getGoScheduleUrl());
         importConfiguredPath("up", properties.getUpScheduleZipPath(), properties.getUpScheduleUrl());
+        activeSchedule.refresh();
     }
 
     @Scheduled(
@@ -58,6 +62,7 @@ public class RegionalGtfsScheduleRefreshJob implements ApplicationRunner {
         if (!properties.isScheduleEnabled() || !properties.isScheduleRefreshEnabled()) return;
         downloadAndImport("go", properties.getGoScheduleUrl());
         downloadAndImport("up", properties.getUpScheduleUrl());
+        activeSchedule.refresh();
     }
 
     private void importConfiguredPath(String source, String configuredPath, URI sourceUrl) {

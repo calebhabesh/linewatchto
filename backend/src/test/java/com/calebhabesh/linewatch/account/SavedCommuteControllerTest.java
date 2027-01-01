@@ -13,7 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
 class SavedCommuteControllerTest {
     private final AccountService accountService = mock(AccountService.class);
     private final SavedCommuteService savedCommuteService = mock(SavedCommuteService.class);
-    private final SavedCommuteController controller = new SavedCommuteController(accountService, savedCommuteService);
+    private final CommuteTimetableGate timetableGate = mock(CommuteTimetableGate.class);
+    private final SavedCommuteController controller =
+        new SavedCommuteController(accountService, savedCommuteService, timetableGate);
     private final AccountEntity account = AccountEntity.create("user_1", "rider@example.com", "Rider", "$2a$hash", false, Instant.parse("2026-06-05T14:00:00Z"));
 
     @Test
@@ -39,6 +41,9 @@ class SavedCommuteControllerTest {
         AccountResponses.SavedCommuteListResponse response = controller.list("raw-token");
 
         assertThat(response).isEqualTo(expected);
+        var order = org.mockito.Mockito.inOrder(timetableGate, savedCommuteService);
+        order.verify(timetableGate).awaitFor(account);
+        order.verify(savedCommuteService).list(account);
     }
 
     @Test

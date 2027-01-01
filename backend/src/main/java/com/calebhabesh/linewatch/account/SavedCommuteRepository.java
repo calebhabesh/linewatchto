@@ -16,6 +16,7 @@ public interface SavedCommuteRepository extends JpaRepository<SavedCommuteEntity
 
     List<SavedCommuteEntity> findByAccountIdOrderByCreatedAtAsc(String accountId);
     Optional<SavedCommuteEntity> findByIdAndAccountId(String id, String accountId);
+    boolean existsByAccountIdAndNetworkIdNot(String accountId, String networkId);
     boolean existsByAccountIdAndNetworkIdAndOriginStationIdAndDestinationStationId(
         String accountId,
         String networkId,

@@ -18,7 +18,8 @@ class PushNotificationControllerTest {
     private final PushNotificationController controller = new PushNotificationController(
         accountService,
         pushNotificationService,
-        pushDeliveryDiagnosticsService
+        pushDeliveryDiagnosticsService,
+        mock(com.calebhabesh.linewatch.account.CommuteTimetableGate.class)
     );
     private final AccountEntity account = AccountEntity.create(
         "user_1",

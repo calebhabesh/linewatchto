@@ -10,7 +10,7 @@ Tests: `CommutePathServiceTest`, `RegionalTimetableRoutingTest`, `CrossNetworkCo
 
 - Commutes keep account ownership, direction-aware matching, independent outbound and return legs, and Toronto-time days and windows. Route edits keep notification rules.
 - Each leg is routed and timed for its own trip times (its notification days and hours; the whole day when unset). The time shown (`estimatedTravelSeconds` = ride + wait + walk) is never the route-choice cost. Transfer walks come from GTFS pathways, else the most specific reviewed rule (`replaces_feed` overrides pathways), else the network default.
-- Timing basis (`timing.basis`): TTC `trip-times` and GO/UP `timetable` from the window's trips, widening to `all-day` or `any-day` when the window has none, and `static` weights without waits when no schedule is active. An untimed link stays a low-confidence estimate. A TTC via station applies to both legs.
+- Timing basis (`timing.basis`): TTC `trip-times` and GO/UP `timetable` from the window's trips, widening to `all-day` or `any-day` if it has none, and `static` weights without waits with no active schedule, never while one loads. An untimed link is a low-confidence estimate. A TTC via applies to both legs.
 - Claim no walks outside stations beyond reviewed transfer points, and no accessibility-personalized matching, alternate-route advice, email delivery, or movement-based prediction.
 - Delay and Reduced Speed Zone extra time is a bounded range on ride time only. Suspensions and closures make a trip unreliable, never a detour duration.
 

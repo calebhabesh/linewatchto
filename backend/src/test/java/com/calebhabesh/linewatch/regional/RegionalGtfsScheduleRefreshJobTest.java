@@ -35,6 +35,7 @@ class RegionalGtfsScheduleRefreshJobTest {
     private RegionalArrivalProperties properties;
     private RegionalGtfsScheduleImportService importService;
     private RegionalGtfsScheduleRepository repository;
+    private RegionalActiveSchedule activeSchedule;
     private HttpClient httpClient;
 
     @BeforeEach
@@ -42,6 +43,7 @@ class RegionalGtfsScheduleRefreshJobTest {
         properties = new RegionalArrivalProperties();
         importService = mock(RegionalGtfsScheduleImportService.class);
         repository = mock(RegionalGtfsScheduleRepository.class);
+        activeSchedule = mock(RegionalActiveSchedule.class);
         httpClient = mock(HttpClient.class);
     }
 
@@ -80,7 +82,7 @@ class RegionalGtfsScheduleRefreshJobTest {
             )
         );
         RegionalGtfsScheduleRefreshJob job =
-            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, httpClient, CLOCK);
+            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, activeSchedule, httpClient, CLOCK);
 
         job.refresh();
 
@@ -99,7 +101,9 @@ class RegionalGtfsScheduleRefreshJobTest {
             .allSatisfy(request -> assertThat(request.timeout()).contains(Duration.ofMinutes(2)));
 
         ArgumentCaptor<Path> paths = ArgumentCaptor.forClass(Path.class);
-        verify(importService, times(2)).importZip(paths.capture(), anyString(), anyString());
+        var order = org.mockito.Mockito.inOrder(importService, activeSchedule);
+        order.verify(importService, times(2)).importZip(paths.capture(), anyString(), anyString());
+        order.verify(activeSchedule).refresh();
         assertThat(paths.getAllValues()).allSatisfy(path -> assertThat(Files.exists(path)).isFalse());
     }
 
@@ -111,7 +115,7 @@ class RegionalGtfsScheduleRefreshJobTest {
         when(repository.activeImport("go")).thenReturn(Optional.of(activeImport("go", "2026-08-02T12:00:00Z")));
         when(repository.activeImport("up")).thenReturn(Optional.of(activeImport("up", "2026-08-02T12:00:00Z")));
         RegionalGtfsScheduleRefreshJob job =
-            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, httpClient, CLOCK);
+            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, activeSchedule, httpClient, CLOCK);
 
         job.refresh();
 
@@ -137,7 +141,7 @@ class RegionalGtfsScheduleRefreshJobTest {
             )
         );
         RegionalGtfsScheduleRefreshJob job =
-            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, httpClient, CLOCK);
+            new RegionalGtfsScheduleRefreshJob(properties, importService, repository, activeSchedule, httpClient, CLOCK);
 
         job.refresh();
 
