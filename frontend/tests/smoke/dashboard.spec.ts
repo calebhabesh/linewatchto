@@ -6364,7 +6364,14 @@ test("renders and incrementally moves estimated train markers on desktop and mob
     motionWindow.__lineWatchTrainMarkerObserver?.disconnect();
     return motionWindow.__lineWatchTrainMarkerFrames ?? [];
   });
-  expect(new Set(markerFrames.map((frame) => frame.transform)).size).toBeGreaterThanOrEqual(6);
+  // Drawn as often as the movement can be seen (app/train-marker-steps.ts): in several steps, none a visible jump.
+  expect(new Set(markerFrames.map((frame) => frame.transform)).size).toBeGreaterThanOrEqual(3);
+  const devicePixelsPerUnit = await marker.evaluate((node) =>
+    (node as SVGGElement).ownerSVGElement!.getScreenCTM()!.a * window.devicePixelRatio);
+  const places = markerFrames.map((frame) => (frame.transform ?? "").match(/translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number));
+  const largestStep = Math.max(...places.slice(1).map(([x, y], index) =>
+    Math.hypot(x - places[index][0], y - places[index][1]) * devicePixelsPerUnit));
+  expect(largestStep, "largest step in device pixels").toBeLessThan(1);
   const frameSpan = markerFrames.at(-1)!.at - markerFrames[0].at;
   expect(frameSpan).toBeGreaterThanOrEqual(160);
 });

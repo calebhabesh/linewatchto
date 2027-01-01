@@ -247,6 +247,50 @@ test.describe("still at rest", () => {
     await expectOnlySelectionBreathes(page, browserName, isMobile);
   });
 
+  test("GO/UP train markers moving less than a pixel a second wait between draws", async ({ page, request, isMobile }) => {
+    await setStubMode(request, "regional-live");
+    // Trains advance by the clock, which the setup froze.
+    await page.addInitScript(() => {
+      const RealDate = Object.getPrototypeOf(Date);
+      if (typeof RealDate === "function" && "now" in RealDate) window.Date = RealDate;
+      localStorage.setItem("linewatch-pwa-install-dismissed-at-v1", String(Date.now()));
+    });
+    // Twelve timed trains on a 20-minute link: each advances every second, by a fraction of a pixel.
+    const stamp = new Date().toISOString();
+    await page.route("**/api/regional/trains", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const markers = Array.from({ length: 12 }, (_, index) => ({
+        ...body.markers[0],
+        id: `slow-${index}`, vehicleId: `slow-${index}`, tripId: `slow-${index}`,
+        timed: true, moving: true, progress: 0.05 * index, segmentTravelSeconds: 1_200,
+        predictedAt: new Date(Date.parse(stamp) + (1 - 0.05 * index) * 1_200_000).toISOString(),
+        feedCreatedAt: stamp, updatedAt: stamp,
+      }));
+      await route.fulfill({ response, json: { ...body, feedCreatedAt: stamp, generatedAt: stamp, markers } });
+    });
+    await page.goto("/");
+    await (isMobile
+      ? page.locator(".mobile-map-network-switch")
+      : page.getByRole("group", { name: "Select transit network" }))
+      .getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    const name = /Toggle estimated train markers/;
+    await page.getByRole("switch", { name }).or(page.getByRole("button", { name })).filter({ visible: true }).click();
+    const markers = page.locator("#regional-train-marker-layer .estimated-train-marker");
+    await expect(markers).toHaveCount(12);
+    await page.waitForTimeout(1_500);
+    const places = () => markers.evaluateAll(nodes => nodes.map(node => node.getAttribute("transform")));
+    const before = await places();
+    await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
+    await page.waitForTimeout(4_000);
+    const frames = await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0);
+    // Drawing every frame of each glide asks for about 60 a second.
+    expect(frames, "animation frames in 4 s").toBeLessThan(80);
+    const after = await places();
+    expect(after.filter((place, index) => place !== before[index]).length, "trains that still moved").toBeGreaterThan(6);
+  });
+
   /** Opens the app on the Map View, over a plain base map, with the stub delay on a segment it draws. */
   async function stubMapView(page: Page) {
     await page.route("https://tiles.openfreemap.org/styles/*", route => route.fulfill({ json: {
