@@ -1,5 +1,9 @@
 {
 	auto_https off
+	# As in production: keep the visitor address cloudflared sends for per-visitor rate limits.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 (linewatch_staging_security_headers) {

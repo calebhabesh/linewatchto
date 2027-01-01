@@ -1,5 +1,10 @@
 {
 	email hostmaster@linewatchto.ca
+	# Keep the visitor address cloudflared sends. Without this the backend sees only the tunnel
+	# container, so every visitor shares one rate limit.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 (linewatch_security_headers) {

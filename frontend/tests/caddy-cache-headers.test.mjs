@@ -162,3 +162,10 @@ describe("Caddy cache headers", () => {
     assert.match(trafficSpikeRunbook, /autocannon .*https:\/\/linewatchto\.ca\/api\/alert-history/, "runbook should load-test alert history");
   });
 });
+
+it("keeps the visitor address from the tunnel, so rate limits are per visitor", () => {
+  for (const [label, source] of [["production", prodCaddyfile], ["staging", stagingCaddyfile]]) {
+    assert.match(source, /servers\s*\{\s*trusted_proxies static private_ranges\s*\}/,
+      `${label} Caddy drops X-Forwarded-For from proxies it does not trust`);
+  }
+});
