@@ -425,6 +425,9 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   min-height: 172px;
 }
 
+/* The loaded chart's height, so the panel does not grow when it arrives. */
+.reliability-insight[data-view="trend"] { min-height: 246px; }
+
 .reliability-insight-loading {
   background: var(--reliability-soft);
   border-radius: 6px;
@@ -471,7 +474,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   display: flex;
   flex: 1;
   gap: 1px;
-  min-height: 168px;
+  min-height: 204px;
   position: relative;
 }
 
@@ -483,13 +486,15 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   justify-content: space-between;
   left: 0;
   line-height: 14px;
-  padding-top: 4px;
+  padding-top: 10px;
   pointer-events: none;
   position: absolute;
   right: 0;
 }
 
 .reliability-trend-lane > :first-child { color: var(--reliability-text); display: inline-flex; font-weight: 700; gap: 5px; }
+.reliability-trend-key { flex-wrap: nowrap; gap: 8px; margin: 0 auto 0 8px; }
+.reliability-trend-key > span { gap: 4px; }
 
 .reliability-trend-bar {
   display: grid;
@@ -505,7 +510,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   flex-direction: column;
   justify-content: flex-end;
   min-height: 0;
-  padding-top: 20px;
+  padding-top: 32px;
 }
 
 .reliability-trend-bar i { border-radius: 2px 2px 0 0; display: block; min-height: 1px; }
@@ -654,6 +659,7 @@ a.reliability-card-heading:is(:hover, :focus-visible) .reliability-card-meta { c
   .reliability-kpis dd > small { min-height: 0; }
   .reliability-classes { grid-auto-flow: row; }
   .reliability-insight { min-height: 198px; }
+  .reliability-insight[data-view="trend"] { min-height: 262px; }
   .reliability-insight > .reliability-chart-readout { min-height: 2.8em; }
   .reliability-cancellations-bar { display: none; }
 }

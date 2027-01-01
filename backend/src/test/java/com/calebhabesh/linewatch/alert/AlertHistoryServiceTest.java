@@ -412,6 +412,21 @@ class AlertHistoryServiceTest {
     }
 
     @Test
+    void theLast24HoursReachBackPastMidnight() {
+        OffsetDateTime since = OffsetDateTime.parse("2026-06-22T12:30:00-04:00");
+        when(repository.findLifecycleRows(since, NOW, 300)).thenReturn(List.of(
+            row(1L, "ttc-route-1", true, "opened", "2026-06-22T23:50:00-04:00")
+        ));
+
+        AlertHistoryResponses.AlertHistoryResponse response = service.history("24h", 300);
+
+        assertThat(response.period()).isEqualTo("24h");
+        assertThat(response.since()).isEqualTo(since);
+        assertThat(response.incidents()).singleElement()
+            .satisfies(incident -> assertThat(incident.alertId()).isEqualTo("ttc-route-1"));
+    }
+
+    @Test
     void todayStartsAtTorontoMidnightAndIncludesLifecycleDetailsFromBeforeToday() {
         when(repository.findLifecycleRows(
             OffsetDateTime.parse("2026-06-23T00:00:00-04:00"),

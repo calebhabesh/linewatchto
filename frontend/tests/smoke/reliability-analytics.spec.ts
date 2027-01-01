@@ -597,13 +597,13 @@ test("the trend splits stopped service into unplanned stops and planned closures
   const panel = page.locator(".reliability-insights");
   await page.goto("/ttc/analytics");
   await ready(page);
-  await expect(trend.getByText("Planned Closures", { exact: true })).toBeVisible();
+  await expect(trend.locator("svg").getByText("Planned", { exact: true })).toBeVisible();
   await expect(trend.locator('rect[data-tone="planned"]').first()).toBeVisible();
   await trend.locator('[class*="chartMark"]').filter({ has: page.locator('rect[data-tone="planned"]') }).first().hover();
   await expect(trend.getByText(/Stopped: .* unplanned, .* planned\)/)).toBeVisible();
   await page.goto("/?network=ttc&panel=analytics");
   await expect(panel.locator('i[data-tone="planned"]').first()).toBeVisible();
-  await expect(panel.getByText("Planned Closures", { exact: true })).toBeVisible();
+  await expect(panel.locator(".reliability-trend-lane").filter({ hasText: "Service Stopped" }).getByText("Planned", { exact: true })).toBeVisible();
 
   // An older backend sends the total alone.
   await page.route("**/api/reliability/series?**", async (route) => {

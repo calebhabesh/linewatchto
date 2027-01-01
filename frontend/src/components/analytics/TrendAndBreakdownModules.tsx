@@ -106,12 +106,6 @@ export function TrendModule({
   const resource = useAnalyticsResource<AnalyticsSeriesResponse>(path, seen, demoData, demo);
   const buckets = resource.data?.buckets ?? [];
 
-  const lanes: TrendLane[] = [
-    { key: "service-stopped", label: "Service Stopped", tone: "stopped" },
-    { key: "delay", label: "Delays", tone: "delay" },
-    ...(showSlowZones ? [{ key: "slow-zone", label: "Slow Zones", tone: "slow" as const }] : []),
-  ];
-
   const stoppedPart = (bucket: AnalyticsSeriesBucket, minutes: number) => metric === "minutes"
     ? formatMinutes(Math.round(minutes))
     : formatPercentage(bucket.observedMinutes > 0 ? (minutes / bucket.observedMinutes) * 100 : 0);
@@ -181,6 +175,12 @@ export function TrendModule({
     .reduce<AnalyticsSeriesBucket | null>((top, bucket) => !top || stoppedShare(bucket) > stoppedShare(top) ? bucket : top, null);
   const splitKnown = buckets.some((bucket) => stoppedSplit(bucket) !== null);
   const has = (test: (item: TrendLaneItem) => boolean | undefined) => items.some(test);
+  const hasStopped = has((item) => (item.values?.["service-stopped"] ?? 0) > 0);
+  const lanes: TrendLane[] = [
+    { key: "service-stopped", label: "Service Stopped", tone: "stopped", splitKey: hasStopped && splitKnown },
+    { key: "delay", label: "Delays", tone: "delay" },
+    ...(showSlowZones ? [{ key: "slow-zone", label: "Slow Zones", tone: "slow" as const }] : []),
+  ];
 
   const table = (
     <ChartDataTable
@@ -242,14 +242,9 @@ export function TrendModule({
           />
         </div>
       )}
-      legend={has((item) => (item.values?.["service-stopped"] ?? 0) > 0 || item.today || item.partial || item.values === null) ? (
+      legend={(hasStopped && !splitKnown) || has((item) => item.today || item.partial || item.values === null) ? (
         <ul className={styles.legendList}>
-          {!has((item) => (item.values?.["service-stopped"] ?? 0) > 0) ? null : splitKnown ? (
-            <>
-              <li><span className={styles.legendSwatch} data-tone="stopped" />Unplanned Stops</li>
-              <li><span className={styles.legendSwatch} data-tone="planned-solid" />Planned Closures</li>
-            </>
-          ) : <li>Service Stopped includes planned closures.</li>}
+          {hasStopped && !splitKnown ? <li>Service Stopped includes planned closures.</li> : null}
           {has((item) => item.today || item.partial) ? <li><span className={styles.legendSwatch} data-tone="soft" />Today So Far or Partly Observed</li> : null}
           {has((item) => item.values === null) ? <li><span className={styles.legendSwatch} data-tone="gap" />Coverage Gap, Not Zero</li> : null}
         </ul>

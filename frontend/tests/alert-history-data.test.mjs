@@ -14,7 +14,7 @@ describe("alert history data adapter", () => {
         ok: true,
         json: async () => ({
           generatedAt: "2026-06-23T12:30:00-04:00",
-          period: "today",
+          period: "24h",
           since: "2026-06-23T00:00:00-04:00",
           until: "2026-06-23T12:30:00-04:00",
           incidents: [
@@ -58,9 +58,9 @@ describe("alert history data adapter", () => {
       };
     };
 
-    const result = await getAlertHistory("today", "ttc");
+    const result = await getAlertHistory("24h", "ttc");
 
-    assert.equal(calls[0].url, "/api/alert-history?period=today&network=ttc&mode=rail&limit=5000");
+    assert.equal(calls[0].url, "/api/alert-history?period=24h&network=ttc&mode=rail&limit=5000");
     assert.equal(calls[0].options.credentials, "include");
     assert.equal(result.source, "backend");
     assert.equal(result.data.incidents[0].incidentId, "ttc-route-1:occurrence:1");
@@ -97,10 +97,10 @@ describe("alert history data adapter", () => {
     };
 
     const surface = await getAlertHistory("30d", "ttc", "surface");
-    await getAlertHistory("today", "regional", "all");
+    await getAlertHistory("24h", "regional", "all");
 
     assert.equal(calls[0], "/api/alert-history?period=30d&network=ttc&mode=surface&limit=5000");
-    assert.equal(calls[1], "/api/alert-history?period=today&network=regional&mode=all&limit=5000");
+    assert.equal(calls[1], "/api/alert-history?period=24h&network=regional&mode=all&limit=5000");
     assert.equal(surface.data.noticeHistoryStartedAt, "2026-11-30T21:04:59Z");
   });
 
@@ -109,7 +109,7 @@ describe("alert history data adapter", () => {
       throw new Error("offline");
     };
 
-    const result = await getAlertHistory("today", "ttc", "surface");
+    const result = await getAlertHistory("24h", "ttc", "surface");
 
     assert.equal(result.source, "fallback");
     assert.equal(result.data.mode, "surface");
@@ -129,7 +129,7 @@ describe("alert history data adapter", () => {
   });
 
   it("exports an empty default history shape", () => {
-    assert.equal(emptyAlertHistory.period, "today");
+    assert.equal(emptyAlertHistory.period, "24h");
     assert.deepEqual(emptyAlertHistory.incidents, []);
   });
 });

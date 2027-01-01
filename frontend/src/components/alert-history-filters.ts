@@ -586,7 +586,7 @@ export function buildAlertHistorySortGroups(): AlertHistorySortGroup[] {
       id: "timing",
       label: "Timing",
       options: [
-        { value: SORT_MOST_RECENT, label: "Most Recent", group: "timing", eventType: null, iconType: "clock" },
+        { value: SORT_MOST_RECENT, label: "Newest", group: "timing", eventType: null, iconType: "clock" },
         { value: SORT_OLDEST, label: "Oldest", group: "timing", eventType: null, iconType: "history" },
       ],
     },
