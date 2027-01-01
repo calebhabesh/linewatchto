@@ -12,7 +12,9 @@ class PushNotificationIngestionListenerTest {
     void evaluatesPushNotificationsWhenAlertIngestionSucceeds() {
         PushNotificationDispatchService dispatchService = mock(PushNotificationDispatchService.class);
         PushEvaluationHealthService healthService = mock(PushEvaluationHealthService.class);
-        PushNotificationIngestionListener listener = new PushNotificationIngestionListener(dispatchService, healthService);
+        PushNotificationIngestionListener listener = new PushNotificationIngestionListener(
+            new PushNotificationJob(dispatchService, healthService)
+        );
 
         listener.onTtcAlertIngestionSucceeded(new TtcAlertIngestionSucceededEvent(
             42L,

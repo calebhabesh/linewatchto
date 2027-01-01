@@ -15,8 +15,11 @@ import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPrivateKeySpec;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -94,9 +97,24 @@ public class VapidWebPushClient implements WebPushClient {
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 return PushDeliveryResult.accepted(response.statusCode());
             }
-            return PushDeliveryResult.failed(response.statusCode(), "Push service rejected the request.");
+            return PushDeliveryResult.failed(response.statusCode(), "Push service rejected the request.")
+                .withRetryAfter(retryAfter(response.headers().firstValue("Retry-After").orElse(null)));
         } catch (Exception ex) {
             return PushDeliveryResult.failed(null, ex.getMessage());
+        }
+    }
+
+    /** Seconds or an HTTP date; null when absent, unreadable or already past. */
+    private Duration retryAfter(String header) {
+        if (header == null) return null;
+        try {
+            String value = header.trim();
+            Duration wait = value.chars().allMatch(Character::isDigit)
+                ? Duration.ofSeconds(Long.parseLong(value))
+                : Duration.between(clock.instant(), ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME));
+            return wait.isNegative() || wait.isZero() ? null : wait;
+        } catch (NumberFormatException | DateTimeException exception) {
+            return null;
         }
     }
 

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +41,19 @@ public class LineSubscriptionPushPlanner {
         List<String> subscribedLineIds,
         PlannedClosureFollowUpPolicy followUpPolicy
     ) {
+        return candidatesFor(accountId, subscribedLineIds, followUpPolicy, this::readAlerts);
+    }
+
+    TtcDashboardReadModel readAlerts() {
+        return dashboardService.createReadModel();
+    }
+
+    List<PushNotificationCandidate> candidatesFor(
+        String accountId,
+        List<String> subscribedLineIds,
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        Supplier<TtcDashboardReadModel> alerts
+    ) {
         if (subscribedLineIds == null || subscribedLineIds.isEmpty()) {
             return List.of();
         }
@@ -50,7 +64,7 @@ public class LineSubscriptionPushPlanner {
         List<PushNotificationCandidate> candidates = new ArrayList<>();
         Instant now = clock.instant();
         // One load for the whole answer: without a read model every call below reads all alerts again.
-        TtcDashboardReadModel readModel = dashboardService.createReadModel();
+        TtcDashboardReadModel readModel = alerts.get();
         List<AlertDashboardService.PlannedClosureDto> plannedClosures = dashboardService.plannedClosures(readModel);
         Map<String, AlertDashboardService.PlannedClosureDto> closuresById = new HashMap<>();
         for (AlertDashboardService.PlannedClosureDto closure : plannedClosures) {

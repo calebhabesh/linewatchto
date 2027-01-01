@@ -18,6 +18,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -96,6 +97,26 @@ public class SavedCommutePushPlanner {
         SavedCommuteEntity commute,
         PlannedClosureFollowUpPolicy followUpPolicy
     ) {
+        return candidatesFor(commute, followUpPolicy, part -> part.regional()
+            ? regionalCommuteImpactService.impactFor(part.path())
+            : commuteImpactService.impactFor(part.path()));
+    }
+
+    List<PushNotificationCandidate> candidatesFor(
+        SavedCommuteEntity commute,
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        PushCheckAlerts alerts
+    ) {
+        return candidatesFor(commute, followUpPolicy, part -> part.regional()
+            ? regionalCommuteImpactService.impactForAlerts(part.path(), alerts.regional())
+            : commuteImpactService.impactForAlerts(part.path(), alerts.ttc()));
+    }
+
+    private List<PushNotificationCandidate> candidatesFor(
+        SavedCommuteEntity commute,
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        Function<SavedCommuteRoutes.Part, CommuteResponses.ImpactResponse> impacts
+    ) {
         if (commute == null || commute.getAccount() == null) {
             return List.of();
         }
@@ -114,7 +135,8 @@ public class SavedCommutePushPlanner {
             "outbound",
             commute.getOriginStationId(),
             commute.getDestinationStationId(),
-            effectivePolicy
+            effectivePolicy,
+            impacts
         ));
         if (commute.isWatchReturnTrip()) {
             candidates.addAll(candidatesForLeg(
@@ -122,7 +144,8 @@ public class SavedCommutePushPlanner {
                 "return",
                 commute.getDestinationStationId(),
                 commute.getOriginStationId(),
-                effectivePolicy
+                effectivePolicy,
+                impacts
             ));
         }
         return candidates;
@@ -152,7 +175,8 @@ public class SavedCommutePushPlanner {
         String legId,
         String originStationId,
         String destinationStationId,
-        PlannedClosureFollowUpPolicy followUpPolicy
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        Function<SavedCommuteRoutes.Part, CommuteResponses.ImpactResponse> impacts
     ) {
         // The same leg My Commutes routes (via station, trip times, transfer point), so a push
         // matches the path the rider sees. Each part of a cross-network leg is matched by its own
@@ -162,7 +186,7 @@ public class SavedCommutePushPlanner {
         List<PushNotificationCandidate> candidates = new ArrayList<>();
         for (SavedCommuteRoutes.Part part : leg.parts()) {
             if (SavedCommuteRoutes.walkOnly(part)) continue;
-            candidates.addAll(candidatesForPart(commute, legId, part, followUpPolicy));
+            candidates.addAll(candidatesForPart(commute, legId, part, followUpPolicy, impacts));
         }
         return candidates;
     }
@@ -171,14 +195,13 @@ public class SavedCommutePushPlanner {
         SavedCommuteEntity commute,
         String legId,
         SavedCommuteRoutes.Part part,
-        PlannedClosureFollowUpPolicy followUpPolicy
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        Function<SavedCommuteRoutes.Part, CommuteResponses.ImpactResponse> impacts
     ) {
         boolean regional = part.regional();
         CommuteResponses.PathResponse path = part.path();
         SavedCommuteNotificationSchedule.Window tripTimes = part.tripTimes();
-        CommuteResponses.ImpactResponse impact = regional
-            ? regionalCommuteImpactService.impactFor(path)
-            : commuteImpactService.impactFor(path);
+        CommuteResponses.ImpactResponse impact = impacts.apply(part);
         Instant now = clock.instant();
         List<PushNotificationCandidate> candidates = new ArrayList<>();
 

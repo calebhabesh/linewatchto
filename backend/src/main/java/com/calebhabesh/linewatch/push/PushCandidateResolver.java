@@ -33,6 +33,49 @@ public class PushCandidateResolver {
         return lineId != null && lineId.startsWith("regional-");
     }
 
+    /** One read of each network's alerts, to be shared by the accounts of a push check. */
+    PushCheckAlerts readAlertsOnce() {
+        return PushCheckAlerts.readOnce(
+            lineSubscriptionPushPlanner::readAlerts,
+            regionalLineSubscriptionPushPlanner::readFreshAlerts
+        );
+    }
+
+    List<PushNotificationCandidate> resolveCommuteCandidates(
+        SavedCommuteEntity commute,
+        PushNotificationPreferenceEntity preferences,
+        PushCheckAlerts alerts
+    ) {
+        return commute == null ? List.of() : savedCommutePushPlanner.candidatesFor(commute, policy(preferences), alerts);
+    }
+
+    List<PushNotificationCandidate> resolveLineCandidates(
+        String accountId,
+        List<String> subscribedLineIds,
+        PushNotificationPreferenceEntity preferences,
+        PushCheckAlerts alerts
+    ) {
+        List<PushNotificationCandidate> candidates = new ArrayList<>(lineSubscriptionPushPlanner.candidatesFor(
+            accountId,
+            subscribedLineIds.stream().filter(lineId -> !isRegionalLine(lineId)).toList(),
+            policy(preferences),
+            alerts.ttc()
+        ));
+        candidates.addAll(regionalLineSubscriptionPushPlanner.candidatesFor(
+            accountId,
+            subscribedLineIds.stream().filter(PushCandidateResolver::isRegionalLine).toList(),
+            policy(preferences),
+            alerts.regional()
+        ));
+        return List.copyOf(candidates);
+    }
+
+    private static PlannedClosureFollowUpPolicy policy(PushNotificationPreferenceEntity preferences) {
+        return preferences == null || preferences.getPlannedClosureFollowUpPolicy() == null
+            ? PlannedClosureFollowUpPolicy.SMART
+            : preferences.getPlannedClosureFollowUpPolicy();
+    }
+
     /** Whether {@code instant} is inside the trip times of the leg part that rides {@code lineId}. */
     public boolean savedCommuteInTripTimes(SavedCommuteEntity commute, String legId, String lineId, java.time.Instant instant) {
         return savedCommutePushPlanner.inTripTimes(commute, legId, lineId, instant);

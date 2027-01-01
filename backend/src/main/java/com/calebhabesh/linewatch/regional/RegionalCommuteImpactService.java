@@ -9,8 +9,12 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 
 /** Matches only freshness-gated, dashboard-visible Metrolinx rail impacts. */
 @Service
@@ -32,11 +36,34 @@ public class RegionalCommuteImpactService {
         this.clock = clock;
     }
 
+    /** The active alerts; empty while the latest successful poll is missing or stale. */
+    private Optional<List<RegionalNormalizedAlert>> freshAlerts() {
+        return freshness.isFresh() ? Optional.of(alertStore.findActiveAlerts()) : Optional.empty();
+    }
+
+    /**
+     * Matches for every path of one answer (a rider's whole commute list) against one read of the
+     * alerts and their freshness, made when the first path needs it. Keep it for that answer only: it
+     * never reads again.
+     */
+    public Function<CommuteResponses.PathResponse, CommuteResponses.ImpactResponse> forOneAnswer() {
+        Supplier<Optional<List<RegionalNormalizedAlert>>> alerts = SingletonSupplier.of(this::freshAlerts);
+        return path -> impactFor(path, alerts);
+    }
+
     public CommuteResponses.ImpactResponse impactFor(CommuteResponses.PathResponse path) {
+        return impactFor(path, this::freshAlerts);
+    }
+
+    private CommuteResponses.ImpactResponse impactFor(
+        CommuteResponses.PathResponse path,
+        Supplier<Optional<List<RegionalNormalizedAlert>>> freshAlerts
+    ) {
         if (path == null || !path.available()) {
             return unavailable(path, "Route impacts are unavailable because no regional path could be computed.");
         }
-        if (!freshness.isFresh()) {
+        List<RegionalNormalizedAlert> alerts = freshAlerts.get().orElse(null);
+        if (alerts == null) {
             return unavailable(path, "Regional alert matching is unavailable because the latest successful Metrolinx poll is missing or stale.");
         }
         Set<String> pathSegments = new LinkedHashSet<>(path.segmentIds());
@@ -44,7 +71,6 @@ public class RegionalCommuteImpactService {
         Set<String> pathLines = new LinkedHashSet<>(path.lineIds());
         OffsetDateTime now = OffsetDateTime.now(clock);
         List<CommuteResponses.MatchedImpactResponse> matches = new ArrayList<>();
-        List<RegionalNormalizedAlert> alerts = alertStore.findActiveAlerts();
         Map<String, String> dayOfCopies = RegionalPlannedWorkLinks.dayOfCopies(alerts);
 
         for (RegionalNormalizedAlert alert : alerts) {
@@ -85,6 +111,17 @@ public class RegionalCommuteImpactService {
         matches.sort(Comparator.comparing(CommuteResponses.MatchedImpactResponse::kind)
             .thenComparing(CommuteResponses.MatchedImpactResponse::id));
         return estimateService.responseForMatches(path, matches);
+    }
+
+    /**
+     * Matches one path against alerts the caller read, such as the read a push check shares between
+     * accounts; empty means the latest successful poll was missing or stale.
+     */
+    public CommuteResponses.ImpactResponse impactForAlerts(
+        CommuteResponses.PathResponse path,
+        Supplier<Optional<List<RegionalNormalizedAlert>>> freshAlerts
+    ) {
+        return impactFor(path, freshAlerts);
     }
 
     private static CommuteResponses.ServiceWindows serviceWindow(RegionalNormalizedAlert alert) {

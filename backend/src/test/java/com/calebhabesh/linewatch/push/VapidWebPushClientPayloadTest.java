@@ -106,6 +106,40 @@ class VapidWebPushClientPayloadTest {
         assertThat(clearedRequest.bodyPublisher().orElseThrow().contentLength()).isGreaterThan(clearedPayload.toJson().length());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void reportsHowLongABusyPushServiceAskedToWait() throws Exception {
+        PushProperties properties = new PushProperties();
+        properties.setVapidPublicKey("BPublicVapidKey");
+        properties.setVapidPrivateKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE");
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<Void> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(429);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        VapidWebPushClient client = new VapidWebPushClient(
+            properties, Clock.fixed(Instant.parse("2026-06-05T15:00:00Z"), ZoneOffset.UTC), httpClient);
+        AccountEntity account = AccountEntity.create(
+            "user_1", "rider@example.com", "Rider", "$2a$hash", false, Instant.parse("2026-06-05T14:00:00Z"));
+        PushSubscriptionEntity subscription = PushSubscriptionEntity.create(
+            "push_subscription_1", account, "https://fcm.googleapis.com/fcm/send/subscription", "endpoint-hash",
+            generateP256dh(), base64Url(new byte[16]), "Chrome Android", Instant.parse("2026-06-05T14:45:00Z"));
+
+        java.util.Map<String, Duration> waits = new java.util.LinkedHashMap<>();
+        waits.put("7", Duration.ofSeconds(7));
+        waits.put("Fri, 5 Jun 2026 15:00:30 GMT", Duration.ofSeconds(30));
+        waits.put("Fri, 5 Jun 2026 14:00:00 GMT", null);
+        waits.put("soon", null);
+        waits.put("99999999999999999999", null);
+        waits.put("", null);
+        waits.forEach((header, wait) -> {
+            when(response.headers()).thenReturn(java.net.http.HttpHeaders.of(
+                java.util.Map.of("Retry-After", java.util.List.of(header)), (name, value) -> true));
+            PushDeliveryResult result = client.send(subscription, "topic", null);
+            assertThat(result.throttled()).isTrue();
+            assertThat(result.retryAfter()).as(header).isEqualTo(wait);
+        });
+    }
+
     private static String generateP256dh() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
         generator.initialize(new ECGenParameterSpec("secp256r1"));

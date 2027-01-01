@@ -10,6 +10,7 @@ import com.calebhabesh.linewatch.account.AccountEntity;
 import com.calebhabesh.linewatch.account.SavedCommuteEntity;
 import com.calebhabesh.linewatch.account.SavedCommuteRepository;
 import com.calebhabesh.linewatch.alert.AlertHistoryRepository;
+import com.calebhabesh.linewatch.alert.TtcDashboardReadModel;
 import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.regional.RegionalIngestionFreshness;
 import java.time.Clock;
@@ -91,6 +92,24 @@ class PushNotificationDispatchServiceTest {
         )).thenAnswer(invocation -> lineSubscriptionPushPlanner.candidatesFor(
             invocation.getArgument(0), invocation.getArgument(1)
         ));
+        // The planners judge every account against the alerts the check read for them.
+        when(planner.candidatesFor(any(), any(), any(PushCheckAlerts.class)))
+            .thenAnswer(invocation -> planner.candidatesFor(
+                invocation.<SavedCommuteEntity>getArgument(0), invocation.<PlannedClosureFollowUpPolicy>getArgument(1)));
+        when(lineSubscriptionPushPlanner.candidatesFor(anyString(), anyList(), any(), any()))
+            .thenAnswer(invocation -> lineSubscriptionPushPlanner.candidatesFor(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.<PlannedClosureFollowUpPolicy>getArgument(2)));
+        when(regionalLineSubscriptionPushPlanner.candidatesFor(anyString(), anyList(), any(), any()))
+            .thenAnswer(invocation -> regionalLineSubscriptionPushPlanner.candidatesFor(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.<PlannedClosureFollowUpPolicy>getArgument(2)));
+        when(lineSubscriptionPushPlanner.readAlerts()).thenAnswer(invocation -> {
+            TtcDashboardReadModel read = mock(TtcDashboardReadModel.class);
+            boolean live = ingestionFreshness.isDashboardFresh();
+            when(read.dashboardLive()).thenReturn(live);
+            return read;
+        });
+        when(regionalLineSubscriptionPushPlanner.readFreshAlerts())
+            .thenAnswer(invocation -> regionalIngestionFreshness.isFresh() ? Optional.of(List.of()) : Optional.empty());
         when(savedCommuteObservationService.observe(
             any(PushNotificationCandidate.class),
             any(),

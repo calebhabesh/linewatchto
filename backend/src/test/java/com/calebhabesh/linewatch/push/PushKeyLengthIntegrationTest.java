@@ -11,6 +11,7 @@ import com.calebhabesh.linewatch.account.AccountRepository;
 import com.calebhabesh.linewatch.account.SavedCommuteEntity;
 import com.calebhabesh.linewatch.account.SavedCommuteRepository;
 import com.calebhabesh.linewatch.alert.AlertHistoryRepository;
+import com.calebhabesh.linewatch.alert.TtcDashboardReadModel;
 import com.calebhabesh.linewatch.commute.CommuteImpactService;
 import com.calebhabesh.linewatch.commute.CommutePathService;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
@@ -30,6 +31,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -117,6 +119,8 @@ class PushKeyLengthIntegrationTest {
         RegionalCommuteImpactService regionalImpacts = mock(RegionalCommuteImpactService.class);
         when(ttcImpacts.impactFor(any())).thenAnswer(call -> impactOn(call.getArgument(0)));
         when(regionalImpacts.impactFor(any())).thenAnswer(call -> impactOn(call.getArgument(0)));
+        when(ttcImpacts.impactForAlerts(any(), any())).thenAnswer(call -> impactOn(call.getArgument(0)));
+        when(regionalImpacts.impactForAlerts(any(), any())).thenAnswer(call -> impactOn(call.getArgument(0)));
         PushNotificationFormatter formatter = new PushNotificationFormatter(clock);
         planner = new SavedCommutePushPlanner(
             context.getBean(CommutePathService.class), ttcImpacts,
@@ -127,10 +131,15 @@ class PushKeyLengthIntegrationTest {
         when(regionalFresh.isFresh()).thenReturn(true);
         PushProperties properties = new PushProperties();
         properties.setReceiptSigningSecret("test-receipt-secret");
+        LineSubscriptionPushPlanner linePlanner = mock(LineSubscriptionPushPlanner.class);
+        RegionalLineSubscriptionPushPlanner regionalPlanner = mock(RegionalLineSubscriptionPushPlanner.class);
+        TtcDashboardReadModel freshAlerts = mock(TtcDashboardReadModel.class);
+        when(freshAlerts.dashboardLive()).thenReturn(true);
+        when(linePlanner.readAlerts()).thenReturn(freshAlerts);
+        when(regionalPlanner.readFreshAlerts()).thenReturn(Optional.of(List.of()));
         service = new PushNotificationDispatchService(
             context.getBean(SavedCommuteRepository.class),
-            new PushCandidateResolver(planner, mock(LineSubscriptionPushPlanner.class),
-                mock(RegionalLineSubscriptionPushPlanner.class)),
+            new PushCandidateResolver(planner, linePlanner, regionalPlanner),
             context.getBean(PushNotificationEventRepository.class),
             context.getBean(PushSubscriptionRepository.class),
             context.getBean(PushNotificationDeliveryRepository.class),

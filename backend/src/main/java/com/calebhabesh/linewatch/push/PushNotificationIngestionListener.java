@@ -13,22 +13,18 @@ import org.springframework.stereotype.Component;
 public class PushNotificationIngestionListener {
     private static final Logger log = LoggerFactory.getLogger(PushNotificationIngestionListener.class);
 
-    private final PushNotificationDispatchService dispatchService;
-    private final PushEvaluationHealthService healthService;
+    private final PushNotificationJob job;
 
-    public PushNotificationIngestionListener(
-        PushNotificationDispatchService dispatchService,
-        PushEvaluationHealthService healthService
-    ) {
-        this.dispatchService = dispatchService;
-        this.healthService = healthService;
+    public PushNotificationIngestionListener(PushNotificationJob job) {
+        this.job = job;
     }
 
+    /** Shares the timer's lock: two checks at once could send a rider the same push twice. */
     @Async
     @EventListener
     public void onTtcAlertIngestionSucceeded(TtcAlertIngestionSucceededEvent event) {
         try {
-            healthService.record(dispatchService.evaluateSavedCommuteNotifications());
+            job.evaluateSavedCommuteNotifications();
         } catch (RuntimeException exception) {
             log.warn("Push notification evaluation failed after TTC alert ingestion run {}", event.runId(), exception);
         }
