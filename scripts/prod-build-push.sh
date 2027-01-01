@@ -34,11 +34,23 @@ else
 fi
 "$DOCKER_BIN" buildx inspect "$BUILDER" --bootstrap > /dev/null
 
+# The published digest of each image a Dockerfile starts from, as "name digest" lines.
+base_digests() {
+  local base digest
+
+  awk '$1 == "FROM" { if (!($2 in stage)) print $2; if (toupper($3) == "AS") stage[$4] }' "$1" | sort -u |
+    while read -r base; do
+      digest="$("$DOCKER_BIN" buildx imagetools inspect "$base" --format '{{json .Manifest}}' |
+        jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')" || exit 1
+      printf '%s %s\n' "$base" "$digest"
+    done
+}
+
 build_and_push() {
   local component="${1:?component is required}"
   local dockerfile="${2:?dockerfile is required}"
   local context="${3:?context is required}"
-  local image
+  local image inputs bases shared paths base digest
   shift 3
 
   image="$(linewatch_image_ref "$REGISTRY" "$component" "$SHA")"
@@ -46,6 +58,33 @@ build_and_push() {
     "$DOCKER_BIN" buildx imagetools inspect "$image" >/dev/null 2>&1; then
     printf 'Reusing published image %s\n' "$image"
     return
+  fi
+
+  # An image whose files and base images have not changed is published again under this SHA with the
+  # same digest, so a deploy leaves its container running. Anything unreadable here builds as usual.
+  if inputs="$(linewatch_image_inputs_id "$ROOT_DIR" "$SHA" "$component")"; then
+    if bases="$(set -o pipefail; base_digests <(git -C "$ROOT_DIR" show "$SHA:${dockerfile#"$ROOT_DIR/"}"))" && [[ -n "$bases" ]]; then
+      shared="$REGISTRY/linewatch-$component:inputs-$(printf '%s\n' "$inputs" "$bases" "$PLATFORM" | sha256sum | cut -c 1-40)"
+      if [[ "${LINEWATCH_ALLOW_IMAGE_OVERWRITE:-false}" != "true" ]] && \
+        "$DOCKER_BIN" buildx imagetools inspect "$shared" >/dev/null 2>&1; then
+        "$DOCKER_BIN" buildx imagetools create --tag "$image" "$shared"
+        printf 'Unchanged since %s\n' "$shared"
+        return
+      fi
+      # Only the files the ID covers, at this commit, and the base images it was computed from.
+      context="$BUILD_LOGS/$component.context"
+      mkdir "$context"
+      paths="$(linewatch_image_input_paths "$ROOT_DIR" "$SHA" "$component")"
+      mapfile -t paths <<< "$paths"
+      git -C "$ROOT_DIR" archive "$SHA" -- "${paths[@]}" | tar -x -C "$context"
+      dockerfile="$context/${dockerfile#"$ROOT_DIR/"}"
+      set -- "$@" --tag "$shared" --label "$LINEWATCH_INPUTS_LABEL=$inputs"
+      while read -r base digest; do
+        set -- "$@" --build-context "$base=docker-image://$base@$digest"
+      done <<< "$bases"
+    else
+      printf 'Could not read the base images of %s; building it without reuse.\n' "$component"
+    fi
   fi
 
   "$DOCKER_BIN" buildx build \

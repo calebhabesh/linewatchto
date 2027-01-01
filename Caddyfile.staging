@@ -98,6 +98,28 @@
 	}
 }
 
+# A release replaces the backend (about 20 s) and the frontend (about 2 s). Requests wait here for the
+# new one instead of failing, and get a 502 after lb_try_duration if it never answers.
+# Any request is retried while it cannot connect, because nothing has been sent. Once it may have
+# reached the app only a plain read is sent again, never a write or a one-time sign-in callback.
+(linewatch_backend) {
+	reverse_proxy backend:8080 {
+		lb_try_duration 40s
+		lb_try_interval 250ms
+		lb_retry_match {
+			method GET HEAD
+			not path /api/auth/*
+		}
+	}
+}
+
+(linewatch_frontend) {
+	reverse_proxy frontend:3000 {
+		lb_try_duration 15s
+		lb_try_interval 100ms
+	}
+}
+
 :8080 {
 	encode gzip zstd
 	import linewatch_staging_security_headers
@@ -113,10 +135,10 @@
 	}
 
 	handle /api/* {
-		reverse_proxy backend:8080
+		import linewatch_backend
 	}
 
 	handle {
-		reverse_proxy frontend:3000
+		import linewatch_frontend
 	}
 }

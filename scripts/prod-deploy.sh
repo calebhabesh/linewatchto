@@ -42,12 +42,13 @@ fi
 
 linewatch_compose pull postgres backend frontend schedule-assets
 
-if ! linewatch_compose up \
-  -d \
-  --no-build \
-  --remove-orphans \
-  --wait \
-  --wait-timeout "${LINEWATCH_DEPLOY_WAIT_SECONDS:-240}"; then
+up() {
+  linewatch_compose up -d --no-build --wait --wait-timeout "${LINEWATCH_DEPLOY_WAIT_SECONDS:-240}" "$@"
+}
+
+# The backend first, with the data services it needs. The old frontend serves pages meanwhile, and
+# stays if the new backend does not start.
+if ! up backend || ! up --remove-orphans; then
   printf 'Deployment failed for release %s.\n' "$TAG" >&2
   linewatch_compose ps >&2 || true
   linewatch_compose logs --tail 150 postgres redis backend frontend schedule-assets caddy >&2 || true
@@ -65,14 +66,11 @@ if ! linewatch_compose run --rm --no-deps --entrypoint caddy caddy \
   exit 1
 fi
 
-if ! linewatch_compose up \
-  -d \
-  --no-deps \
-  --force-recreate \
-  --wait \
-  --wait-timeout "${LINEWATCH_DEPLOY_WAIT_SECONDS:-240}" \
-  caddy; then
-  printf 'Deployment failed: Caddy could not restart with the mounted production configuration.\n' >&2
+# From stdin: Git replaces the bind-mounted file, so a running container still sees the old one until
+# it restarts. A reload drops no connections, and a configuration that fails leaves the old one running.
+if ! linewatch_compose exec -T caddy \
+  caddy reload --config - --adapter caddyfile < "$ROOT_DIR/Caddyfile"; then
+  printf 'Deployment failed: Caddy could not load the production configuration.\n' >&2
   printf 'The previous release tag remains recorded as %s.\n' "${PREVIOUS_TAG:-none}" >&2
   exit 1
 fi

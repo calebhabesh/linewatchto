@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# On images that later releases may reuse: linewatch_image_inputs_id of the commit that built it.
+LINEWATCH_INPUTS_LABEL=ca.linewatchto.image.inputs
+
 linewatch_die() {
   printf 'Error: %s\n' "$*" >&2
   return 1
@@ -70,6 +73,41 @@ linewatch_validate_pinned_image() {
     linewatch_die "invalid pinned $component image digest"
     return 1
   fi
+}
+
+# The files an image is built from at a commit: its Dockerfile, .dockerignore and what the Dockerfile
+# copies in (a glob counts as its whole directory). prod-build-push.sh builds from exactly these, so
+# a file missed here fails the build instead of leaving an old image in service.
+linewatch_image_input_paths() {
+  local repo="${1-}" sha="${2-}" component="${3-}" dockerfile
+
+  case "$component" in
+    backend) dockerfile=backend/Dockerfile ;;
+    postgres) dockerfile=infra/postgres/Dockerfile ;;
+    schedule-assets) dockerfile=services/schedule-assets/Dockerfile ;;
+    # The frontend has its release compiled in, so every release needs its own.
+    *) return 1 ;;
+  esac
+  git -C "$repo" cat-file -e "$sha:$dockerfile" 2>/dev/null || return 1
+  printf '%s\n' "$dockerfile" .dockerignore
+  git -C "$repo" show "$sha:$dockerfile" | awk '
+    $1 == "COPY" && !/ --from=/ {
+      for (i = 2; i < NF; i++) if ($i !~ /^--/) {
+        sub(/[^\/]*\*.*$/, "", $i)
+        print ($i == "" ? "." : $i)
+      }
+    }'
+}
+
+# Identifies the content of those files. Two commits with the same ID build the same image.
+linewatch_image_inputs_id() {
+  local repo="${1-}" sha="${2-}" component="${3-}" paths files
+
+  paths="$(linewatch_image_input_paths "$repo" "$sha" "$component")" || return 1
+  mapfile -t paths <<< "$paths"
+  files="$(git -C "$repo" ls-tree -r --full-tree "$sha" -- "${paths[@]}")" || return 1
+  [[ -n "$files" ]] || return 1
+  sha256sum <<< "$files" | cut -d ' ' -f 1
 }
 
 linewatch_require_clean_worktree() {

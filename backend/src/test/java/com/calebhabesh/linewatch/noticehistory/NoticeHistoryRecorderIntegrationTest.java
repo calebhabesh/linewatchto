@@ -1,6 +1,8 @@
 package com.calebhabesh.linewatch.noticehistory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.spy;
 
 import com.calebhabesh.linewatch.ingestion.JdbcIngestionSavepoints;
 import java.net.InetSocketAddress;
@@ -9,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
@@ -300,6 +303,86 @@ class NoticeHistoryRecorderIntegrationTest {
             assertThat(jdbc.queryForList("select network from notice_history_networks order by network",
                 Map.of(), String.class)).containsExactly("regional");
         });
+    }
+
+    @Test
+    void onePollsEventsKeepThePanelsOrderWithClearsLast() {
+        inRolledBackTransaction(() -> {
+            poll(0);
+            poll(1, notice("ttc-surface-1", LIVE, "Detour"), notice("ttc-surface-2", LIVE, "Bypass"));
+            poll(2, notice("ttc-surface-2", LIVE, "Bypass"));
+            poll(3, notice("ttc-surface-3", LIVE, "No service"), notice("ttc-surface-2", LIVE, "Longer bypass"),
+                notice("ttc-surface-4", LIVE, "Delays"));
+
+            assertThat(jdbc.query("""
+                select e.state, e.notice_key, e.id = e.occurrence_id as own, o.notice_key as opened_as
+                from notice_history_events e join notice_history_events o on o.id = e.occurrence_id
+                order by e.id
+                """, Map.of(), (row, number) -> row.getString("state") + " " + row.getString("notice_key") + " "
+                    + row.getBoolean("own") + " " + row.getString("opened_as"))).containsExactly(
+                "opened ttc-surface-1 true ttc-surface-1",
+                "opened ttc-surface-2 true ttc-surface-2",
+                "opened ttc-surface-3 true ttc-surface-3",
+                "updated ttc-surface-2 false ttc-surface-2",
+                "opened ttc-surface-4 true ttc-surface-4",
+                "cleared ttc-surface-1 false ttc-surface-1"
+            );
+            assertThat(openKeys()).containsExactly("ttc-surface-2", "ttc-surface-3", "ttc-surface-4");
+        });
+    }
+
+    @Test
+    void oneNoticeThatCannotBeRecordedUndoesItsWholePollAndTheNextPollRecordsIt() {
+        inRolledBackTransaction(() -> {
+            poll(0);
+            poll(1, notice("ttc-surface-1", LIVE, "Detour"), notice("ttc-surface-2", LIVE, "Bypass"));
+            poll(2, notice("ttc-surface-2", LIVE, "Bypass"));
+            List<String> before = events();
+            List<Map<String, Object>> openBefore = jdbc.queryForList(
+                "select * from notice_history_open order by occurrence_id", Map.of());
+
+            boolean recorded = recorder.recordWithinRun("ttc", () -> List.of(
+                notice("ttc-surface-3", LIVE, "No service"), notice("ttc-surface-4", LIVE, null),
+                notice("ttc-surface-2", LIVE, "Longer bypass")), ALL_COMPLETE, at(3));
+
+            assertThat(recorded).isFalse();
+            assertThat(events()).isEqualTo(before);
+            assertThat(jdbc.queryForList("select * from notice_history_open order by occurrence_id", Map.of()))
+                .isEqualTo(openBefore);
+
+            poll(4, notice("ttc-surface-2", LIVE, "Longer bypass"));
+            assertThat(events()).containsExactly(
+                "opened ttc-surface-1 t1 Detour",
+                "opened ttc-surface-2 t1 Bypass",
+                "cleared ttc-surface-1 t2 Detour",
+                "updated ttc-surface-2 t4 Longer bypass"
+            );
+        });
+    }
+
+    @Test
+    void aPollWithManyChangesSendsNoMoreStatementsThanOneWithFew() {
+        inRolledBackTransaction(() -> assertThat(databaseCallsToRecord(40)).isEqualTo(databaseCallsToRecord(1)));
+    }
+
+    /** Opens, updates, misses and clears this many notices, and counts the calls that took. */
+    private int databaseCallsToRecord(int size) {
+        NamedParameterJdbcTemplate counted = spy(new NamedParameterJdbcTemplate(dataSource));
+        NoticeHistoryRecorder counting = new NoticeHistoryRecorder(
+            new NoticeHistoryStore(counted, JsonMapper.builder().findAndAddModules().build()),
+            new JdbcIngestionSavepoints(dataSource));
+        int minute = 0;
+        for (String title : new String[] {"Detour", "Longer detour", null, null}) {
+            List<NoticeHistorySnapshot> notices = title == null ? List.of() : IntStream.range(0, size)
+                .mapToObj(number -> notice("ttc-surface-" + number, LIVE, title)).toList();
+            assertThat(counting.recordWithinRun("ttc", () -> notices, ALL_COMPLETE, at(minute++))).isTrue();
+        }
+        assertThat(openCount()).isZero();
+        return mockingDetails(counted).getInvocations().size();
+    }
+
+    private List<String> openKeys() {
+        return jdbc.queryForList("select notice_key from notice_history_open order by notice_key", Map.of(), String.class);
     }
 
     private void poll(int minute, NoticeHistorySnapshot... notices) {
