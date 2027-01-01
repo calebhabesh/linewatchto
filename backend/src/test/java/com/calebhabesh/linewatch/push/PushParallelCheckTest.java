@@ -111,6 +111,25 @@ class PushParallelCheckTest {
     }
 
     @Test
+    void anAlertIsRecordedAsSeenOnlyWhenItsTurnToSendComes() {
+        accounts(1);
+        PushNotificationDispatchService service = service();
+        List<String> steps = new CopyOnWriteArrayList<>();
+        when(lineObservations.observe(any(), any(), any())).thenAnswer(call -> {
+            steps.add("seen");
+            return new PushLineEventObservationService.ObservationDecision(null, true, false);
+        });
+        pushService = (subscription, topic, payload) -> {
+            steps.add("sent");
+            return PushDeliveryResult.accepted(201);
+        };
+
+        service.evaluateSavedCommuteNotifications();
+
+        assertThat(steps).containsExactly("seen", "sent", "seen", "sent", "seen", "sent");
+    }
+
+    @Test
     void readsAlertsOnceForFiftyAccounts() {
         accounts(120);
 

@@ -278,7 +278,6 @@ public class PushNotificationDispatchService {
                 savedCurrentSourceIncidentKeys.add(candidate.sourceIncidentKey());
             }
 
-            List<PushNotificationCandidate> sendableCandidates = new java.util.ArrayList<>();
             Set<String> currentLineNotificationKeys = new java.util.HashSet<>();
             Set<String> currentLineSourceIncidentKeys = new java.util.HashSet<>();
             List<PushNotificationCandidate> currentLineCandidates = new java.util.ArrayList<>();
@@ -286,6 +285,8 @@ public class PushNotificationDispatchService {
             String lastCandidateError = null;
 
             for (PushNotificationCandidate candidate : allowedCandidates) {
+                // Each alert is sent as soon as it is recorded as seen: a current alert that was seen is never
+                // sent later, so a stop, an outage or a failure here costs at most this one.
                 try {
                     if ("line-current".equals(candidate.category()) || "line-trip-change".equals(candidate.category())) {
                         currentLineNotificationKeys.add(candidate.notificationKey());
@@ -297,7 +298,7 @@ public class PushNotificationDispatchService {
                         if (decision.shouldSendActive()
                             && candidate.deliveryAllowed()
                             && lineCurrentDeliveryIsTimely(candidate, observedAt)) {
-                            sendableCandidates.add(candidate);
+                            sendIfNew(candidate);
                         }
                     } else if (savedCurrentCategories.contains(candidate.category())) {
                         PushSavedCommuteEventObservationService.ObservationDecision decision =
@@ -308,27 +309,15 @@ public class PushNotificationDispatchService {
                                 clock.instant()
                             );
                         if (decision.shouldSendActive() && candidate.deliveryAllowed()) {
-                            sendableCandidates.add(candidate);
+                            sendIfNew(candidate);
                         }
                     } else if (candidate.deliveryAllowed()) {
-                        sendableCandidates.add(candidate);
+                        sendIfNew(candidate);
                     }
                 } catch (RuntimeException exception) {
                     candidatesFailed++;
                     lastCandidateError = "Candidate " + candidate.dedupeKey() + ": " + exceptionMessage(exception);
-                    log.warn("Failed to evaluate candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
-                }
-            }
-
-            for (PushNotificationCandidate candidate : sendableCandidates) {
-                // Each save commits on its own, so one push that cannot be stored must not end the check:
-                // current alerts after it are already recorded as seen and would never be sent.
-                try {
-                    sendIfNew(candidate);
-                } catch (RuntimeException exception) {
-                    candidatesFailed++;
-                    lastCandidateError = "Candidate " + candidate.dedupeKey() + ": " + exceptionMessage(exception);
-                    log.warn("Failed to send candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
+                    log.warn("Failed to evaluate or send candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
                 }
             }
             catchUpReplacementSubscriptions(accountId, allowedCandidates);
