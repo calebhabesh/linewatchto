@@ -84,7 +84,7 @@ public final class RegionalTimetable {
     }
 
     /** The services that run on a date: by calendar, less the ones removed and plus the ones added that day. */
-    static Set<String> activeServices(
+    private static Set<String> activeServices(
         LocalDate date,
         Collection<ServiceCalendar> calendars,
         Map<String, Integer> exceptionsThatDay
@@ -104,10 +104,15 @@ public final class RegionalTimetable {
         return active;
     }
 
+    /** The services that run on a date. */
+    Set<String> servicesOn(LocalDate date) {
+        return activeServices(date, calendars, exceptions.getOrDefault(date, Map.of()));
+    }
+
     /** Trips scheduled on a service date. */
     public List<Trip> tripsOn(LocalDate date) {
         return tripsByDate.computeIfAbsent(date, ignored -> {
-            Set<String> active = activeServices(date, calendars, exceptions.getOrDefault(date, Map.of()));
+            Set<String> active = servicesOn(date);
             List<Trip> trips = new ArrayList<>();
             for (String service : active) {
                 trips.addAll(tripsByService.getOrDefault(service, List.of()));

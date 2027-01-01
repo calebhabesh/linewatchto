@@ -11,18 +11,15 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,7 +32,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class RegionalServiceDays {
-    private static final Logger log = LoggerFactory.getLogger(RegionalServiceDays.class);
     private static final ZoneId TORONTO = ZoneId.of("America/Toronto");
     /** The last trains arrive before 2 AM and the first leave before 5 AM. */
     private static final int DAY_STARTS_AT_HOUR = 3;
@@ -52,20 +48,17 @@ public class RegionalServiceDays {
     private static final int FEWER_TRAINS_MAX_PERCENT = 60;
     private static final String UNION = "union";
 
-    private record Snapshot(
-        String signature,
-        List<StationService> stationServices,
-        List<RegionalTimetable.ServiceCalendar> calendars,
-        Map<LocalDate, Map<String, Integer>> exceptions,
-        Map<LocalDate, Day> days
-    ) {
+    private record Snapshot(RegionalSchedule schedule, Map<LocalDate, Day> days) {
+        List<StationService> stationServices() {
+            return schedule.stationServices();
+        }
+
         /** A day's trains, worked out once. Few days are asked for: today, the lookahead, and riders' next trips. */
         Day day(LocalDate date) {
             Day known = days.get(date);
             if (known != null) return known;
-            Set<String> active = RegionalTimetable.activeServices(
-                date, calendars, exceptions.getOrDefault(date, Map.of()));
-            Day day = new Day(stationServices.stream().filter(row -> active.contains(row.serviceKey())).toList());
+            Set<String> active = schedule.timetable().servicesOn(date);
+            Day day = new Day(stationServices().stream().filter(row -> active.contains(row.serviceKey())).toList());
             days.put(date, day);
             return day;
         }
@@ -139,13 +132,12 @@ public class RegionalServiceDays {
         }
     }
 
-    private final RegionalGtfsScheduleRepository repository;
+    private final RegionalActiveSchedule activeSchedule;
     private final Clock clock;
     private volatile Snapshot snapshot;
 
-    @Autowired
-    public RegionalServiceDays(RegionalGtfsScheduleRepository repository, Clock clock) {
-        this.repository = repository;
+    public RegionalServiceDays(RegionalActiveSchedule activeSchedule, Clock clock) {
+        this.activeSchedule = activeSchedule;
         this.clock = clock;
     }
 
@@ -264,30 +256,19 @@ public class RegionalServiceDays {
         return lineId + "|" + stationId;
     }
 
-    /** The active imports, read again when one changes. Null without a timetable or when it cannot be read. */
+    /** The timetable in use. Null without one, or when the active one cannot be read. */
     private Snapshot currentSnapshot() {
+        RegionalActiveSchedule.Reading reading = activeSchedule.current();
+        if (reading.schedule() == null || !reading.trusted()) return null;
         Snapshot cached = snapshot;
-        try {
-            String signature = repository.activeImportSignature();
-            if (signature == null || signature.isEmpty()) return null;
-            if (cached != null && signature.equals(cached.signature())) return cached;
-            synchronized (this) {
-                cached = snapshot;
-                if (cached != null && signature.equals(cached.signature())) return cached;
-                Map<LocalDate, Map<String, Integer>> exceptions = new HashMap<>();
-                for (RegionalTimetable.ServiceException exception : repository.activeExceptions()) {
-                    exceptions.computeIfAbsent(exception.date(), ignored -> new HashMap<>())
-                        .put(exception.serviceKey(), exception.type());
-                }
-                Snapshot next = new Snapshot(signature,
-                    repository.stationServices(MIDDAY_FROM_SECONDS, MIDDAY_TO_SECONDS),
-                    repository.activeCalendars(), exceptions, new java.util.concurrent.ConcurrentHashMap<>());
-                snapshot = next;
-                return next;
+        if (cached != null && cached.schedule() == reading.schedule()) return cached;
+        synchronized (this) {
+            cached = snapshot;
+            if (cached == null || cached.schedule() != reading.schedule()) {
+                cached = new Snapshot(reading.schedule(), new ConcurrentHashMap<>());
+                snapshot = cached;
             }
-        } catch (RuntimeException failure) {
-            log.warn("Regional service days unavailable: {}", failure.getClass().getSimpleName());
-            return null;
+            return cached;
         }
     }
 }

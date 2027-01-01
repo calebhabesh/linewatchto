@@ -19,10 +19,16 @@ import org.springframework.http.ResponseEntity;
 public class SavedCommuteController {
     private final AccountService accountService;
     private final SavedCommuteService savedCommuteService;
+    private final CommuteTimetableGate timetableGate;
 
-    public SavedCommuteController(AccountService accountService, SavedCommuteService savedCommuteService) {
+    public SavedCommuteController(
+        AccountService accountService,
+        SavedCommuteService savedCommuteService,
+        CommuteTimetableGate timetableGate
+    ) {
         this.accountService = accountService;
         this.savedCommuteService = savedCommuteService;
+        this.timetableGate = timetableGate;
     }
 
     @GetMapping
@@ -30,6 +36,7 @@ public class SavedCommuteController {
         @SessionToken String rawSessionToken
     ) {
         AccountEntity account = accountService.requireAccount(rawSessionToken);
+        timetableGate.awaitFor(account);
         return savedCommuteService.list(account);
     }
 
@@ -40,6 +47,7 @@ public class SavedCommuteController {
         @RequestBody SavedCommuteService.CreateSavedCommuteRequest request
     ) {
         AccountEntity account = accountService.requireAccount(rawSessionToken);
+        timetableGate.await();
         return savedCommuteService.create(account, request);
     }
 
@@ -60,6 +68,7 @@ public class SavedCommuteController {
         @RequestBody SavedCommuteService.SavedCommuteNotificationRuleRequest request
     ) {
         AccountEntity account = accountService.requireAccount(rawSessionToken);
+        timetableGate.awaitFor(account);
         return savedCommuteService.updateNotificationRule(account, id, request);
     }
 
@@ -70,6 +79,7 @@ public class SavedCommuteController {
         @RequestBody SavedCommuteService.UpdateSavedCommuteRequest request
     ) {
         AccountEntity account = accountService.requireAccount(rawSessionToken);
+        timetableGate.await();
         return savedCommuteService.updateRoute(account, id, request);
     }
 
