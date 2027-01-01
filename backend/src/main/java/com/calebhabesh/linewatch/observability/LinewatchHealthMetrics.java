@@ -24,12 +24,13 @@ import java.util.Optional;
 public class LinewatchHealthMetrics implements MeterBinder {
     private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
 
-    private final IngestionRunStore ingestionRunStore;
     private final IngestionFreshness ingestionFreshness;
-    private final GtfsScheduleReadRepository scheduleReadRepository;
-    private final GtfsScheduleRefreshRunService scheduleRefreshRunService;
-    private final ArrivalProperties arrivalProperties;
     private final Clock clock;
+    private final ScrapeSnapshotCache<Optional<IngestionRunSnapshot>> latestIngestionRun;
+    private final ScrapeSnapshotCache<Optional<IngestionRunSnapshot>> latestSuccessfulIngestionRun;
+    private final ScrapeSnapshotCache<Integer> processingFailuresSinceLastSuccess;
+    private final ScrapeSnapshotCache<Optional<GtfsScheduleReadRepository.ActiveScheduleImport>> activeScheduleImport;
+    private final ScrapeSnapshotCache<Optional<GtfsScheduleRefreshRunSnapshot>> latestScheduleRefreshRun;
 
     public LinewatchHealthMetrics(
             IngestionRunStore ingestionRunStore,
@@ -39,12 +40,14 @@ public class LinewatchHealthMetrics implements MeterBinder {
             ArrivalProperties arrivalProperties,
             Clock clock
     ) {
-        this.ingestionRunStore = ingestionRunStore;
         this.ingestionFreshness = ingestionFreshness;
-        this.scheduleReadRepository = scheduleReadRepository;
-        this.scheduleRefreshRunService = scheduleRefreshRunService;
-        this.arrivalProperties = arrivalProperties;
         this.clock = clock;
+        this.latestIngestionRun = new ScrapeSnapshotCache<>(clock, ingestionRunStore::findLatest);
+        this.latestSuccessfulIngestionRun = new ScrapeSnapshotCache<>(clock, ingestionRunStore::findLatestSuccessful);
+        this.processingFailuresSinceLastSuccess = new ScrapeSnapshotCache<>(
+                clock, ingestionRunStore::countProcessingFailuresSinceLastSuccess);
+        this.activeScheduleImport = new ScrapeSnapshotCache<>(clock, scheduleReadRepository::findActiveImport);
+        this.latestScheduleRefreshRun = new ScrapeSnapshotCache<>(clock, scheduleRefreshRunService::latest);
     }
 
     @Override
@@ -116,58 +119,58 @@ public class LinewatchHealthMetrics implements MeterBinder {
     }
 
     private double getDashboardLive() {
-        Optional<IngestionRunSnapshot> run = ingestionRunStore.findLatest();
+        Optional<IngestionRunSnapshot> run = latestIngestionRun.get();
         return ingestionFreshness.isFresh(run) ? 1.0 : 0.0;
     }
 
     private double getIngestionRunAgeSeconds() {
-        return ingestionRunStore.findLatest()
+        return latestIngestionRun.get()
                 .map(run -> (double) ChronoUnit.SECONDS.between(run.startedAt(), OffsetDateTime.now(clock)))
                 .orElse(Double.NaN);
     }
 
     private double getIngestionRecordsFetched() {
-        return ingestionRunStore.findLatest()
+        return latestIngestionRun.get()
                 .map(run -> (double) run.recordsFetched())
                 .orElse(Double.NaN);
     }
 
     private double getIngestionRecordsStaged() {
-        return ingestionRunStore.findLatest()
+        return latestIngestionRun.get()
                 .map(run -> (double) run.recordsStaged())
                 .orElse(Double.NaN);
     }
 
     private double getIngestionRecordsNormalized() {
-        return ingestionRunStore.findLatest()
+        return latestIngestionRun.get()
                 .map(run -> (double) run.recordsNormalized())
                 .orElse(Double.NaN);
     }
 
     private double getIngestionRecordsUnmatched() {
-        return ingestionRunStore.findLatest()
+        return latestIngestionRun.get()
                 .map(run -> (double) run.recordsUnmatched())
                 .orElse(Double.NaN);
     }
 
     private double getIngestionRecordsQuarantined() {
-        return ingestionRunStore.findLatestSuccessful()
+        return latestSuccessfulIngestionRun.get()
                 .map(run -> (double) run.recordsQuarantined())
                 .orElse(0.0);
     }
 
     private double getIngestionProcessingFailuresSinceSuccess() {
-        return ingestionRunStore.countProcessingFailuresSinceLastSuccess();
+        return processingFailuresSinceLastSuccess.get();
     }
 
     private double getIngestionStatusGauge(String targetStatus) {
-        Optional<IngestionRunSnapshot> latest = ingestionRunStore.findLatest();
+        Optional<IngestionRunSnapshot> latest = latestIngestionRun.get();
         String currentStatus = latest.map(IngestionRunSnapshot::status).orElse("not-run");
         return currentStatus.equals(targetStatus) ? 1.0 : 0.0;
     }
 
     private double getScheduleActive() {
-        return scheduleReadRepository.findActiveImport()
+        return activeScheduleImport.get()
                 .map(activeImport -> {
                     LocalDate serviceEnd = activeImport.serviceEnd();
                     if (serviceEnd == null) {
@@ -180,7 +183,7 @@ public class LinewatchHealthMetrics implements MeterBinder {
     }
 
     private double getScheduleServiceDaysRemaining() {
-        return scheduleReadRepository.findActiveImport()
+        return activeScheduleImport.get()
                 .map(activeImport -> {
                     LocalDate serviceEnd = activeImport.serviceEnd();
                     if (serviceEnd == null) {
@@ -193,19 +196,19 @@ public class LinewatchHealthMetrics implements MeterBinder {
     }
 
     private double getScheduleRefreshAgeSeconds() {
-        return scheduleRefreshRunService.latest()
+        return latestScheduleRefreshRun.get()
                 .map(run -> (double) ChronoUnit.SECONDS.between(run.startedAt(), OffsetDateTime.now(clock)))
                 .orElse(Double.NaN);
     }
 
     private double getScheduleRefreshRecordsProcessed() {
-        return scheduleRefreshRunService.latest()
+        return latestScheduleRefreshRun.get()
                 .map(run -> (double) run.recordsProcessed())
                 .orElse(Double.NaN);
     }
 
     private double getScheduleRefreshStatusGauge(String targetStatus) {
-        Optional<GtfsScheduleRefreshRunSnapshot> latest = scheduleRefreshRunService.latest();
+        Optional<GtfsScheduleRefreshRunSnapshot> latest = latestScheduleRefreshRun.get();
         String currentStatus = latest.map(GtfsScheduleRefreshRunSnapshot::status).orElse("never-run");
         return currentStatus.equals(targetStatus) ? 1.0 : 0.0;
     }
