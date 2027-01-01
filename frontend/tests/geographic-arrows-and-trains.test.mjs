@@ -455,7 +455,7 @@ test("Session 3: Estimated train projection and distance interpolation", async (
     assert.equal(f1.geometry.coordinates[1], lastCoord[1]);
 
     // Position 0.5 distance from start should be ~ half of total distance
-    const totalDist = getCachedPolylineDistances("test-line-2", line2Link.geometry.coordinates).totalDistance;
+    const totalDist = getCachedPolylineDistances(line2Link.geometry.coordinates).totalDistance;
     const distFromStart = getCoordinateDistanceMeters(
       f0.geometry.coordinates,
       fHalf.geometry.coordinates,
@@ -648,5 +648,70 @@ test("Session 3: Estimated train gating invariants", async (t) => {
       { enabled: true, isOnline: true },
     );
     assert.equal(res.features.length, 0);
+  });
+});
+
+/** Point and heading along a line, worked out from scratch with no shared state. */
+function independentSample(coordinates, fraction) {
+  const lengths = coordinates.slice(1).map((point, index) => getCoordinateDistanceMeters(coordinates[index], point));
+  let left = lengths.reduce((sum, length) => sum + length, 0) * fraction;
+  let index = 0;
+  while (index < lengths.length - 1 && left > lengths[index]) left -= lengths[index++];
+  const ratio = lengths[index] ? left / lengths[index] : 0;
+  const [from, to] = [coordinates[index], coordinates[index + 1]];
+  return {
+    coordinates: [from[0] + (to[0] - from[0]) * ratio, from[1] + (to[1] - from[1]) * ratio],
+    bearing: (Math.atan2(to[0] - from[0], to[1] - from[1]) * (180 / Math.PI) + 360) % 360,
+  };
+}
+
+test("lines with the same number of points are measured separately", async (t) => {
+  // Three points each: one bends after a tenth of its length, the other after nine tenths.
+  const early = () => [[-79.4, 43.7], [-79.4, 43.701], [-79.4, 43.71]];
+  const late = () => [[-79.3, 43.7], [-79.291, 43.7], [-79.29, 43.7]];
+  const check = (line) => {
+    const actual = getPointAndBearingAlongPolyline(line, 0.5);
+    const expected = independentSample(line, 0.5);
+    assert.ok(getCoordinateDistanceMeters(actual.coordinates, expected.coordinates) < 1);
+    assert.ok(Math.abs(actual.bearing - expected.bearing) < 1e-6);
+  };
+
+  await t.test("in either order", () => {
+    for (const lines of [[early(), late()], [late(), early()]]) lines.forEach(check);
+  });
+
+  await t.test("every catalog link on both networks is placed within 1 m, both ways along it", () => {
+    const regionalCatalog = JSON.parse(fs.readFileSync(ttcCatalogPath.replace("ttc-", "regional-"), "utf8"));
+    for (const catalog of [ttcCatalog, regionalCatalog]) {
+      const links = catalog.features.filter((feature) => feature.geometry.type === "LineString");
+      assert.ok(links.length > 50);
+      for (const link of links) {
+        for (const line of [link.geometry.coordinates, [...link.geometry.coordinates].reverse()]) {
+          for (const fraction of [0.25, 0.5, 0.75]) {
+            const actual = getPointAndBearingAlongPolyline(line, fraction);
+            const off = getCoordinateDistanceMeters(actual.coordinates, independentSample(line, fraction).coordinates);
+            assert.ok(off < 1, `${link.properties.segmentId} at ${fraction}: ${off} m off`);
+          }
+        }
+      }
+    }
+  });
+
+  await t.test("trains both ways on one link are each placed by their own direction", () => {
+    const links = ttcCatalog.features.filter((feature) => feature.geometry.type === "LineString");
+    for (const link of links) {
+      const { stationAId, stationBId, lineId, segmentId } = link.properties;
+      const markers = [[stationAId, stationBId], [stationBId, stationAId]].map(([fromStationId, toStationId], index) => ({
+        id: `train-${index}`, lineId, segmentId, fromStationId, toStationId, progress: 0.25,
+      }));
+      const ends = [link.geometry.coordinates, [...link.geometry.coordinates].reverse()]
+        .map((line) => independentSample(line, 0.25).coordinates);
+      const trains = projectEstimatedTrainMarkers(ttcCatalog, markers, { enabled: true, isOnline: true }).features;
+      assert.equal(trains.length, 2, segmentId);
+      const off = (order) => Math.max(...trains.map((train, index) => (
+        getCoordinateDistanceMeters(train.geometry.coordinates, order[index]))));
+      const worst = Math.min(off(ends), off([...ends].reverse()));
+      assert.ok(worst < 1, `${segmentId}: a train is ${worst} m off`);
+    }
   });
 });

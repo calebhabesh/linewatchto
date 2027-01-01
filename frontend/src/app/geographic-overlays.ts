@@ -408,15 +408,12 @@ type PolylineDistanceTable = {
   totalDistance: number;
 };
 
-const linkDistanceTableCache = new Map<string, PolylineDistanceTable>();
+// Keyed by the coordinate array itself: a name or point count can match two different lines,
+// or one line in both directions, and place things by the wrong distances.
+const distanceTableCache = new WeakMap<GeographicCoordinate[], PolylineDistanceTable>();
 
-export function getCachedPolylineDistances(
-  linkId: string,
-  coordinates: GeographicCoordinate[],
-  catalogRevision: string = "default",
-): PolylineDistanceTable {
-  const cacheKey = `${catalogRevision}:${linkId}:${coordinates.length}`;
-  const existing = linkDistanceTableCache.get(cacheKey);
+export function getCachedPolylineDistances(coordinates: GeographicCoordinate[]): PolylineDistanceTable {
+  const existing = distanceTableCache.get(coordinates);
   if (existing) return existing;
 
   const segmentLengths: number[] = [];
@@ -435,7 +432,7 @@ export function getCachedPolylineDistances(
     cumulativeDistances,
     totalDistance,
   };
-  linkDistanceTableCache.set(cacheKey, table);
+  distanceTableCache.set(coordinates, table);
   return table;
 }
 
@@ -455,7 +452,7 @@ export function getPointAndBearingAlongPolyline(
   }
 
   const clampedFraction = Math.max(0, Math.min(1, fraction));
-  const table = getCachedPolylineDistances("temp", coordinates);
+  const table = getCachedPolylineDistances(coordinates);
   const targetDistance = table.totalDistance * clampedFraction;
 
   if (table.totalDistance === 0) {
@@ -1049,11 +1046,7 @@ export function projectImpactBadges(
       : 1;
 
     // Deterministic corridor anchor at 0.5 fraction, displaced 16m off track
-    const distanceTables = group.map((item) => getCachedPolylineDistances(
-      item.id,
-      item.geometry.coordinates,
-      catalog.coverage?.status ?? "default",
-    ));
+    const distanceTables = group.map((item) => getCachedPolylineDistances(item.geometry.coordinates));
     const totalDistance = distanceTables.reduce((sum, table) => sum + table.totalDistance, 0);
     const targetDistance = totalDistance * 0.5;
     let traversed = 0;
@@ -1244,11 +1237,7 @@ export function projectImpactArrows(
 
     if (!coords || coords.length < 2) continue;
 
-    const table = getCachedPolylineDistances(
-      impactLink.id,
-      coords,
-      catalog.coverage?.status ?? "default",
-    );
+    const table = getCachedPolylineDistances(coords);
     // Determine which impact governs direction on this link:
     // If user selected a secondary impact that exists on this link, that selection governs.
     const rawImpacts = impactLink.properties.rawImpacts ?? [];
@@ -1378,7 +1367,6 @@ export function projectEstimatedTrainMarkers(
     isOnline?: boolean;
     closedHours?: boolean;
     selectedTrainId?: string;
-    catalogRevision?: string;
   },
 ): FeatureCollection<ProjectedTrainMarkerFeature> {
   if (
@@ -1516,11 +1504,7 @@ export function projectEstimatedTrainMarkers(
     }
 
     // 6. Cumulative distance table & progress interpolation
-    const table = getCachedPolylineDistances(
-      `${chosenLink.id}-oriented`,
-      orientedCoords,
-      options?.catalogRevision ?? "default",
-    );
+    const table = getCachedPolylineDistances(orientedCoords);
 
     let position: GeographicCoordinate;
     let bearing = 0;
