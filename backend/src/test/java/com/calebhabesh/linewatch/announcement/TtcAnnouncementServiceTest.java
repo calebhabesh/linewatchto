@@ -75,11 +75,35 @@ class TtcAnnouncementServiceTest {
             .containsExactly("update");
     }
 
+    @Test
+    void nullRawPayloadProducesIdenticalAnnouncementResponse() {
+        when(freshness.isDashboardFresh()).thenReturn(true);
+        when(updatesService.current()).thenReturn(new TtcUpdatesService.Snapshot(false, OffsetDateTime.now(CLOCK), List.of()));
+
+        when(repository.findActive()).thenReturn(List.of(
+            announcement("one", "Station entrance closure", "{\"id\":\"one\",\"body\":\"payload\"}"),
+            announcement("two", "Fare payment update", "{\"id\":\"two\",\"body\":\"payload\"}")
+        ));
+        TtcAnnouncementResponses.Response withPayload = service.getAnnouncements(null, null);
+
+        when(repository.findActive()).thenReturn(List.of(
+            announcement("one", "Station entrance closure", null),
+            announcement("two", "Fare payment update", null)
+        ));
+        TtcAnnouncementResponses.Response withoutPayload = service.getAnnouncements(null, null);
+
+        assertThat(withoutPayload).isEqualTo(withPayload);
+    }
+
     private TtcAnnouncement announcement(String id, String title) {
+        return announcement(id, title, "{}");
+    }
+
+    private TtcAnnouncement announcement(String id, String title, String rawPayload) {
         OffsetDateTime now = OffsetDateTime.now(CLOCK);
         return new TtcAnnouncement(
             id, "site-wide:" + id, "site-wide", title, "Details", null,
-            now.minusHours(1), null, now, "{}"
+            now.minusHours(1), null, now, rawPayload
         );
     }
 }

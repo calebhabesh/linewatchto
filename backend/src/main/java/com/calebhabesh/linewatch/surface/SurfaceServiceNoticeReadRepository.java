@@ -20,7 +20,7 @@ public class SurfaceServiceNoticeReadRepository {
         String noticeSql = """
             select id, source_id, category, route_type, title, description, header_text, url,
                    effect, effect_description, direction, cause, cause_description,
-                   active_period_start, active_period_end, source_updated_at, active, raw_payload,
+                   active_period_start, active_period_end, source_updated_at, active,
                    alert_class
             from surface_service_notices
             where active = true
@@ -44,7 +44,6 @@ public class SurfaceServiceNoticeReadRepository {
             rs.getObject("active_period_end", OffsetDateTime.class),
             rs.getObject("source_updated_at", OffsetDateTime.class),
             rs.getBoolean("active"),
-            rs.getString("raw_payload"),
             rs.getString("alert_class")
         ));
 
@@ -106,7 +105,7 @@ public class SurfaceServiceNoticeReadRepository {
                 r.activePeriodEnd(),
                 r.sourceUpdatedAt(),
                 r.active(),
-                r.rawPayload(),
+                null,
                 routesMap.getOrDefault(r.id(), List.of()),
                 stopsMap.getOrDefault(r.id(), List.of()),
                 r.alertClass()
@@ -134,7 +133,6 @@ public class SurfaceServiceNoticeReadRepository {
         OffsetDateTime activePeriodEnd,
         OffsetDateTime sourceUpdatedAt,
         boolean active,
-        String rawPayload,
         String alertClass
     ) {}
 }

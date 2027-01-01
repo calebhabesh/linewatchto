@@ -1,9 +1,17 @@
 package com.calebhabesh.linewatch.surface;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.calebhabesh.linewatch.arrival.schedule.GtfsScheduleReadRepository;
+import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.ingestion.IngestionRecordIsolation;
 import com.calebhabesh.linewatch.ingestion.JdbcIngestionSavepoints;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryRecorder;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore;
+import com.calebhabesh.linewatch.noticehistory.TtcNoticeHistory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
@@ -11,12 +19,15 @@ import java.net.Socket;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -27,6 +38,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 class SurfaceServiceNoticeStoreIntegrationTest {
     private static final OffsetDateTime T0 = OffsetDateTime.parse("2026-11-20T08:00:00Z");
@@ -290,6 +302,72 @@ class SurfaceServiceNoticeStoreIntegrationTest {
         });
     }
 
+    @Test
+    void findActiveNoticesOmitsRawPayloadWhileStorePersistsItAndServiceOutputsMatch() {
+        inRolledBackTransaction(() -> {
+            jdbc.getJdbcTemplate().execute(
+                "delete from notice_history_events; delete from notice_history_open; delete from notice_history_networks;");
+
+            SurfaceServiceNotice stored = notice(
+                "raw-check-1",
+                "509 Harbourfront: Detour via Queens Quay W",
+                true,
+                List.of("509"),
+                List.of(new SurfaceServiceNotice.StopDetail("13366", "Exhibition Loop"))
+            );
+            store.upsertNotice(stored, T1);
+
+            // Write path continues to persist raw_payload intact in PostgreSQL
+            assertThat(jdbc.queryForObject(
+                "select raw_payload from surface_service_notices where id = :id",
+                Map.of("id", stored.id()),
+                String.class
+            )).isEqualTo(stored.rawPayload());
+
+            counter.reset();
+            List<SurfaceServiceNotice> loaded = readRepository.findActiveNotices();
+
+            assertThat(counter.executedSql)
+                .isNotEmpty()
+                .allSatisfy(sql -> assertThat(sql.toLowerCase()).doesNotContain("raw_payload"));
+            assertThat(loaded).singleElement().satisfies(item -> {
+                assertThat(item.rawPayload()).isNull();
+                assertThat(item.id()).isEqualTo(stored.id());
+                assertThat(item.title()).isEqualTo(stored.title());
+                assertThat(item.routeIds()).containsExactly("509");
+                assertThat(item.stops()).containsExactlyElementsOf(stored.stops());
+            });
+
+            // Service DTOs and TtcNoticeHistory snapshots match a full-payload source
+            Clock fixedClock = Clock.fixed(T1.toInstant(), ZoneOffset.UTC);
+            IngestionFreshness freshness = mock(IngestionFreshness.class);
+            when(freshness.isDashboardFresh()).thenReturn(true);
+            GtfsScheduleReadRepository scheduleRepo = mock(GtfsScheduleReadRepository.class);
+            when(scheduleRepo.findActiveStopNames(anyList())).thenReturn(Map.of());
+
+            SurfaceServiceNoticeService dbBackedService =
+                new SurfaceServiceNoticeService(readRepository, scheduleRepo, freshness, fixedClock);
+            SurfaceServiceNoticeReadRepository fullPayloadRepo = mock(SurfaceServiceNoticeReadRepository.class);
+            when(fullPayloadRepo.findActiveNotices()).thenReturn(List.of(stored));
+            SurfaceServiceNoticeService fullPayloadService =
+                new SurfaceServiceNoticeService(fullPayloadRepo, scheduleRepo, freshness, fixedClock);
+
+            assertThat(dbBackedService.getSurfaceNotices(null, null, null))
+                .isEqualTo(fullPayloadService.getSurfaceNotices(null, null, null));
+
+            NoticeHistoryRecorder recorder = new NoticeHistoryRecorder(
+                new NoticeHistoryStore(jdbc, JsonMapper.builder().findAndAddModules().build()),
+                new JdbcIngestionSavepoints(dataSource)
+            );
+            new TtcNoticeHistory(dbBackedService, recorder).record(true, T1);
+            assertThat(jdbc.queryForList(
+                "select notice_key || ':' || title from notice_history_events where network = 'ttc'",
+                Map.of(),
+                String.class
+            )).containsExactly(stored.id() + ":" + stored.title());
+        });
+    }
+
     private List<String> routeRows(String noticeId) {
         return jdbc.query(
             "select route_id, sort_order from surface_service_notice_routes where notice_id = :id order by sort_order",
@@ -361,12 +439,14 @@ class SurfaceServiceNoticeStoreIntegrationTest {
         final AtomicInteger executeUpdate = new AtomicInteger();
         final AtomicInteger executeBatch = new AtomicInteger();
         final AtomicInteger execute = new AtomicInteger();
+        final List<String> executedSql = new CopyOnWriteArrayList<>();
 
         void reset() {
             executeQuery.set(0);
             executeUpdate.set(0);
             executeBatch.set(0);
             execute.set(0);
+            executedSql.clear();
         }
 
         int roundTrips() {
@@ -402,6 +482,9 @@ class SurfaceServiceNoticeStoreIntegrationTest {
             Connection.class.getClassLoader(),
             new Class<?>[]{Connection.class},
             (proxy, method, args) -> {
+                if ("prepareStatement".equals(method.getName()) && args != null && args.length > 0 && args[0] instanceof String sql) {
+                    counter.executedSql.add(sql);
+                }
                 Object result = invokeUnwrapping(delegate, method, args);
                 if (result instanceof PreparedStatement ps) {
                     return wrapStatement(ps, PreparedStatement.class, counter);
@@ -420,10 +503,20 @@ class SurfaceServiceNoticeStoreIntegrationTest {
             new Class<?>[]{iface},
             (proxy, method, args) -> {
                 switch (method.getName()) {
-                    case "executeQuery" -> counter.executeQuery.incrementAndGet();
+                    case "executeQuery" -> {
+                        if (args != null && args.length > 0 && args[0] instanceof String sql) {
+                            counter.executedSql.add(sql);
+                        }
+                        counter.executeQuery.incrementAndGet();
+                    }
                     case "executeUpdate", "executeLargeUpdate" -> counter.executeUpdate.incrementAndGet();
                     case "executeBatch", "executeLargeBatch" -> counter.executeBatch.incrementAndGet();
-                    case "execute" -> counter.execute.incrementAndGet();
+                    case "execute" -> {
+                        if (args != null && args.length > 0 && args[0] instanceof String sql) {
+                            counter.executedSql.add(sql);
+                        }
+                        counter.execute.incrementAndGet();
+                    }
                     default -> { }
                 }
                 return invokeUnwrapping(delegate, method, args);
