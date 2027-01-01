@@ -3,6 +3,8 @@ package com.calebhabesh.linewatch.station;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
@@ -301,6 +303,7 @@ class StationServiceTest {
             .containsExactly("ttc-route-closure-newer");
         assertThat(response.arrivalContext().scheduleMayBeDisrupted()).isTrue();
         assertThat(response.arrivalContext().reason()).isEqualTo("No subway service between St George and Sheppard West");
+        verify(alertDashboardService, never()).reducedSpeedZones();
     }
 
     @Test
@@ -424,6 +427,7 @@ class StationServiceTest {
                 "ttc-route-delay-east",
                 "ttc-route-delay-west"
             );
+        verify(alertDashboardService, never()).dashboardVisiblePlannedClosureTitlesById();
     }
 
     @Test
@@ -577,6 +581,7 @@ class StationServiceTest {
         assertThat(response.disclaimer()).isEqualTo("Scheduled arrivals use TTC timetable data and are not live train predictions.");
         assertThat(response.disclaimer()).doesNotContain("seeded backend data");
         assertThat(response.disclaimer()).doesNotContain("demo placeholders");
+        verifyNoInteractions(alertDashboardService);
     }
 
     @Test
