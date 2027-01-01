@@ -139,7 +139,9 @@ public class ReliabilityEpisodeSource {
 
     /**
      * Splits {@code ranges} across a line's or station's disjoint service-date spans.
-     * Returns only dates with a non-empty intersection.
+     * Returns only dates with a non-empty intersection. Both lists are walked once: a piece that ends
+     * before one date starts cannot reach a later one. Should a span start before the one ahead of it,
+     * the walk starts over.
      */
     static Map<LocalDate, List<TimeRange>> splitByServiceDate(
         List<TimeRange> ranges,
@@ -149,10 +151,19 @@ public class ReliabilityEpisodeSource {
             return Map.of();
         }
         Map<LocalDate, List<TimeRange>> byDate = new LinkedHashMap<>();
+        List<TimeRange> pieces = ReliabilityIntervalCalculator.merge(ranges, Duration.ZERO);
+        int first = 0;
+        OffsetDateTime previousStart = null;
         for (Map.Entry<LocalDate, TimeRange> entry : disjointDaySpans.entrySet()) {
-            List<TimeRange> slice = ReliabilityIntervalCalculator.intersect(ranges, List.of(entry.getValue()));
-            if (!slice.isEmpty()) {
-                byDate.put(entry.getKey(), slice);
+            TimeRange span = entry.getValue();
+            if (!span.valid()) continue;
+            if (previousStart != null && span.start().isBefore(previousStart)) first = 0;
+            previousStart = span.start();
+            while (first < pieces.size() && !pieces.get(first).end().isAfter(span.start())) first++;
+            int last = first;
+            while (last < pieces.size() && pieces.get(last).start().isBefore(span.end())) last++;
+            if (first < last) {
+                byDate.put(entry.getKey(), ReliabilityIntervalCalculator.clip(pieces.subList(first, last), span));
             }
         }
         return byDate;

@@ -1,7 +1,10 @@
 package com.calebhabesh.linewatch.health;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.regional.RegionalGtfsScheduleRepository;
@@ -75,5 +78,44 @@ class RegionalScheduleHealthControllerTest {
         assertThat(response.scheduleActive()).isTrue();
         assertThat(response.lookaheadCovered()).isFalse();
         assertThat(response.message()).contains("ends before requiredThrough");
+    }
+
+    @Test
+    void countsCoverageOncePerImportAndAgainWhenEitherImportChanges() {
+        RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
+        var full = RegionalNetworkCatalog.routes().stream()
+            .flatMap(route -> route.stationIds().stream().map(stationId ->
+                new RegionalGtfsScheduleRepository.Coverage(route.id(), stationId, 1)
+            )).toList();
+        when(repository.activeImportSignature()).thenReturn("go:1:100,up:2:100", "go:1:100,up:2:100", "go:3:200,up:2:100");
+        when(repository.activeCoverage()).thenReturn(full, full.subList(1, full.size()));
+        RegionalScheduleHealthController controller = new RegionalScheduleHealthController(
+            repository, new RegionalArrivalProperties(), Clock.fixed(Instant.parse("2026-07-29T14:00:00Z"), ZoneOffset.UTC)
+        );
+
+        assertThat(controller.health().missingStationLines()).isEmpty();
+        assertThat(controller.health().mappedStationLines()).isEqualTo(full.size());
+        verify(repository, times(1)).activeCoverage();
+
+        // The new import lost a station: health says so on the next call.
+        var afterImport = controller.health();
+        assertThat(afterImport.mappedStationLines()).isEqualTo(full.size() - 1);
+        assertThat(afterImport.missingStationLines())
+            .containsExactly(full.getFirst().lineId() + ":" + full.getFirst().stationId());
+    }
+
+    @Test
+    void aFailedCountIsNotKept() {
+        RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
+        when(repository.activeImportSignature()).thenReturn("go:1:100");
+        when(repository.activeCoverage())
+            .thenThrow(new IllegalStateException("database unavailable"))
+            .thenReturn(List.of(new RegionalGtfsScheduleRepository.Coverage("regional-lw", "union", 1)));
+        RegionalScheduleHealthController controller = new RegionalScheduleHealthController(
+            repository, new RegionalArrivalProperties(), Clock.fixed(Instant.parse("2026-07-29T14:00:00Z"), ZoneOffset.UTC)
+        );
+
+        assertThatThrownBy(controller::health).hasMessage("database unavailable");
+        assertThat(controller.health().mappedStationLines()).isEqualTo(1);
     }
 }

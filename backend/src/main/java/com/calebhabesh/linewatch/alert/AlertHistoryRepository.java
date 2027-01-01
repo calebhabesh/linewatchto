@@ -46,12 +46,23 @@ public class AlertHistoryRepository {
                    ))) as closure_night
         """;
 
+    /**
+     * Only an alert with a snapshot in the period can have an occurrence in it. All of its snapshots are
+     * still read, so occurrence numbers, stitching and what opened before the period stay the same.
+     */
+    private static final String TTC_ALERTS_IN_PERIOD = """
+        where s.alert_id in (
+            select seen.alert_id from snapshots seen
+            where seen.snapshot_time >= :since and seen.snapshot_time < :until
+        )
+        """;
+
     public List<AlertHistoryRow> findLifecycleRows(
         OffsetDateTime since,
         OffsetDateTime until,
         int limit
     ) {
-        return jdbc.query(ttcLifecycleCte("") + """
+        return jdbc.query(ttcLifecycleCte(TTC_ALERTS_IN_PERIOD) + """
             ,
             matching_occurrences as (
                 select alert_id, occurrence_number,
@@ -402,6 +413,8 @@ public class AlertHistoryRepository {
      * reads an advisory snapshot as listed instead, and dates its end from the alert's deactivation,
      * so an advisory opens when first seen and ends as No Longer Listed, never Service restored.
      * The synthetic end row carries the negated id of the snapshot it follows.
+     * Only alerts with a snapshot in the period, or deactivated in it (which dates an advisory's end),
+     * are read, each with all of its snapshots.
      */
     public List<AlertHistoryRow> findRegionalLifecycleRows(
         OffsetDateTime since,
@@ -409,7 +422,16 @@ public class AlertHistoryRepository {
         int limit
     ) {
         return jdbc.query("""
-            with recorded as (
+            with candidates as (
+                select alert_id
+                from regional_alert_snapshots
+                where snapshot_time >= :since and snapshot_time < :until
+                union
+                select id
+                from regional_alerts
+                where active = false and updated_at >= :since and updated_at < :until
+            ),
+            recorded as (
                 select s.id,
                        s.alert_id,
                        a.source_id,
@@ -426,6 +448,7 @@ public class AlertHistoryRepository {
                        a.source_system
                 from regional_alert_snapshots s
                 left join regional_alerts a on a.id = s.alert_id
+                where s.alert_id in (select alert_id from candidates)
             ),
             advisory_ends as (
                 select -latest.id as id,
@@ -451,6 +474,7 @@ public class AlertHistoryRepository {
                     limit 1
                 ) latest on true
                 where a.active = false and latest.impact_kind = 'advisory'
+                  and a.id in (select alert_id from candidates)
             ),
             classified as (
                 select r.*,

@@ -115,6 +115,30 @@ class RegionalGtfsScheduleImportIntegrationTest {
     }
 
     @Test
+    void scheduleHealthCountsAgainAsSoonAsAnImportReplacesTheActiveOne() {
+        LocalDate serviceDate = LocalDate.parse("2026-12-04");
+        var health = new com.calebhabesh.linewatch.health.RegionalScheduleHealthController(
+            repository, new RegionalArrivalProperties(), Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC));
+        assertThat(health.health().mappedStationLines()).isZero();
+
+        var union = new RegionalGtfsScheduleImport.Departure(
+            "union", "regional-ki", "S1", "T1", "", "Union Station", 27_600, "12", 9);
+        var bramalea = new RegionalGtfsScheduleImport.Departure(
+            "bramalea", "regional-ki", "S1", "T1", "", "Union Station", 24_960, "3", 1);
+        var importedAt = java.time.OffsetDateTime.parse("2026-12-04T12:00:00Z");
+        repository.replace(new RegionalGtfsScheduleImport("go", "https://example.test/go.zip",
+            serviceDate, serviceDate, List.of(), List.of(), List.of(union, bramalea)), importedAt);
+        assertThat(health.health().mappedStationLines()).isEqualTo(2);
+        assertThat(health.health().missingStationLines()).doesNotContain("regional-ki:bramalea");
+
+        // Same second, one station fewer: only the import's id tells them apart.
+        repository.replace(new RegionalGtfsScheduleImport("go", "https://example.test/go.zip",
+            serviceDate, serviceDate, List.of(), List.of(), List.of(union)), importedAt);
+        assertThat(health.health().mappedStationLines()).isEqualTo(1);
+        assertThat(health.health().missingStationLines()).contains("regional-ki:bramalea");
+    }
+
+    @Test
     void findActiveTripsRunningMatchesALegByItsEndsTimesLineAndServiceDay() {
         LocalDate serviceDate = LocalDate.parse("2026-12-04");
         List<RegionalGtfsScheduleImport.Departure> departures = new java.util.ArrayList<>();

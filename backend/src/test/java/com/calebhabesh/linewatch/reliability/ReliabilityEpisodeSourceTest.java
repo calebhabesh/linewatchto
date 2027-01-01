@@ -87,6 +87,54 @@ class ReliabilityEpisodeSourceTest {
     }
 
     @Test
+    void splitByServiceDateAnswersAsIntersectingEachDateDoes() {
+        java.time.ZoneId toronto = java.time.ZoneId.of("America/Toronto");
+        java.util.Random random = new java.util.Random(20261231);
+        int nonEmpty = 0;
+        for (int round = 0; round < 4_000; round++) {
+            // Half the rounds cross a clock change: March 8 or November 1, 2026.
+            LocalDate from = switch (round % 4) {
+                case 0 -> LocalDate.parse("2026-03-04");
+                case 1 -> LocalDate.parse("2026-10-28");
+                default -> LocalDate.parse("2026-06-01");
+            };
+            List<Map.Entry<LocalDate, TimeRange>> days = new java.util.ArrayList<>();
+            int dayCount = random.nextInt(12);
+            for (int day = 0; day < dayCount; day++) {
+                if (random.nextInt(6) == 0) continue;
+                OffsetDateTime start = from.plusDays(day).atTime(random.nextInt(7), 0).atZone(toronto).toOffsetDateTime();
+                // Some spans touch or overlap the next day's; some are empty or end before they start.
+                OffsetDateTime end = start.plusHours(random.nextInt(10) == 0 ? -random.nextInt(2) : 18 + random.nextInt(12));
+                days.add(Map.entry(from.plusDays(day), new TimeRange(start, end)));
+            }
+            if (round % 8 == 7) java.util.Collections.shuffle(days, random);
+            Map<LocalDate, TimeRange> spans = new LinkedHashMap<>();
+            days.forEach(day -> spans.put(day.getKey(), day.getValue()));
+
+            List<TimeRange> pieces = new java.util.ArrayList<>();
+            int pieceCount = random.nextInt(25);
+            for (int piece = 0; piece < pieceCount; piece++) {
+                // Whole hours make pieces touch each other and the spans' ends; zero hours are empty.
+                OffsetDateTime start = from.atStartOfDay(toronto).toOffsetDateTime().plusHours(random.nextInt(14 * 24) - 24);
+                if (random.nextBoolean()) start = start.withOffsetSameInstant(java.time.ZoneOffset.UTC);
+                pieces.add(new TimeRange(start, start.plusHours(random.nextInt(5) == 0 ? random.nextInt(100) : random.nextInt(6))));
+            }
+
+            Map<LocalDate, List<TimeRange>> expected = new LinkedHashMap<>();
+            spans.forEach((date, span) -> {
+                List<TimeRange> slice = ReliabilityIntervalCalculator.intersect(pieces, List.of(span));
+                if (!slice.isEmpty()) expected.put(date, slice);
+            });
+            Map<LocalDate, List<TimeRange>> actual = ReliabilityEpisodeSource.splitByServiceDate(pieces, spans);
+
+            assertThat(actual).as("round %d", round).isEqualTo(expected);
+            assertThat(List.copyOf(actual.keySet())).as("round %d", round).isEqualTo(List.copyOf(expected.keySet()));
+            if (!expected.isEmpty()) nonEmpty++;
+        }
+        assertThat(nonEmpty).isGreaterThan(2_000);
+    }
+
+    @Test
     void formatsMultirangeLiteralAndJsonArrays() {
         assertThat(ReliabilityEpisodeSource.toMultirangeLiteral(List.of())).isEqualTo("{}");
         assertThat(ReliabilityEpisodeSource.toMultirangeLiteral(List.of(
