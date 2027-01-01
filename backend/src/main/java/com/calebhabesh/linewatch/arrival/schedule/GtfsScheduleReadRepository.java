@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.arrival.schedule;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Collection;
@@ -47,20 +48,25 @@ public class GtfsScheduleReadRepository {
         return Map.copyOf(names);
     }
 
-    public Optional<Long> findImportIdForServiceDate(LocalDate serviceDate) {
-        List<Long> ids = jdbc.query("""
-            select id
+    /** Every import's service period, in the order that decides which one speaks for a date: the first covering it. */
+    public List<ServicePeriod> findServicePeriods() {
+        return jdbc.query("""
+            select id,
+                   imported_at,
+                   service_start,
+                   service_end
             from gtfs_schedule_imports
-            where service_start <= :serviceDate
-              and service_end >= :serviceDate
+            where service_start is not null
+              and service_end is not null
             order by service_start desc,
                      imported_at desc,
                      id desc
-            limit 1
-            """, new MapSqlParameterSource(Map.of(
-                "serviceDate", serviceDate
-            )), (rs, rowNum) -> rs.getLong("id"));
-        return ids.stream().findFirst();
+            """, (rs, rowNum) -> new ServicePeriod(
+                rs.getLong("id"),
+                rs.getObject("imported_at", OffsetDateTime.class),
+                rs.getObject("service_start", LocalDate.class),
+                rs.getObject("service_end", LocalDate.class)
+            ));
     }
 
     public Optional<ActiveScheduleImport> findActiveImport() {
@@ -248,22 +254,13 @@ public class GtfsScheduleReadRepository {
             ));
     }
 
-    public List<ScheduledDeparture> findUpcomingDepartures(
-        long importId,
-        String stationId,
-        List<String> lineIds,
-        List<String> activeServiceIds,
-        int minDepartureSeconds,
-        int maxDepartureSeconds,
-        int limitPerDirection
-    ) {
-        if (lineIds.isEmpty() || activeServiceIds.isEmpty()) {
-            return List.of();
-        }
+    /** Every departure an import has at a station, whatever days it runs on. */
+    public List<StationDepartures> findStationDepartures(long importId, String stationId) {
         return jdbc.query("""
-            select route.line_id,
+            select trip.service_id,
+                   route.line_id,
                    coalesce(nullif(trip.trip_headsign, ''), route.route_long_name) as direction,
-                   stop_time.departure_seconds
+                   array_agg(stop_time.departure_seconds order by stop_time.departure_seconds) as departure_seconds
             from gtfs_station_stops station_stop
             join gtfs_stop_times stop_time
               on stop_time.import_id = station_stop.import_id
@@ -277,41 +274,30 @@ public class GtfsScheduleReadRepository {
              and route.line_id = station_stop.line_id
             where station_stop.import_id = :importId
               and station_stop.station_id = :stationId
-              and route.line_id in (:lineIds)
-              and trip.service_id in (:activeServiceIds)
-              and stop_time.departure_seconds >= :minDepartureSeconds
-              and stop_time.departure_seconds <= :maxDepartureSeconds
-            order by route.line_id asc, stop_time.departure_seconds asc
+              and stop_time.departure_seconds < 48 * 3600
+            group by trip.service_id, route.line_id, direction
+            order by route.line_id, direction, trip.service_id
             """, new MapSqlParameterSource()
                 .addValue("importId", importId)
-                .addValue("stationId", stationId)
-                .addValue("lineIds", lineIds)
-                .addValue("activeServiceIds", activeServiceIds)
-                .addValue("minDepartureSeconds", minDepartureSeconds)
-                .addValue("maxDepartureSeconds", maxDepartureSeconds),
-            (rs, rowNum) -> new ScheduledDeparture(
+                .addValue("stationId", stationId),
+            (rs, rowNum) -> new StationDepartures(
+                rs.getString("service_id"),
                 rs.getString("line_id"),
                 rs.getString("direction"),
-                rs.getString("departure_seconds") != null ? rs.getInt("departure_seconds") : 0,
-                null
-            )).stream()
-            .collect(java.util.stream.Collectors.groupingBy(
-                departure -> new DepartureDirectionKey(departure.lineId(), departure.direction()),
-                java.util.LinkedHashMap::new,
-                java.util.stream.Collectors.toList()
-            ))
-            .values()
-            .stream()
-            .flatMap(rows -> rows.stream().limit(limitPerDirection))
-            .toList();
+                Arrays.stream((Integer[]) rs.getArray("departure_seconds").getArray())
+                    .mapToInt(Integer::intValue)
+                    .toArray()
+            ));
     }
 
-    private record DepartureDirectionKey(String lineId, String direction) {
-    }
+    /** One service's departures from a station in one direction, as ascending GTFS seconds. */
+    public record StationDepartures(String serviceId, String lineId, String direction, int[] departureSeconds) {}
 
-    public record ScheduledDeparture(String lineId, String direction, int departureSeconds, LocalDate serviceDate) {
-        public ScheduledDeparture withServiceDate(LocalDate date) {
-            return new ScheduledDeparture(lineId, direction, departureSeconds, date);
+    public record ScheduledDeparture(String lineId, String direction, int departureSeconds, LocalDate serviceDate) {}
+
+    public record ServicePeriod(long importId, OffsetDateTime importedAt, LocalDate start, LocalDate end) {
+        public boolean covers(LocalDate serviceDate) {
+            return !serviceDate.isBefore(start) && !serviceDate.isAfter(end);
         }
     }
 
