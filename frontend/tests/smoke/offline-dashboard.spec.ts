@@ -133,3 +133,14 @@ test('installed launches open the cached start page rendered with current prefer
     && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).workerStart > 0)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('only the bare opening view may be reloaded by a quiet update', async ({ page }) => {
+  await page.goto('/');
+  const shell = page.locator('.linewatch-shell');
+  await expect(shell).toHaveAttribute('data-at-rest', 'true');
+  await page.getByRole('button', { name: /^More/ }).first().click();
+  await expect(shell).toHaveAttribute('data-at-rest', 'false');
+  await page.goto('/?panel=delays');
+  await expect(shell).toHaveAttribute('data-active-view', 'delays');
+  await expect(shell).toHaveAttribute('data-at-rest', 'false');
+});
