@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 
 import { pollVehiclePositions, vehicleCardOutlives } from "../src/components/geographic-vehicle-polling.ts";
+import { API_READ_TIMEOUT_MS } from "../src/app/api-read.ts";
 import { busPositionsArea } from "../src/app/bus-positions.ts";
 import { createFakeMap } from "./helpers/fake-maplibre-map.mjs";
 
@@ -76,6 +77,37 @@ describe("vehicle positions polling", () => {
     mock.timers.tick(10 * 60_000);
     await flush();
     assert.equal(requests.length, 2, "a disabled source is not asked again");
+    stop();
+  });
+
+  it("reads again after a reply that never ends, and after a read that throws", async () => {
+    const { feed, requests } = scriptedFeed(() => new Promise(() => {}), new Error("bad payload"), read());
+    const reads = [];
+    const stop = pollVehiclePositions({ feed, onRead: (next) => reads.push(next) });
+    await flush();
+    mock.timers.tick(API_READ_TIMEOUT_MS);
+    await flush();
+    assert.equal(requests[0].signal.aborted, true, "the stalled request is dropped");
+    assert.equal(requests.length, 1, "no retry storm: it waits as after any failed read");
+    mock.timers.tick(30_000);
+    await flush();
+    assert.equal(requests.length, 2);
+    mock.timers.tick(30_000);
+    await flush();
+    assert.equal(requests.length, 3);
+    assert.equal(reads.length, 1);
+    stop();
+  });
+
+  it("schedules nothing for a read it aborted itself", async () => {
+    const { feed, requests } = scriptedFeed(() => new Promise(() => {}), read({ refreshSeconds: 3_600 }));
+    const stop = pollVehiclePositions({ feed, onRead: () => {} });
+    await flush();
+    fakeDocument.setVisibility("visible");
+    await flush();
+    mock.timers.tick(10 * 60_000);
+    await flush();
+    assert.equal(requests.length, 2);
     stop();
   });
 

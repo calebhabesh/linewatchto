@@ -52,6 +52,7 @@ import {
   rememberRegionalAccessibility,
   rememberRegionalArrivals,
 } from "../app/station-request-lifecycle";
+import { pollWhileVisible } from "../app/visible-polling";
 import {
   boardHeaderBadges,
   buildRegionalBoardRows,
@@ -895,18 +896,11 @@ export function MyStationsPanel({
     };
 
     void refresh();
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, SAVED_STATION_DETAIL_REFRESH_MS);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const stopPolling = pollWhileVisible(() => void refresh(), SAVED_STATION_DETAIL_REFRESH_MS);
 
     return () => {
       ttcSession.abort();
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPolling();
     };
   }, [mode, visibleTtcStationIds, ttcSession]);
 
@@ -935,18 +929,11 @@ export function MyStationsPanel({
     };
 
     void refresh();
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, SAVED_STATION_DETAIL_REFRESH_MS);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const stopPolling = pollWhileVisible(() => void refresh(), SAVED_STATION_DETAIL_REFRESH_MS);
 
     return () => {
       regionalSession.abort();
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPolling();
     };
   }, [mode, visibleRegionalStationIds, regionalSession]);
 

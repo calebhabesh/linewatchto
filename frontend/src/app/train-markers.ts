@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead } from "./api-read.ts";
 
 export type EstimatedTrainMarker = {
   id: string;
@@ -616,6 +617,9 @@ const EMPTY_MARKER_FOR_MOTION: EstimatedTrainMarker = {
   predictedAt: "",
 };
 
+/** A round trip on a slow mobile link takes 2 s alone; polls never overlap, so a slow read only spaces them out. */
+const TRAIN_MARKER_TIMEOUT_MS = 5_000;
+
 export async function getEstimatedTrainMarkers(
   options: EstimatedTrainFetchOptions = {},
 ): Promise<EstimatedTrainDataResult> {
@@ -623,14 +627,14 @@ export async function getEstimatedTrainMarkers(
 
   try {
     const path = options.network === "regional" ? "/api/regional/trains" : "/api/trains";
-    const response = await fetcher(apiUrl(path, options.apiBaseUrl), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!response.ok) {
-      throw new Error(`Estimated train markers request failed with ${response.status}`);
-    }
-    return { source: "backend", data: (await response.json()) as EstimatedTrainSnapshot };
+    const data = await boundedRead(async (signal) => {
+      const response = await fetcher(apiUrl(path, options.apiBaseUrl), { cache: "no-store", signal });
+      if (!response.ok) {
+        throw new Error(`Estimated train markers request failed with ${response.status}`);
+      }
+      return (await response.json()) as EstimatedTrainSnapshot;
+    }, undefined, TRAIN_MARKER_TIMEOUT_MS);
+    return { source: "backend", data };
   } catch {
     return {
       source: "fallback",

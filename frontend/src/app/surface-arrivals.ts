@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead } from "./api-read.ts";
 import { formatArrivalMinutes, formatNearArrivalRange, isNearLiveArrival } from "./arrival-countdown.ts";
 
 export type SurfaceArrivalAvailability = "available" | "no-service" | "disabled" | "unavailable";
@@ -97,12 +98,14 @@ export async function getSurfaceArrivals(
   const prefix = networkId === "regional" ? "/api/regional/stations" : "/api/stations";
   const fetcher = options.fetcher ?? fetch;
   try {
-    const response = await fetcher(
-      apiUrl(`${prefix}/${encodeURIComponent(stationId)}/surface-connections`, options.apiBaseUrl),
-      { cache: "no-store", signal: options.signal },
-    );
-    if (!response.ok) throw new Error(`Surface connections request failed with ${response.status}`);
-    return await response.json() as SurfaceArrivalSnapshot;
+    return await boundedRead(async (signal) => {
+      const response = await fetcher(
+        apiUrl(`${prefix}/${encodeURIComponent(stationId)}/surface-connections`, options.apiBaseUrl),
+        { cache: "no-store", signal },
+      );
+      if (!response.ok) throw new Error(`Surface connections request failed with ${response.status}`);
+      return await response.json() as SurfaceArrivalSnapshot;
+    }, options.signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return emptySurfaceArrivalSnapshot(networkId, stationId);

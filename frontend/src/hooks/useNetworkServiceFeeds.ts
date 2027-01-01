@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { API_READ_TIMEOUT_MS } from "../app/api-read.ts";
 import type { NetworkId } from "../app/dashboard-contract.ts";
 import {
   type AccessibilityOutageResponse,
@@ -23,6 +24,9 @@ import {
   writeSeenTtcUpdateIds,
 } from "../app/ttc-updates-seen.ts";
 import { dashboardRefreshIntervalMs } from "./useDashboardSession.ts";
+
+/** On returning to the page or the network, a read this old was probably cut off: start it again. */
+const REPLACE_READ_ON_RETURN_MS = 10_000;
 
 type OperatingStatus = "open" | "closed" | "unknown";
 
@@ -80,6 +84,20 @@ export function isNetworkFeedExpired(
   return entry.fetchedAt !== null && now - entry.fetchedAt >= refreshIntervalMs * 2;
 }
 
+/**
+ * Whether a feed whose read timed out keeps showing the last one: only one timeout after a good
+ * load, and only while that load is recent. After that it says it is unavailable, as a failed read does.
+ */
+export function timedOutFeedKeepsLastGood(
+  previous: NetworkFeedEntry,
+  now: number,
+  refreshIntervalMs: number,
+): boolean {
+  return !previous.needsRetry
+    && previous.fetchedAt !== null
+    && now - previous.fetchedAt <= refreshIntervalMs * 2 + API_READ_TIMEOUT_MS;
+}
+
 /** True when any feed threw or fell back instead of reaching the backend. */
 export function networkFeedsNeedRetry(results: ReadonlyArray<{ source: "backend" | "fallback" } | null>): boolean {
   return results.some((result) => result?.source !== "backend");
@@ -116,17 +134,24 @@ export function selectNetworkFeedsView(
  * Deduplicates per-network feed refreshes so an idle warm, switcher hover warm,
  * and pre-switch preparation share one in-flight promise instead of issuing
  * duplicate fetches or returning before the in-flight request commits.
+ * `replaceAfterMs` aborts an in-flight load at least that old and starts over: a
+ * read sent before the page was hidden or the connection changed may never end.
  */
-export function createNetworkFeedLoader(load: (network: NetworkId) => Promise<void>) {
-  const inFlight: Record<NetworkId, Promise<void> | null> = { ttc: null, regional: null };
+export function createNetworkFeedLoader(load: (network: NetworkId, signal: AbortSignal) => Promise<void>) {
+  type Load = { promise: Promise<void>; controller: AbortController; startedAt: number };
+  const inFlight: Record<NetworkId, Load | null> = { ttc: null, regional: null };
   return {
-    load(network: NetworkId): Promise<void> {
+    load(network: NetworkId, replaceAfterMs = Infinity): Promise<void> {
       const existing = inFlight[network];
-      if (existing) return existing;
-      const promise = load(network).finally(() => {
-        if (inFlight[network] === promise) inFlight[network] = null;
+      if (existing) {
+        if (Date.now() - existing.startedAt < replaceAfterMs) return existing.promise;
+        existing.controller.abort();
+      }
+      const controller = new AbortController();
+      const promise = load(network, controller.signal).finally(() => {
+        if (inFlight[network]?.controller === controller) inFlight[network] = null;
       });
-      inFlight[network] = promise;
+      inFlight[network] = { promise, controller, startedAt: Date.now() };
       return promise;
     },
     isInFlight(network: NetworkId): boolean {
@@ -178,9 +203,18 @@ export function useNetworkServiceFeeds({
 
   const loaderRef = useRef<ReturnType<typeof createNetworkFeedLoader> | null>(null);
 
-  const loadNetworkFeeds = useCallback(async (network: NetworkId) => {
-    const accessibilityPromise = getAccessibilityOutages(undefined, { networkId: network }).catch((err) => {
-      console.error("Failed to fetch accessibility outages:", err);
+  const loadNetworkFeeds = useCallback(async (network: NetworkId, signal: AbortSignal) => {
+    let keptLastGood = false;
+    // null keeps what the feed showed before, and the entry keeps that data's age.
+    const keepLastGood = <T extends { timedOut?: boolean }>(result: T): T | null => {
+      if (!result.timedOut || !timedOutFeedKeepsLastGood(feedsRef.current[network], Date.now(), dashboardRefreshIntervalMs())) {
+        return result;
+      }
+      keptLastGood = true;
+      return null;
+    };
+    const accessibilityPromise = getAccessibilityOutages(undefined, { networkId: network, signal }).then(keepLastGood).catch((err) => {
+      if (!signal.aborted) console.error("Failed to fetch accessibility outages:", err);
       return null;
     });
     const surfacePromise = getSurfaceNotices({ networkId: network }).catch((err) => {
@@ -189,8 +223,8 @@ export function useNetworkServiceFeeds({
     });
 
     if (network === "regional") {
-      const tripChangesPromise = getRegionalTripChanges({ limit: 0 }).catch((err) => {
-        console.error("Failed to fetch regional trip change count:", err);
+      const tripChangesPromise = getRegionalTripChanges({ limit: 0, signal }).then(keepLastGood).catch((err) => {
+        if (!signal.aborted) console.error("Failed to fetch regional trip change count:", err);
         return null;
       });
       const [accessibilityRes, surfaceRes, tripChangesRes] = await Promise.all([
@@ -198,6 +232,7 @@ export function useNetworkServiceFeeds({
         surfacePromise,
         tripChangesPromise,
       ]);
+      if (signal.aborted) return;
 
       const previous = feedsRef.current.regional;
       const surfaceNoticeCount = surfaceRes
@@ -217,18 +252,18 @@ export function useNetworkServiceFeeds({
         regionalTripChangeCount,
         announcementCount: null,
         currentTtcUpdateIds: null,
-        fetchedAt: checkedOnline ? Date.now() : null,
+        fetchedAt: keptLastGood ? previous.fetchedAt : checkedOnline ? Date.now() : null,
         needsRetry: networkFeedsNeedRetry([accessibilityRes, surfaceRes, tripChangesRes]),
       });
       return;
     }
 
-    const announcementPromise = getTtcAnnouncements().catch((err) => {
+    const announcementPromise = getTtcAnnouncements({ signal }).then(keepLastGood).catch((err) => {
       console.error("Failed to fetch TTC announcements count:", err);
       return null;
     });
     const stationsPromise = !ttcStationsLoadedRef.current
-      ? getStationSummaries().catch(() => null)
+      ? getStationSummaries({ signal }).catch(() => null)
       : Promise.resolve(null);
 
     const [accessibilityRes, surfaceRes, announcementRes, stationsRes] = await Promise.all([
@@ -237,6 +272,7 @@ export function useNetworkServiceFeeds({
       announcementPromise,
       stationsPromise,
     ]);
+    if (signal.aborted) return;
 
     if (stationsRes) {
       const result = stationsRes;
@@ -284,7 +320,7 @@ export function useNetworkServiceFeeds({
       regionalTripChangeCount: null,
       announcementCount,
       currentTtcUpdateIds,
-      fetchedAt: checkedOnline ? Date.now() : null,
+      fetchedAt: keptLastGood ? previous.fetchedAt : checkedOnline ? Date.now() : null,
       needsRetry: networkFeedsNeedRetry([accessibilityRes, surfaceRes, announcementRes]),
     });
   }, [commitNetworkFeeds]);
@@ -293,11 +329,11 @@ export function useNetworkServiceFeeds({
     isNetworkFeedFresh(feedsRef.current[network], Date.now(), dashboardRefreshIntervalMs())
   ), []);
 
-  const refreshNetworkFeeds = useCallback((network: NetworkId) => {
+  const refreshNetworkFeeds = useCallback((network: NetworkId, replaceAfterMs?: number) => {
     if (!loaderRef.current) {
       loaderRef.current = createNetworkFeedLoader(loadNetworkFeeds);
     }
-    return loaderRef.current.load(network);
+    return loaderRef.current.load(network, replaceAfterMs);
   }, [loadNetworkFeeds]);
 
   const prepareNetworkFeeds = useCallback((network: NetworkId) => {
@@ -335,24 +371,19 @@ export function useNetworkServiceFeeds({
     };
 
     const interval = window.setInterval(refreshActive, dashboardRefreshIntervalMs());
-    const handleVisibilityChange = () => {
+    const refreshOnReturn = () => {
       if (document.visibilityState === "visible") {
-        void refreshNetworkFeeds(selectedNetwork);
-      }
-    };
-    const handleOnline = () => {
-      if (document.visibilityState === "visible") {
-        void refreshNetworkFeeds(selectedNetwork);
+        void refreshNetworkFeeds(selectedNetwork, REPLACE_READ_ON_RETURN_MS);
       }
     };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    window.addEventListener("online", refreshOnReturn);
 
     return () => {
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
+      window.removeEventListener("online", refreshOnReturn);
     };
   }, [closedMapPeek, selectedNetwork, subwayStatus, regionalStatus, refreshNetworkFeeds]);
 

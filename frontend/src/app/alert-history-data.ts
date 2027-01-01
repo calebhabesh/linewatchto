@@ -1,3 +1,4 @@
+import { boundedRead } from "./api-read.ts";
 import type { AlertHistoryMode } from "./alert-history-mode.ts";
 import type { PlannedScheduledWindow } from "./linewatch-data.ts";
 import type { NetworkId } from "./regional-data";
@@ -131,13 +132,16 @@ export async function getAlertHistory(
   });
 
   try {
-    const response = await fetch(`/api/alert-history?${params.toString()}`, {
-      credentials: "include",
+    const data = await boundedRead(async (signal) => {
+      const response = await fetch(`/api/alert-history?${params.toString()}`, {
+        credentials: "include",
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Alert history request failed: ${response.status}`);
+      }
+      return await response.json() as AlertHistoryResponse;
     });
-    if (!response.ok) {
-      throw new Error(`Alert history request failed: ${response.status}`);
-    }
-    const data = await response.json() as AlertHistoryResponse;
     return { source: "backend", data };
   } catch {
     return {
