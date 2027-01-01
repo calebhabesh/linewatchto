@@ -20,6 +20,10 @@ public record PushNotificationCandidate(
     boolean deliveryAllowed,
     Instant sourceUpdatedAt
 ) {
+    public PushNotificationCandidate {
+        dedupeKey = PushDedupeKeys.fit(dedupeKey);
+    }
+
     public PushNotificationCandidate(
         String accountId,
         String commuteId,

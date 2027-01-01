@@ -48,7 +48,6 @@ public class PushNotificationDispatchService {
         "saved-commute-impact",
         "line-current"
     );
-    private static final String OCCURRENCE_SEPARATOR = "|after|";
     
     private final java.util.Map<String, Instant> promptedReplacementIds = new java.util.concurrent.ConcurrentHashMap<>();
     private final SavedCommuteRepository savedCommuteRepository;
@@ -267,7 +266,15 @@ public class PushNotificationDispatchService {
             }
 
             for (PushNotificationCandidate candidate : sendableCandidates) {
-                sendIfNew(candidate);
+                // Each save commits on its own, so one push that cannot be stored must not end the check:
+                // current alerts after it are already recorded as seen and would never be sent.
+                try {
+                    sendIfNew(candidate);
+                } catch (RuntimeException exception) {
+                    candidatesFailed++;
+                    lastCandidateError = "Candidate " + candidate.dedupeKey() + ": " + exceptionMessage(exception);
+                    log.warn("Failed to send candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
+                }
             }
             catchUpReplacementSubscriptions(accountId, allowedCandidates);
 
@@ -416,7 +423,7 @@ public class PushNotificationDispatchService {
             }
             // A regional alert window ending is not evidence that service was restored.
             if (regionalLine(activeEvent.getLineId())) continue;
-            String clearedDedupeKey = activeEvent.getDedupeKey() + "|cleared";
+            String clearedDedupeKey = PushDedupeKeys.cleared(activeEvent.getDedupeKey());
             // Every earlier active event of an incident stays ACTIVE; a clear at or after this one
             // already ended its occurrence (including updates sent within it).
             if (eventRepository.existsByDedupeKey(clearedDedupeKey) || clearedSince(activeEvent)) {
@@ -863,12 +870,8 @@ public class PushNotificationDispatchService {
             .map(existing -> !existing.getCreatedAt().isAfter(clear.getCreatedAt()))
             .orElse(false);
         return collidesWithEarlierOccurrence
-            ? candidate.withDedupeKey(occurrenceDedupeKey(candidate.dedupeKey(), clear.getId()))
+            ? candidate.withDedupeKey(PushDedupeKeys.occurrence(candidate.dedupeKey(), clear.getId()))
             : candidate;
-    }
-
-    static String occurrenceDedupeKey(String dedupeKey, String clearedEventId) {
-        return dedupeKey + OCCURRENCE_SEPARATOR + clearedEventId;
     }
 
     private Optional<PushNotificationEventEntity> latestEvent(String accountId, String notificationKey, String state) {
