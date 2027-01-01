@@ -71,6 +71,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -212,9 +213,10 @@ public class ReliabilityRangeService {
                 "Not enough history for the previous period.", range.emptyMessage(), emptyDurationDistribution());
         }
         OffsetDateTime until = range.until();
+        ReliabilityRequestReads reads = requestReads(range);
         ReliabilityAggregation aggregation = reliability.aggregateServiceDates(
-            request.networkId(), request.stationId(), range.from(), range.to(), until);
-        Coverage coverage = coverage(dailyCoverage(request.networkId(), range.from(), range.to(), range.today(), range.now()).values());
+            request.stationId(), range.from(), range.to(), until, reads);
+        Coverage coverage = coverage(dailyCoverage(range.from(), range.to(), range.today(), range.now(), reads).values());
 
         Predicate<String> onLine = lineId -> request.lineId() == null || request.lineId().equals(lineId);
         List<AggregateRow> lineRows = aggregation.rows().stream().filter(row -> onLine.test(row.id())).toList();
@@ -232,7 +234,7 @@ public class ReliabilityRangeService {
                     outcomesByLine.getOrDefault(row.id(), List.of())))
                 .toList();
         } else {
-            Facts facts = facts(range, EnumSet.of(FactPart.STATION_DAYS, FactPart.EPISODES));
+            Facts facts = facts(range, EnumSet.of(FactPart.STATION_DAYS, FactPart.EPISODES), reads);
             rows = stationRows(range, facts, v2);
         }
 
@@ -255,7 +257,7 @@ public class ReliabilityRangeService {
             OffsetDateTime previousUntil = earlier(range.now(),
                 ReliabilityObservationRollup.dayStart(previousTo.plusDays(2)));
             ReliabilityAggregation previousAggregation = reliability.aggregateServiceDates(
-                request.networkId(), request.stationId(), previousFrom, previousTo, previousUntil);
+                request.stationId(), previousFrom, previousTo, previousUntil, reads);
             List<AggregateRow> previousRows = previousAggregation.rows().stream()
                 .filter(row -> onLine.test(row.id())).toList();
             List<EpisodeOutcome> previousOutcomes = previousAggregation.episodes().stream()
@@ -265,7 +267,7 @@ public class ReliabilityRangeService {
             previous = new PreviousPeriod(
                 previousFrom,
                 previousTo,
-                coverage(dailyCoverage(request.networkId(), previousFrom, previousTo, range.today(), range.now()).values()),
+                coverage(dailyCoverage(previousFrom, previousTo, range.today(), range.now(), reads).values()),
                 totals(previousRows, previousOutcomes, v2),
                 request.lineId() != null ? List.of() : previousRows.stream()
                     .map(row -> lineRow(request.networkId(), row, lines.get(row.id()),
@@ -994,7 +996,7 @@ public class ReliabilityRangeService {
                 return trackedMinutes > 0;
             }
         }
-        RecentWindows recent = new RecentWindows("regional", request.to(), now);
+        RecentWindows recent = new RecentWindows(observations("regional"), request.to(), now);
         Map<LocalDate, TrackingDay> trackingDays = new LinkedHashMap<>();
         for (LocalDate date = request.from(); !date.isAfter(request.to()); date = date.plusDays(1)) {
             OffsetDateTime dayStart = ReliabilityObservationRollup.dayStart(date);
@@ -1330,9 +1332,32 @@ public class ReliabilityRangeService {
      * final row read the observation windows directly.
      */
     Map<LocalDate, DayCoverage> dailyCoverage(String networkId, LocalDate from, LocalDate to, LocalDate today, OffsetDateTime now) {
+        return dailyCoverage(networkId, from, to, today, now, scheduleCapture.scheduledDates(networkId, from, to),
+            observations(networkId));
+    }
+
+    private BiFunction<OffsetDateTime, OffsetDateTime, List<TimeRange>> observations(String networkId) {
+        return (since, until) -> observationRollup.observationWindows(networkId, since, until);
+    }
+
+    private Map<LocalDate, DayCoverage> dailyCoverage(
+        LocalDate from, LocalDate to, LocalDate today, OffsetDateTime now, ReliabilityRequestReads reads
+    ) {
+        return dailyCoverage(reads.networkId(), from, to, today, now, reads.completeScheduleDays(from, to),
+            reads::observationWindows);
+    }
+
+    private Map<LocalDate, DayCoverage> dailyCoverage(
+        String networkId,
+        LocalDate from,
+        LocalDate to,
+        LocalDate today,
+        OffsetDateTime now,
+        Set<LocalDate> scheduled,
+        BiFunction<OffsetDateTime, OffsetDateTime, List<TimeRange>> observations
+    ) {
         Map<LocalDate, PollingDay> polling = ranges.pollingDays(networkId, from, to);
-        Set<LocalDate> scheduled = scheduleCapture.scheduledDates(networkId, from, to);
-        RecentWindows recent = new RecentWindows(networkId, to, now);
+        RecentWindows recent = new RecentWindows(observations, to, now);
         Map<LocalDate, DayCoverage> days = new LinkedHashMap<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             OffsetDateTime dayStart = ReliabilityObservationRollup.dayStart(date);
@@ -1357,18 +1382,20 @@ public class ReliabilityRangeService {
      * the first call reads the windows from its start to the end of the range, so both days share
      * one read.
      */
-    private final class RecentWindows {
-        private final String networkId;
+    private static final class RecentWindows {
+        private final BiFunction<OffsetDateTime, OffsetDateTime, List<TimeRange>> observations;
         private final OffsetDateTime until;
         private List<TimeRange> windows;
 
-        private RecentWindows(String networkId, LocalDate to, OffsetDateTime now) {
-            this.networkId = networkId;
+        private RecentWindows(
+            BiFunction<OffsetDateTime, OffsetDateTime, List<TimeRange>> observations, LocalDate to, OffsetDateTime now
+        ) {
+            this.observations = observations;
             this.until = earlier(ReliabilityObservationRollup.dayStart(to.plusDays(1)), now);
         }
 
         long minutes(OffsetDateTime start, OffsetDateTime end) {
-            if (windows == null) windows = observationRollup.observationWindows(networkId, start, until);
+            if (windows == null) windows = observations.apply(start, until);
             return ReliabilityIntervalCalculator.minutes(
                 ReliabilityIntervalCalculator.intersect(windows, List.of(new TimeRange(start, end))));
         }
@@ -1448,6 +1475,17 @@ public class ReliabilityRangeService {
      * today, as {@code /lines} does).
      */
     private Facts facts(Resolved range, Set<FactPart> parts) {
+        return facts(range, parts, requestReads(range));
+    }
+
+    private ReliabilityRequestReads requestReads(Resolved range) {
+        String networkId = range.request().networkId();
+        return new ReliabilityRequestReads(
+            networkId, range.version(), reliability.derivedThrough(range.version(), networkId),
+            () -> List.copyOf(range.catalog().lines().values()), scheduleCapture, observationRollup);
+    }
+
+    private Facts facts(Resolved range, Set<FactPart> parts, ReliabilityRequestReads reads) {
         String networkId = range.request().networkId();
         String lineId = range.request().lineId();
         String stationId = range.request().stationId();
@@ -1455,7 +1493,7 @@ public class ReliabilityRangeService {
         boolean includeStationDays = parts.contains(FactPart.STATION_DAYS);
         boolean includeEpisodes = parts.contains(FactPart.EPISODES);
         int version = range.version();
-        LocalDate derivedThrough = reliability.derivedThrough(version, networkId);
+        LocalDate derivedThrough = reads.derivedThrough();
         LocalDate lastDerived = derivedThrough == null ? range.from().minusDays(1) : derivedThrough;
         LocalDate derivedEnd = range.to().isAfter(lastDerived) ? lastDerived : range.to();
         OffsetDateTime until = range.until();
@@ -1472,9 +1510,9 @@ public class ReliabilityRangeService {
             }
         }
         if (includeEpisodes && !range.from().isAfter(derivedEnd)) {
-            Set<LocalDate> completeDays = scheduleCapture.completeScheduleDays(networkId, range.from(), derivedEnd);
+            Set<LocalDate> completeDays = reads.completeScheduleDays(range.from(), derivedEnd);
             for (DisjointSpan span : ReliabilityEpisodeSource.disjointSpans(
-                scheduleCapture.serviceSpans(networkId, null, range.from().minusDays(1), derivedEnd))) {
+                reads.serviceSpans(null, range.from().minusDays(1), derivedEnd))) {
                 if (span.serviceDate().isBefore(range.from()) || span.serviceDate().isAfter(derivedEnd)) continue;
                 if (!completeDays.contains(span.serviceDate())) continue;
                 if (lineId != null && !lineId.equals(span.lineId())) continue;
@@ -1508,7 +1546,7 @@ public class ReliabilityRangeService {
         LocalDate liveStart = laterDate(range.from(), laterDate(lastDerived.plusDays(1), liveFloor));
         LocalDate liveEnd = range.to().isAfter(range.today()) ? range.today() : range.to();
         if (!liveStart.isAfter(liveEnd)) {
-            LiveSlice slice = derivation.computeLiveSlice(version, networkId, liveStart, liveEnd, until);
+            LiveSlice slice = derivation.computeLiveSlice(liveStart, liveEnd, until, reads);
             Predicate<String> onLine = id -> lineId == null || lineId.equals(id);
             if (includeLineDays) {
                 for (SliceDay day : slice.lineDays()) {

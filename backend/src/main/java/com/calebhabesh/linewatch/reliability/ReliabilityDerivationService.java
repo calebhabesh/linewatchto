@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -339,7 +340,8 @@ public class ReliabilityDerivationService {
         // Load one day before and after so disjoint span boundaries are exact.
         List<ServiceSpan> rawSpans = scheduleCapture.capturedAllSpans(
             networkId, fromDate.minusDays(1), toDate.plusDays(1));
-        ChunkComputation computed = computeChunk(version, networkId, fromDate, toDate, rawSpans, derivedAt, null);
+        ChunkComputation computed = computeChunk(version, networkId, fromDate, toDate, rawSpans,
+            (since, until) -> observationRollup.observationWindows(networkId, since, until), derivedAt, null);
         List<LineDayRow> lineDayRows = computed.lineDayRows();
         List<StationDayRow> stationDayRows = computed.stationDayRows();
         List<DerivedEpisode> derivedEpisodes = computed.derivedEpisodes();
@@ -498,6 +500,7 @@ public class ReliabilityDerivationService {
         LocalDate fromDate,
         LocalDate toDate,
         List<ServiceSpan> rawSpans,
+        BiFunction<OffsetDateTime, OffsetDateTime, List<TimeRange>> observations,
         OffsetDateTime derivedAt,
         @Nullable OffsetDateTime cap
     ) {
@@ -555,7 +558,7 @@ public class ReliabilityDerivationService {
             return new ChunkComputation(List.of(), List.of(), List.of(), Map.of(), Map.of(), windowStart, windowStart);
         }
 
-        List<TimeRange> observationWindows = observationRollup.observationWindows(networkId, windowStart, windowEnd);
+        List<TimeRange> observationWindows = observations.apply(windowStart, windowEnd);
         List<ExtractedEpisode> extracted = observationWindows.isEmpty() || lineSpans.isEmpty()
             ? List.of()
             : episodeSource.extract(version, networkId, null, windowStart, windowEnd);
@@ -681,22 +684,22 @@ public class ReliabilityDerivationService {
     }
 
     /**
-     * Computes {@code [fromDate..toDate]} for {@code version} up to {@code until} with the derive
-     * job's rules, without writing: the range API's "Today So Far" (and yesterday while its
-     * service runs or before the nightly derive). Spans come exclusively from captured schedule
-     * days.
+     * Computes {@code [fromDate..toDate]} for {@code reads}' network and version up to {@code until}
+     * with the derive job's rules, without writing: the range API's "Today So Far" (and yesterday
+     * while its service runs or before the nightly derive). Spans come exclusively from captured
+     * schedule days; spans and polling windows the request already read are not read again.
      */
-    public LiveSlice computeLiveSlice(
-        int version,
-        String networkId,
+    LiveSlice computeLiveSlice(
         LocalDate fromDate,
         LocalDate toDate,
-        OffsetDateTime until
+        OffsetDateTime until,
+        ReliabilityRequestReads reads
     ) {
         if (fromDate.isAfter(toDate)) return LiveSlice.EMPTY;
-        List<ServiceSpan> rawSpans = scheduleCapture.capturedAllSpans(networkId, fromDate.minusDays(1), toDate);
+        List<ServiceSpan> rawSpans = reads.capturedAllSpans(fromDate.minusDays(1), toDate);
         ChunkComputation computed = computeChunk(
-            version, networkId, fromDate, toDate, rawSpans, OffsetDateTime.now(clock), until);
+            reads.version(), reads.networkId(), fromDate, toDate, rawSpans, reads::observationWindows,
+            OffsetDateTime.now(clock), until);
         OffsetDateTime activeProbe = until.minusSeconds(1);
         return new LiveSlice(
             computed.lineDayRows().stream().map(row -> new SliceDay(

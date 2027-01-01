@@ -489,6 +489,59 @@ class ReliabilityRangeIntegrationTest {
     }
 
     @Test
+    void aLineSummaryReadsSharedInputsOncePerPeriod() {
+        unfinalizeYesterdayWithAGapAcrossMidnight("alerts");
+        jdbc.update("update reliability_derivations set derived_through = date '2026-11-21'", Map.of());
+        ReliabilityRepository totals = spy(new ReliabilityRepository(jdbc, scheduleCapture, rollup, clock));
+        ReliabilityScheduleCapture schedule = spy(new ReliabilityScheduleCapture(jdbc, clock));
+        ReliabilityObservationRollup observed = spy(rollup);
+        ReliabilityRangeRepository reads = spy(rangeRepository);
+        var service = new ReliabilityRangeService(totals, reads, derivation, schedule, observed, clock);
+
+        // Nov 20-21 derived, then two live days: current and previous periods need different ranges.
+        var summary = service.summary(request("2026-11-22", "2026-11-24", "line-1", null));
+        assertThat(summary.previous()).isNull();
+        verify(observed, times(1)).observationWindows(any(), any(), any());
+        verify(schedule, times(1)).capturedAllSpans(any(), any(), any());
+        verify(schedule, times(1)).completeScheduleDays(any(), any(), any());
+
+        clearInvocations(totals, schedule, observed, reads);
+        summary = service.summary(request("2026-11-23", "2026-11-24", "line-1", null));
+        assertThat(summary.previous().from()).isEqualTo(D2);
+        verify(observed, times(2)).observationWindows(any(), any(), any());
+        verify(schedule, times(2)).completeScheduleDays(any(), any(), any());
+        verify(schedule, times(1)).capturedAllSpans(any(), any(), any());
+        verify(totals, times(1)).derivedThrough(anyInt(), any());
+        verify(totals, times(0)).currentMethodologyVersion();
+        verify(reads, times(1)).lines(any());
+    }
+
+    @Test
+    void sharedReadsGiveTheSameTotalsAsSeparateReads() {
+        unfinalizeYesterdayWithAGapAcrossMidnight("alerts");
+        for (String derivedThrough : List.of("2026-11-23", "2026-11-21")) {
+            jdbc.update("update reliability_derivations set derived_through = cast(:date as date)", Map.of("date", derivedThrough));
+            OffsetDateTime now = TODAY_NOON.atOffset(java.time.ZoneOffset.UTC);
+            for (String station : java.util.Arrays.asList(null, "union")) {
+                var reads = new ReliabilityRequestReads(
+                    "ttc", 2, LocalDate.parse(derivedThrough), () -> rangeRepository.lines("ttc"), scheduleCapture, rollup);
+                // One request's order: the current period first, then an earlier and a narrower one.
+                for (LocalDate[] dates : List.of(
+                    new LocalDate[] {D1, TODAY}, new LocalDate[] {D1, YESTERDAY},
+                    new LocalDate[] {YESTERDAY, TODAY}, new LocalDate[] {D1, D2})) {
+                    OffsetDateTime until = dates[1].equals(D2) ? ReliabilityObservationRollup.dayStart(YESTERDAY) : now;
+                    var separate = reliability.aggregateServiceDates("ttc", station, dates[0], dates[1], until);
+                    // Union has no alert on Nov 23 or 24, so that station range has no rows.
+                    if (station == null) assertThat(separate.rows()).isNotEmpty();
+                    assertThat(reliability.aggregateServiceDates(station, dates[0], dates[1], until, reads))
+                        .as("%s %s..%s derived through %s", station, dates[0], dates[1], derivedThrough)
+                        .isEqualTo(separate);
+                }
+            }
+        }
+    }
+
+    @Test
     void yesterdayAndTodayShareOneObservationReadWithoutChangingEitherDay() {
         unfinalizeYesterdayWithAGapAcrossMidnight("alerts");
         OffsetDateTime now = TODAY_NOON.atOffset(java.time.ZoneOffset.UTC);
