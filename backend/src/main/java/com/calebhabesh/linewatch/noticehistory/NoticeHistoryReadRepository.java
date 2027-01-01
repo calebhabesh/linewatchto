@@ -39,7 +39,8 @@ public class NoticeHistoryReadRepository {
     /**
      * Events of the {@code limit} occurrences whose latest event in the period is newest, newest
      * occurrence first and each occurrence's events newest first. An occurrence belongs to the mode
-     * of its latest event before {@code until}.
+     * of its latest event before {@code until}. When any of its events is in the period that one is
+     * too, so only the period's events are searched, not the whole history.
      */
     public List<NoticeHistoryRow> findOccurrenceRows(
         String network,
@@ -50,19 +51,21 @@ public class NoticeHistoryReadRepository {
     ) {
         if (modes.isEmpty()) return List.of();
         return jdbc.query("""
-            with latest as (
-                select distinct on (occurrence_id) occurrence_id, mode
+            with window_events as (
+                select id, occurrence_id, happened_at, mode
                 from notice_history_events
-                where network = :network and happened_at < :until
+                where network = :network and happened_at >= :since and happened_at < :until
+            ),
+            latest as (
+                select distinct on (occurrence_id) occurrence_id, mode
+                from window_events
                 order by occurrence_id, happened_at desc, id desc
             ),
             matching_occurrences as (
                 select e.occurrence_id, max(e.happened_at) as matching_time, max(e.id) as matching_id
-                from notice_history_events e
+                from window_events e
                 join latest l on l.occurrence_id = e.occurrence_id
-                where e.network = :network
-                  and l.mode in (:modes)
-                  and e.happened_at >= :since and e.happened_at < :until
+                where l.mode in (:modes)
                 group by e.occurrence_id
                 order by matching_time desc, matching_id desc
                 limit :limit

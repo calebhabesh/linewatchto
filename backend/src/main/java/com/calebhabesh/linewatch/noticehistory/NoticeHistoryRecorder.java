@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.noticehistory;
 import com.calebhabesh.linewatch.ingestion.IngestionSavepoints;
 import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore.LastEvent;
 import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore.OpenOccurrence;
+import com.calebhabesh.linewatch.noticehistory.NoticeHistoryStore.PollChanges;
 import com.calebhabesh.linewatch.surface.SurfaceRouteCopies;
 import com.calebhabesh.linewatch.surface.TtcAdvisoryIds;
 import java.time.OffsetDateTime;
@@ -117,26 +118,27 @@ public class NoticeHistoryRecorder {
             current.putIfAbsent(notice.key(), notice);
         }
 
+        PollChanges changes = new PollChanges();
         Map<NoticeHistorySnapshot, OpenOccurrence> claims = claim(current.values(), open);
         Set<Long> claimed = new HashSet<>();
         for (NoticeHistorySnapshot notice : current.values()) {
             OpenOccurrence occurrence = claims.get(notice);
             if (occurrence == null) {
-                store.open(network, notice, now, firstPoll);
+                changes.open(notice);
                 continue;
             }
             claimed.add(occurrence.occurrenceId());
             if (!notice.fingerprint().equals(occurrence.fingerprint())) {
                 if (addsNothing(notice, occurrence.lastEvent())) {
-                    store.follow(occurrence, notice);
+                    changes.follow(occurrence, notice);
                 } else {
-                    store.update(network, occurrence, notice, now);
+                    changes.update(occurrence, notice);
                 }
             } else if (occurrence.missedPolls() > 0
                 || !notice.key().equals(occurrence.noticeKey())
                 || !notice.memberKeys().equals(occurrence.memberKeys())
                 || !notice.sourceSystem().equals(occurrence.sourceSystem())) {
-                store.follow(occurrence, notice);
+                changes.follow(occurrence, notice);
             }
         }
 
@@ -146,11 +148,12 @@ public class NoticeHistoryRecorder {
                 continue;
             }
             if (occurrence.missedPolls() + 1 >= REQUIRED_CONSECUTIVE_MISSES) {
-                store.clear(occurrence, occurrence.firstMissedAt() == null ? now : occurrence.firstMissedAt());
+                changes.clear(occurrence, occurrence.firstMissedAt() == null ? now : occurrence.firstMissedAt());
             } else {
-                store.miss(occurrence, now);
+                changes.miss(occurrence);
             }
         }
+        store.write(network, changes, now, firstPoll);
     }
 
     /**
