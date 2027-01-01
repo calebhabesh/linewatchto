@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -97,5 +98,21 @@ class AccountSessionCookieInterceptorTest {
 
         assertThat(response.getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer raw-bearer-token");
         verify(accountService).renewSessionBeforeProtectedRequest("raw-bearer-token");
+    }
+
+    @Test
+    void onlyAccountReadsMayReuseTheAccountReadHere() {
+        for (String[] other : new String[][] {
+            {"POST", "/api/account/push/latest"}, {"PUT", "/api/account/stations/finch"},
+            {"DELETE", "/api/account/commutes/1"}, {"POST", "/api/auth/google/link"},
+            {"GET", "/api/auth/google/callback"}, {"GET", "/api/auth/me"},
+        }) {
+            interceptor.preHandle(new MockHttpServletRequest(other[0], other[1]), new MockHttpServletResponse(), new Object());
+        }
+        verify(sessionContext, never()).allowAccountReuse();
+
+        interceptor.preHandle(
+            new MockHttpServletRequest("GET", "/api/account/commutes"), new MockHttpServletResponse(), new Object());
+        verify(sessionContext).allowAccountReuse();
     }
 }
