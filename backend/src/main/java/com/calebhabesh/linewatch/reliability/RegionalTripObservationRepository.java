@@ -162,27 +162,41 @@ public class RegionalTripObservationRepository {
             ));
     }
 
-    public List<ObservationSummaryRow> observationRows(LocalDate from, LocalDate to, String lineId) {
+    /**
+     * Observed trips counted per service day and line. A cancelled trip counts only as observed and cancelled,
+     * even when a delay was recorded for it. A trip exactly at the threshold, or early, is on time.
+     */
+    public List<ObservationCountRow> observationCounts(
+        LocalDate from, LocalDate to, String lineId, int onTimeThresholdSeconds
+    ) {
         MapSqlParameterSource params = new MapSqlParameterSource()
             .addValue("from", from)
-            .addValue("to", to);
+            .addValue("to", to)
+            .addValue("threshold", onTimeThresholdSeconds);
         String filter = "";
         if (lineId != null && !lineId.isBlank()) {
             filter = " and line_id = :lineId ";
             params.addValue("lineId", lineId);
         }
         return jdbc.query("""
-            select service_date, line_id, latest_delay_seconds, terminal_arrival_delay_seconds, cancelled
+            select service_date, line_id,
+                   count(*)::integer observed,
+                   (count(terminal_arrival_delay_seconds) filter (where not cancelled))::integer terminal_observed,
+                   (count(*) filter (
+                       where not cancelled and terminal_arrival_delay_seconds <= :threshold))::integer on_time,
+                   (count(*) filter (where cancelled))::integer cancelled
             from regional_trip_observations
             where service_date between :from and :to
             """ + filter + """
+            group by service_date, line_id
             order by service_date, line_id
-            """, params, (rs, row) -> new ObservationSummaryRow(
+            """, params, (rs, row) -> new ObservationCountRow(
                 rs.getObject("service_date", LocalDate.class),
                 rs.getString("line_id"),
-                rs.getObject("latest_delay_seconds", Integer.class),
-                rs.getObject("terminal_arrival_delay_seconds", Integer.class),
-                rs.getBoolean("cancelled")
+                rs.getInt("observed"),
+                rs.getInt("terminal_observed"),
+                rs.getInt("on_time"),
+                rs.getInt("cancelled")
             ));
     }
 
@@ -225,11 +239,12 @@ public class RegionalTripObservationRepository {
 
     public record ScheduledCountRow(LocalDate serviceDate, String lineId, int scheduledTrips) {}
 
-    public record ObservationSummaryRow(
+    public record ObservationCountRow(
         LocalDate serviceDate,
         String lineId,
-        Integer latestDelaySeconds,
-        Integer terminalArrivalDelaySeconds,
-        boolean cancelled
+        int observed,
+        int terminalObserved,
+        int onTime,
+        int cancelled
     ) {}
 }

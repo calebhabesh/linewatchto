@@ -10,7 +10,7 @@ import com.calebhabesh.linewatch.reliability.ReliabilityRangeResponses.OnTimeBuc
 import com.calebhabesh.linewatch.reliability.ReliabilityRangeResponses.OnTimeCorridorRow;
 import com.calebhabesh.linewatch.reliability.ReliabilityRangeResponses.OnTimeResponse;
 import com.calebhabesh.linewatch.reliability.ReliabilityRangeResponses.OnTimeTotals;
-import com.calebhabesh.linewatch.reliability.RegionalTripObservationRepository.ObservationSummaryRow;
+import com.calebhabesh.linewatch.reliability.RegionalTripObservationRepository.ObservationCountRow;
 import com.calebhabesh.linewatch.reliability.RegionalTripObservationRepository.ScheduledCountRow;
 import com.calebhabesh.linewatch.reliability.RegionalTripObservationRepository.ScheduledTripMeta;
 import com.calebhabesh.linewatch.reliability.RegionalTripObservationRepository.TripObservationRow;
@@ -144,7 +144,7 @@ public class RegionalTripObservationService {
     public OnTimeResponse onTime(LocalDate from, LocalDate to, String lineId, String granularity) {
         int threshold = sourcesProperties.getRegionalOtp().getOnTimeThresholdSeconds();
         List<ScheduledCountRow> scheduled = repository.scheduledCounts(from, to, lineId);
-        List<ObservationSummaryRow> observed = repository.observationRows(from, to, lineId);
+        List<ObservationCountRow> observed = repository.observationCounts(from, to, lineId, threshold);
 
         Map<LocalDate, Integer> scheduledByDate = new LinkedHashMap<>();
         Map<String, Integer> scheduledByLine = new LinkedHashMap<>();
@@ -156,10 +156,10 @@ public class RegionalTripObservationService {
         Map<LocalDate, Accumulator> byDate = new LinkedHashMap<>();
         Map<String, Accumulator> byLine = new LinkedHashMap<>();
         Accumulator totalAcc = new Accumulator();
-        for (ObservationSummaryRow obs : observed) {
-            totalAcc.add(obs, threshold);
-            byDate.computeIfAbsent(obs.serviceDate(), k -> new Accumulator()).add(obs, threshold);
-            byLine.computeIfAbsent(obs.lineId(), k -> new Accumulator()).add(obs, threshold);
+        for (ObservationCountRow obs : observed) {
+            totalAcc.add(obs);
+            byDate.computeIfAbsent(obs.serviceDate(), k -> new Accumulator()).add(obs);
+            byLine.computeIfAbsent(obs.lineId(), k -> new Accumulator()).add(obs);
         }
 
         int totalScheduled = scheduledByDate.values().stream().mapToInt(Integer::intValue).sum();
@@ -301,21 +301,12 @@ public class RegionalTripObservationService {
         int late;
         int cancelled;
 
-        void add(ObservationSummaryRow obs, int thresholdSeconds) {
-            observed++;
-            if (obs.cancelled()) {
-                cancelled++;
-                return;
-            }
-            Integer delay = obs.terminalArrivalDelaySeconds();
-            if (delay != null) {
-                terminalObserved++;
-                if (delay <= thresholdSeconds) {
-                    onTime++;
-                } else {
-                    late++;
-                }
-            }
+        void add(ObservationCountRow row) {
+            observed += row.observed();
+            terminalObserved += row.terminalObserved();
+            onTime += row.onTime();
+            late += row.terminalObserved() - row.onTime();
+            cancelled += row.cancelled();
         }
 
         void merge(Accumulator other) {

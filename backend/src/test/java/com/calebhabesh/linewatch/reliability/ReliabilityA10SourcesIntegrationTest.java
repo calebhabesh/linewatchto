@@ -23,6 +23,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
@@ -46,6 +47,7 @@ class ReliabilityA10SourcesIntegrationTest {
     private static final String DEFAULT_URL = "jdbc:postgresql://127.0.0.1:5434/linewatch_test";
 
     @Autowired private RegionalTripObservationService otpService;
+    @Autowired private RegionalTripObservationRepository otpRepo;
     @Autowired private TtcOfficialDelayLogService delayLogService;
     @Autowired private TtcPerformanceHistoryRepository perfHistoryRepo;
     @Autowired private RegionalGtfsScheduleRepository regionalScheduleRepo;
@@ -120,6 +122,80 @@ class ReliabilityA10SourcesIntegrationTest {
         assertThat(response.totals().cancelledTrips()).isEqualTo(1);
         // 1 on-time out of 3 evaluated (1 on-time + 1 late + 1 cancelled); unobserved trip 104 is unknown, never on-time.
         assertThat(response.totals().onTimePercentage()).isEqualTo(33.3);
+    }
+
+    @Test
+    void onTimeCountsMatchCountingEveryObservedTripInJava() {
+        LocalDate from = LocalDate.parse("2026-11-16");
+        LocalDate to = LocalDate.parse("2026-11-24");
+        int threshold = 300;
+        record Trip(LocalDate date, String lineId, Integer latestDelay, Integer terminalDelay, boolean cancelled) {}
+        List<Trip> edgeCases = List.of(
+            new Trip(from, "regional-lw", 60, 60, true),      // cancelled after an on-time delay was recorded
+            new Trip(from, "regional-lw", 900, 900, true),    // cancelled after a late delay was recorded
+            new Trip(from, "regional-lw", null, null, true),
+            new Trip(from, "regional-lw", 900, null, false),  // no terminal arrival: observed, never evaluated
+            new Trip(from, "regional-lw", 900, 300, false),   // exactly at the threshold
+            new Trip(from, "regional-lw", 0, 301, false),
+            new Trip(from, "regional-lw", 900, -120, false),  // early
+            new Trip(from, "regional-le", 0, 0, false),
+            new Trip(from.plusDays(1), "regional-lw", null, 900, false),
+            new Trip(from.plusDays(2), "regional-le", 400, null, false), // a day with nothing to evaluate
+            new Trip(to, "regional-le", null, 299, false),
+            new Trip(to, "regional-unlisted", null, 10, false), // in the totals, in no corridor
+            new Trip(from.minusDays(1), "regional-lw", null, 0, false),
+            new Trip(to.plusDays(1), "regional-lw", null, 0, false)
+        );
+        for (int i = 0; i < edgeCases.size(); i++) {
+            Trip trip = edgeCases.get(i);
+            OffsetDateTime seenAt = OffsetDateTime.parse("2026-11-24T15:00:00Z");
+            otpRepo.upsertObservations(List.of(new RegionalTripObservationRepository.TripObservationRow(
+                "go", trip.date(), "trip-" + i, null, trip.lineId(), seenAt, seenAt,
+                trip.latestDelay(), trip.terminalDelay(), 1, trip.cancelled(), seenAt)));
+        }
+
+        for (String lineId : new String[] {null, "", "regional-lw", "regional-le"}) {
+            BiFunction<String, LocalDate[], List<Integer>> expected = (corridor, days) -> {
+                int observed = 0, terminal = 0, onTime = 0, late = 0, cancelled = 0;
+                for (Trip trip : edgeCases) {
+                    if (trip.date().isBefore(days[0]) || trip.date().isAfter(days[1])) continue;
+                    if (lineId != null && !lineId.isBlank() && !lineId.equals(trip.lineId())) continue;
+                    if (corridor != null && !corridor.equals(trip.lineId())) continue;
+                    observed++;
+                    if (trip.cancelled()) {
+                        cancelled++;
+                    } else if (trip.terminalDelay() != null) {
+                        terminal++;
+                        if (trip.terminalDelay() <= threshold) onTime++;
+                        else late++;
+                    }
+                }
+                return List.of(observed, terminal, onTime, late, cancelled);
+            };
+            for (String granularity : List.of("day", "week")) {
+                OnTimeResponse response = otpService.onTime(from, to, lineId, granularity);
+                var totals = response.totals();
+                assertThat(response.onTimeThresholdSeconds()).isEqualTo(threshold);
+                assertThat(List.of(totals.observedTrips(), totals.terminalObservedTrips(), totals.onTimeTrips(),
+                    totals.lateTrips(), totals.cancelledTrips()))
+                    .isEqualTo(expected.apply(null, new LocalDate[] {from, to}));
+                assertThat(response.corridors()).isNotEmpty().allSatisfy(row -> assertThat(List.of(
+                    row.observedTrips(), row.terminalObservedTrips(), row.onTimeTrips(), row.lateTrips(),
+                    row.cancelledTrips())).isEqualTo(expected.apply(row.lineId(), new LocalDate[] {from, to})));
+                assertThat(response.buckets()).isNotEmpty().allSatisfy(row -> assertThat(List.of(
+                    row.observedTrips(), row.terminalObservedTrips(), row.onTimeTrips(), row.lateTrips(),
+                    row.cancelledTrips())).isEqualTo(expected.apply(null, new LocalDate[] {row.from(), row.to()})));
+            }
+        }
+
+        // The 7 edge-case trips on the first day, written out: 2 on time, 1 late, 3 cancelled, 1 unknown.
+        var firstDay = otpService.onTime(from, from, "regional-lw", "day").totals();
+        assertThat(firstDay.observedTrips()).isEqualTo(7);
+        assertThat(firstDay.terminalObservedTrips()).isEqualTo(3);
+        assertThat(firstDay.onTimeTrips()).isEqualTo(2);
+        assertThat(firstDay.lateTrips()).isEqualTo(1);
+        assertThat(firstDay.cancelledTrips()).isEqualTo(3);
+        assertThat(firstDay.onTimePercentage()).isEqualTo(33.3);
     }
 
     @Test
