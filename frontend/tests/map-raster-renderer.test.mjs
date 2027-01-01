@@ -48,6 +48,11 @@ describe("stable raster map renderer", () => {
     assert.equal(webpDimensions(webp).width, width);
   });
 
+  it("names every plane of the home map in the start page, so the service worker stores it only with a complete map", async () => {
+    const page = await readFile(`${frontendRoot}/src/app/page.tsx`, "utf8");
+    assert.match(page, /initialMap\.rasterPlanes\.map\(\(plane\) => \(\s*<link key=\{plane\} rel="preload" as="image"/);
+  });
+
   it("reuses decoded textures across map remounts and keeps the previous texture until replacements decode", async () => {
     const source = await readFile(`${frontendRoot}/src/components/RasterMapPlane.tsx`, "utf8");
     const assets = await readFile(`${frontendRoot}/src/app/map-assets.ts`, "utf8");

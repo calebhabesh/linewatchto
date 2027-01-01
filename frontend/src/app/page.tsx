@@ -31,7 +31,8 @@ export default async function Home() {
     <>
       <link rel="preload" as="fetch" crossOrigin="anonymous"
         href={releaseAssetUrl(mapArtworkUrl(initialMap))} />
-      {(["background", "foreground", "labels"] as const).map((plane) => (
+      {/* Every plane the map waits for: the service worker keeps this page for offline use once the files it names are held. */}
+      {initialMap.rasterPlanes.map((plane) => (
         <link key={plane} rel="preload" as="image"
           media="(max-width: 767px), (pointer: coarse)"
           href={rasterMapSource(initialMap.id, plane,
