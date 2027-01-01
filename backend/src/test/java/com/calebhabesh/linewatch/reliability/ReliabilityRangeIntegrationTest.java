@@ -2,6 +2,14 @@ package com.calebhabesh.linewatch.reliability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.calebhabesh.linewatch.reliability.ReliabilityDerivationIntegrationTest.MutableClock;
 import com.calebhabesh.linewatch.reliability.ReliabilityRangeResponses.ClassMetric;
@@ -14,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -59,6 +68,9 @@ class ReliabilityRangeIntegrationTest {
     @Autowired private ReliabilityObservationRollup rollup;
     @Autowired private ReliabilityRangeService ranges;
     @Autowired private ReliabilityService reliabilityService;
+    @Autowired private ReliabilityRepository reliability;
+    @Autowired private ReliabilityRangeRepository rangeRepository;
+    @Autowired private ReliabilityScheduleCapture scheduleCapture;
     @Autowired private NamedParameterJdbcTemplate jdbc;
     @Autowired private MutableClock clock;
 
@@ -431,6 +443,145 @@ class ReliabilityRangeIntegrationTest {
             .isInstanceOfSatisfying(ReliabilityRangeException.class, e -> assertThat(e.getError()).isEqualTo("invalid_station"));
         assertThatThrownBy(() -> ranges.summary(request("2026-11-20", "2026-11-24", "line-2", "union")))
             .isInstanceOfSatisfying(ReliabilityRangeException.class, e -> assertThat(e.getError()).isEqualTo("invalid_station"));
+    }
+
+    @Test
+    void eachEndpointReadsOnlyTheDerivedFactsItUses() {
+        ReliabilityRangeRepository reads = spy(rangeRepository);
+        // Not the bean: that one is a transactional proxy, which a spy cannot wrap.
+        ReliabilityScheduleCapture schedule = spy(new ReliabilityScheduleCapture(jdbc, clock));
+        var service = new ReliabilityRangeService(reliability, reads, derivation, schedule, rollup, clock);
+        var network = request("2026-11-20", "2026-11-24", null, null);
+        var line = request("2026-11-20", "2026-11-24", "line-1", null);
+        var station = request("2026-11-20", "2026-11-24", "line-1", "union");
+
+        service.summary(line);
+        assertReads(reads, schedule, 0, 1, 1);
+        service.series(network, "day");
+        assertReads(reads, schedule, 1, 0, 1);
+        service.series(station, "day");
+        assertReads(reads, schedule, 0, 1, 1);
+        service.patterns(line);
+        assertReads(reads, schedule, 1, 0, 1);
+        service.hotspots(network, "minutes", 5, null);
+        assertReads(reads, schedule, 0, 1, 1);
+        service.episodes(network, null, 10);
+        assertReads(reads, schedule, 0, 0, 1);
+        service.export(network);
+        assertReads(reads, schedule, 1, 0, 0);
+        service.export(station);
+        assertReads(reads, schedule, 0, 1, 0);
+
+        // Validating the scope and labelling the rows share one catalog read.
+        service.summary(station);
+        verify(reads).lines("ttc");
+        verify(reads).stations("ttc");
+    }
+
+    private static void assertReads(
+        ReliabilityRangeRepository reads, ReliabilityScheduleCapture schedule, int lineDays, int stationDays, int episodes
+    ) {
+        verify(reads, times(lineDays)).lineDays(anyInt(), anyString(), any(), any(), any());
+        verify(reads, times(stationDays)).stationDays(anyInt(), anyString(), any(), any(), any(), any());
+        verify(reads, times(episodes)).episodes(anyInt(), anyString(), any(), any(), any(), any());
+        verify(schedule, times(episodes)).serviceSpans(anyString(), any(), any(), any());
+        clearInvocations(reads, schedule);
+    }
+
+    @Test
+    void yesterdayAndTodayShareOneObservationReadWithoutChangingEitherDay() {
+        unfinalizeYesterdayWithAGapAcrossMidnight("alerts");
+        OffsetDateTime now = TODAY_NOON.atOffset(java.time.ZoneOffset.UTC);
+        OffsetDateTime yesterdayStart = ReliabilityObservationRollup.dayStart(YESTERDAY);
+        OffsetDateTime todayStart = ReliabilityObservationRollup.dayStart(TODAY);
+        long yesterday = ReliabilityIntervalCalculator.minutes(rollup.observationWindows("ttc", yesterdayStart, todayStart));
+        long today = ReliabilityIntervalCalculator.minutes(rollup.observationWindows("ttc", todayStart, now));
+        // The 23:57:30 poll covers 2.5 minutes of Monday and 7.5 of Tuesday.
+        assertThat(yesterday).isBetween(1_200L, 1_439L);
+        assertThat(today).isBetween(600L, 719L);
+
+        ReliabilityObservationRollup observed = spy(rollup);
+        var service = new ReliabilityRangeService(reliability, rangeRepository, derivation, scheduleCapture, observed, clock);
+        var days = service.dailyCoverage("ttc", D1, TODAY, TODAY, now);
+
+        assertThat(days.get(YESTERDAY).polledMinutes()).isEqualTo(yesterday);
+        assertThat(days.get(TODAY).polledMinutes()).isEqualTo(today);
+        assertThat(days.get(D2).polledMinutes()).isEqualTo(1_440);
+        verify(observed).observationWindows("ttc", yesterdayStart, now);
+        verify(observed, times(1)).observationWindows(any(), any(), any());
+
+        // A range that ends yesterday reads nothing of today.
+        clearInvocations(observed);
+        assertThat(service.dailyCoverage("ttc", D1, YESTERDAY, TODAY, now).get(YESTERDAY).polledMinutes()).isEqualTo(yesterday);
+        verify(observed).observationWindows("ttc", yesterdayStart, todayStart);
+        verify(observed, times(1)).observationWindows(any(), any(), any());
+    }
+
+    @Test
+    void cancellationsReadAnOlderPartialFirstDayApartFromYesterdayAndToday() {
+        jdbc.update("""
+            insert into ingestion_runs (run_type, status, started_at, completed_at)
+            select 'metrolinx-alerts', 'success', at, at
+            from generate_series(cast('2026-11-20 23:55:00-05' as timestamptz), cast('2026-11-24 12:00:00-05' as timestamptz), interval '5 minutes') at
+            """, Map.of());
+        rollup.rollUp("regional");
+        unfinalizeYesterdayWithAGapAcrossMidnight("metrolinx-alerts");
+        OffsetDateTime now = TODAY_NOON.atOffset(java.time.ZoneOffset.UTC);
+        OffsetDateTime yesterdayStart = ReliabilityObservationRollup.dayStart(YESTERDAY);
+        OffsetDateTime todayStart = ReliabilityObservationRollup.dayStart(TODAY);
+        long today = ReliabilityIntervalCalculator.minutes(rollup.observationWindows("regional", todayStart, now));
+        ReliabilityObservationRollup observed = spy(rollup);
+        var service = new ReliabilityRangeService(reliability, rangeRepository, derivation, scheduleCapture, observed, clock);
+        var request = ReliabilityRangeRequest.parse("regional", "2026-11-20", "2026-11-24", null, null, TODAY);
+
+        trackCancellationsFrom("2026-11-21 18:00:00-05");
+        long yesterday = ReliabilityIntervalCalculator.minutes(
+            rollup.observationWindows("regional", yesterdayStart, todayStart));
+        var older = service.cancellations(request, "day");
+        assertThat(older.coverage().observationMinutes()).isEqualTo(360 + 1_440 + yesterday + today);
+        verify(observed).observationWindows(eq("regional"), sameInstant("2026-11-21T18:00:00-05:00"),
+            sameInstant("2026-11-22T00:00:00-05:00"));
+        verify(observed).observationWindows("regional", yesterdayStart, now);
+        verify(observed, times(2)).observationWindows(any(), any(), any());
+
+        clearInvocations(observed);
+        trackCancellationsFrom("2026-11-23 18:00:00-05");
+        long sinceSix = ReliabilityIntervalCalculator.minutes(rollup.observationWindows(
+            "regional", OffsetDateTime.parse("2026-11-23T18:00:00-05:00"), todayStart));
+        var recent = service.cancellations(request, "day");
+        assertThat(recent.coverage().observationMinutes()).isEqualTo(sinceSix + today);
+        verify(observed).observationWindows(eq("regional"), sameInstant("2026-11-23T18:00:00-05:00"), eq(now));
+        verify(observed, times(1)).observationWindows(any(), any(), any());
+    }
+
+    private static OffsetDateTime sameInstant(String expected) {
+        return org.mockito.ArgumentMatchers.argThat(
+            actual -> actual != null && actual.isEqual(OffsetDateTime.parse(expected)));
+    }
+
+    /** Yesterday's roll-up as it stood at 23:00, and polls missing around midnight but for one at 23:57:30. */
+    private void unfinalizeYesterdayWithAGapAcrossMidnight(String runType) {
+        jdbc.update("""
+            update reliability_observation_windows set rolled_up_at = cast('2026-11-23 23:00:00-05' as timestamptz)
+            where observation_date = date '2026-11-23'
+            """, Map.of());
+        jdbc.update("""
+            delete from ingestion_runs
+            where run_type = :runType and completed_at between cast('2026-11-23 23:00:00-05' as timestamptz)
+                and cast('2026-11-24 01:00:00-05' as timestamptz)
+            """, Map.of("runType", runType));
+        jdbc.update("""
+            insert into ingestion_runs (run_type, status, started_at, completed_at)
+            values (:runType, 'success', cast('2026-11-23 23:57:30-05' as timestamptz), cast('2026-11-23 23:57:30-05' as timestamptz))
+            """, Map.of("runType", runType));
+    }
+
+    private void trackCancellationsFrom(String startedAt) {
+        jdbc.update("""
+            insert into regional_train_cancellation_tracking (id, started_at)
+            values (1, cast(:startedAt as timestamptz))
+            on conflict (id) do update set started_at = excluded.started_at
+            """, Map.of("startedAt", startedAt));
     }
 
     private static ReliabilityRangeRequest request(String from, String to, String line, String station) {

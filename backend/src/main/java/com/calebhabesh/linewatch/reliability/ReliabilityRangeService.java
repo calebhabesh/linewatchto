@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -220,7 +221,7 @@ public class ReliabilityRangeService {
         List<EpisodeOutcome> outcomes = aggregation.episodes().stream().filter(ep -> onLine.test(ep.lineId())).toList();
         boolean v2 = range.version() >= ReliabilityDerivationService.METHODOLOGY_V2;
         Totals totals = totals(lineRows, outcomes, v2);
-        Map<String, LineInfo> lines = lineInfo(request.networkId());
+        Map<String, LineInfo> lines = range.catalog().lines();
 
         List<SummaryRow> rows;
         if (request.lineId() == null) {
@@ -231,8 +232,8 @@ public class ReliabilityRangeService {
                     outcomesByLine.getOrDefault(row.id(), List.of())))
                 .toList();
         } else {
-            Facts facts = facts(range, request.lineId(), request.stationId(), true);
-            rows = stationRows(request, facts, v2);
+            Facts facts = facts(range, EnumSet.of(FactPart.STATION_DAYS, FactPart.EPISODES));
+            rows = stationRows(range, facts, v2);
         }
 
         ReliabilityResponses.TrainCancellationSummary cancellations = "regional".equals(request.networkId())
@@ -325,7 +326,7 @@ public class ReliabilityRangeService {
                 request.lineId(), request.stationId(), List.of(), range.emptyMessage());
         }
         boolean stationScope = request.stationId() != null;
-        Facts facts = facts(range, request.lineId(), request.stationId(), stationScope);
+        Facts facts = facts(range, EnumSet.of(dayPart(stationScope), FactPart.EPISODES));
         List<DayFact> dayFacts = stationScope ? facts.stationDays() : facts.lineDays();
         Map<LocalDate, DayCoverage> coverage = dailyCoverage(
             request.networkId(), range.from(), range.to(), range.today(), range.now());
@@ -333,7 +334,7 @@ public class ReliabilityRangeService {
             .collect(Collectors.groupingBy(DayFact::serviceDate));
         boolean v2 = range.version() >= ReliabilityDerivationService.METHODOLOGY_V2;
         boolean includeLines = byLine && !stationScope;
-        Map<String, LineInfo> catalogLines = includeLines ? lineInfo(request.networkId()) : Map.of();
+        Map<String, LineInfo> catalogLines = includeLines ? range.catalog().lines() : Map.of();
 
         List<SeriesBucket> buckets = new ArrayList<>();
         for (LocalDate[] bucket : buckets(range.from(), range.to(), unit)) {
@@ -472,7 +473,7 @@ public class ReliabilityRangeService {
                 request.lineId(), request.stationId(), TIME_ZONE, emptyPatternCells(), range.emptyMessage());
         }
         boolean stationScope = request.stationId() != null;
-        Facts facts = facts(range, request.lineId(), request.stationId(), stationScope);
+        Facts facts = facts(range, EnumSet.of(dayPart(stationScope), FactPart.EPISODES));
 
         // Counted service: each counted day's span (the station's span for a station), ended at now.
         Map<String, Set<LocalDate>> countedDates = new HashMap<>();
@@ -585,9 +586,9 @@ public class ReliabilityRangeService {
                 onlyClass, normalizedSort, limit, List.of(), range.emptyMessage());
         }
         boolean v2 = range.version() >= ReliabilityDerivationService.METHODOLOGY_V2;
-        Facts facts = facts(range, request.lineId(), request.stationId(), true);
-        Map<String, StationInfo> stations = ranges.stations(request.networkId());
-        Map<String, LineInfo> lines = lineInfo(request.networkId());
+        Facts facts = facts(range, EnumSet.of(FactPart.STATION_DAYS, FactPart.EPISODES));
+        Map<String, StationInfo> stations = range.catalog().stations();
+        Map<String, LineInfo> lines = range.catalog().lines();
         record Key(String lineId, String stationId) {}
         Map<Key, List<DayFact>> daysByStation = facts.stationDays().stream()
             .collect(Collectors.groupingBy(fact -> new Key(fact.lineId(), fact.stationId()), LinkedHashMap::new, Collectors.toList()));
@@ -792,7 +793,7 @@ public class ReliabilityRangeService {
             return new EpisodesResponse(request.networkId(), range.version(), range.info(), request.lineId(),
                 request.stationId(), limit, 0, sort, List.of(), null, range.emptyMessage());
         }
-        Facts facts = facts(range, request.lineId(), request.stationId(), false);
+        Facts facts = facts(range, EnumSet.of(FactPart.EPISODES));
         Comparator<EpisodeFact> order = "longest".equals(sort)
             ? Comparator.comparingLong(EpisodeFact::minutes).reversed()
                 .thenComparing(EpisodeFact::openedAt)
@@ -812,7 +813,7 @@ public class ReliabilityRangeService {
         List<EpisodeFact> page = sorted.subList(start, end);
         String nextCursor = end < sorted.size() ? encodeCursor(page.getLast(), sort) : null;
 
-        Map<String, LineInfo> lines = lineInfo(request.networkId());
+        Map<String, LineInfo> lines = range.catalog().lines();
         Map<String, List<TitleSighting>> titles = ranges.titleSightings(request.networkId(),
             page.stream().map(EpisodeFact::alertId).collect(Collectors.toCollection(LinkedHashSet::new)));
         List<EpisodeItem> items = page.stream().map(ep -> {
@@ -960,7 +961,7 @@ public class ReliabilityRangeService {
     public CancellationsResponse cancellations(ReliabilityRangeRequest request, String granularity) {
         String unit = parseGranularity(granularity);
         requireBucketCount(request.from(), request.to(), unit);
-        requireScope(request);
+        Catalog catalog = requireScope(request);
         int version = derivation.currentMethodologyVersion();
         LocalDate today = today();
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -993,6 +994,7 @@ public class ReliabilityRangeService {
                 return trackedMinutes > 0;
             }
         }
+        RecentWindows recent = new RecentWindows("regional", request.to(), now);
         Map<LocalDate, TrackingDay> trackingDays = new LinkedHashMap<>();
         for (LocalDate date = request.from(); !date.isAfter(request.to()); date = date.plusDays(1)) {
             OffsetDateTime dayStart = ReliabilityObservationRollup.dayStart(date);
@@ -1004,7 +1006,10 @@ public class ReliabilityRangeService {
                 PollingDay row = polling.get(date);
                 if (trackedStart.equals(dayStart) && row != null && row.finalRow()) {
                     tracked = Math.min(dayMinutes, row.polledMinutes());
-                } else if (!date.isBefore(today.minusDays(1)) || !trackedStart.equals(dayStart)) {
+                } else if (!date.isBefore(today.minusDays(1))) {
+                    tracked = Math.min(dayMinutes, recent.minutes(trackedStart, dayEnd));
+                } else if (!trackedStart.equals(dayStart)) {
+                    // Tracking began partway through an older day: read that day alone, not every day since.
                     tracked = Math.min(dayMinutes, ReliabilityIntervalCalculator.minutes(
                         observationRollup.observationWindows("regional", trackedStart, dayEnd)));
                 } else {
@@ -1019,7 +1024,7 @@ public class ReliabilityRangeService {
             : ranges.cancellationDays(request.from(), request.to(), since, until, request.lineId(), request.stationId());
         Map<LocalDate, List<CancellationDayRow>> rowsByDate = rows.stream()
             .collect(Collectors.groupingBy(CancellationDayRow::serviceDate));
-        Map<String, LineInfo> lines = lineInfo("regional");
+        Map<String, LineInfo> lines = catalog.lines();
 
         List<CancellationBucket> buckets = new ArrayList<>();
         for (LocalDate[] bucket : buckets(request.from(), request.to(), unit)) {
@@ -1142,7 +1147,7 @@ public class ReliabilityRangeService {
         csv.append(String.join(",", header)).append("\r\n");
         if (range.empty()) return new ExportFile(filename, csv.toString(), 0);
 
-        Facts facts = facts(range, request.lineId(), request.stationId(), stationScope);
+        Facts facts = facts(range, EnumSet.of(dayPart(stationScope)));
         List<DayFact> dayFacts = stationScope ? facts.stationDays() : facts.lineDays();
         record RowKey(LocalDate date, String lineId, String stationId) {}
         Map<RowKey, Map<String, DayFact>> rows = new TreeMap<>(Comparator.comparing(RowKey::date)
@@ -1156,8 +1161,8 @@ public class ReliabilityRangeService {
             throw ReliabilityRangeException.badRequest("export_too_large",
                 "This export has " + rows.size() + " rows; the limit is " + MAX_EXPORT_ROWS + ". Choose a shorter range.");
         }
-        Map<String, LineInfo> lines = lineInfo(request.networkId());
-        Map<String, StationInfo> stations = stationScope ? ranges.stations(request.networkId()) : Map.of();
+        Map<String, LineInfo> lines = range.catalog().lines();
+        Map<String, StationInfo> stations = stationScope ? range.catalog().stations() : Map.of();
         for (Map.Entry<RowKey, Map<String, DayFact>> row : rows.entrySet()) {
             DayFact all = row.getValue().get("all");
             LineInfo line = lines.get(row.getKey().lineId());
@@ -1206,6 +1211,7 @@ public class ReliabilityRangeService {
 
     record Resolved(
         ReliabilityRangeRequest request,
+        Catalog catalog,
         int version,
         LocalDate today,
         OffsetDateTime now,
@@ -1247,25 +1253,26 @@ public class ReliabilityRangeService {
     }
 
     Resolved resolve(ReliabilityRangeRequest request) {
-        requireScope(request);
+        Catalog catalog = requireScope(request);
         int version = derivation.currentMethodologyVersion();
         LocalDate today = today();
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate first = derivation.firstAnalyzableDate(request.networkId());
         if (first == null || request.to().isBefore(first)) {
-            return new Resolved(request, version, today, now, first, null, null, false);
+            return new Resolved(request, catalog, version, today, now, first, null, null, false);
         }
         boolean clipped = request.from().isBefore(first);
-        return new Resolved(request, version, today, now, first, clipped ? first : request.from(), request.to(), clipped);
+        return new Resolved(request, catalog, version, today, now, first, clipped ? first : request.from(), request.to(), clipped);
     }
 
     /** An unknown line, a station not on the network, or a station not on the line is a 400. */
-    private void requireScope(ReliabilityRangeRequest request) {
-        if (request.lineId() != null && !lineInfo(request.networkId()).containsKey(request.lineId())) {
+    private Catalog requireScope(ReliabilityRangeRequest request) {
+        Catalog catalog = new Catalog(request.networkId());
+        if (request.lineId() != null && !catalog.lines().containsKey(request.lineId())) {
             throw ReliabilityRangeException.badRequest("invalid_line", "Unknown line for this network.");
         }
         if (request.stationId() != null) {
-            StationInfo station = ranges.stations(request.networkId()).get(request.stationId());
+            StationInfo station = catalog.stations().get(request.stationId());
             if (station == null) {
                 throw ReliabilityRangeException.badRequest("invalid_station", "Unknown station for this network.");
             }
@@ -1273,12 +1280,31 @@ public class ReliabilityRangeService {
                 throw ReliabilityRangeException.badRequest("invalid_station", "That station is not on this line.");
             }
         }
+        return catalog;
     }
 
-    private Map<String, LineInfo> lineInfo(String networkId) {
-        Map<String, LineInfo> lines = new LinkedHashMap<>();
-        for (LineInfo line : ranges.lines(networkId)) lines.put(line.id(), line);
-        return lines;
+    /** One request's lines and stations, each read at most once. */
+    final class Catalog {
+        private final String networkId;
+        private Map<String, LineInfo> lines;
+        private Map<String, StationInfo> stations;
+
+        private Catalog(String networkId) {
+            this.networkId = networkId;
+        }
+
+        Map<String, LineInfo> lines() {
+            if (lines == null) {
+                lines = new LinkedHashMap<>();
+                for (LineInfo line : ranges.lines(networkId)) lines.put(line.id(), line);
+            }
+            return lines;
+        }
+
+        Map<String, StationInfo> stations() {
+            if (stations == null) stations = ranges.stations(networkId);
+            return stations;
+        }
     }
 
     private static String scope(ReliabilityRangeRequest request) {
@@ -1306,6 +1332,7 @@ public class ReliabilityRangeService {
     Map<LocalDate, DayCoverage> dailyCoverage(String networkId, LocalDate from, LocalDate to, LocalDate today, OffsetDateTime now) {
         Map<LocalDate, PollingDay> polling = ranges.pollingDays(networkId, from, to);
         Set<LocalDate> scheduled = scheduleCapture.scheduledDates(networkId, from, to);
+        RecentWindows recent = new RecentWindows(networkId, to, now);
         Map<LocalDate, DayCoverage> days = new LinkedHashMap<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             OffsetDateTime dayStart = ReliabilityObservationRollup.dayStart(date);
@@ -1316,13 +1343,35 @@ public class ReliabilityRangeService {
             if (row != null && row.finalRow()) {
                 polled = row.polledMinutes();
             } else if (!date.isBefore(today.minusDays(1)) && dayStart.isBefore(dayEnd)) {
-                polled = ReliabilityIntervalCalculator.minutes(observationRollup.observationWindows(networkId, dayStart, dayEnd));
+                polled = recent.minutes(dayStart, dayEnd);
             } else {
                 polled = row == null ? 0 : row.polledMinutes();
             }
             days.put(date, new DayCoverage(date, Math.min(polled, dayMinutes), dayMinutes, scheduled.contains(date)));
         }
         return days;
+    }
+
+    /**
+     * Polled minutes for yesterday and today, which have no final roll-up yet. Call in date order:
+     * the first call reads the windows from its start to the end of the range, so both days share
+     * one read.
+     */
+    private final class RecentWindows {
+        private final String networkId;
+        private final OffsetDateTime until;
+        private List<TimeRange> windows;
+
+        private RecentWindows(String networkId, LocalDate to, OffsetDateTime now) {
+            this.networkId = networkId;
+            this.until = earlier(ReliabilityObservationRollup.dayStart(to.plusDays(1)), now);
+        }
+
+        long minutes(OffsetDateTime start, OffsetDateTime end) {
+            if (windows == null) windows = observationRollup.observationWindows(networkId, start, until);
+            return ReliabilityIntervalCalculator.minutes(
+                ReliabilityIntervalCalculator.intersect(windows, List.of(new TimeRange(start, end))));
+        }
     }
 
     static Coverage coverage(Collection<DayCoverage> days) {
@@ -1381,12 +1430,30 @@ public class ReliabilityRangeService {
         Map<String, Map<LocalDate, TimeRange>> lineSpans
     ) {}
 
+    /** What {@link #facts} loads; a part that was not asked for comes back empty. */
+    enum FactPart {
+        LINE_DAYS,
+        STATION_DAYS,
+        /** Episodes and the line spans that split them by service date. */
+        EPISODES
+    }
+
+    private static FactPart dayPart(boolean stationScope) {
+        return stationScope ? FactPart.STATION_DAYS : FactPart.LINE_DAYS;
+    }
+
     /**
-     * The range's day rows and episodes: derived rows through {@code derived_through}, then the
-     * live slice for the dates after it (at most yesterday and today, as {@code /lines} does).
+     * The requested parts of the range's day rows and episodes: derived rows through
+     * {@code derived_through}, then the live slice for the dates after it (at most yesterday and
+     * today, as {@code /lines} does).
      */
-    Facts facts(Resolved range, String lineId, String stationId, boolean includeStationDays) {
+    private Facts facts(Resolved range, Set<FactPart> parts) {
         String networkId = range.request().networkId();
+        String lineId = range.request().lineId();
+        String stationId = range.request().stationId();
+        boolean includeLineDays = parts.contains(FactPart.LINE_DAYS);
+        boolean includeStationDays = parts.contains(FactPart.STATION_DAYS);
+        boolean includeEpisodes = parts.contains(FactPart.EPISODES);
         int version = range.version();
         LocalDate derivedThrough = reliability.derivedThrough(version, networkId);
         LocalDate lastDerived = derivedThrough == null ? range.from().minusDays(1) : derivedThrough;
@@ -1399,10 +1466,12 @@ public class ReliabilityRangeService {
         Map<String, Map<LocalDate, TimeRange>> lineSpans = new HashMap<>();
 
         if (!range.from().isAfter(derivedEnd)) {
-            lineDays.addAll(ranges.lineDays(version, networkId, range.from(), derivedEnd, lineId));
+            if (includeLineDays) lineDays.addAll(ranges.lineDays(version, networkId, range.from(), derivedEnd, lineId));
             if (includeStationDays) {
                 stationDays.addAll(ranges.stationDays(version, networkId, range.from(), derivedEnd, lineId, stationId));
             }
+        }
+        if (includeEpisodes && !range.from().isAfter(derivedEnd)) {
             Set<LocalDate> completeDays = scheduleCapture.completeScheduleDays(networkId, range.from(), derivedEnd);
             for (DisjointSpan span : ReliabilityEpisodeSource.disjointSpans(
                 scheduleCapture.serviceSpans(networkId, null, range.from().minusDays(1), derivedEnd))) {
@@ -1441,8 +1510,10 @@ public class ReliabilityRangeService {
         if (!liveStart.isAfter(liveEnd)) {
             LiveSlice slice = derivation.computeLiveSlice(version, networkId, liveStart, liveEnd, until);
             Predicate<String> onLine = id -> lineId == null || lineId.equals(id);
-            for (SliceDay day : slice.lineDays()) {
-                if (onLine.test(day.lineId())) lineDays.add(liveFact(day));
+            if (includeLineDays) {
+                for (SliceDay day : slice.lineDays()) {
+                    if (onLine.test(day.lineId())) lineDays.add(liveFact(day));
+                }
             }
             if (includeStationDays) {
                 for (SliceDay day : slice.stationDays()) {
@@ -1451,34 +1522,36 @@ public class ReliabilityRangeService {
                     }
                 }
             }
-            for (Map.Entry<String, Map<LocalDate, TimeRange>> line : slice.lineSpans().entrySet()) {
-                if (onLine.test(line.getKey())) {
-                    lineSpans.computeIfAbsent(line.getKey(), ignored -> new LinkedHashMap<>()).putAll(line.getValue());
+            if (includeEpisodes) {
+                for (Map.Entry<String, Map<LocalDate, TimeRange>> line : slice.lineSpans().entrySet()) {
+                    if (onLine.test(line.getKey())) {
+                        lineSpans.computeIfAbsent(line.getKey(), ignored -> new LinkedHashMap<>()).putAll(line.getValue());
+                    }
                 }
-            }
-            for (SliceEpisode live : slice.episodes()) {
-                var ep = live.episode();
-                if (!onLine.test(ep.lineId())) continue;
-                if (stationId != null && !ep.stationIds().contains(stationId)) continue;
-                Map<LocalDate, List<TimeRange>> byDate = ReliabilityEpisodeSource.splitByServiceDate(
-                    live.counted(), slice.lineSpans().getOrDefault(ep.lineId(), Map.of()));
-                if (byDate.isEmpty()) continue;
-                List<TimeRange> counted = byDate.values().stream().flatMap(List::stream).toList();
-                EpisodeFact liveFact = new EpisodeFact(
-                    ep.episodeKey(), ep.alertId(), ep.lineId(), ep.impactKind(), live.disruptionClass(), live.planned(),
-                    ep.cause(), ep.stationIds(), ep.openedAt(), ep.closedAt(), ep.completed(), live.active(),
-                    ReliabilityIntervalCalculator.merge(counted, Duration.ZERO), minutesByDate(byDate));
-                episodes.merge(ep.episodeKey(), liveFact, (stored, current) -> {
-                    List<TimeRange> combined = new ArrayList<>(stored.counted());
-                    combined.addAll(current.counted());
-                    Map<LocalDate, Long> minutes = new TreeMap<>(stored.minutesByDate());
-                    current.minutesByDate().forEach((date, value) -> minutes.merge(date, value, Long::sum));
-                    return new EpisodeFact(
-                        stored.key(), stored.alertId(), stored.lineId(), current.impactKind(), current.disruptionClass(),
-                        current.planned(), current.cause() != null ? current.cause() : stored.cause(),
-                        current.stationIds(), stored.openedAt(), current.closedAt(), current.completed(), current.active(),
-                        ReliabilityIntervalCalculator.merge(combined, Duration.ZERO), Map.copyOf(minutes));
-                });
+                for (SliceEpisode live : slice.episodes()) {
+                    var ep = live.episode();
+                    if (!onLine.test(ep.lineId())) continue;
+                    if (stationId != null && !ep.stationIds().contains(stationId)) continue;
+                    Map<LocalDate, List<TimeRange>> byDate = ReliabilityEpisodeSource.splitByServiceDate(
+                        live.counted(), slice.lineSpans().getOrDefault(ep.lineId(), Map.of()));
+                    if (byDate.isEmpty()) continue;
+                    List<TimeRange> counted = byDate.values().stream().flatMap(List::stream).toList();
+                    EpisodeFact liveFact = new EpisodeFact(
+                        ep.episodeKey(), ep.alertId(), ep.lineId(), ep.impactKind(), live.disruptionClass(), live.planned(),
+                        ep.cause(), ep.stationIds(), ep.openedAt(), ep.closedAt(), ep.completed(), live.active(),
+                        ReliabilityIntervalCalculator.merge(counted, Duration.ZERO), minutesByDate(byDate));
+                    episodes.merge(ep.episodeKey(), liveFact, (stored, current) -> {
+                        List<TimeRange> combined = new ArrayList<>(stored.counted());
+                        combined.addAll(current.counted());
+                        Map<LocalDate, Long> minutes = new TreeMap<>(stored.minutesByDate());
+                        current.minutesByDate().forEach((date, value) -> minutes.merge(date, value, Long::sum));
+                        return new EpisodeFact(
+                            stored.key(), stored.alertId(), stored.lineId(), current.impactKind(), current.disruptionClass(),
+                            current.planned(), current.cause() != null ? current.cause() : stored.cause(),
+                            current.stationIds(), stored.openedAt(), current.closedAt(), current.completed(), current.active(),
+                            ReliabilityIntervalCalculator.merge(combined, Duration.ZERO), Map.copyOf(minutes));
+                    });
+                }
             }
         }
         return new Facts(List.copyOf(lineDays), List.copyOf(stationDays), List.copyOf(episodes.values()), lineSpans);
@@ -1562,8 +1635,9 @@ public class ReliabilityRangeService {
             round1(weighted), percentage(weighted, observed), Math.max(unique, totals.incident()));
     }
 
-    private List<SummaryRow> stationRows(ReliabilityRangeRequest request, Facts facts, boolean v2) {
-        Map<String, StationInfo> stations = ranges.stations(request.networkId());
+    private static List<SummaryRow> stationRows(Resolved range, Facts facts, boolean v2) {
+        ReliabilityRangeRequest request = range.request();
+        Map<String, StationInfo> stations = range.catalog().stations();
         Map<String, List<DayFact>> daysByStation = facts.stationDays().stream()
             .filter(fact -> request.lineId().equals(fact.lineId()))
             .collect(Collectors.groupingBy(DayFact::stationId));
