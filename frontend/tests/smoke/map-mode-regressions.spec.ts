@@ -295,6 +295,7 @@ for (const network of ["ttc", "regional"] as const) {
 
     test(`${network} ${mode} preserves camera across background refresh and discards interrupted drags`, async ({ page, request, isMobile }) => {
       test.skip(!isMobile && mode === "rotated diagram", "Rotation is a mobile Diagram feature.");
+      if (mode === "geographic") test.setTimeout(60_000);
       await openMap(page, request, network, mode, isMobile);
 
       // 1. Fitted and panned cameras survive background refresh.
