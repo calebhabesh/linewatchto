@@ -2,6 +2,7 @@ package com.calebhabesh.linewatch.surfacearrival;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.station.StationEntity;
@@ -38,7 +39,7 @@ class TtcSurfaceArrivalServiceTest {
         var otherBay = new SurfaceArrivalRecord("broadview", "TTC", live.mode(), live.route(), live.routeName(),
             "Other direction", NOW.plusMinutes(8), null, "Bay 9", "Broadview at Bay 9",
             "other-id", TtcSurfaceScheduledArrivalRepository.SOURCE, "scheduled");
-        when(scheduled.arrivals("broadview", NOW, properties.getHorizon())).thenReturn(List.of(sameBay, otherBay));
+        when(scheduled.arrivals(1L, "broadview", NOW, properties.getHorizon())).thenReturn(List.of(sameBay, otherBay));
         cache.replace(new TtcSurfaceArrivalSnapshot("streetcar", NOW, NOW, true, Set.of("broadview"), List.of(live)));
         var service = new TtcSurfaceArrivalService(stations, cache, catalog, properties,
             Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), scheduled);
@@ -139,6 +140,7 @@ class TtcSurfaceArrivalServiceTest {
         TtcSurfaceArrivalCache cache = mock(TtcSurfaceArrivalCache.class);
         TtcSurfaceScheduleCatalog catalog = mock(TtcSurfaceScheduleCatalog.class);
         when(catalog.active()).thenReturn(TtcSurfaceScheduleCatalog.Catalog.empty());
+        TtcSurfaceScheduledArrivalRepository scheduled = mock(TtcSurfaceScheduledArrivalRepository.class);
         SurfaceArrivalProperties properties = new SurfaceArrivalProperties();
         properties.setTtcEnabled(true);
         when(stations.findById("bay")).thenReturn(Optional.of(
@@ -150,7 +152,7 @@ class TtcSurfaceArrivalServiceTest {
         )));
         when(cache.get("streetcar")).thenReturn(Optional.empty());
         TtcSurfaceArrivalService service = new TtcSurfaceArrivalService(
-            stations, cache, catalog, properties, Clock.fixed(Instant.parse("2026-08-14T13:00:00Z"), ZoneOffset.UTC), mock(TtcSurfaceScheduledArrivalRepository.class)
+            stations, cache, catalog, properties, Clock.fixed(Instant.parse("2026-08-14T13:00:00Z"), ZoneOffset.UTC), scheduled
         );
 
         SurfaceArrivalResponses.SnapshotResponse response = service.arrivals("bay");
@@ -158,6 +160,42 @@ class TtcSurfaceArrivalServiceTest {
         assertThat(response.availability()).isEqualTo("no-service");
         assertThat(response.message()).isEqualTo("No surface connections originating at this station.");
         assertThat(response.arrivals()).isEmpty();
+        // No active import (ID -1): there is no timetable to ask for.
+        verifyNoInteractions(scheduled);
+    }
+
+    @Test
+    void readsTheTimetableOfTheImportItsCatalogCameFrom() {
+        StationRepository stations = mock(StationRepository.class);
+        when(stations.findById("broadview")).thenReturn(Optional.of(
+            new StationEntity("broadview", "Broadview", 0, 0, false, 1, null)));
+        TtcSurfaceScheduleCatalog catalog = mock(TtcSurfaceScheduleCatalog.class);
+        when(catalog.active()).thenReturn(catalogOf(1L), catalogOf(2L));
+        var scheduled = mock(TtcSurfaceScheduledArrivalRepository.class);
+        SurfaceArrivalProperties properties = new SurfaceArrivalProperties();
+        properties.setTtcEnabled(true);
+        when(scheduled.arrivals(1L, "broadview", NOW, properties.getHorizon()))
+            .thenReturn(List.of(scheduledRow("old-import")));
+        when(scheduled.arrivals(2L, "broadview", NOW, properties.getHorizon()))
+            .thenReturn(List.of(scheduledRow("new-import")));
+        var service = new TtcSurfaceArrivalService(stations, new TtcSurfaceArrivalCache(), catalog, properties,
+            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), scheduled);
+
+        assertThat(service.arrivals("broadview").arrivals())
+            .extracting(SurfaceArrivalResponses.ArrivalResponse::tripId).containsExactly("old-import");
+        assertThat(service.arrivals("broadview").arrivals())
+            .extracting(SurfaceArrivalResponses.ArrivalResponse::tripId).containsExactly("new-import");
+    }
+
+    private static TtcSurfaceScheduleCatalog.Catalog catalogOf(long importId) {
+        return new TtcSurfaceScheduleCatalog.Catalog(
+            importId, Map.of(), Map.of(), Map.of(), Map.of(), Set.of("broadview"));
+    }
+
+    private static SurfaceArrivalRecord scheduledRow(String tripId) {
+        return new SurfaceArrivalRecord("broadview", "TTC", "streetcar", "504", "King", "Dundas West Station",
+            NOW.plusMinutes(5), null, "Bay 7", "Broadview Station at Bay 7", tripId,
+            TtcSurfaceScheduledArrivalRepository.SOURCE, "scheduled");
     }
 
     private SurfaceArrivalRecord row(OffsetDateTime predictedAt, String tripId) {

@@ -2,6 +2,8 @@ package com.calebhabesh.linewatch.observability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.health.ReliabilityHealthController;
@@ -83,5 +85,52 @@ class ReliabilityHealthMetricsTest {
         assertThat(pending.consecutiveFailures()).isEqualTo(0.0);
         assertThat(pending.stale()).isEqualTo(0.0);
         assertThat(pending.lastDurationSeconds()).isNaN();
+    }
+
+    @Test
+    void deduplicatesHealthReadsAcrossFullScrapeAndRefreshesAfterTtl() {
+        ReliabilityDerivationService derivation = mock(ReliabilityDerivationService.class);
+        OffsetDateTime switched = OffsetDateTime.parse("2026-11-24T05:00:00Z");
+        when(derivation.methodologyState()).thenReturn(
+            new MethodologyState(2, switched),
+            new MethodologyState(3, switched.plusHours(1))
+        );
+        when(derivation.derivationStatuses(2)).thenReturn(List.of(
+            new DerivationStatus(2, "ttc", LocalDate.parse("2026-11-23"), "success",
+                switched, switched.plusSeconds(1), null, 450L, 0),
+            new DerivationStatus(2, "regional", LocalDate.parse("2026-11-23"), "success",
+                switched, switched.plusSeconds(1), null, 600L, 0)
+        ));
+        when(derivation.derivationStatuses(3)).thenReturn(List.of(
+            new DerivationStatus(3, "ttc", LocalDate.parse("2026-11-23"), "failed",
+                switched, switched, switched.plusHours(2), 1800L, 3)
+        ));
+
+        MutableTestClock mutableClock = new MutableTestClock(NOON_TORONTO);
+        ReliabilityHealthController controller = new ReliabilityHealthController(derivation, true, mutableClock);
+        ReliabilityHealthMetrics metrics = new ReliabilityHealthMetrics(controller, mutableClock);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        metrics.bindTo(registry);
+
+        // First scrape reads all four gauges from one consistent health snapshot.
+        assertThat(registry.get("linewatch_reliability_derivation_consecutive_failures").gauge().value()).isEqualTo(0.0);
+        assertThat(registry.get("linewatch_reliability_derivation_stale").gauge().value()).isEqualTo(0.0);
+        assertThat(registry.get("linewatch_reliability_derivation_last_duration_seconds").gauge().value()).isEqualTo(0.6);
+        assertThat(registry.get("linewatch_reliability_methodology_version").gauge().value()).isEqualTo(2.0);
+        verify(derivation, times(1)).methodologyState();
+        verify(derivation, times(1)).derivationStatuses(2);
+
+        // Still cached 4 seconds later.
+        mutableClock.set(NOON_TORONTO.plusSeconds(4));
+        assertThat(registry.get("linewatch_reliability_methodology_version").gauge().value()).isEqualTo(2.0);
+        verify(derivation, times(1)).methodologyState();
+
+        // Refreshes cleanly at 5 seconds.
+        mutableClock.set(NOON_TORONTO.plusSeconds(5));
+        assertThat(registry.get("linewatch_reliability_methodology_version").gauge().value()).isEqualTo(3.0);
+        assertThat(registry.get("linewatch_reliability_derivation_consecutive_failures").gauge().value()).isEqualTo(3.0);
+        assertThat(registry.get("linewatch_reliability_derivation_last_duration_seconds").gauge().value()).isEqualTo(1.8);
+        verify(derivation, times(2)).methodologyState();
+        verify(derivation, times(1)).derivationStatuses(3);
     }
 }

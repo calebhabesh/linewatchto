@@ -446,4 +446,71 @@ class SurfaceServiceNoticeServiceTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Invalid category");
     }
+
+    @Test
+    void nullRawPayloadProducesIdenticalResponsesAndDisplayNotices() {
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        when(scheduleRepository.findActiveStopNames(List.of("1063", "2032")))
+            .thenReturn(java.util.Map.of("2032", "Dufferin Gate Loop"));
+
+        List<SurfaceServiceNotice> withRawPayload = sampleNoticesForEquivalence("{\"id\":\"raw\",\"detail\":\"large\"}");
+        List<SurfaceServiceNotice> withoutRawPayload = sampleNoticesForEquivalence(null);
+
+        when(repository.findActiveNotices()).thenReturn(withRawPayload);
+        SurfaceServiceNoticesResponse responseWithPayload = getService().getSurfaceNotices(null, null, null);
+        List<SurfaceServiceNoticeService.DisplayNotice> displayWithPayload = getService().currentDisplayNotices();
+
+        when(repository.findActiveNotices()).thenReturn(withoutRawPayload);
+        SurfaceServiceNoticesResponse responseWithoutPayload = getService().getSurfaceNotices(null, null, null);
+        List<SurfaceServiceNoticeService.DisplayNotice> displayWithoutPayload = getService().currentDisplayNotices();
+
+        assertThat(responseWithoutPayload).isEqualTo(responseWithPayload);
+        assertThat(displayWithoutPayload)
+            .extracting(SurfaceServiceNoticeService.DisplayNotice::detail)
+            .containsExactlyElementsOf(displayWithPayload.stream()
+                .map(SurfaceServiceNoticeService.DisplayNotice::detail)
+                .toList());
+        assertThat(displayWithoutPayload)
+            .extracting(SurfaceServiceNoticeService.DisplayNotice::absorbedIds)
+            .containsExactlyElementsOf(displayWithPayload.stream()
+                .map(SurfaceServiceNoticeService.DisplayNotice::absorbedIds)
+                .toList());
+    }
+
+    private List<SurfaceServiceNotice> sampleNoticesForEquivalence(String rawPayload) {
+        OffsetDateTime activeStart = OffsetDateTime.parse("2026-06-12T07:13:00Z");
+        OffsetDateTime updated = OffsetDateTime.parse("2026-06-15T12:00:00Z");
+        return List.of(
+            // Numeric + named stop synthesis pair
+            new SurfaceServiceNotice(
+                "ttc-surface-live-1063", "live-1063", "bypass", "Streetcar", "1063", "", "", null,
+                "BYPASS", "Bypass", "Westbound", null, "Other Cause.", activeStart, null, updated, true, rawPayload,
+                List.of("509"), List.of(new SurfaceServiceNotice.StopDetail("1063", "1063"))
+            ),
+            new SurfaceServiceNotice(
+                "ttc-surface-gtfs-1063", "gtfs-1063", "bypass", "Streetcar",
+                "Streetcars are not stopping at Manitoba Dr at Strachan Ave West Side",
+                "Streetcars are not stopping due to construction.", "509 Harbourfront - Bypass", null,
+                "BYPASS", "Bypass", "Westbound", null, "Construction.", activeStart, null, updated.minusMinutes(5),
+                true, rawPayload, List.of("509"),
+                List.of(new SurfaceServiceNotice.StopDetail("Manitoba Dr at Strachan Ave West Side", "Manitoba Dr at Strachan Ave West Side")),
+                SurfaceServiceNotice.SERVICE_ADVISORY
+            ),
+            // GTFS stop-name enrichment + route-copy folding pair
+            new SurfaceServiceNotice(
+                "ttc-surface-29", "29", "detour", "Bus",
+                "29 Dufferin: Buses are not stopping near Wilson Station at Bus Bay 7.",
+                "Allow extra travel time.", "29 Dufferin", "https://www.ttc.ca/service-advisories/wilson",
+                "DETOUR", "Detour", "Northbound", "CONSTRUCTION", "Construction", activeStart, null, updated, true,
+                rawPayload, List.of("29"), List.of(new SurfaceServiceNotice.StopDetail("2032", "2032"))
+            ),
+            new SurfaceServiceNotice(
+                "ttc-surface-96", "96", "detour", "Bus",
+                "96 Wilson: Buses are not stopping near Wilson Station at Bus Bay 7.",
+                "Allow extra travel time.", "96 Wilson", "https://www.ttc.ca/service-advisories/wilson",
+                "DETOUR", "Detour", "Northbound", "CONSTRUCTION", "Construction", activeStart, null, updated, true,
+                rawPayload, List.of("96"), List.of()
+            )
+        );
+    }
 }

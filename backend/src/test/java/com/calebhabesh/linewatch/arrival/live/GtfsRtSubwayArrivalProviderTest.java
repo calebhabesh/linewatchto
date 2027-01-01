@@ -3,6 +3,8 @@ package com.calebhabesh.linewatch.arrival.live;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.arrival.ArrivalPrediction;
@@ -199,6 +201,90 @@ class GtfsRtSubwayArrivalProviderTest {
                 org.assertj.core.groups.Tuple.tuple("Northbound", "live"),
                 org.assertj.core.groups.Tuple.tuple("Southbound to Vaughan Metropolitan Centre", "scheduled")
             );
+        verify(scheduledArrivalProvider).arrivalsFor("finch", List.of(line1));
+    }
+
+    @Test
+    void skipsScheduledFallbackCompletelyWhenLivePredictionsCoverAllExpectedDirections() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        cache.replace(new GtfsRtSubwayArrivalSnapshot(now.minusSeconds(10), now.minusSeconds(10), List.of(
+            new GtfsRtSubwayStationArrival("st-clair", "line-1", "Northbound", now.plusMinutes(2), "101", "t1", "s1"),
+            new GtfsRtSubwayStationArrival("st-clair", "line-1", "Southbound", now.plusMinutes(4), "102", "t2", "s2"),
+            new GtfsRtSubwayStationArrival("st-george", "line-1", "Northbound", now.plusMinutes(2), "103", "t3", "s3"),
+            new GtfsRtSubwayStationArrival("st-george", "line-1", "Southbound", now.plusMinutes(4), "104", "t4", "s4"),
+            new GtfsRtSubwayStationArrival("st-george", "line-2", "Eastbound", now.plusMinutes(3), "201", "t5", "s5"),
+            new GtfsRtSubwayStationArrival("st-george", "line-2", "Westbound", now.plusMinutes(5), "202", "t6", "s6")
+        )));
+
+        List<ArrivalPrediction> stClair = provider.arrivalsFor("st-clair", List.of(line1));
+        List<ArrivalPrediction> stGeorge = provider.arrivalsFor("st-george", List.of(line1, line2));
+
+        assertThat(stClair)
+            .extracting(ArrivalPrediction::lineId, ArrivalPrediction::direction, ArrivalPrediction::status)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("line-1", "Northbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-1", "Southbound", "live")
+            );
+        assertThat(stGeorge)
+            .extracting(ArrivalPrediction::lineId, ArrivalPrediction::direction, ArrivalPrediction::status)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("line-1", "Northbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-1", "Southbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-2", "Eastbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-2", "Westbound", "live")
+            );
+        verifyNoInteractions(scheduledArrivalProvider);
+    }
+
+    @Test
+    void queriesScheduledFallbackOnlyForUncoveredLinesAtInterchangeStation() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        cache.replace(new GtfsRtSubwayArrivalSnapshot(now.minusSeconds(10), now.minusSeconds(10), List.of(
+            new GtfsRtSubwayStationArrival("st-george", "line-1", "Northbound", now.plusMinutes(2), "101", "t1", "s1"),
+            new GtfsRtSubwayStationArrival("st-george", "line-1", "Southbound", now.plusMinutes(4), "102", "t2", "s2"),
+            new GtfsRtSubwayStationArrival("st-george", "line-2", "Eastbound", now.plusMinutes(3), "201", "t3", "s3")
+        )));
+        when(scheduledArrivalProvider.arrivalsFor("st-george", List.of(line2))).thenReturn(List.of(
+            ArrivalPrediction.scheduled("line-2", "Bloor-Danforth Line towards Kennedy Station", 5, now.plusMinutes(5), "TTC scheduled service"),
+            ArrivalPrediction.scheduled("line-2", "Bloor-Danforth Line towards Kipling Station", 6, now.plusMinutes(6), "TTC scheduled service")
+        ));
+
+        List<ArrivalPrediction> predictions = provider.arrivalsFor("st-george", List.of(line1, line2));
+
+        assertThat(predictions)
+            .extracting(ArrivalPrediction::lineId, ArrivalPrediction::direction, ArrivalPrediction::status)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("line-1", "Northbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-1", "Southbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-2", "Eastbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-2", "Bloor-Danforth Line towards Kipling Station", "scheduled")
+            );
+        verify(scheduledArrivalProvider).arrivalsFor("st-george", List.of(line2));
+    }
+
+    @Test
+    void fallsBackToScheduleForUnknownTransitLineEvenWhenLivePredictionsExist() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        StationResponses.StationLineResponse unknownLine =
+            new StationResponses.StationLineResponse("line-3", "3", "Ontario", "#0066cc", "Eastbound / Westbound", true, true);
+        cache.replace(new GtfsRtSubwayArrivalSnapshot(now.minusSeconds(10), now.minusSeconds(10), List.of(
+            new GtfsRtSubwayStationArrival("queen", "line-3", "Eastbound", now.plusMinutes(2), "301", "t1", "s1"),
+            new GtfsRtSubwayStationArrival("queen", "line-3", "Westbound", now.plusMinutes(4), "302", "t2", "s2")
+        )));
+        when(scheduledArrivalProvider.arrivalsFor("queen", List.of(unknownLine))).thenReturn(List.of(
+            ArrivalPrediction.scheduled("line-3", "Eastbound", 5, now.plusMinutes(5), "TTC scheduled service"),
+            ArrivalPrediction.scheduled("line-3", "Westbound", 6, now.plusMinutes(6), "TTC scheduled service")
+        ));
+
+        List<ArrivalPrediction> predictions = provider.arrivalsFor("queen", List.of(unknownLine));
+
+        assertThat(predictions)
+            .extracting(ArrivalPrediction::lineId, ArrivalPrediction::direction, ArrivalPrediction::status)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("line-3", "Eastbound", "live"),
+                org.assertj.core.groups.Tuple.tuple("line-3", "Westbound", "live")
+            );
+        verify(scheduledArrivalProvider).arrivalsFor("queen", List.of(unknownLine));
     }
 
     @Test

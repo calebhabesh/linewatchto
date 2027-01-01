@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -39,6 +40,7 @@ public class TtcStationNoticeMonitorService {
     private final TtcStationNoticeMonitorStore store;
     private final TtcStationNoticeMonitorProperties properties;
     private final Clock clock;
+    private final TtcStationNoticeService noticeService;
 
     public TtcStationNoticeMonitorService(
         TtcStationNoticeClient client,
@@ -48,12 +50,26 @@ public class TtcStationNoticeMonitorService {
         TtcStationNoticeMonitorProperties properties,
         Clock clock
     ) {
+        this(client, sitemapParser, pageParser, store, properties, clock, null);
+    }
+
+    @Autowired
+    public TtcStationNoticeMonitorService(
+        TtcStationNoticeClient client,
+        TtcStationSitemapParser sitemapParser,
+        TtcStationPageNoticeParser pageParser,
+        TtcStationNoticeMonitorStore store,
+        TtcStationNoticeMonitorProperties properties,
+        Clock clock,
+        @Autowired(required = false) TtcStationNoticeService noticeService
+    ) {
         this.client = client;
         this.sitemapParser = sitemapParser;
         this.pageParser = pageParser;
         this.store = store;
         this.properties = properties;
         this.clock = clock;
+        this.noticeService = noticeService;
     }
 
     public void monitorNow() {
@@ -170,6 +186,9 @@ public class TtcStationNoticeMonitorService {
             counters.noticeChanges++;
         }
         store.publish(stationId, notices, checkedAt);
+        if (noticeService != null) {
+            noticeService.invalidate(stationId);
+        }
         store.saveObservation(new PageObservation(
             stationId,
             mapped.page().uri().toString(),

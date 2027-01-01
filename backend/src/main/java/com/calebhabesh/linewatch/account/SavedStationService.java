@@ -40,7 +40,11 @@ public class SavedStationService {
     public SavedStationResponses.SavedStationListResponse list(AccountEntity account) {
         List<SavedStationEntity> savedStations =
             savedStationRepository.findByAccountIdOrderByCreatedAtDesc(account.getId());
-        Map<String, StationResponses.StationSummaryResponse> summariesById = stationSummariesById();
+        boolean hasTtcStation = savedStations.stream()
+            .anyMatch(saved -> TTC_NETWORK_ID.equals(saved.getNetworkId()));
+        Map<String, StationResponses.StationSummaryResponse> summariesById = hasTtcStation
+            ? stationSummariesById()
+            : Map.of();
 
         List<SavedStationResponses.SavedStationResponse> responses = savedStations.stream()
             .map(saved -> new SavedStationResponses.SavedStationResponse(

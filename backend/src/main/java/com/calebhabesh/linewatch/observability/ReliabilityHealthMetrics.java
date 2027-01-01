@@ -4,8 +4,10 @@ import com.calebhabesh.linewatch.health.ReliabilityHealthController;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
+import java.time.Clock;
 import java.util.OptionalDouble;
 import java.util.function.ToDoubleFunction;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,10 +18,15 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ReliabilityHealthMetrics implements MeterBinder {
-    private final ReliabilityHealthController health;
+    private final ScrapeSnapshotCache<ReliabilityHealthController.Response> healthSnapshot;
 
     public ReliabilityHealthMetrics(ReliabilityHealthController health) {
-        this.health = health;
+        this(health, Clock.systemUTC());
+    }
+
+    @Autowired
+    public ReliabilityHealthMetrics(ReliabilityHealthController health, Clock clock) {
+        this.healthSnapshot = new ScrapeSnapshotCache<>(clock, health::health);
     }
 
     @Override
@@ -55,25 +62,25 @@ public class ReliabilityHealthMetrics implements MeterBinder {
     }
 
     double consecutiveFailures() {
-        ReliabilityHealthController.Response response = health.health();
+        ReliabilityHealthController.Response response = healthSnapshot.get();
         if (!response.derivationEnabled()) return Double.NaN;
         return worst(response, ReliabilityHealthController.NetworkStatus::consecutiveFailures);
     }
 
     double stale() {
-        ReliabilityHealthController.Response response = health.health();
+        ReliabilityHealthController.Response response = healthSnapshot.get();
         if (!response.derivationEnabled()) return Double.NaN;
         return worst(response, network -> "stale".equals(network.state()) ? 1.0 : 0.0);
     }
 
     double lastDurationSeconds() {
-        ReliabilityHealthController.Response response = health.health();
+        ReliabilityHealthController.Response response = healthSnapshot.get();
         if (!response.derivationEnabled()) return Double.NaN;
         return worst(response, network -> network.lastDurationMs() == null ? Double.NaN : network.lastDurationMs() / 1000.0);
     }
 
     double methodologyVersion() {
-        return health.health().methodologyVersion();
+        return healthSnapshot.get().methodologyVersion();
     }
 
     private double worst(

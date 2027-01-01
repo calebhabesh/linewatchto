@@ -1,16 +1,17 @@
 package com.calebhabesh.linewatch.surface;
 
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class SurfaceServiceNoticeStore {
@@ -83,15 +84,18 @@ public class SurfaceServiceNoticeStore {
         );
 
         List<String> routeIds = notice.routeIds();
-        for (int i = 0; i < routeIds.size(); i++) {
-            jdbc.update("""
-                insert into surface_service_notice_routes (notice_id, route_id, sort_order)
-                values (:noticeId, :routeId, :sortOrder)
-                """, new MapSqlParameterSource()
+        if (routeIds != null && !routeIds.isEmpty()) {
+            SqlParameterSource[] routeParams = new SqlParameterSource[routeIds.size()];
+            for (int i = 0; i < routeIds.size(); i++) {
+                routeParams[i] = new MapSqlParameterSource()
                     .addValue("noticeId", notice.id())
                     .addValue("routeId", routeIds.get(i))
-                    .addValue("sortOrder", i + 1)
-            );
+                    .addValue("sortOrder", i + 1);
+            }
+            jdbc.batchUpdate("""
+                insert into surface_service_notice_routes (notice_id, route_id, sort_order)
+                values (:noticeId, :routeId, :sortOrder)
+                """, routeParams);
         }
 
         // Replace stop children
@@ -101,42 +105,44 @@ public class SurfaceServiceNoticeStore {
         );
 
         List<SurfaceServiceNotice.StopDetail> stops = notice.stops();
-        for (int i = 0; i < stops.size(); i++) {
-            jdbc.update("""
+        if (stops != null && !stops.isEmpty()) {
+            SqlParameterSource[] stopParams = new SqlParameterSource[stops.size()];
+            for (int i = 0; i < stops.size(); i++) {
+                SurfaceServiceNotice.StopDetail stop = stops.get(i);
+                stopParams[i] = new MapSqlParameterSource()
+                    .addValue("noticeId", notice.id())
+                    .addValue("stopId", stop.stopId())
+                    .addValue("stopName", stop.stopName())
+                    .addValue("sortOrder", i + 1);
+            }
+            jdbc.batchUpdate("""
                 insert into surface_service_notice_stops (notice_id, stop_id, stop_name, sort_order)
                 values (:noticeId, :stopId, :stopName, :sortOrder)
-                """, new MapSqlParameterSource()
-                    .addValue("noticeId", notice.id())
-                    .addValue("stopId", stops.get(i).stopId())
-                    .addValue("stopName", stops.get(i).stopName())
-                    .addValue("sortOrder", i + 1)
-            );
+                """, stopParams);
         }
     }
 
     @Transactional
     public void deactivateMissingNotices(Set<String> activeSourceIds, OffsetDateTime now) {
-        List<ActiveNoticeInfo> activeNotices = jdbc.query("""
-            select id, source_id
-            from surface_service_notices
-            where active = true
-            """, (rs, rowNum) -> new ActiveNoticeInfo(
-                rs.getString("id"),
-                rs.getString("source_id")
-            ));
-
-        for (ActiveNoticeInfo notice : activeNotices) {
-            if (!activeSourceIds.contains(notice.sourceId())) {
-                jdbc.update("""
-                    update surface_service_notices
-                    set active = false, updated_at = :now
-                    where id = :id
-                    """, new MapSqlParameterSource()
-                        .addValue("id", notice.id())
-                        .addValue("now", now)
-                );
-            }
+        List<String> nonNullActiveSourceIds = activeSourceIds == null
+            ? List.of()
+            : activeSourceIds.stream().filter(Objects::nonNull).toList();
+        if (nonNullActiveSourceIds.isEmpty()) {
+            jdbc.update("""
+                update surface_service_notices
+                set active = false, updated_at = :now
+                where active = true
+                """, new MapSqlParameterSource("now", now));
+            return;
         }
+        jdbc.update("""
+            update surface_service_notices
+            set active = false, updated_at = :now
+            where active = true
+              and source_id not in (:activeSourceIds)
+            """, new MapSqlParameterSource()
+                .addValue("activeSourceIds", nonNullActiveSourceIds)
+                .addValue("now", now));
     }
 
     /**
@@ -161,6 +167,4 @@ public class SurfaceServiceNoticeStore {
             });
         return routeIdsBySourceId;
     }
-
-    record ActiveNoticeInfo(String id, String sourceId) {}
 }

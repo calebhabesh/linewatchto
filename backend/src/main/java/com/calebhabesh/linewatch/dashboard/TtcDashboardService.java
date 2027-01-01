@@ -40,8 +40,8 @@ public class TtcDashboardService {
         IngestionRunStore ingestionRunStore
     ) {
         this(
-            mapDashboardService != null ? mapDashboardService::getMap : supplier -> null,
-            statusDashboardService != null ? statusDashboardService::getStatus : supplier -> null,
+            mapDashboardService != null ? supplier -> mapDashboardService.buildMap(supplier.get()) : supplier -> null,
+            statusDashboardService != null ? supplier -> statusDashboardService.buildStatus(supplier.get()) : supplier -> null,
             alertDashboardService,
             performanceService != null ? performanceService::performance : () -> null,
             ingestionFreshness,

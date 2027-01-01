@@ -68,7 +68,10 @@ public class TtcSurfaceArrivalService {
         java.util.Set<String> liveGroups = visible.stream().map(this::connectionKey).collect(Collectors.toSet());
         java.util.Set<String> liveTrips = visible.stream().map(SurfaceArrivalRecord::tripId)
             .filter(id -> id != null && !id.isBlank()).collect(Collectors.toSet());
-        for (SurfaceArrivalRecord row : scheduled.arrivals(stationId, now, properties.getHorizon())) {
+        // Read the import the catalog came from. Without an active import its ID is -1.
+        List<SurfaceArrivalRecord> timetable = catalog.importId() > 0
+            ? scheduled.arrivals(catalog.importId(), stationId, now, properties.getHorizon()) : List.of();
+        for (SurfaceArrivalRecord row : timetable) {
             if (!liveGroups.contains(connectionKey(row)) && !liveTrips.contains(row.tripId())) merged.add(row);
         }
         java.util.Set<String> seen = merged.stream().map(this::connectionKey).collect(Collectors.toSet());

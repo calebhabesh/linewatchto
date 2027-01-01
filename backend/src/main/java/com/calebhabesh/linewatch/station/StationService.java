@@ -3,6 +3,8 @@ package com.calebhabesh.linewatch.station;
 import com.calebhabesh.linewatch.alert.AlertDashboardService;
 import com.calebhabesh.linewatch.arrival.ArrivalPrediction;
 import com.calebhabesh.linewatch.arrival.ArrivalService;
+import com.calebhabesh.linewatch.cache.DashboardCacheProperties;
+import com.calebhabesh.linewatch.cache.DashboardCacheService;
 import com.calebhabesh.linewatch.ingestion.IngestionFreshness;
 import com.calebhabesh.linewatch.stationnotice.TtcStationNoticeService;
 import java.util.Comparator;
@@ -12,10 +14,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
 
 @Service
 public class StationService {
@@ -28,6 +32,15 @@ public class StationService {
         "Scheduled arrival data is currently unavailable. Arrival predictions are not live TTC predictions.";
     private static final String LIVE_ARRIVALS_DISCLAIMER =
         "Arrival predictions are source-labeled and may be affected by active TTC service alerts.";
+    static final String STATION_SUMMARIES_CACHE_KEY = "stations:ttc:all";
+    static final String PLANNED_CLOSURE_TITLES_CACHE_KEY = "station-detail:ttc:planned-closure-titles";
+    static final String REDUCED_SPEED_ZONES_CACHE_KEY = "station-detail:ttc:reduced-speed-zones";
+    private static final TypeReference<StationResponses.StationListResponse> STATION_SUMMARIES_TYPE =
+        new TypeReference<>() {};
+    private static final TypeReference<Map<String, String>> PLANNED_CLOSURE_TITLES_TYPE =
+        new TypeReference<>() {};
+    private static final TypeReference<List<AlertDashboardService.ReducedSpeedZoneDto>> REDUCED_SPEED_ZONES_TYPE =
+        new TypeReference<>() {};
     private static final StationResponses.StationAccessOutageCountsResponse ZERO_ACCESS_OUTAGE_COUNTS =
         new StationResponses.StationAccessOutageCountsResponse(0, 0);
 
@@ -41,6 +54,9 @@ public class StationService {
     private final ArrivalService arrivalService;
     private final AlertDashboardService alertDashboardService;
     private final TtcStationNoticeService stationNoticeService;
+    private final DashboardCacheService cache;
+    private final DashboardCacheProperties cacheProperties;
+    private final ConcurrentHashMap<String, StationTopology> stationTopologyCache = new ConcurrentHashMap<>();
 
     public StationService(
         StationRepository stationRepository,
@@ -54,6 +70,37 @@ public class StationService {
         AlertDashboardService alertDashboardService,
         TtcStationNoticeService stationNoticeService
     ) {
+        this(
+            stationRepository,
+            transitLineRepository,
+            stationLineRepository,
+            accessStatusRepository,
+            impactRepository,
+            liveReadRepository,
+            ingestionFreshness,
+            arrivalService,
+            alertDashboardService,
+            stationNoticeService,
+            null,
+            null
+        );
+    }
+
+    @Autowired
+    public StationService(
+        StationRepository stationRepository,
+        TransitLineRepository transitLineRepository,
+        StationLineRepository stationLineRepository,
+        StationAccessStatusRepository accessStatusRepository,
+        StationImpactRepository impactRepository,
+        StationLiveReadRepository liveReadRepository,
+        IngestionFreshness ingestionFreshness,
+        ArrivalService arrivalService,
+        AlertDashboardService alertDashboardService,
+        TtcStationNoticeService stationNoticeService,
+        @Autowired(required = false) DashboardCacheService cache,
+        @Autowired(required = false) DashboardCacheProperties cacheProperties
+    ) {
         this.stationRepository = stationRepository;
         this.transitLineRepository = transitLineRepository;
         this.stationLineRepository = stationLineRepository;
@@ -64,6 +111,8 @@ public class StationService {
         this.arrivalService = arrivalService;
         this.alertDashboardService = alertDashboardService;
         this.stationNoticeService = stationNoticeService;
+        this.cache = cache;
+        this.cacheProperties = cacheProperties;
     }
 
     public StationResponses.StationListResponse stationSummaries() {
@@ -93,6 +142,55 @@ public class StationService {
         String lineId,
         String query
     ) {
+        StationResponses.StationListResponse unfiltered = cachedStationSummaries();
+        boolean hasLineFilter = lineId != null && !lineId.isBlank();
+        boolean hasQueryFilter = query != null && !query.isBlank();
+        if (!Boolean.TRUE.equals(wheelchair)
+            && !Boolean.TRUE.equals(elevator)
+            && !Boolean.TRUE.equals(washroom)
+            && !Boolean.TRUE.equals(parking)
+            && !Boolean.TRUE.equals(bicycleLockup)
+            && !Boolean.TRUE.equals(bicycleRepair)
+            && !Boolean.TRUE.equals(bikeShare)
+            && !Boolean.TRUE.equals(ppudo)
+            && !hasLineFilter
+            && !hasQueryFilter) {
+            return unfiltered;
+        }
+
+        String normalizedQuery = hasQueryFilter ? query.toLowerCase().trim() : null;
+        List<StationResponses.StationSummaryResponse> filtered = unfiltered.stations().stream()
+            .filter(summary -> {
+                if (Boolean.TRUE.equals(wheelchair) && !summary.wheelchairAccessible()) return false;
+                if (Boolean.TRUE.equals(elevator) && !summary.hasElevator()) return false;
+                if (Boolean.TRUE.equals(washroom) && !summary.hasWashroom()) return false;
+                if (Boolean.TRUE.equals(parking) && !summary.hasParking()) return false;
+                if (Boolean.TRUE.equals(bicycleLockup) && !summary.hasBicycleLockup()) return false;
+                if (Boolean.TRUE.equals(bicycleRepair) && !summary.hasBicycleRepair()) return false;
+                if (Boolean.TRUE.equals(bikeShare) && !summary.hasBikeShare()) return false;
+                if (Boolean.TRUE.equals(ppudo) && !summary.hasPpudo()) return false;
+                if (hasLineFilter && !summary.lineIds().contains(lineId)) return false;
+                if (normalizedQuery != null && !summary.name().toLowerCase().contains(normalizedQuery)) return false;
+                return true;
+            })
+            .toList();
+
+        return new StationResponses.StationListResponse(unfiltered.generatedAt(), filtered);
+    }
+
+    private StationResponses.StationListResponse cachedStationSummaries() {
+        if (cache == null || cacheProperties == null) {
+            return loadUnfilteredStationSummaries();
+        }
+        return cache.getOrCompute(
+            STATION_SUMMARIES_CACHE_KEY,
+            STATION_SUMMARIES_TYPE,
+            cacheProperties.getAlertsTtl(),
+            this::loadUnfilteredStationSummaries
+        );
+    }
+
+    private StationResponses.StationListResponse loadUnfilteredStationSummaries() {
         List<StationEntity> stations = stationRepository.findAllByOrderBySortOrderAscNameAsc();
         Map<String, List<StationLineEntity>> stationLinesByStation = stationLineRepository.findAllByOrderByStationIdAscSortOrderAsc()
             .stream()
@@ -153,38 +251,15 @@ public class StationService {
                     hasPpudo
                 );
             })
-            .filter(summary -> {
-                if (Boolean.TRUE.equals(wheelchair) && !summary.wheelchairAccessible()) return false;
-                if (Boolean.TRUE.equals(elevator) && !summary.hasElevator()) return false;
-                if (Boolean.TRUE.equals(washroom) && !summary.hasWashroom()) return false;
-                if (Boolean.TRUE.equals(parking) && !summary.hasParking()) return false;
-                if (Boolean.TRUE.equals(bicycleLockup) && !summary.hasBicycleLockup()) return false;
-                if (Boolean.TRUE.equals(bicycleRepair) && !summary.hasBicycleRepair()) return false;
-                if (Boolean.TRUE.equals(bikeShare) && !summary.hasBikeShare()) return false;
-                if (Boolean.TRUE.equals(ppudo) && !summary.hasPpudo()) return false;
-                if (lineId != null && !lineId.isBlank() && !summary.lineIds().contains(lineId)) return false;
-                if (query != null && !query.isBlank() && !summary.name().toLowerCase().contains(query.toLowerCase().trim())) return false;
-                return true;
-            })
             .toList();
 
         return new StationResponses.StationListResponse(DATA_MODE, summaries);
     }
 
     public StationResponses.StationDetailResponse stationDetail(String id) {
-        StationEntity station = stationRepository.findById(id)
-            .orElseThrow(() -> new StationNotFoundException(id));
-
-        List<StationLineEntity> stationLines = stationLineRepository.findByStationIdOrderBySortOrderAsc(id);
-        List<String> lineIds = stationLines.stream().map(StationLineEntity::getLineId).toList();
-        Map<String, TransitLineEntity> linesById = transitLineRepository.findAllById(lineIds)
-            .stream()
-            .collect(Collectors.toMap(TransitLineEntity::getId, Function.identity()));
-
-        List<StationResponses.StationLineResponse> lines = stationLines.stream()
-            .map(stationLine -> toLineResponse(stationLine, linesById.get(stationLine.getLineId())))
-            .sorted(Comparator.comparing(StationResponses.StationLineResponse::id))
-            .toList();
+        StationTopology topology = stationTopology(id);
+        StationEntity station = topology.station();
+        List<StationResponses.StationLineResponse> lines = topology.lines();
 
         boolean dashboardFresh = ingestionFreshness.isDashboardFresh();
         StationResponses.StationAccessResponse access = dashboardFresh
@@ -257,6 +332,32 @@ public class StationService {
             station.hasBikeShare(),
             station.hasPpudo()
         );
+    }
+
+    private StationTopology stationTopology(String id) {
+        StationTopology cached = id != null ? stationTopologyCache.get(id) : null;
+        if (cached != null) {
+            return cached;
+        }
+        StationEntity station = stationRepository.findById(id)
+            .orElseThrow(() -> new StationNotFoundException(id));
+
+        List<StationLineEntity> stationLines = stationLineRepository.findByStationIdOrderBySortOrderAsc(id);
+        List<String> lineIds = stationLines.stream().map(StationLineEntity::getLineId).toList();
+        Map<String, TransitLineEntity> linesById = transitLineRepository.findAllById(lineIds)
+            .stream()
+            .collect(Collectors.toMap(TransitLineEntity::getId, Function.identity()));
+
+        List<StationResponses.StationLineResponse> lines = stationLines.stream()
+            .map(stationLine -> toLineResponse(stationLine, linesById.get(stationLine.getLineId())))
+            .sorted(Comparator.comparing(StationResponses.StationLineResponse::id))
+            .toList();
+
+        StationTopology resolved = new StationTopology(station, lines);
+        if (id != null) {
+            stationTopologyCache.putIfAbsent(id, resolved);
+        }
+        return resolved;
     }
 
     private String disclaimerFor(List<ArrivalPrediction> predictions) {
@@ -398,13 +499,55 @@ public class StationService {
 
     private List<StationResponses.StationImpactResponse> toLiveImpactResponses(String stationId) {
         List<StationLiveReadRepository.LinkedAlert> alerts = liveReadRepository.findActiveAlertsByStationId(stationId);
-        Map<String, String> plannedClosureTitlesById = alerts.stream().anyMatch(this::isPlannedClosure)
-            ? alertDashboardService.dashboardVisiblePlannedClosureTitlesById()
+        if (alerts.isEmpty()) {
+            return List.of();
+        }
+        boolean hasPlannedClosure = false;
+        boolean hasNonPlannedAlert = false;
+        for (StationLiveReadRepository.LinkedAlert alert : alerts) {
+            if (isPlannedClosure(alert)) {
+                hasPlannedClosure = true;
+            } else {
+                hasNonPlannedAlert = true;
+            }
+            if (hasPlannedClosure && hasNonPlannedAlert) {
+                break;
+            }
+        }
+        Map<String, String> plannedClosureTitlesById = hasPlannedClosure
+            ? cachedPlannedClosureTitlesById()
             : Map.of();
+        List<AlertDashboardService.ReducedSpeedZoneDto> reducedSpeedZones = hasNonPlannedAlert
+            ? cachedReducedSpeedZones()
+            : List.of();
         return toDistinctLiveImpactResponses(
             alerts,
             plannedClosureTitlesById,
-            alertDashboardService.reducedSpeedZones()
+            reducedSpeedZones
+        );
+    }
+
+    private Map<String, String> cachedPlannedClosureTitlesById() {
+        if (cache == null || cacheProperties == null) {
+            return alertDashboardService.dashboardVisiblePlannedClosureTitlesById();
+        }
+        return cache.getOrCompute(
+            PLANNED_CLOSURE_TITLES_CACHE_KEY,
+            PLANNED_CLOSURE_TITLES_TYPE,
+            cacheProperties.getAlertsTtl(),
+            alertDashboardService::dashboardVisiblePlannedClosureTitlesById
+        );
+    }
+
+    private List<AlertDashboardService.ReducedSpeedZoneDto> cachedReducedSpeedZones() {
+        if (cache == null || cacheProperties == null) {
+            return alertDashboardService.reducedSpeedZones();
+        }
+        return cache.getOrCompute(
+            REDUCED_SPEED_ZONES_CACHE_KEY,
+            REDUCED_SPEED_ZONES_TYPE,
+            cacheProperties.getAlertsTtl(),
+            alertDashboardService::reducedSpeedZones
         );
     }
 
@@ -510,4 +653,9 @@ public class StationService {
                 entry -> new StationResponses.StationAccessOutageCountsResponse(entry.getValue()[0], entry.getValue()[1])
             ));
     }
+
+    private record StationTopology(
+        StationEntity station,
+        List<StationResponses.StationLineResponse> lines
+    ) {}
 }
