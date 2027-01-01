@@ -1863,7 +1863,7 @@ describe("versioned map caching", () => {
   const networkResponse = { ok: true, source: "new-map", clone() { return this; } };
 
   it("opens cached release map assets without a network round trip", async () => {
-    for (const path of ["ttc-subway-map-custom.svg", "regional-rail-map.svg", "raster-maps/regional-labels-dark-mobile.png"]) {
+    for (const path of ["ttc-subway-map-custom.svg", "regional-rail-map.svg", "raster-maps/regional-labels-dark-mobile.webp"]) {
       const result = await serviceWorkerFetch(`https://linewatch.test/assets/linewatch/${path}?v=release-a`, { cachedResponse, networkResponse });
       assert.equal(result.response, cachedResponse);
       assert.equal(result.networkRequests, 0);

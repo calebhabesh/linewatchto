@@ -102,11 +102,11 @@ describe("map asset validator", () => {
     assert.equal(files.length, 9);
     for (const theme of ["dark", "light", "high-contrast"]) {
       for (const density of ["balanced", "desktop", "mobile"]) {
-        assert.ok(files.includes(`test-background-${theme}-${density}.png`), `${theme} ${density}`);
+        assert.ok(files.includes(`test-background-${theme}-${density}.webp`), `${theme} ${density}`);
       }
     }
     const { errors } = validateMapAsset(manifest, svg(), (file) => !file.includes("mobile"));
-    assert.match(errors[0], /Raster planes are missing .*test-background-dark-mobile\.png/);
+    assert.match(errors[0], /Raster planes are missing .*test-background-dark-mobile\.webp/);
   });
 
   it("reports an SVG that does not parse", () => {

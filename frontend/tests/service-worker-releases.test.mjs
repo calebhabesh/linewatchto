@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { otherRevisionRewrites, readAssetRevisions } from "../scripts/asset-revisions.mjs";
+import { otherRevisionRewrites, pngReleaseRewrites, readAssetRevisions } from "../scripts/asset-revisions.mjs";
 
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const ORIGIN = "https://linewatch.test";
@@ -17,7 +17,7 @@ const LAZY = "/_next/static/chunks/1dab34qy2i9s1.js";
 const STYLE = "/_next/static/chunks/0-ijw8x0hixmd.css";
 const FONT = "/_next/static/media/0cf59eab48edcde1-s.1477xht2ue467.woff2";
 const MANIFEST = "/_next/static/build-TfctsWXpff2fKS/_buildManifest.js";
-const MAP = "/assets/linewatch/raster-maps/ttc-labels-dark-mobile.png";
+const MAP = "/assets/linewatch/raster-maps/ttc-labels-dark-mobile.webp";
 const REVISION = "a".repeat(16);
 
 /** Cache Storage kept across workers, as a browser keeps it across releases. */
@@ -68,7 +68,7 @@ function cacheStorage() {
 }
 
 function file(url, body, { status = 200, type, age = 0 } = {}) {
-  const types = { js: "application/javascript", css: "text/css", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" };
+  const types = { js: "application/javascript", css: "text/css", png: "image/png", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2" };
   return new Response(body, { status, headers: {
     "content-type": type ?? types[url.split("?")[0].split(".").at(-1)] ?? "text/html; charset=utf-8",
     date: new Date(Date.now() - age).toUTCString(),
@@ -304,6 +304,16 @@ test("offline, an uncached resolution uses the compact map of the same drawing o
   assert.equal((await instance.get(`${balanced}?v=${"b".repeat(16)}`)).type, "error");
 });
 
+test("a tab from the PNG releases keeps its maps offline once the WebP worker takes over", async () => {
+  const PNG = MAP.replace(".webp", ".png"), OLD = "c".repeat(16);
+  const storage = cacheStorage();
+  await run(storage, release("one", FILES, { [`${PNG}?v=${OLD}`]: "png" }));
+  await run(storage, release("two", FILES, { [`${MAP}?v=${REVISION}`]: "webp" }));
+  const instance = worker(storage, { build: "two", fetcher: async () => { throw new TypeError("offline"); } });
+  assert.equal(await (await instance.get(`${PNG.replace("-mobile", "-balanced")}?v=${OLD}`)).text(), "png");
+  assert.equal(await (await instance.get(`${MAP.replace("-mobile", "-balanced")}?v=${REVISION}`)).text(), "webp");
+});
+
 test("returning to the app writes nothing it already holds", async () => {
   const storage = cacheStorage();
   const instance = await run(storage, release("one"));
@@ -373,12 +383,12 @@ test("each address follows its own content, and the offline list matches the fil
     for (const folder of ["raster-maps", "geographic"]) mkdirSync(path.join(assets, folder), { recursive: true });
     const write = (name, body) => writeFileSync(path.join(assets, name), body);
     write("ttc-subway-map-custom.svg", "ttc"); write("regional-rail-map.svg", "regional");
-    write("raster-maps/ttc-labels-dark-mobile.png", "1"); write("raster-maps/regional-labels-dark-mobile.png", "2");
-    write("raster-maps/ttc-labels-dark-desktop.png", "3");
+    write("raster-maps/ttc-labels-dark-mobile.webp", "1"); write("raster-maps/regional-labels-dark-mobile.webp", "2");
+    write("raster-maps/ttc-labels-dark-desktop.webp", "3");
     write("geographic/ttc-catalog.json", "{}"); write("geographic/regional-catalog.json", "{}");
     const before = readAssetRevisions(root).revisions;
     assert.deepEqual(readAssetRevisions(root).revisions, before);
-    write("raster-maps/ttc-labels-dark-desktop.png", "4"); write("geographic/ttc-catalog.json", "[]");
+    write("raster-maps/ttc-labels-dark-desktop.webp", "4"); write("geographic/ttc-catalog.json", "[]");
     const after = readAssetRevisions(root).revisions;
     const changed = Object.keys(before).filter((prefix) => before[prefix] !== after[prefix]).map((prefix) => prefix.slice("/assets/linewatch/".length));
     assert.deepEqual(changed, ["ttc-subway-map-custom.svg", "raster-maps/ttc-", "geographic/ttc-catalog.json"]);
@@ -401,6 +411,20 @@ test("the server refuses another revision but still answers release labels", () 
     assert.equal(refused(missing[0].value), false);
     assert.equal(refused("0123456789abcdef"), true);
     assert.equal(refused("prod-3346ff22f02f"), false);
+  }
+});
+
+test("earlier releases' PNG addresses answer with the same drawing as WebP, and only with it", () => {
+  const { revisions } = readAssetRevisions(publicDirectory);
+  const pngs = pngReleaseRewrites(revisions);
+  assert.equal(pngs.length, 2, "a changed drawing ends this: delete PNG_RELEASES and this test");
+  for (const [prefix, png] of [["ttc-", "92220e02593aa730"], ["regional-", "febc32cf15c2f99e"]]) {
+    const raster = `/assets/linewatch/raster-maps/${prefix}`;
+    const accepted = otherRevisionRewrites(revisions).filter(({ missing }) => new RegExp(`^${missing[0].value}$`).test(png));
+    // The set's SVG as well: the same bytes, which an old tab asks for with its images.
+    assert.equal(accepted.length, 2);
+    assert.ok(accepted.some(({ source }) => source === `${raster}:file`));
+    assert.deepEqual(pngReleaseRewrites({ ...revisions, [raster]: "0".repeat(16) }).filter(({ source }) => source.startsWith(raster)), []);
   }
 });
 

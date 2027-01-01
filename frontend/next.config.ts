@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { otherRevisionRewrites, readAssetRevisions } from "./scripts/asset-revisions.mjs";
+import { otherRevisionRewrites, pngReleaseRewrites, readAssetRevisions } from "./scripts/asset-revisions.mjs";
 
 const packageJson = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -190,7 +190,7 @@ const nextConfig: NextConfig = {
     ];
     // Fallback rewrites run after dynamic routes, so the analytics relay answers its own paths.
     return {
-      beforeFiles: otherRevisionRewrites(revisions),
+      beforeFiles: [...otherRevisionRewrites(revisions), ...pngReleaseRewrites(revisions)],
       afterFiles: devProdAnalytics ? [] : apiRewrites,
       fallback: devProdAnalytics ? apiRewrites : [],
     };

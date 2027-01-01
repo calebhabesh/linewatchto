@@ -56,7 +56,7 @@ export function listAllRasterMapVariants(): RasterMapVariantDescriptor[] {
             plane,
             theme,
             density,
-            filename: `${map}-${plane}-${theme}-${density}.png`,
+            filename: `${map}-${plane}-${theme}-${density}.webp`,
           });
         }
       }

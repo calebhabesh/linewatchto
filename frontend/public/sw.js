@@ -530,7 +530,7 @@ function isVersionedMapAsset(url) {
   if (!version || version === "local" || version === "dev") return false;
   return url.pathname === "/assets/linewatch/ttc-subway-map-custom.svg"
     || url.pathname === "/assets/linewatch/regional-rail-map.svg"
-    || (url.pathname.startsWith("/assets/linewatch/raster-maps/") && url.pathname.endsWith(".png"));
+    || (url.pathname.startsWith("/assets/linewatch/raster-maps/") && /\.(?:webp|png)$/.test(url.pathname));
 }
 
 // Routes, stops, catalogs and search indexes: fixed names, addressed by ?v=.
@@ -662,7 +662,7 @@ async function cacheFirstMapArt(request, event) {
 
 // Offline, a resolution never downloaded falls back to the installed compact copy of the same drawing.
 async function compactMapArt(href) {
-  const compact = href.replace(/-(balanced|desktop)\.png(?=\?|$)/, "-mobile.png");
+  const compact = href.replace(/-(?:balanced|desktop)(\.(?:webp|png))(?=\?|$)/, "-mobile$1");
   return compact === href ? undefined : caches.match(compact).catch(() => undefined);
 }
 

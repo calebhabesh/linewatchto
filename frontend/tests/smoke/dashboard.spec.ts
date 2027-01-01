@@ -869,7 +869,7 @@ test("mobile loads compact independent label textures for both maps", async ({ p
   await expect(regionalStage.locator('img.raster-map-plane--labels')).toHaveAttribute("src", /regional-labels-dark-mobile\.png/);
 
   expect(rasterRequests.length).toBeGreaterThanOrEqual(6);
-  expect(rasterRequests.every((pathname) => pathname.endsWith("-mobile.png"))).toBe(true);
+  expect(rasterRequests.every((pathname) => pathname.endsWith("-mobile.webp"))).toBe(true);
 });
 
 test("regional refresh, pan, zoom, and center preserve the authored SVG instance", async ({ page, request, isMobile }) => {
