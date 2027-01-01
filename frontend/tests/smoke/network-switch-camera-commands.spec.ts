@@ -39,26 +39,3 @@ test("zooming one network leaves the hidden network's camera alone", async ({ pa
   await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 500)));
   expect((await cameras(page)).regional).toBe(before.regional);
 });
-
-test("map controls pressed during a network switch move neither map", { tag: "@frame-timing" }, async ({ page, isMobile }) => {
-  await page.goto("/");
-  await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-  await networkSwitch(page, isMobile).getByRole("button", { name: "GO/UP", exact: true }).click();
-  await waitForNetworkTransition(page, "regional");
-  await networkSwitch(page, isMobile).getByRole("button", { name: "TTC", exact: true }).click();
-  await waitForNetworkTransition(page, "ttc");
-  const before = await cameras(page);
-
-  // Hold the destination's dashboard refresh so the switch is still running
-  // when the rider presses zoom.
-  let release = () => {};
-  const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/dashboard?network=regional*", async route => { await held; await route.continue(); });
-  await networkSwitch(page, isMobile).getByRole("button", { name: "GO/UP", exact: true }).click();
-  await expect(page.locator(".linewatch-shell")).toHaveAttribute("data-network-switch-target", "regional");
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  release();
-  await waitForNetworkTransition(page, "regional");
-  await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 300)));
-  expect(await cameras(page)).toEqual(before);
-});

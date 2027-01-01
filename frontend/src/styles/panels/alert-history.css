@@ -485,6 +485,26 @@
   background-color: rgba(255, 255, 255, 0.08);
 }
 
+/* The whole field opens its menu, not only the line of text. */
+.alert-history-line-filter-trigger::after {
+  content: "";
+  border-radius: 8px;
+  inset: 0;
+  position: absolute;
+}
+
+/* The shell's press scale (motion.css) would make the button the overlay's box mid-press, and the
+   release would miss it. */
+.linewatch-shell .alert-history-line-filter .alert-history-line-filter-trigger:not(:disabled):not(.network-selector-btn):active {
+  scale: none;
+  transform: none;
+}
+
+.alert-history-line-filter-trigger:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 @media (max-width: 640px) {
   .alert-history-controls {
     flex-direction: column;
@@ -512,6 +532,12 @@
 
   .alert-history-line-filter-trigger {
     font-size: 12px;
+  }
+
+  /* A third of a phone's width holds the label or these, not both; the menu shows them all. */
+  .alert-history-line-filter-trigger .filter-option-count,
+  .alert-history-line-filter-trigger span > svg:first-child:not(:only-child) {
+    display: none;
   }
 }
 
@@ -575,6 +601,19 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 12rem;
   transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Names the day its cards fall on, when the list is in time order. */
+.alert-history-day h3 {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.alert-history-day:not(:first-child) {
+  margin-top: 6px;
 }
 
 .alert-history-load-more {
@@ -1220,6 +1259,23 @@
   padding: 42.5px 16px;
   text-align: center;
   color: rgb(100, 116, 139);
+}
+
+.alert-history-empty p {
+  font-weight: 600;
+  margin: 0;
+}
+
+.alert-history-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.alert-history-empty-actions .alert-history-load-more {
+  margin: 0;
 }
 
 .dark .alert-history-loading,

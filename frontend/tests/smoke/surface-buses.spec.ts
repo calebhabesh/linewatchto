@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle, waitForNetworkTransition } from "./test-support";
 
 // Plan 13, S5: TTC buses on the Map View behind a toggle, off by default and
 // remembered on the device. Stop 11630 (Dufferin Mall) is a bus-only stop.
@@ -11,6 +11,7 @@ test.describe("TTC buses on the Map View", () => {
   test.beforeEach(async ({ page, request }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await page.addInitScript((stop) => {
       localStorage.setItem("linewatch-map-view-v1", "geographic");
       localStorage.setItem("linewatch-geographic-map-viewport-v1:ttc", JSON.stringify({

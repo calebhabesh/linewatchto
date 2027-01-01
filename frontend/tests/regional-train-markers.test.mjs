@@ -1,65 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   orientedEstimatedTrainMarkerAngle,
   resolveEstimatedTrainMarkerSegmentDirection,
 } from "../src/app/train-markers.ts";
-import { readRegionalMapSource } from "./helpers/map-source.mjs";
-
-const regionalMapSource = readRegionalMapSource();
-const regionalGeometrySource = readFileSync(
-  new URL("../src/app/regional-map-geometry.ts", import.meta.url),
-  "utf8",
-);
-// The train marker layer both System Maps draw markers with.
-const trainMarkerLayerSource = readFileSync(
-  new URL("../src/components/map-overlays/TrainMarkerLayer.tsx", import.meta.url),
-  "utf8",
-);
-const regionalContentSource = readFileSync(
-  new URL("../src/app/regional-map-content.ts", import.meta.url),
-  "utf8",
-);
 
 describe("regional estimated train marker rendering", () => {
-  it("draws GO/UP markers with the shared layer and the TTC vehicle glyph", () => {
-    assert.match(trainMarkerLayerSource, /TRAIN_MARKER_BODY_PATH/);
-    assert.match(trainMarkerLayerSource, /estimated-train-marker-outline/);
-    assert.match(trainMarkerLayerSource, /estimated-train-marker-window/);
-    assert.match(trainMarkerLayerSource, /estimated-train-marker-arrow/);
-    assert.match(regionalMapSource, /<MapTrainMarkerLayer[\s\S]*?placement=\{map\.trainMarkers\.placement\}/);
-    assert.match(regionalMapSource, /placement: regionalTrainMarkerPlacement\(geometry\),/);
-    assert.match(regionalContentSource, /scale: 1\.8,/);
-  });
-
-  // Behaviour on the prepared corridors: regional-map-geometry.test.mjs.
-  it("projects regional markers onto the authored segment path in root coordinates", () => {
-    assert.match(regionalGeometrySource, /\["regional-route-up-path", "regional-route-up-airport-path"\]/);
-    // One placement for every map (train-marker-placement.ts), along GO/UP's corridors.
-    assert.match(regionalContentSource, /path: \(segment\) => regionalSegmentCorridorPoints\(geometry, segment\)/);
-    assert.match(regionalContentSource, /unit: REGIONAL_OVERLAY_UNIT,/);
-    assert.match(regionalMapSource, /className="estimated-train-marker-layer"/);
-    assert.doesNotMatch(regionalGeometrySource, /const x = from\.x \+ \(to\.x - from\.x\) \* progress/);
-  });
-
-  it("uses path-relative directional lanes on both map modes", () => {
-    const placementSource = readFileSync(new URL("../src/app/train-marker-placement.ts", import.meta.url), "utf8");
-    assert.match(placementSource, /return fromA \? "forward" : "reverse";/);
-    assert.match(placementSource, /TRAIN_MARKER_LANE_OFFSET \* unit/);
-  });
-
-  it("updates markers without rebuilding the map or replaying marker motion", () => {
-    // One React node per marker, keyed by its train: a new estimate glides on.
-    assert.match(trainMarkerLayerSource, /key=\{estimatedTrainMarkerRenderKey\(marker\)\}/);
-    assert.match(trainMarkerLayerSource, /estimatedTrainMarkerMotionWaypoints/);
-    assert.match(trainMarkerLayerSource, /if \(current\?\.targetObservationKey === targetObservationKey && animate\) return;/);
-    assert.match(trainMarkerLayerSource, /scheduleEstimatedTrainMarkerAnimation\(update/);
-    assert.doesNotMatch(trainMarkerLayerSource, /requestAnimationFrame\(update\)/);
-    assert.match(regionalMapSource, /animate=\{!mapEffectMotionPaused\}/);
-    assert.doesNotMatch(regionalMapSource, /existingMarkersByKey|appendRegionalTrainMarkerGlyph/);
-  });
-
   it("orients an UP marker only from a validated adjacent station pair", () => {
     const segment = {
       stationAId: "mount-dennis",

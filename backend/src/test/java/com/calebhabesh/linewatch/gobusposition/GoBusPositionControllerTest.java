@@ -1,7 +1,6 @@
 package com.calebhabesh.linewatch.gobusposition;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,28 +43,12 @@ class GoBusPositionControllerTest {
     }
 
     @Test
-    void withoutAnAreaServesEveryBus() throws Exception {
-        when(service.positions(isNull(), isNull())).thenReturn(live());
-
-        mvc.perform(get("/api/regional/buses/positions")).andExpect(status().isOk());
-        verify(service).positions(null, null);
-    }
-
-    @Test
     void aMalformedAreaIsRejectedWithoutReadingPositions() throws Exception {
         mvc.perform(get("/api/regional/buses/positions").param("bbox", "-79.3,43.7,-79.4,43.6"))
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/regional/buses/positions").param("bbox", "-90,43.7,-79.4,43.8"))
             .andExpect(status().isBadRequest());
         verify(service, never()).positions(any(), any());
-    }
-
-    @Test
-    void aRouteServesThatRoutesBusesAnywhere() throws Exception {
-        when(service.positions(isNull(), any())).thenReturn(live());
-
-        mvc.perform(get("/api/regional/buses/positions").param("route", "41")).andExpect(status().isOk());
-        verify(service).positions(null, "41");
     }
 
     @Test

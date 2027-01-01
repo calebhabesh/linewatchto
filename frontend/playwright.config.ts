@@ -19,9 +19,10 @@ const stubUrl = process.env.LINEWATCH_SMOKE_STUB_URL ?? "http://127.0.0.1:4174";
 export default defineConfig({
   testDir: "./tests/smoke",
   // The nightly sweep (test:browser-sweep) runs every spec except the screenshot
-  // baselines, which are captured on the owner's machine and differ on Ubuntu.
+  // baselines (captured on the owner's machine) and manual real-GPU budget specs
+  // (skipped in CI; run via test:map-budgets and test:map-zoom-memory).
   testIgnore: process.env.LINEWATCH_BROWSER_SWEEP
-    ? /(visual-baselines|desktop-visual-acceptance|opaque-surfaces)\.spec\.ts$/
+    ? /(visual-baselines|map-budgets|map-zoom-tile-memory)\.spec\.ts$/
     : undefined,
   // It also leaves out tests tagged @frame-timing: frame-by-frame fades, mid-gesture
   // cameras and CPU-throttled input that GitHub's GPU-less runners draw too slowly

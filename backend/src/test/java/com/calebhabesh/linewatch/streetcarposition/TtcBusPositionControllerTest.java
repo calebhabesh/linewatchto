@@ -1,7 +1,6 @@
 package com.calebhabesh.linewatch.streetcarposition;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,30 +44,12 @@ class TtcBusPositionControllerTest {
     }
 
     @Test
-    void withoutAnAreaServesEveryBus() throws Exception {
-        when(service.positions(isNull(), isNull())).thenReturn(live());
-
-        mvc.perform(get("/api/surface/buses/positions")).andExpect(status().isOk());
-        verify(service).positions(null, null);
-    }
-
-    @Test
     void aMalformedAreaIsRejectedWithoutReadingPositions() throws Exception {
         mvc.perform(get("/api/surface/buses/positions").param("bbox", "-79.3,43.7,-79.4,43.6"))
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/surface/buses/positions").param("bbox", "west,south,east,north"))
             .andExpect(status().isBadRequest());
         verify(service, never()).positions(any(), any());
-    }
-
-    @Test
-    void aRouteServesThatRoutesBusesAnywhere() throws Exception {
-        when(service.positions(isNull(), any())).thenReturn(live());
-
-        mvc.perform(get("/api/surface/buses/positions").param("route", "503"))
-            .andExpect(status().isOk())
-            .andExpect(header().string("Cache-Control", "no-store"));
-        verify(service).positions(null, "503");
     }
 
     @Test

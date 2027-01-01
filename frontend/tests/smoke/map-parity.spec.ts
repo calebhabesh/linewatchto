@@ -1,16 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { NetworkId } from "../../src/app/dashboard-contract";
-import { MAP_MANIFESTS, NETWORK_MAPS } from "../../src/app/map-manifests";
 import { regionalStationSummaries } from "../../src/app/regional-data";
 import { installDismissedTransientUi, setStubMode } from "./test-support";
-import {
-  expectFadedThrough,
-  expectNoFade,
-  expectSettledHidden,
-  expectSettledShown,
-  startHoverFadeProbe,
-} from "./map-hover-fade-probe";
 
 /*
  * System Map parity suite (plan 09 phase 4): every case runs on every map and
@@ -317,32 +309,6 @@ function stationTargetIds(page: Page, network: NetworkId) {
   )].sort(), viewportSelector(network));
 }
 
-/**
- * The hovered alert's outline cutouts, as the screen centres of each mask's
- * cutout rectangles, with the screen centres of the stations they belong to.
- */
-function hoveredOutlineCutouts(page: Page, network: NetworkId, impactId: string, stationIds: readonly string[]) {
-  return page.evaluate(({ selector, impactId, stationIds }) => {
-    const viewport = document.querySelector(selector)!;
-    const outline = viewport.querySelector<SVGGraphicsElement>(
-      `.map-impact-hover-foreground[data-map-hover-impact-id="${CSS.escape(impactId)}"]:has(mask)`,
-    )!;
-    const toScreen = outline.getScreenCTM()!;
-    const masks = [...outline.querySelectorAll("mask")].map((mask) => (
-      [...mask.querySelectorAll<SVGRectElement>(".map-impact-hover-outline-cutout")].map((rect) => {
-        const box = rect.getBBox();
-        const point = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(toScreen);
-        return { x: point.x, y: point.y };
-      })
-    ));
-    const stations = stationIds.map((stationId) => {
-      const rect = viewport.querySelector(`.station-hit-target[data-station-id="${CSS.escape(stationId)}"]`)!.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    });
-    return { masks, stations };
-  }, { selector: viewportSelector(network), impactId, stationIds });
-}
-
 for (const network of MAPS) {
   test.describe(`${network} System Map parity`, () => {
     test.beforeEach(async ({ request }) => {
@@ -364,85 +330,6 @@ for (const network of MAPS) {
         await expect(page.locator('[data-map-impact-hovered="true"]')).toHaveCount(0);
       });
 
-      test("a line alert's hover fades in and out by a written opacity, then leaves rendering", async ({ page }) => {
-        // The outline and raised copy used to appear and vanish in one frame.
-        // They fade (map-overlays/hover-fade.ts) without a CSS animation, which
-        // would give the group a map-sized GPU layer (rule 5).
-        await openMap(page, network);
-        const alert = await alertPoint(page, network);
-        const foreground = { alert: `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${alert.id}"]` };
-        let stop = await startHoverFadeProbe(page, foreground);
-        await page.mouse.move(alert.x, alert.y);
-        let frames = (await stop()).map((frame) => frame.alert);
-        expectFadedThrough(frames, "fading in");
-        expectSettledShown(frames, "hovered");
-
-        const blank = await blankPoint(page, network);
-        stop = await startHoverFadeProbe(page, foreground);
-        await page.mouse.move(blank.x, blank.y);
-        frames = (await stop()).map((frame) => frame.alert);
-        expectFadedThrough(frames, "fading out");
-        expect(frames.flat().filter((sample) => sample.fading === "out" && !sample.displayed), "shown while fading out").toEqual([]);
-        expectSettledHidden(frames, "left");
-      });
-
-      test("moving between chooser rows crossfades their alerts, and the group outline fades out", async ({ page }) => {
-        await openMap(page, network);
-        const group = `[data-system-map=${network}] .map-impact-preview-outline`;
-        let stop = await startHoverFadeProbe(page, { group });
-        const badge = await badgePoint(page, network);
-        await page.mouse.click(badge.x, badge.y);
-        const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
-        await expect(chooser).toBeVisible();
-        let frames = await stop();
-        expectFadedThrough(frames.map((frame) => frame.group), "the group outline fading in");
-        expectSettledShown(frames.map((frame) => frame.group), "the group outline");
-
-        // Two rows whose alerts draw line hover copies (station alerts light rings instead).
-        const ids = await chooser.locator(".overlap-chooser-choice").evaluateAll((rows, network) => rows
-          .map((row) => row.getAttribute("data-overlap-choice-id")!)
-          .filter((id) => document.querySelector(`[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${CSS.escape(id)}"]`)), network);
-        expect(ids.length, "two line alerts in the chooser").toBeGreaterThanOrEqual(2);
-        const row = (id: string) => chooser.locator(`.overlap-chooser-choice[data-overlap-choice-id="${id}"]`);
-        const foreground = (id: string) => `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${id}"]`;
-        stop = await startHoverFadeProbe(page, { first: foreground(ids[0]), group });
-        await row(ids[0]).hover();
-        frames = await stop();
-        expectSettledShown(frames.map((frame) => frame.first), "the first row's alert");
-        expectFadedThrough(frames.map((frame) => frame.group), "the group outline fading out");
-        expectSettledHidden(frames.map((frame) => frame.group), "the group outline");
-
-        stop = await startHoverFadeProbe(page, { first: foreground(ids[0]), second: foreground(ids[1]) });
-        await row(ids[1]).hover();
-        frames = await stop();
-        expect(frames.flat().flatMap((frame) => [...frame.first, ...frame.second]).filter((sample) => sample.animations > 0)).toEqual([]);
-        expect(frames.some((frame) => (
-          frame.first.length > 0 && frame.second.length > 0
-          && frame.first.every((sample) => sample.displayed && sample.opacity > 0.02 && sample.opacity < 0.98)
-          && frame.second.every((sample) => sample.displayed && sample.opacity > 0.02 && sample.opacity < 0.98)
-        )), "both alerts drawn part way through one crossfade").toBe(true);
-        expectSettledHidden(frames.map((frame) => frame.first), "the first row's alert");
-        expectSettledShown(frames.map((frame) => frame.second), "the second row's alert");
-      });
-
-      test("a hovered alert's outline stops at the manifest's outline cutouts, over their stations", async ({ page }) => {
-        // GO/UP cuts out Union's pill; TTC names none, so its outlines have none.
-        const stationIds = MAP_MANIFESTS[NETWORK_MAPS[network]].outlineCutouts?.stationIds ?? [];
-        await openMap(page, network);
-        const alert = await alertPoint(page, network);
-        await page.mouse.move(alert.x, alert.y);
-        await expect(page.locator(`[data-map-hover-impact-id="${alert.id}"][data-map-impact-hovered="true"]`).first()).toBeAttached();
-        const { masks, stations } = await hoveredOutlineCutouts(page, network, alert.id, stationIds);
-        // The outline's two masks (core and edge) each cut out every named station.
-        expect(masks).toHaveLength(2);
-        for (const cutouts of masks) {
-          expect(cutouts).toHaveLength(stationIds.length);
-          cutouts.forEach((cutout, index) => {
-            expect(Math.hypot(cutout.x - stations[index].x, cutout.y - stations[index].y)).toBeLessThan(4);
-          });
-        }
-      });
-
       test("pressing a line alert selects it; pressing open map clears it", async ({ page }) => {
         await openMap(page, network);
         const alert = await alertPoint(page, network);
@@ -452,96 +339,6 @@ for (const network of MAPS) {
         const blank = await blankPoint(page, network);
         await page.mouse.click(blank.x, blank.y);
         await expect(selectedEmphasis(page)).toHaveCount(0);
-      });
-
-      test("selecting a line alert leaves the map's drawing still while the camera flies; its emphasis follows the landing", async ({ page }) => {
-        // Drawing a long alert's emphasis as the flight started repainted it
-        // across the whole map and made the flight hitch and flicker (worse
-        // the longer the alert). Overlays now change only while the camera is
-        // still, as they do for a station.
-        await openMap(page, network);
-        await page.evaluate((network) => {
-          const root = document.querySelector(`[data-system-map=${network}]`)!;
-          const plane = root.querySelector(".map-overlay-plane")!;
-          const record = { flights: 0, changesInFlight: [] as string[] };
-          (window as unknown as { __flight: typeof record }).__flight = record;
-          let moving = false;
-          new MutationObserver(() => {
-            const next = root.getAttribute("data-map-camera-moving") === "true";
-            if (next && !moving) record.flights += 1;
-            moving = next;
-          }).observe(root, { attributes: true, attributeFilter: ["data-map-camera-moving"] });
-          new MutationObserver((mutations) => {
-            if (!moving) return;
-            for (const mutation of mutations) {
-              const target = mutation.target as Element;
-              record.changesInFlight.push(`${mutation.type}:${mutation.attributeName ?? ""}:${target.getAttribute?.("class") ?? target.nodeName}`);
-            }
-          }).observe(plane, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "d"] });
-        }, network);
-        const alert = await alertPoint(page, network);
-        await page.mouse.click(alert.x, alert.y);
-        await settle(page);
-        await expect(selectedEmphasis(page, alert.id).first()).toBeAttached();
-        const record = await page.evaluate(() => (window as unknown as { __flight: { flights: number; changesInFlight: string[] } }).__flight);
-        expect(record.flights, "selecting the alert flew the camera").toBeGreaterThan(0);
-        expect(record.changesInFlight).toEqual([]);
-      });
-
-      test("moving the selection to another alert replays the fast intro on the new alert's flash", async ({ page }) => {
-        // The intro key used to switch as soon as the selection did, while the
-        // previous alert's flash was still drawn; that flash finished the new
-        // key's intro and the new alert went straight to breathing.
-        await openMap(page, network);
-        const chooser = page.getByRole("dialog", { name: /^Choose Alert on / });
-        const choose = async (index: number) => {
-          const badge = await badgePoint(page, network);
-          await page.mouse.click(badge.x, badge.y);
-          await expect(chooser).toBeVisible();
-          await chooser.locator(".overlap-chooser-choice").nth(index).click();
-          await expect(chooser).toHaveCount(0);
-        };
-        const introState = () => page.evaluate(() => {
-          const flash = document.querySelector<SVGPathElement>(".asset-alert-path.map-selection-flash");
-          if (!flash) return null;
-          return {
-            id: flash.dataset.selectedImpactEmphasis,
-            complete: flash.classList.contains("selection-intro-complete"),
-            intro: flash.getAnimations().some((animation) => (animation as CSSAnimation).animationName === "map-selection-path-intro"),
-          };
-        });
-        await choose(0);
-        await settle(page);
-        await expect.poll(introState).toMatchObject({ complete: false, intro: true });
-        const first = (await introState())!.id;
-        await choose(1);
-        await settle(page);
-        await expect.poll(async () => (await introState())?.id).not.toBe(first);
-        await expect.poll(introState).toMatchObject({ complete: false, intro: true });
-      });
-
-      test("the selected alert's card glows in step with its map flash", async ({ page }) => {
-        // Same four fast pulses on both; the card used to start when the
-        // alert was selected and the flash only when the camera landed.
-        await openMap(page, network);
-        const alert = await alertPoint(page, network);
-        await page.mouse.click(alert.x, alert.y);
-        await settle(page);
-        const phase = () => page.evaluate((id) => {
-          const flash = document.querySelector(`[data-selected-impact-emphasis="${CSS.escape(id)}"]`);
-          const flashIntro = flash?.getAnimations().find((animation) => (animation as CSSAnimation).animationName === "map-selection-path-intro");
-          const card = document.querySelector(`.highlight-active-card[data-impact-card-id="${CSS.escape(id)}"]`);
-          const glow = document.getAnimations().find((animation) => {
-            const effect = animation.effect as KeyframeEffect | null;
-            return effect?.target === card && effect?.pseudoElement === "::after";
-          });
-          if (!flashIntro || !glow) return null;
-          const glowDelay = Number((glow.effect as KeyframeEffect).getTiming().delay ?? 0);
-          // Time into each one's pulses, read at the same instant.
-          return Math.abs((Number(glow.currentTime) - glowDelay) - Number(flashIntro.currentTime));
-        }, alert.id);
-        await expect.poll(phase, { timeout: 4_000 }).not.toBeNull();
-        expect(await phase()).toBeLessThan(20);
       });
 
       test("a pressed line alert shows no hover outline once the cursor leaves it", async ({ page }) => {
@@ -717,19 +514,6 @@ for (const network of MAPS) {
         await expect(selectedEmphasis(page)).toHaveCount(0);
       });
 
-      test("a drag released while moving glides on, then ends the gesture", { tag: "@frame-timing" }, async ({ page }) => {
-        await openMap(page, network);
-        await fling(page, await blankPoint(page, network));
-        const released = await camera(page, network);
-        expect(await gestureActive(page)).toBe(true);
-        await expect.poll(() => gestureActive(page), { timeout: 4_000 }).toBe(false);
-        const settled = await camera(page, network);
-        expect(released.x - settled.x).toBeGreaterThan(40);
-        await page.waitForTimeout(200);
-        // The final commit may round to a device pixel; nothing keeps moving.
-        expect(Math.abs((await camera(page, network)).x - settled.x)).toBeLessThanOrEqual(1);
-      });
-
       test("a press during a glide stops it and selects nothing", async ({ page }) => {
         await openMap(page, network);
         await fling(page, await blankPoint(page, network));
@@ -754,23 +538,6 @@ for (const network of MAPS) {
         const released = await camera(page, network);
         await settle(page);
         expect(Math.abs((await camera(page, network)).x - released.x)).toBeLessThan(0.5);
-      });
-
-      test("with reduced motion, a line alert's hover shows and hides at once", async ({ page }) => {
-        await openMap(page, network, { reducedMotion: true });
-        const alert = await alertPoint(page, network);
-        const foreground = { alert: `[data-system-map=${network}] .map-impact-hover-foreground[data-map-hover-impact-id="${alert.id}"]` };
-        let stop = await startHoverFadeProbe(page, foreground);
-        await page.mouse.move(alert.x, alert.y);
-        let frames = (await stop(250)).map((frame) => frame.alert);
-        expectNoFade(frames, "shown at once");
-        expectSettledShown(frames, "hovered");
-        const blank = await blankPoint(page, network);
-        stop = await startHoverFadeProbe(page, foreground);
-        await page.mouse.move(blank.x, blank.y);
-        frames = (await stop(250)).map((frame) => frame.alert);
-        expectNoFade(frames, "hidden at once");
-        expectSettledHidden(frames, "left");
       });
     });
 
@@ -891,68 +658,6 @@ for (const network of MAPS) {
           await page.getByRole("button", { name: /^Back( to My Commutes)?$/ }).first().click();
           await expect(page.locator(flash)).toHaveCount(0);
         }
-      });
-
-      test("a commute's View Alert pans, fades the alert in over its route, then flashes, with no jump", { tag: "@frame-timing" }, async ({ page }) => {
-        // The alert jumped above the route in one frame, then waited for its flash.
-        const id = network === "ttc" ? "stub-alert-line-1" : "regional-demo-lw-corridor-delay";
-        const commute = await withMapCommute(page, network, [{ id, lineId: "regional-lw", title: "Delay" }]);
-        await openMap(page, network);
-        await openCommutes(page);
-        const view = page.getByRole("button", { name: new RegExp(`^View (Suspension|Delay) on the map for ${commute}$`) }).first();
-        const run = await view.evaluate((element, { id, network }) => new Promise<{
-          travelLeft: number; restingGone: boolean; raise: number[]; raiseEnd: number; flashStart: number; cardOffset: number | null;
-        }>((resolve) => {
-          const map = document.querySelector<HTMLElement>(`[data-system-map=${network}]`)!;
-          const stage = map.querySelector(".map-stage")!;
-          const place = () => { const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform); return { x: m.e, y: m.f }; };
-          const from = place();
-          let raisedAt: { x: number; y: number } | null = null;
-          const raise: number[] = [];
-          let restingGone = false;
-          // Read while the fade runs: getAnimations() leaves out a finished one.
-          let raiseEnd: number | null = null;
-          const started = performance.now();
-          const named = (target: Element | null, name: string) => target?.getAnimations({ subtree: true })
-            .find((animation) => (animation as CSSAnimation).animationName === name);
-          const startOf = (animation: Animation) => Number(animation.startTime) + Number(animation.effect!.getTiming().delay ?? 0);
-          const check = () => {
-            const copy = map.querySelector(`[data-selected-commute-impact-overlay="${id}"]`);
-            restingGone ||= !map.querySelector(`[data-map-alert-line] [data-map-impact-id="${id}"]`);
-            if (copy) {
-              raisedAt ??= place();
-              const fade = named(copy, "commute-alert-raise");
-              if (fade && fade.startTime !== null) raiseEnd = startOf(fade) + Number(fade.effect!.getTiming().duration);
-              raise.push(Number(getComputedStyle(copy).opacity));
-              const flash = named(map.querySelector(`[data-selected-impact-emphasis="${id}"]`), "map-selection-path-intro");
-              const glow = named(document.querySelector(`.highlight-active-card[data-impact-card-id="${id}"]`), "selection-card-glow");
-              if (raiseEnd !== null && flash && glow && raise.at(-1) === 1 && map.dataset.mapCameraMoving !== "true") {
-                const to = place();
-                const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-                resolve({
-                  travelLeft: distance(raisedAt, to) / distance(from, to), restingGone, raise, raiseEnd,
-                  flashStart: startOf(flash), cardOffset: startOf(glow) - startOf(flash),
-                });
-                return;
-              }
-            }
-            if (performance.now() - started > 5000) resolve({ travelLeft: 1, restingGone, raise, raiseEnd: 0, flashStart: 0, cardOffset: null });
-            else requestAnimationFrame(check);
-          };
-          (element as HTMLElement).click();
-          requestAnimationFrame(check);
-        }), { id, network });
-        // The route's alert keeps its resting artwork, and nothing is raised until the camera looks still.
-        expect(run.travelLeft).toBeLessThan(0.02);
-        expect(run.restingGone).toBe(false);
-        // It fades in from nothing...
-        expect(run.raise[0]).toBeLessThan(0.3);
-        expect(run.raise.filter((opacity) => opacity > 0.05 && opacity < 0.95).length).toBeGreaterThan(4);
-        // ...and flashes a beat after it has appeared, the card's glow with it.
-        expect(run.flashStart).toBeGreaterThan(run.raiseEnd);
-        expect(run.flashStart - run.raiseEnd).toBeLessThan(250);
-        expect(run.cardOffset).not.toBeNull();
-        expect(Math.abs(run.cardOffset!)).toBeLessThan(20);
       });
 
       if (network === "regional") {

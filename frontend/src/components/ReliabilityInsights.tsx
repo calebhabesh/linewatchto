@@ -131,6 +131,12 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
         {lanes.map((lane, index) => (
           <span key={lane.tone} className="reliability-trend-lane" style={{ top: `${(index / lanes.length) * 100}%` }} aria-hidden="true">
             <span><ClassIcon id={lane.id} size={12} />{lane.label}</span>
+            {lane.tone === "stopped" && lane.peak > 0 && splitKnown ? (
+              <span className="reliability-legend reliability-trend-key">
+                <span><i data-tone="stopped" />Unplanned</span>
+                <span><i data-tone="planned" />Planned</span>
+              </span>
+            ) : null}
             <span>{lane.peak > 0 ? `Peak ${formatPercentage(lane.peak)}` : "None Counted"}</span>
           </span>
         ))}
@@ -165,12 +171,7 @@ function Trend({ networkId, from, to }: { networkId: AnalyticsNetworkId; from: s
         {readout ?? (
           <span className="reliability-legend">
             <span>Share of service affected; each type has its own scale.</span>
-            {splitKnown ? (
-              <>
-                <span><i data-tone="stopped" />Unplanned Stops</span>
-                <span><i data-tone="planned" />Planned Closures</span>
-              </>
-            ) : <span>Service Stopped includes planned closures.</span>}
+            {splitKnown ? null : <span>Service Stopped includes planned closures.</span>}
             {buckets.some(({ bucket }) => bucket.includesToday) ? <span>Today is still under way.</span> : null}
             {buckets.some(({ gap }) => gap) ? <span><i data-gap="true" />Coverage Gap</span> : null}
           </span>

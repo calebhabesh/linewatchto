@@ -70,6 +70,6 @@ test("a stalled Alert History says it is unavailable, never that nothing happene
   const incidents = page.getByLabel("Alert history incidents");
   await expect(incidents).toContainText("Loading alert history");
   await page.clock.runFor(API_READ_TIMEOUT_MS);
-  await expect(incidents).toContainText("Alert history is unavailable");
+  await expect(incidents).toContainText("Alert history couldn't be loaded.");
   await expect(incidents).not.toContainText(/^No /);
 });

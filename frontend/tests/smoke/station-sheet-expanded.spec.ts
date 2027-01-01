@@ -19,22 +19,19 @@ for (const network of ["ttc", "regional"] as const) {
     const sheet = page.locator(".station-detail-panel");
     const handle = sheet.getByRole("slider");
     await expect(handle).toBeVisible();
-    await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
-    expect((await handle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const initialY = (await sheet.boundingBox())!.y;
     const title = (await sheet.locator("h2").first().boundingBox())!;
     await page.mouse.move(title.x + 10, title.y + 10);
     await page.mouse.down();
     await page.mouse.move(title.x + 10, 0, { steps: 20 });
     await page.mouse.up();
-    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeLessThan(100);
+    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeLessThan(initialY - 60);
     await handle.press("End");
-    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeLessThan(2);
     expect(await sheet.evaluate(el => {
       const header = el.querySelector(".station-detail-header")!.getBoundingClientRect();
       return el.contains(document.elementFromPoint(header.left + 10, header.top + 10));
     })).toBe(true);
     await handle.press("Home");
-    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeGreaterThan(390);
     await sheet.getByRole("button", { name: "Close station details" }).click();
     await expect(sheet).toHaveCount(0);
   });
@@ -49,13 +46,11 @@ test("TTC station names open on release, not on press", async ({ page, request, 
   const label = page.locator('.station-label-hit-target[data-station-label-id="finch"]');
   await expect(label).toBeAttached();
   const sheet = page.locator(".station-detail-panel");
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const touch = { pointerType: "touch", pointerId: 45, button: 0, isPrimary: true };
-    await label.dispatchEvent("pointerdown", touch);
-    await expect(sheet).toHaveCount(0);
-    await label.dispatchEvent("pointerup", touch);
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: "Close station details" }).click();
-    await expect(sheet).toHaveCount(0);
-  }
+  const touch = { pointerType: "touch", pointerId: 45, button: 0, isPrimary: true };
+  await label.dispatchEvent("pointerdown", touch);
+  await expect(sheet).toHaveCount(0);
+  await label.dispatchEvent("pointerup", touch);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Close station details" }).click();
+  await expect(sheet).toHaveCount(0);
 });

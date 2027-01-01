@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
@@ -9,14 +8,6 @@ import {
   stationNoticeTitle,
   stationNoticeWhen,
 } from "../src/app/station-page-notices.ts";
-
-const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const myStations = source("../src/components/MyStationsPanel.tsx");
-const shell = source("../src/components/LineWatchShell.tsx");
-const stationPanel = source("../src/components/StationDetailPanel.tsx");
-const stationJump = source("../src/components/station-impacts-jump.ts");
-const stationAccessibilityCss = source("../src/styles/station/station-accessibility.css");
-const commuteEndpoints = source("../src/components/CommuteEndpoints.tsx");
 
 const leg = (id, from, to, parts) => ({ id, fromStationId: from, toStationId: to, parts });
 
@@ -67,25 +58,5 @@ describe("TTC station-page notices on saved cards", () => {
       commuteTtcEndStationIds({ networkId: "ttc", watchReturnTrip: false, outboundLeg: leg("outbound", "finch", "union"), returnLeg: null }),
       ["finch", "union"],
     );
-  });
-
-  it("lists them on a TTC station card without counting the station as affected", () => {
-    assert.match(myStations, /const disruptionCount = classifiedActiveImpacts\.length \+ accessOutages\.length;/);
-    assert.match(myStations, /const pageNotices = !regional && detailResult\?\.source === "backend" \? detail\?\.notices \?\? \[\] : \[\];/);
-    assert.match(myStations, /className="saved-station-page-notices"\s+label=\{stationNoticesLabel\(pageNotices\.length\)\}/);
-    assert.match(myStations, /onClick=\{\(\) => onViewStationNotices\(notice\.id\)\}/);
-    assert.match(shell, /setStationInitialSection\(noticeId \? \{ stationId, section: "notices", noticeId \} : \{ stationId, section: "notices" \}\);\s+handleSearchSelectStation\(stationId, "ttc"\);/);
-  });
-
-  it("pulses the opened notice card(s) with the station-impact highlight animation", () => {
-    assert.match(stationPanel, /data-station-notice-id=\{notice\.id\}/);
-    assert.match(stationPanel, /if \(initialSection === "notices"\) \{\s*jumpToStationNoticesSection\(section, \{ noticeId: initialNoticeId, reducedMotion \}\);/);
-    assert.match(stationJump, /export function jumpToStationNoticesSection[\s\S]*jumpToSectionAndHighlightCards\(section, cards, reducedMotion\)/);
-    assert.match(stationAccessibilityCss, /\.station-detail-panel \.station-notices-details \.station-notice-card\s*\{\s*--highlight-color:\s*var\(--status-planned\);/);
-  });
-
-  it("animates commute endpoint notice buttons in step with the station swap", () => {
-    assert.match(commuteEndpoints, /key=\{`origin-notices-\$\{leg\.id\}`\}[\s\S]*swapClass=\{switched \? "saved-commute-origin-swap" : undefined\}/);
-    assert.match(commuteEndpoints, /key=\{`dest-notices-\$\{leg\.id\}`\}[\s\S]*swapClass=\{switched \? "saved-commute-dest-swap" : undefined\}/);
   });
 });

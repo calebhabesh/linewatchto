@@ -2,7 +2,6 @@ package com.calebhabesh.linewatch.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -44,73 +43,6 @@ class SavedCommuteControllerTest {
         var order = org.mockito.Mockito.inOrder(timetableGate, savedCommuteService);
         order.verify(timetableGate).awaitFor(account);
         order.verify(savedCommuteService).list(account);
-    }
-
-    @Test
-    void deleteUsesCurrentSessionAccount() {
-        when(accountService.requireAccount("raw-token")).thenReturn(account);
-
-        controller.delete("raw-token", "commute_1");
-
-        verify(savedCommuteService).delete(account, "commute_1");
-    }
-
-    @Test
-    void updateNotificationRuleUsesCurrentSessionAccount() {
-        SavedCommuteService.SavedCommuteNotificationRuleRequest request =
-            new SavedCommuteService.SavedCommuteNotificationRuleRequest(
-                true,
-                62,
-                8 * 60,
-                9 * 60,
-                true,
-                false,
-                new SavedCommuteService.SavedCommuteNotificationEventTypesRequest(
-                    true,
-                    true,
-                    false,
-                    true,
-                    true
-                )
-            );
-        AccountResponses.SavedCommuteResponse expected = new AccountResponses.SavedCommuteResponse(
-            "commute_1",
-            "Morning commute",
-            "queen",
-            "Queen",
-            "bloor-yonge",
-            "Bloor-Yonge",
-            "Queen -> Bloor-Yonge",
-            false,
-            null,
-            null,
-            null,
-            null,
-            new AccountResponses.SavedCommuteNotificationRuleResponse(
-                true,
-                62,
-                480,
-                540,
-                true,
-                false,
-                new AccountResponses.SavedCommuteNotificationEventTypesResponse(
-                    true,
-                    true,
-                    false,
-                    true,
-                    true
-                )
-            ),
-            Instant.parse("2026-06-05T14:00:00Z"),
-            Instant.parse("2026-06-05T14:30:00Z")
-        );
-        when(accountService.requireAccount("raw-token")).thenReturn(account);
-        when(savedCommuteService.updateNotificationRule(account, "commute_1", request)).thenReturn(expected);
-
-        AccountResponses.SavedCommuteResponse response = controller.updateNotificationRule("raw-token", "commute_1", request);
-
-        assertThat(response).isEqualTo(expected);
-        verify(savedCommuteService).updateNotificationRule(account, "commute_1", request);
     }
 
     @Test

@@ -183,8 +183,14 @@ test.describe("Alert History modes", () => {
     const cardOffset = () => card(page, past).evaluate((element) => (
       element.getBoundingClientRect().top - element.closest(".alert-history-scroll")!.getBoundingClientRect().top
     ));
-    const offset = await cardOffset();
+    // Read at the press: the click itself can scroll the list a few pixels first.
+    await view.evaluate((element) => element.addEventListener("click", () => {
+      const list = element.closest(".alert-history-scroll")!;
+      const top = element.closest(".alert-history-item")!.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      document.documentElement.dataset.leftCardAt = String(top);
+    }, { capture: true, once: true }));
     await view.click();
+    const offset = Number(await page.evaluate(() => document.documentElement.dataset.leftCardAt));
 
     await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
     await expect(mapSurface(page)).toHaveAttribute("data-surface-selection-layers", /transit-bus-selected-stops/, { timeout: 15_000 });
@@ -293,6 +299,47 @@ test.describe("Alert History modes", () => {
       await expect(chips.first()).not.toHaveText(before.chips[0]);
     });
   }
+
+  test("a quiet 24 hours offers a longer range, and a failed request offers a retry and never reads as quiet", async ({ page, isMobile }) => {
+    await start(page);
+    let failing = false;
+    await page.route((url) => url.pathname === "/api/alert-history", async (route) => {
+      if (failing) return route.fulfill({ status: 503, body: "" });
+      if (new URL(route.request().url()).searchParams.get("period") !== "24h") return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...await response.json(), incidents: [] } });
+    });
+    await page.goto("/");
+    await openHistory(page, isMobile);
+    await expect(page.getByRole("button", { name: "24 Hours", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("No Subway & LRT alerts in the last 24 hours.")).toBeVisible();
+    await page.getByRole("button", { name: "Show Last 7 Days", exact: true }).click();
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+    await expect(page.locator(".alert-history-day").first()).toBeVisible();
+
+    const search = page.getByRole("searchbox", { name: "Search alert history" });
+    await search.fill("nothing matches this");
+    await page.getByRole("button", { name: "Clear Filters", exact: true }).click();
+    await expect(search).toHaveValue("");
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+
+    failing = true;
+    await page.getByRole("button", { name: "30 Days", exact: true }).click();
+    await expect(page.getByText("Alert history couldn't be loaded.")).toBeVisible();
+    await expect(page.locator(".alert-history-filter-chip").first()).toHaveText("All");
+    failing = false;
+    await page.getByRole("button", { name: "Try Again", exact: true }).click();
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+  });
+
+  test("anywhere in a dropdown's box opens it", async ({ page, isMobile }) => {
+    await start(page);
+    await page.goto("/");
+    await openHistory(page, isMobile);
+    await expect(page.locator(".alert-history-item")).toHaveCount(2);
+    await page.locator(".alert-history-line-filter").first().click({ position: { x: 4, y: 4 } });
+    await expect(page.locator(".alert-history-line-filter-options")).toBeVisible();
+  });
 
   test("GO/UP train notices have no View", async ({ page, isMobile }) => {
     await start(page, { network: "regional" });

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, pressMapPoint, setStubMode } from "./test-support";
+import { installDismissedTransientUi, pressMapPoint, setStubMode, stubBasemapStyle } from "./test-support";
 
 // Plan 13, S4: live streetcar positions on the Map View, with their age and stale state.
 // The car sits on King St West (504 only), at the centre of the saved phone camera.
@@ -50,6 +50,7 @@ test.describe("Live streetcar positions on the Map View", () => {
     test.skip(!isMobile, "The saved Map View camera is restored on phones");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await page.addInitScript((car) => {
       localStorage.setItem("linewatch-map-view-v1", "geographic");
       localStorage.setItem("linewatch-geographic-map-viewport-v1:ttc", JSON.stringify({
