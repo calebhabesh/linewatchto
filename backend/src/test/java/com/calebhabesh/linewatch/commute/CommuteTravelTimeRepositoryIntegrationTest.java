@@ -132,6 +132,16 @@ class CommuteTravelTimeRepositoryIntegrationTest {
             int lengthWalk = (int) Math.ceil(13.0 / TtcTimetable.WALKING_METERS_PER_SECOND);
             assertThat(timetable.walkSeconds("line-1", "spadina", "st-george", "line-2", "bathurst"))
                 .hasValue(18 + lengthWalk);
+
+            // Estimated trains use one time per segment, from trips in both directions: 150 s one way, 170 s back.
+            imports.insertTrips(importId, List.of(new GtfsImportModels.TripRow("L1-BACK", "R1", "SU", "Finch", 1)));
+            imports.insertStopTimes(importId, List.of(
+                new GtfsImportModels.StopTimeRow("L1-BACK", "SG-1S", 9 * 3600, 9 * 3600, 1),
+                new GtfsImportModels.StopTimeRow("L1-BACK", "SPA-1S", 9 * 3600 + 170, 9 * 3600 + 170, 2)));
+            assertThat(repository.findActiveScheduledSegmentWeights()).containsExactly(Map.entry(
+                "line-1-spadina-st-george",
+                new CommuteTravelTimeRepository.SegmentTravelTime(
+                    "line-1-spadina-st-george", 160, 2, CommuteTravelTimeRepository.GTFS_SOURCE)));
         });
     }
 }

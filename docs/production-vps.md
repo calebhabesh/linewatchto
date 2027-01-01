@@ -237,6 +237,8 @@ Only the containers whose image or settings changed are replaced, and no backend
 
 CI reuses the `postgres`, `backend` and `schedule-assets` images. `prod-build-push.sh` identifies each by the files its Dockerfile uses and the digests of its base images, and tags it `inputs-<id>`. When that tag exists, the new SHA tag points at the same digest, so the deploy leaves the container running. A republished base image (security updates) changes the ID, so PostgreSQL is still replaced then, which adds a few seconds. To force new images, set `LINEWATCH_ALLOW_IMAGE_OVERWRITE=true` for a manual build. A reused image's revision label names the commit that built it; `prod-verify-release-manifest.sh` accepts it only when its `ca.linewatchto.image.inputs` label matches the release's own files. A frontend is always built for its own release. A manual deploy without digest pins selects images by SHA tag, so it replaces every container.
 
+The backend image is unpacked and carries an archive of its loaded classes (`app.jsa`), made by a start without a database while the image builds (`backend/Dockerfile`). It cuts the start time by about 40%. A JVM that cannot use the archive ignores it and starts at the old speed. The subway feed and the train markers' segment times are read during the start (`GtfsRtSubwayStartupPrimer`), so the train map has trains as soon as the API answers.
+
 The health checks run every second while a container starts (`start_interval`), which needs Docker Engine 25 or newer.
 
 #### What the workflow does
