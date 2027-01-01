@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @Service
 public class AccountService {
@@ -261,7 +263,7 @@ public class AccountService {
     @Transactional
     public AccountResponses.AuthResponse linkGoogle(String rawSessionToken, VerifiedGoogleIdentity googleIdentity) {
         requireVerifiedGoogleEmail(googleIdentity);
-        AccountEntity account = requireAccount(rawSessionToken);
+        AccountEntity account = requireManagedAccount(rawSessionToken);
         if (account.isDemo()) {
             throw new AccountException(HttpStatus.CONFLICT, "google_link_demo_account", "Demo accounts cannot link Google sign-in.");
         }
@@ -404,7 +406,7 @@ public class AccountService {
             return;
         }
         String tokenHash = tokenService.hashToken(rawSessionToken);
-        sessionRepository.findByTokenHash(tokenHash).ifPresentOrElse(session -> {
+        sessionRepository.findSessionOnlyByTokenHash(tokenHash).ifPresentOrElse(session -> {
             if (session.getAccount().isDemo()) {
                 accountRepository.delete(session.getAccount());
             } else {
@@ -413,8 +415,15 @@ public class AccountService {
         }, () -> sessionRepository.deleteByTokenHash(tokenHash));
     }
 
+    /** The signed-in account, for reading only: it may be detached, so changes to it are not saved. */
     @Transactional
     public AccountEntity requireAccount(String rawSessionToken) {
+        return accountReadForThisRequest(rawSessionToken)
+            .orElseGet(() -> requireManagedAccount(rawSessionToken));
+    }
+
+    /** Always reads the database, so a caller in the same transaction can change the account. */
+    private AccountEntity requireManagedAccount(String rawSessionToken) {
         if (rawSessionToken == null || rawSessionToken.isBlank()) {
             log.debug("Account authentication outcome=missing_cookie operation=protected_account");
             throw new AccountException(HttpStatus.UNAUTHORIZED, "not_authenticated", "Sign in to use account features.");
@@ -444,8 +453,32 @@ public class AccountService {
         return sessionRepository.findByTokenHash(tokenService.hashToken(rawSessionToken))
             .filter(session -> session.getExpiresAt().isAfter(clock.instant()))
             .filter(session -> session.getAccount().isEmailVerified())
-            .map(this::extendSessionIfNecessary)
+            .map(session -> {
+                boolean renewed = extendSessionIfNecessary(session);
+                if (inRequest()) {
+                    sessionRequestContext.rememberValidatedSession(
+                        session.getTokenHash(), session.getExpiresAt(), session.getAccount());
+                }
+                return renewed;
+            })
             .orElse(false);
+    }
+
+    /** Empty when the session still needs a full check: another token, just expired, or due for renewal. */
+    private Optional<AccountEntity> accountReadForThisRequest(String rawSessionToken) {
+        if (rawSessionToken == null || rawSessionToken.isBlank() || !inRequest()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        Optional<AccountEntity> account = sessionRequestContext.validatedSession(tokenService.hashToken(rawSessionToken))
+            .filter(session -> session.expiresAt().isAfter(now) && !renewalDue(session.expiresAt(), now))
+            .map(AccountSessionRequestContext.ValidatedSession::account);
+        account.ifPresent(reused -> sessionRequestContext.markValidated(false));
+        return account;
+    }
+
+    private static boolean inRequest() {
+        return RequestContextHolder.getRequestAttributes() != null;
     }
 
     public Duration sessionTtl() {
@@ -454,19 +487,22 @@ public class AccountService {
 
     private boolean extendSessionIfNecessary(UserSessionEntity session) {
         Instant now = clock.instant();
+        if (renewalDue(session.getExpiresAt(), now)) {
+            session.setExpiresAt(now.plus(sessionTtl));
+            sessionRepository.save(session);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean renewalDue(Instant expiresAt, Instant now) {
         Duration renewalInterval = sessionTtl.compareTo(MAX_SESSION_RENEWAL_INTERVAL) > 0
             ? MAX_SESSION_RENEWAL_INTERVAL
             : sessionTtl.dividedBy(2);
         if (renewalInterval.isZero()) {
             renewalInterval = sessionTtl;
         }
-        Instant renewalThreshold = now.plus(sessionTtl.minus(renewalInterval));
-        if (session.getExpiresAt().isBefore(renewalThreshold)) {
-            session.setExpiresAt(now.plus(sessionTtl));
-            sessionRepository.save(session);
-            return true;
-        }
-        return false;
+        return expiresAt.isBefore(now.plus(sessionTtl.minus(renewalInterval)));
     }
 
     private AccountException notAuthenticated() {
