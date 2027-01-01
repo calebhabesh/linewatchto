@@ -90,6 +90,31 @@ describe("Caddy schedule assets (plan 16)", () => {
   });
 });
 
+describe("Releases without downtime", () => {
+  const service = (compose, name) => compose.match(new RegExp(`\\n  ${name}:\\n[\\s\\S]*?(?=\\n  [a-z-]+:\\n|\\nvolumes:)`))[0];
+
+  it("holds requests while an app is replaced, and never repeats one that may change something", () => {
+    for (const [source, label] of [[prodCaddyfile, "Caddyfile"], [stagingCaddyfile, "Caddyfile.staging"]]) {
+      const backend = source.match(/\(linewatch_backend\) \{[\s\S]*?\n\}\n/)?.[0] ?? "";
+      assert.match(backend, /lb_try_duration 40s/, `${label} should outlast a backend start`);
+      assert.match(backend, /lb_retry_match \{\s*method GET HEAD\s*not path \/api\/auth\/\*\s*\}/, `${label} should repeat only plain reads`);
+      assert.match(source, /\(linewatch_frontend\) \{\s*reverse_proxy frontend:3000 \{\s*lb_try_duration 15s/, `${label} should hold pages`);
+      assert.equal(source.match(/reverse_proxy /g).length, 2, `${label} should proxy only through the two snippets`);
+    }
+  });
+
+  it("starts the frontend without a healthy backend and checks new containers every second", () => {
+    for (const [compose, label] of [[productionCompose, "production"], [stagingCompose, "staging"]]) {
+      assert.match(service(compose, "frontend"), /backend:\n        condition: service_started/, `${label} pages should not wait for the backend`);
+      assert.match(service(compose, "backend"), /postgres:\n        condition: service_healthy/, `${label} backend should wait for its database`);
+      for (const name of ["postgres", "backend", "frontend", "schedule-assets"]) {
+        assert.match(service(compose, name), /start_period: \d+s[\s\S]*start_interval: 1s/, `${label} ${name} should be checked every second while it starts`);
+      }
+    }
+    assert.match(service(productionCompose, "caddy"), /frontend:\n        condition: service_started\n      backend:\n        condition: service_started/);
+  });
+});
+
 describe("Caddy cache headers", () => {
   it("sets public and private cache headers in production", () => {
     assertCachePolicy(prodCaddyfile, "Caddyfile");

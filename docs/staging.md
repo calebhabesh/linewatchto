@@ -8,7 +8,7 @@ Do not copy production secrets or production database dumps into either one.
 
 ## What happens on each deploy
 
-`scripts/prod-remote-release.sh` checks out the release in the staging checkout, `/home/ubuntu/apps/linewatchto-staging`, and runs `scripts/staging-vps.sh rehearse`: start the same image digests production will get, let Flyway migrate the staging database, wait for health, run the smoke check through Caddy, then remove the containers. If it fails, the deploy stops before the production backup and nothing in production changes. From stopped, a rehearsal takes about a minute.
+`scripts/prod-remote-release.sh` checks out the release in the staging checkout, `/home/ubuntu/apps/linewatchto-staging`, and runs `scripts/staging-vps.sh rehearse`: start the same image digests production will get, let Flyway migrate the staging database, wait for health, run the smoke check through Caddy, then remove the containers. If it fails, the deploy stops before the production backup and nothing in production changes. From stopped, a rehearsal takes about a minute. It starts from nothing, so it does not show the gap riders see when production's containers are replaced.
 
 It is skipped, with a line in the deploy log, when:
 

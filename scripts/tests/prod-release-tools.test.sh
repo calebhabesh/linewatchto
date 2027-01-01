@@ -502,6 +502,131 @@ test_publish_records_and_validates_exact_image_digests() {
   assert_not_contains "$(cat "$log")" "buildx build"
 }
 
+# A repository with the files the images are built from, and a registry that remembers what was pushed.
+make_reuse_setup() {
+  local root="$1"
+
+  mkdir -p "$root/repo"
+  git -C "$ROOT_DIR" archive HEAD scripts/lib scripts/prod-build-push.sh scripts/prod-verify-release-manifest.sh \
+    infra/postgres services/schedule-assets backend/Dockerfile backend/pom.xml .dockerignore frontend/package.json \
+    scripts/generate-surface-catalog.mjs scripts/generate-go-bus-catalog.mjs scripts/generate-search-index.mjs |
+    tar -x -C "$root/repo"
+  cp "$ROOT_DIR"/scripts/prod-build-push.sh "$ROOT_DIR"/scripts/prod-verify-release-manifest.sh "$root/repo/scripts/"
+  cp "$ROOT_DIR/scripts/lib/prod-release.sh" "$root/repo/scripts/lib/"
+  mkdir -p "$root/repo/backend/src/main/resources/regional" "$root/repo/frontend/public/assets/linewatch/geographic"
+  touch "$root/repo/backend/src/main/resources/regional/go-bus-stops.csv" \
+    "$root/repo/frontend/public/assets/linewatch/geographic/ttc-catalog.json"
+  git -C "$root/repo" init -q -b main
+  reuse_commit "$root" first
+  cat > "$root/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
+tags="$FAKE_DOCKER_LOG.tags"
+touch "$tags"
+case "$*" in
+  *"imagetools inspect "*"--format {{json .Manifest}}")
+    [[ "${FAKE_BASE_FAIL:-false}" != true ]] || exit 1
+    printf '{"digest":"%s"}\n' "${FAKE_BASE_DIGEST:?}" ;;
+  *"imagetools inspect "*) grep -qxF "${*: -1}" "$tags" ;;
+  *"imagetools create --tag "*) printf '%s\n' "$5" >> "$tags" ;;
+  "buildx build "*)
+    # The build may only see the files the inputs ID covers.
+    [[ "$*" != *linewatch-postgres:* || "$*" != *:inputs-* ]] ||
+      (cd "${*: -1}" && find . -type f | sort) > "$FAKE_DOCKER_LOG.postgres-context"
+    while (($#)); do [[ "$1" != --tag ]] || printf '%s\n' "$2" >> "$tags"; shift; done ;;
+esac
+EOF
+  chmod +x "$root/docker"
+}
+
+reuse_commit() {
+  git -C "$1/repo" add -A
+  git -C "$1/repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m "$2"
+}
+
+# Publishes HEAD and prints the images that were built rather than reused.
+publish_reuse_release() {
+  local root="$1"
+
+  : > "$root/docker.log"
+  env -u LINEWATCH_RELEASE_SHA FAKE_DOCKER_LOG="$root/docker.log" FAKE_BASE_DIGEST="${FAKE_BASE_DIGEST:-$TEST_DIGEST}" \
+    DOCKER_BIN="$root/docker" "$root/repo/scripts/prod-build-push.sh" > "$root/output"
+  sed -n 's|^buildx build .*linewatch-\([a-z-]*\):.*|\1|p' "$root/docker.log" | sort | paste -sd ' '
+}
+
+test_build_reuses_images_whose_files_did_not_change() {
+  local root="$TEST_TMP/image-reuse"
+  local other_base=sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  local sha
+
+  make_reuse_setup "$root"
+  assert_equals "$(publish_reuse_release "$root")" "backend frontend postgres schedule-assets"
+  assert_equals "$(cat "$root/docker.log.postgres-context")" "$(printf './.dockerignore\n./infra/postgres/Dockerfile')"
+  assert_contains "$(cat "$root/docker.log")" "--build-context postgres:17-bookworm=docker-image://postgres:17-bookworm@$TEST_DIGEST"
+
+  # A frontend-only release: the others are the same images under the new SHA.
+  printf '\n' >> "$root/repo/frontend/package.json"
+  reuse_commit "$root" frontend
+  assert_equals "$(publish_reuse_release "$root")" "frontend"
+  sha="$(git -C "$root/repo" rev-parse HEAD)"
+  assert_contains "$(cat "$root/docker.log")" "imagetools create --tag ghcr.io/calebhabesh/linewatch-postgres:$sha ghcr.io/calebhabesh/linewatch-postgres:inputs-"
+
+  # Its own files, a file its Dockerfile copies, and a base image published again each rebuild it.
+  printf 'RUN true\n' >> "$root/repo/infra/postgres/Dockerfile"
+  reuse_commit "$root" postgres
+  assert_equals "$(publish_reuse_release "$root")" "frontend postgres"
+  printf 'x\n' > "$root/repo/backend/src/main/resources/regional/go-bus-stops.csv"
+  reuse_commit "$root" stops
+  assert_equals "$(publish_reuse_release "$root")" "backend frontend schedule-assets"
+  reuse_commit "$root" base
+  assert_equals "$(FAKE_BASE_DIGEST="$other_base" publish_reuse_release "$root")" "backend frontend postgres schedule-assets"
+
+  # When the base images cannot be read, or on request, everything is built.
+  reuse_commit "$root" unreadable
+  assert_equals "$(FAKE_BASE_FAIL=true publish_reuse_release "$root")" "backend frontend postgres schedule-assets"
+  reuse_commit "$root" forced
+  assert_equals "$(LINEWATCH_ALLOW_IMAGE_OVERWRITE=true publish_reuse_release "$root")" "backend frontend postgres schedule-assets"
+}
+
+test_manifest_verification_accepts_only_unchanged_older_images() {
+  local root="$TEST_TMP/verify-reuse"
+  local manifest="$root/release-images.env"
+  local first inputs sha
+
+  make_reuse_setup "$root"
+  first="$(git -C "$root/repo" rev-parse HEAD)"
+  inputs="$(linewatch_image_inputs_id "$root/repo" HEAD postgres)"
+  reuse_commit "$root" later
+  sha="$(git -C "$root/repo" rev-parse HEAD)"
+  cat > "$root/docker" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == *.Manifest* ]] && { printf '{"digest":"%s"}\n' "$FAKE_DIGEST"; exit; }
+revision="$FAKE_SHA"
+[[ "$*" != *"linewatch-$FAKE_OLD@"* ]] || revision="$FAKE_FIRST"
+printf '{"architecture":"arm64","os":"linux","config":{"Labels":{"org.opencontainers.image.revision":"%s","ca.linewatchto.image.inputs":"%s"}}}\n' \
+  "$revision" "$FAKE_INPUTS"
+EOF
+  # Pins for the release at $1, whose image $2 was built by the first commit from inputs $3.
+  verify() {
+    linewatch_write_release_env "$manifest" "ghcr.io/calebhabesh" "$1" \
+      "ghcr.io/calebhabesh/linewatch-frontend@$TEST_DIGEST" "ghcr.io/calebhabesh/linewatch-backend@$TEST_DIGEST" \
+      "ghcr.io/calebhabesh/linewatch-postgres@$TEST_DIGEST" "ghcr.io/calebhabesh/linewatch-schedule-assets@$TEST_DIGEST"
+    FAKE_DIGEST="$TEST_DIGEST" FAKE_SHA="$1" FAKE_FIRST="$first" FAKE_OLD="$2" FAKE_INPUTS="$3" DOCKER_BIN="$root/docker" \
+      "$root/repo/scripts/prod-verify-release-manifest.sh" "$manifest" "$1" 2>&1
+  }
+
+  assert_contains "$(verify "$sha" postgres "$inputs")" "Verified ghcr.io/calebhabesh/linewatch-postgres@"
+  ! verify "$sha" postgres "" >/dev/null || fail "an older image without an inputs label must be rejected"
+  ! verify "$sha" backend "$inputs" >/dev/null || fail "another image's inputs must be rejected"
+  ! verify "$sha" frontend "$inputs" >/dev/null || fail "a frontend from another release must be rejected"
+
+  printf 'RUN true\n' >> "$root/repo/infra/postgres/Dockerfile"
+  reuse_commit "$root" changed
+  ! verify "$(git -C "$root/repo" rev-parse HEAD)" postgres "$inputs" >/dev/null ||
+    fail "an image from before its files changed must be rejected"
+}
+
 test_manifest_verification_rejects_wrong_architecture() {
   local temp_dir="$TEST_TMP/manifest-wrong-arch"
   local fake_docker="$temp_dir/docker"
@@ -708,7 +833,11 @@ printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
 if [[ " $* " == *" up "* ]] && [[ "${FAKE_DOCKER_UP_FAIL:-false}" == "true" ]]; then
   exit 23
 fi
-if [[ "$*" == *"up -d --no-deps --force-recreate --wait"* ]] && [[ "$*" == *" caddy" ]] && [[ "${FAKE_CADDY_RECREATE_FAIL:-false}" == "true" ]]; then
+if [[ "$*" == *"exec -T caddy caddy reload"* ]]; then
+  cat > "${FAKE_DOCKER_LOG%.log}.caddyfile"
+  [[ "${FAKE_CADDY_RELOAD_FAIL:-false}" != "true" ]] || exit 25
+fi
+if [[ "$*" == *" up "*" backend" ]] && [[ "${FAKE_BACKEND_UP_FAIL:-false}" == "true" ]]; then
   exit 25
 fi
 if [[ "$*" == "image prune -a --force" ]] && [[ "${FAKE_DOCKER_PRUNE_FAIL:-false}" == "true" ]]; then
@@ -748,9 +877,15 @@ test_deploy_promotes_release_after_healthy_start() {
 
   assert_equals "$(linewatch_read_release_value "$release_env" LINEWATCH_IMAGE_TAG)" "$new_sha"
   assert_contains "$(cat "$log")" "pull postgres backend frontend"
-  assert_contains "$(cat "$log")" "up -d --no-build --remove-orphans --wait"
+  # The backend alone first, so the old frontend keeps serving; then everything else.
+  assert_equals "$(grep -o ' up -d .*' "$log")" \
+    " up -d --no-build --wait --wait-timeout 240 backend
+ up -d --no-build --wait --wait-timeout 240 --remove-orphans"
   assert_contains "$(cat "$log")" "run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile"
-  assert_contains "$(cat "$log")" "up -d --no-deps --force-recreate --wait"
+  # Caddy takes the new file from stdin and is never recreated for it, which would drop requests.
+  assert_contains "$(cat "$log")" "exec -T caddy caddy reload --config - --adapter caddyfile"
+  cmp "$temp_dir/docker.caddyfile" "$ROOT_DIR/Caddyfile"
+  assert_not_contains "$(cat "$log")" "--force-recreate"
   assert_contains "$(cat "$log")" "image prune -a --force"
   assert_contains "$output" "Deployed LineWatchTO release $new_sha."
 }
@@ -782,7 +917,7 @@ test_deploy_promotes_exact_image_pins() {
   assert_contains "$(cat "$log")" "pull postgres backend frontend"
 }
 
-test_deploy_keeps_previous_release_when_caddy_recreate_fails() {
+test_deploy_keeps_previous_release_when_caddy_reload_fails() {
   local temp_dir
   local prod_env
   local release_env
@@ -805,7 +940,7 @@ test_deploy_keeps_previous_release_when_caddy_recreate_fails() {
   set +e
   output="$(
     FAKE_DOCKER_LOG="$log" \
-    FAKE_CADDY_RECREATE_FAIL=true \
+    FAKE_CADDY_RELOAD_FAIL=true \
     DOCKER_BIN="$fake_docker" \
     LINEWATCH_PROD_ENV_FILE="$prod_env" \
     LINEWATCH_RELEASE_ENV_FILE="$release_env" \
@@ -817,7 +952,7 @@ test_deploy_keeps_previous_release_when_caddy_recreate_fails() {
 
   assert_equals "$status" "1"
   assert_equals "$(linewatch_read_release_value "$release_env" LINEWATCH_IMAGE_TAG)" "$TEST_SHA"
-  assert_contains "$output" "Caddy could not restart"
+  assert_contains "$output" "Caddy could not load the production configuration"
   assert_not_contains "$(cat "$log")" "image prune"
 }
 
@@ -858,6 +993,27 @@ test_deploy_keeps_previous_release_after_failed_start() {
   assert_equals "$(linewatch_read_release_value "$release_env" LINEWATCH_IMAGE_TAG)" "$TEST_SHA"
   assert_contains "$output" "Deployment failed for release $new_sha."
   assert_not_contains "$(cat "$log")" "image prune"
+}
+
+test_deploy_leaves_the_old_frontend_when_the_backend_does_not_start() {
+  local temp_dir="$TEST_TMP/deploy-backend-failure"
+  local log="$temp_dir/docker.log"
+  local status=0
+
+  mkdir -p "$temp_dir"
+  printf 'POSTGRES_PASSWORD=test\n' > "$temp_dir/.env.production"
+  linewatch_write_release_env "$temp_dir/.env.release" "ghcr.io/calebhabesh" "$TEST_SHA"
+  make_fake_deploy_docker "$temp_dir/docker"
+
+  FAKE_DOCKER_LOG="$log" FAKE_BACKEND_UP_FAIL=true DOCKER_BIN="$temp_dir/docker" \
+  LINEWATCH_PROD_ENV_FILE="$temp_dir/.env.production" LINEWATCH_RELEASE_ENV_FILE="$temp_dir/.env.release" \
+  LINEWATCH_DEPLOY_SKIP_CONFIG_CHECK=true \
+    "$ROOT_DIR/scripts/prod-deploy.sh" abcdef0123456789abcdef0123456789abcdef01 >/dev/null 2>&1 || status=$?
+
+  assert_equals "$status" "1"
+  assert_equals "$(grep -c ' up -d ' "$log")" "1"
+  assert_not_contains "$(cat "$log")" "caddy reload"
+  assert_equals "$(linewatch_read_release_value "$temp_dir/.env.release" LINEWATCH_IMAGE_TAG)" "$TEST_SHA"
 }
 
 test_deploy_keeps_success_when_image_prune_fails() {
@@ -1209,6 +1365,8 @@ run_test "release builds require a clean Git worktree" test_requires_clean_git_w
 run_test "build script targets ARM64 registry images" test_build_script_targets_arm64_registry_images
 run_test "one failed image build fails the release" test_one_failed_image_build_fails_the_release
 run_test "publisher records and validates the pushed image digests" test_publish_records_and_validates_exact_image_digests
+run_test "release builds reuse images whose files did not change" test_build_reuses_images_whose_files_did_not_change
+run_test "manifest verification accepts an older image only when its files did not change" test_manifest_verification_accepts_only_unchanged_older_images
 run_test "manifest verification rejects the wrong architecture" test_manifest_verification_rejects_wrong_architecture
 run_test "manifest verification rejects a changed registry digest" test_manifest_verification_rejects_changed_digest
 run_test "Compose wrapper loads both env files" test_compose_wrapper_loads_runtime_and_release_env
@@ -1217,7 +1375,8 @@ run_test "failed backup preserves the previous dump" test_failed_backup_preserve
 run_test "deploy promotes a healthy candidate" test_deploy_promotes_release_after_healthy_start
 run_test "deploy records exact image digest pins" test_deploy_promotes_exact_image_pins
 run_test "deploy retains the previous tag on failure" test_deploy_keeps_previous_release_after_failed_start
-run_test "deploy retains the previous tag when Caddy recreation fails" test_deploy_keeps_previous_release_when_caddy_recreate_fails
+run_test "deploy retains the previous tag when Caddy cannot reload" test_deploy_keeps_previous_release_when_caddy_reload_fails
+run_test "deploy leaves the old frontend when the backend does not start" test_deploy_leaves_the_old_frontend_when_the_backend_does_not_start
 run_test "deploy remains successful when image cleanup fails" test_deploy_keeps_success_when_image_prune_fails
 run_test "remote release backs up before deployment" test_remote_release_backs_up_before_deploy
 run_test "remote release stops when backup fails" test_remote_release_stops_after_failed_backup

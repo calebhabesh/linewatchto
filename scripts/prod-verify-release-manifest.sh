@@ -35,9 +35,12 @@ for component in "${components[@]}"; do
     linewatch_die "published $component digest changed"
 
   image_json="$("$DOCKER_BIN" buildx imagetools inspect "$image" --format '{{json .Image}}')"
-  jq -e --arg sha "$SHA" '
+  # Built from this commit, or from an earlier one whose files for this image were the same.
+  inputs="$(linewatch_image_inputs_id "$ROOT_DIR" "$SHA" "$component" || true)"
+  jq -e --arg sha "$SHA" --arg inputs "$inputs" --arg label "$LINEWATCH_INPUTS_LABEL" '
     [.. | objects | select(.architecture? == "arm64" and .os? == "linux")]
-    | any(.[]; .config.Labels["org.opencontainers.image.revision"] == $sha)
+    | any(.[].config.Labels; .["org.opencontainers.image.revision"] == $sha
+      or ($inputs != "" and .[$label] == $inputs))
   ' <<< "$image_json" >/dev/null || linewatch_die "$component image is not ARM64 for $SHA"
 
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then

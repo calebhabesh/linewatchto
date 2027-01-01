@@ -23,6 +23,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      # While starting only: a container that is up is checked at the interval above.
+      start_interval: 1s
 
   redis:
     image: redis:7-alpine
@@ -72,6 +75,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 45s
+      start_interval: 1s
 
   frontend:
     image: ${LINEWATCH_FRONTEND_IMAGE:-${LINEWATCH_IMAGE_REGISTRY:-ghcr.io/calebhabesh}/linewatch-frontend:${LINEWATCH_IMAGE_TAG:?Set LINEWATCH_IMAGE_TAG in .env.release}}
@@ -83,9 +87,10 @@ services:
       BACKEND_URL: http://backend:8080
       LINEWATCH_BACKEND_URL: http://backend:8080
       NEXT_TELEMETRY_DISABLED: 1
+    # Pages do not need the backend to start, and stay up while it restarts.
     depends_on:
       backend:
-        condition: service_healthy
+        condition: service_started
     networks:
       - linewatch-net
     logging: *default-logging
@@ -99,6 +104,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+      start_interval: 1s
 
   # Schedule-derived map and search files (plan 16): checks the TTC and GO GTFS, regenerates
   # and publishes into its volume, which Caddy serves at /data/schedule/ and the backend reads.
@@ -122,22 +128,25 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+      start_interval: 1s
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    mem_limit: 512m
+    # Each request held while the backend restarts takes about 100 KB (Caddyfile).
+    mem_limit: 1g
     # No published ports: the cloudflared service reaches Caddy over linewatch-net.
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - schedule_assets_prod_data:/srv/linewatch/data/schedule:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Requests wait in Caddy until each app answers (Caddyfile).
     depends_on:
       frontend:
-        condition: service_healthy
+        condition: service_started
       backend:
-        condition: service_healthy
+        condition: service_started
     networks:
       - linewatch-net
     logging: *default-logging
