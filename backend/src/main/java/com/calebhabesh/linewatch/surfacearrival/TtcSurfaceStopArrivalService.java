@@ -102,7 +102,7 @@ public class TtcSurfaceStopArrivalService {
         }
         Duration lookahead = properties.getHorizon().compareTo(NEXT_SCHEDULED_LOOKAHEAD) >= 0
             ? properties.getHorizon() : NEXT_SCHEDULED_LOOKAHEAD;
-        List<TtcSurfaceStopArrival> upcoming = scheduled.stopArrivals(stop.stopId(), now, lookahead).stream()
+        List<TtcSurfaceStopArrival> upcoming = scheduled.stopArrivals(active.importId(), stop.stopId(), now, lookahead).stream()
             .filter(row -> row.scheduledAt() != null && !row.scheduledAt().isBefore(now.minusMinutes(1)))
             .toList();
         List<TtcSurfaceStopArrival> scheduledRows = upcoming.stream().filter(row -> inWindow(row.scheduledAt(), now)).toList();

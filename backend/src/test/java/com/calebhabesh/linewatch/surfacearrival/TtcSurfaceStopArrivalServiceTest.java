@@ -3,11 +3,16 @@ package com.calebhabesh.linewatch.surfacearrival;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -42,7 +47,7 @@ class TtcSurfaceStopArrivalServiceTest {
             new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", EAST),
             new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", WEST),
             new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "")));
-        when(scheduled.stopArrivals(any(), any(), any())).thenReturn(List.of(
+        when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of(
             scheduledRow("trip-9", WEST, 2),     // before the last prediction, no prediction of its own
             scheduledRow("trip-1", WEST, 3),     // the predicted trip itself
             scheduledRow("trip-20", EAST, 6),
@@ -68,11 +73,13 @@ class TtcSurfaceStopArrivalServiceTest {
             .containsExactly(tuple("scheduled", 6));
         // A route that serves the stop but has nothing scheduled in the next day is still listed.
         assertThat(response.routes().get(2).departures()).isEmpty();
+        verify(scheduled).stopArrivals(7L, "2120", NOW, Duration.ofHours(24));
+        verify(scheduled, never()).stopArrivals(anyString(), any(), any());
     }
 
     @Test
     void aRouteWithNothingInTheWindowShowsItsNextScheduledDepartures() {
-        when(scheduled.stopArrivals(any(), any(), any())).thenReturn(List.of(
+        when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of(
             scheduledRow("trip-20", EAST, 6),
             scheduledRow("trip-21", EAST, 200),   // after the horizon; EAST already has a time in it
             new TtcSurfaceStopArrival("2120", "510", "510", "Spadina", "streetcar", "",
@@ -130,7 +137,7 @@ class TtcSurfaceStopArrivalServiceTest {
 
     @Test
     void noDeparturesInTheWindowIsAnExplicitState() {
-        when(scheduled.stopArrivals(any(), any(), any())).thenReturn(List.of());
+        when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of());
 
         var response = service.arrivals("2120").orElseThrow();
 
@@ -179,7 +186,7 @@ class TtcSurfaceStopArrivalServiceTest {
     void realtimeTripWithoutAStaticHeadsignJoinsTheRoutesOnlyDirection() {
         when(stops.routes(7, "2120")).thenReturn(List.of(
             new TtcSurfaceStopRepository.StopRoute("510", "510", "Spadina", "streetcar", "North - 510 Spadina")));
-        when(scheduled.stopArrivals(any(), any(), any())).thenReturn(List.of());
+        when(scheduled.stopArrivals(eq(7L), any(), any(), any())).thenReturn(List.of());
         cache.replace(snapshot(NOW, new TtcSurfaceStopArrival("2120", "510", "510", "Spadina", "streetcar", "",
             null, NOW.plusMinutes(3), "-20678", "live")));
 
