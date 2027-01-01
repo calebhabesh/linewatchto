@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,7 @@ public class StationService {
     private final TtcStationNoticeService stationNoticeService;
     private final DashboardCacheService cache;
     private final DashboardCacheProperties cacheProperties;
+    private final ConcurrentHashMap<String, StationTopology> stationTopologyCache = new ConcurrentHashMap<>();
 
     public StationService(
         StationRepository stationRepository,
@@ -255,19 +257,9 @@ public class StationService {
     }
 
     public StationResponses.StationDetailResponse stationDetail(String id) {
-        StationEntity station = stationRepository.findById(id)
-            .orElseThrow(() -> new StationNotFoundException(id));
-
-        List<StationLineEntity> stationLines = stationLineRepository.findByStationIdOrderBySortOrderAsc(id);
-        List<String> lineIds = stationLines.stream().map(StationLineEntity::getLineId).toList();
-        Map<String, TransitLineEntity> linesById = transitLineRepository.findAllById(lineIds)
-            .stream()
-            .collect(Collectors.toMap(TransitLineEntity::getId, Function.identity()));
-
-        List<StationResponses.StationLineResponse> lines = stationLines.stream()
-            .map(stationLine -> toLineResponse(stationLine, linesById.get(stationLine.getLineId())))
-            .sorted(Comparator.comparing(StationResponses.StationLineResponse::id))
-            .toList();
+        StationTopology topology = stationTopology(id);
+        StationEntity station = topology.station();
+        List<StationResponses.StationLineResponse> lines = topology.lines();
 
         boolean dashboardFresh = ingestionFreshness.isDashboardFresh();
         StationResponses.StationAccessResponse access = dashboardFresh
@@ -340,6 +332,32 @@ public class StationService {
             station.hasBikeShare(),
             station.hasPpudo()
         );
+    }
+
+    private StationTopology stationTopology(String id) {
+        StationTopology cached = id != null ? stationTopologyCache.get(id) : null;
+        if (cached != null) {
+            return cached;
+        }
+        StationEntity station = stationRepository.findById(id)
+            .orElseThrow(() -> new StationNotFoundException(id));
+
+        List<StationLineEntity> stationLines = stationLineRepository.findByStationIdOrderBySortOrderAsc(id);
+        List<String> lineIds = stationLines.stream().map(StationLineEntity::getLineId).toList();
+        Map<String, TransitLineEntity> linesById = transitLineRepository.findAllById(lineIds)
+            .stream()
+            .collect(Collectors.toMap(TransitLineEntity::getId, Function.identity()));
+
+        List<StationResponses.StationLineResponse> lines = stationLines.stream()
+            .map(stationLine -> toLineResponse(stationLine, linesById.get(stationLine.getLineId())))
+            .sorted(Comparator.comparing(StationResponses.StationLineResponse::id))
+            .toList();
+
+        StationTopology resolved = new StationTopology(station, lines);
+        if (id != null) {
+            stationTopologyCache.putIfAbsent(id, resolved);
+        }
+        return resolved;
     }
 
     private String disclaimerFor(List<ArrivalPrediction> predictions) {
@@ -635,4 +653,9 @@ public class StationService {
                 entry -> new StationResponses.StationAccessOutageCountsResponse(entry.getValue()[0], entry.getValue()[1])
             ));
     }
+
+    private record StationTopology(
+        StationEntity station,
+        List<StationResponses.StationLineResponse> lines
+    ) {}
 }

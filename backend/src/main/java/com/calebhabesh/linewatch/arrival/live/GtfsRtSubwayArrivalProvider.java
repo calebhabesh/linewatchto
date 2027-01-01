@@ -31,6 +31,13 @@ public class GtfsRtSubwayArrivalProvider implements ArrivalProvider {
         "york-mills", "sheppard-yonge", "north-york-centre", "finch"
     );
     private static final int LINE_1_UNION_INDEX = LINE_1_STATION_ORDER.indexOf("union");
+    private static final Map<String, Set<String>> EXPECTED_DIRECTION_FAMILIES_BY_LINE = Map.of(
+        "line-1", Set.of("Northbound", "Southbound"),
+        "line-2", Set.of("Eastbound", "Westbound"),
+        "line-4", Set.of("Eastbound", "Westbound"),
+        "line-5", Set.of("Eastbound", "Westbound"),
+        "line-6", Set.of("Eastbound", "Westbound")
+    );
 
     private final GtfsRtSubwayArrivalCache cache;
     private final ScheduledArrivalProvider scheduledArrivalProvider;
@@ -77,13 +84,19 @@ public class GtfsRtSubwayArrivalProvider implements ArrivalProvider {
             return scheduledArrivalProvider.arrivalsFor(stationId, lines);
         }
 
-        List<ArrivalPrediction> scheduledPredictions = scheduledArrivalProvider.arrivalsFor(stationId, lines);
         Set<String> liveDirectionKeys = livePredictions.stream()
             .map(prediction -> directionKey(stationId, prediction.lineId(), prediction.direction()))
             .collect(Collectors.toCollection(LinkedHashSet::new));
         Set<String> liveLineIds = livePredictions.stream()
             .map(ArrivalPrediction::lineId)
             .collect(Collectors.toSet());
+
+        List<StationResponses.StationLineResponse> missingLines = lines.stream()
+            .filter(line -> !hasAllExpectedLiveDirections(line.id(), liveDirectionKeys))
+            .toList();
+        List<ArrivalPrediction> scheduledPredictions = missingLines.isEmpty()
+            ? List.of()
+            : scheduledArrivalProvider.arrivalsFor(stationId, missingLines);
 
         List<ArrivalPrediction> result = new ArrayList<>(livePredictions);
         for (ArrivalPrediction scheduled : scheduledPredictions) {
@@ -213,6 +226,19 @@ public class GtfsRtSubwayArrivalProvider implements ArrivalProvider {
             prediction.lineId(),
             directionFamily(stationId, prediction.lineId(), prediction.direction())
         );
+    }
+
+    private boolean hasAllExpectedLiveDirections(String lineId, Set<String> liveDirectionKeys) {
+        Set<String> expectedDirections = EXPECTED_DIRECTION_FAMILIES_BY_LINE.get(lineId);
+        if (expectedDirections == null || expectedDirections.isEmpty()) {
+            return false;
+        }
+        for (String expectedDirection : expectedDirections) {
+            if (!liveDirectionKeys.contains(lineId + "|" + expectedDirection)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String directionKey(String stationId, String lineId, String direction) {
