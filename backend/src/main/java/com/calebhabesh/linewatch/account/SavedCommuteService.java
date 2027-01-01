@@ -3,6 +3,7 @@ package com.calebhabesh.linewatch.account;
 import com.calebhabesh.linewatch.commute.CommuteImpactService;
 import com.calebhabesh.linewatch.commute.CommutePathService;
 import com.calebhabesh.linewatch.commute.CommuteResponses;
+import com.calebhabesh.linewatch.commute.CommuteRouteRequest;
 import com.calebhabesh.linewatch.regional.RegionalCommuteImpactService;
 import com.calebhabesh.linewatch.regional.RegionalCommuteLineNotices;
 import com.calebhabesh.linewatch.regional.RegionalCommutePathService;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -121,8 +123,26 @@ public class SavedCommuteService {
         this.clock = clock;
     }
 
+    /**
+     * The TTC schedule, TTC alerts, and GO/UP alerts one answer goes by: each is read once, when a leg
+     * first needs it, however many commutes the rider saved. Made anew for every request.
+     */
+    private record Reads(
+        Function<CommuteRouteRequest, CommuteResponses.PathResponse> ttcPaths,
+        Function<CommuteResponses.PathResponse, CommuteResponses.ImpactResponse> ttcImpacts,
+        Function<CommuteResponses.PathResponse, CommuteResponses.ImpactResponse> regionalImpacts
+    ) {}
+
+    private Reads newReads() {
+        return new Reads(
+            commutePathService.forOneAnswer(),
+            commuteImpactService.forOneAnswer(),
+            regionalCommuteImpactService == null ? null : regionalCommuteImpactService.forOneAnswer());
+    }
+
     @Transactional(readOnly = true)
     public AccountResponses.SavedCommuteListResponse list(AccountEntity account) {
+        Reads reads = newReads();
         List<SavedCommuteEntity> commutes = commuteRepository.findByAccountIdOrderByCreatedAtAsc(account.getId());
         Set<StationRef> refs = new LinkedHashSet<>();
         commutes.forEach(commute -> refs.addAll(stationRefs(commute)));
@@ -133,7 +153,7 @@ public class SavedCommuteService {
         Map<String, String> stationNamesByKey = stationNames(refs);
         return new AccountResponses.SavedCommuteListResponse(
             commutes.stream()
-                .map(commute -> toResponse(commute, stationNamesByKey))
+                .map(commute -> toResponse(commute, stationNamesByKey, reads))
                 .toList(),
             CrossNetworkTransfers.points().stream()
                 .map(point -> transferPointResponse(point, false, stationNamesByKey))
@@ -145,6 +165,7 @@ public class SavedCommuteService {
 
     @Transactional
     public AccountResponses.SavedCommuteResponse create(AccountEntity account, CreateSavedCommuteRequest request) {
+        Reads reads = newReads();
         commuteRepository.lockCommuteOwner(account.getId());
         String originId = normalizeStationId(request.originStationId());
         String destinationId = normalizeStationId(request.destinationStationId());
@@ -181,10 +202,10 @@ public class SavedCommuteService {
         commute.updateNetworks(originNetworkId, destinationNetworkId, now);
         commute.updateViaStation(normalizeViaStationId(commute, request.viaStationId()), now);
         applyNotificationRule(commute, request.notificationRule(), now);
-        chooseTransferPoint(commute, request.transferPointId() == null ? "" : request.transferPointId(), now);
-        requireViaRoute(commute);
+        chooseTransferPoint(commute, request.transferPointId() == null ? "" : request.transferPointId(), now, reads);
+        requireViaRoute(commute, reads);
         commute = commuteRepository.save(commute);
-        return toResponse(commute, responseNames(commute, originName, destinationName));
+        return toResponse(commute, responseNames(commute, originName, destinationName), reads);
     }
 
     @Transactional
@@ -193,6 +214,7 @@ public class SavedCommuteService {
         String commuteId,
         UpdateSavedCommuteRequest request
     ) {
+        Reads reads = newReads();
         commuteRepository.lockCommuteOwner(account.getId());
         SavedCommuteEntity commute = commuteRepository.findByIdAndAccountId(commuteId, account.getId())
             .orElseThrow(() -> new AccountException(HttpStatus.NOT_FOUND, "commute_not_found", "Commute was not found."));
@@ -228,10 +250,10 @@ public class SavedCommuteService {
         commute.updateViaStation(request.viaStationId() == null
             ? keptViaStationId(commute, savedVia)
             : normalizeViaStationId(commute, request.viaStationId()), now);
-        chooseTransferPoint(commute, request.transferPointId(), now);
-        requireViaRoute(commute);
+        chooseTransferPoint(commute, request.transferPointId(), now, reads);
+        requireViaRoute(commute, reads);
         commute = commuteRepository.save(commute);
-        return toResponse(commute, responseNames(commute, originName, destinationName));
+        return toResponse(commute, responseNames(commute, originName, destinationName), reads);
     }
 
     @Transactional
@@ -240,15 +262,16 @@ public class SavedCommuteService {
         String commuteId,
         SavedCommuteNotificationRuleRequest request
     ) {
+        Reads reads = newReads();
         SavedCommuteEntity commute = commuteRepository.findByIdAndAccountId(commuteId, account.getId())
             .orElseThrow(() -> new AccountException(HttpStatus.NOT_FOUND, "commute_not_found", "Commute was not found."));
         Instant now = clock.instant();
         applyNotificationRule(commute, request, now);
         // Trip times change which transfer is fastest; a transfer the rider picked stays.
-        refreshAutomaticTransferPoint(commute, now);
+        refreshAutomaticTransferPoint(commute, now, reads);
         commute = commuteRepository.save(commute);
 
-        return toResponse(commute, stationNames(stationRefs(commute)));
+        return toResponse(commute, stationNames(stationRefs(commute)), reads);
     }
 
     @Transactional
@@ -258,14 +281,18 @@ public class SavedCommuteService {
         commuteRepository.delete(commute);
     }
 
-    private AccountResponses.SavedCommuteResponse toResponse(SavedCommuteEntity commute, Map<String, String> stationsById) {
+    private AccountResponses.SavedCommuteResponse toResponse(
+        SavedCommuteEntity commute,
+        Map<String, String> stationsById,
+        Reads reads
+    ) {
         String originName = name(stationsById, commute.getOriginNetworkId(), commute.getOriginStationId());
         String destinationName = name(stationsById, commute.getDestinationNetworkId(), commute.getDestinationStationId());
         String viaId = commute.getViaStationId();
         String viaName = viaId == null ? null : name(stationsById, "ttc", viaId);
-        CommuteResponses.CommuteLegResponse outboundLeg = legResponse(commute, "outbound", stationsById);
+        CommuteResponses.CommuteLegResponse outboundLeg = legResponse(commute, "outbound", stationsById, reads);
         CommuteResponses.CommuteLegResponse returnLeg = commute.isWatchReturnTrip()
-            ? legResponse(commute, "return", stationsById)
+            ? legResponse(commute, "return", stationsById, reads)
             : null;
         AccountResponses.TransferPointResponse transferPoint = CrossNetworkTransfers.point(commute.getTransferPointId())
             .map(point -> transferPointResponse(point, commute.isTransferPointChosen(), stationsById))
@@ -298,7 +325,8 @@ public class SavedCommuteService {
     private CommuteResponses.CommuteLegResponse legResponse(
         SavedCommuteEntity commute,
         String legId,
-        Map<String, String> stationsById
+        Map<String, String> stationsById,
+        Reads reads
     ) {
         boolean returnLeg = "return".equals(legId);
         String fromStationId = returnLeg ? commute.getDestinationStationId() : commute.getOriginStationId();
@@ -308,11 +336,11 @@ public class SavedCommuteService {
         String fromStationName = name(stationsById, fromNetworkId, fromStationId);
         String toStationName = name(stationsById, toNetworkId, toStationId);
         SavedCommuteRoutes.Leg leg = SavedCommuteRoutes.leg(
-            commute, legId, commutePathService, commute.involvesRegional() ? requireRegionalPathService() : null);
+            commute, legId, reads.ttcPaths(), commute.involvesRegional() ? requireRegionalPathService() : null);
 
         if (!leg.crossNetwork()) {
             SavedCommuteRoutes.Part part = leg.parts().getFirst();
-            CommuteResponses.ImpactResponse impact = annotatedImpactFor(commute, part, rawImpact(part));
+            CommuteResponses.ImpactResponse impact = annotatedImpactFor(commute, part, rawImpact(part, reads));
             return new CommuteResponses.CommuteLegResponse(
                 legId,
                 fromStationName + " -> " + toStationName,
@@ -331,7 +359,7 @@ public class SavedCommuteService {
         for (SavedCommuteRoutes.Part part : leg.parts()) {
             CommuteResponses.ImpactResponse impact = SavedCommuteRoutes.walkOnly(part)
                 ? CrossNetworkLegs.walkOnlyImpact()
-                : annotatedImpactFor(commute, part, rawImpact(part));
+                : annotatedImpactFor(commute, part, rawImpact(part, reads));
             partImpacts.add(new CrossNetworkLegs.PartImpact(part.networkId(), impact));
             parts.add(new CommuteResponses.CommuteLegPartResponse(
                 part.networkId(),
@@ -482,10 +510,10 @@ public class SavedCommuteService {
     }
 
     /** The part's matches from its own network's source (GO/UP only while its poll is fresh). */
-    private CommuteResponses.ImpactResponse rawImpact(SavedCommuteRoutes.Part part) {
-        return part.regional()
-            ? requireRegionalImpactService().impactFor(part.path())
-            : commuteImpactService.impactFor(part.path());
+    private CommuteResponses.ImpactResponse rawImpact(SavedCommuteRoutes.Part part, Reads reads) {
+        if (!part.regional()) return reads.ttcImpacts().apply(part.path());
+        if (reads.regionalImpacts() == null) throw new IllegalStateException("Regional commute matching is unavailable");
+        return reads.regionalImpacts().apply(part.path());
     }
 
     /**
@@ -518,7 +546,7 @@ public class SavedCommuteService {
      * leg's time, a reluctance per change of train, and the point's penalty (street walks). It is
      * kept until the route or its trip times change, so new schedules do not move the route.
      */
-    private void chooseTransferPoint(SavedCommuteEntity commute, String requested, Instant now) {
+    private void chooseTransferPoint(SavedCommuteEntity commute, String requested, Instant now, Reads reads) {
         if (!commute.isCrossNetwork()) {
             commute.updateTransferPoint(null, false, now);
             return;
@@ -528,14 +556,14 @@ public class SavedCommuteService {
                 .orElseThrow(() -> new AccountException(HttpStatus.BAD_REQUEST, "unknown_transfer_point",
                     "That transfer between the TTC and GO/UP is not available."));
             commute.updateTransferPoint(point.id(), true, now);
-            requireTransferRoute(commute);
+            requireTransferRoute(commute, reads);
             return;
         }
         if (requested == null && commute.isTransferPointChosen()) {
-            requireTransferRoute(commute);
+            requireTransferRoute(commute, reads);
             return;
         }
-        if (!chooseFastestTransferPoint(commute, now)) {
+        if (!chooseFastestTransferPoint(commute, now, reads)) {
             throw commute.getViaStationId() != null
                 ? new AccountException(HttpStatus.BAD_REQUEST, "via_unreachable", "No route passes through that station.")
                 : new AccountException(HttpStatus.BAD_REQUEST, "no_cross_network_route",
@@ -545,23 +573,23 @@ public class SavedCommuteService {
     }
 
     /** Re-picks the fastest point after a trip-time change; keeps the current one if none routes. */
-    private void refreshAutomaticTransferPoint(SavedCommuteEntity commute, Instant now) {
+    private void refreshAutomaticTransferPoint(SavedCommuteEntity commute, Instant now, Reads reads) {
         if (!commute.isCrossNetwork() || commute.isTransferPointChosen()) {
             return;
         }
         String current = commute.getTransferPointId();
-        if (!chooseFastestTransferPoint(commute, now)) {
+        if (!chooseFastestTransferPoint(commute, now, reads)) {
             commute.updateTransferPoint(current, false, now);
         }
         clearViaAtTransfer(commute, now);
     }
 
-    private boolean chooseFastestTransferPoint(SavedCommuteEntity commute, Instant now) {
+    private boolean chooseFastestTransferPoint(SavedCommuteEntity commute, Instant now, Reads reads) {
         CrossNetworkTransfers.Point best = null;
         long bestCost = Long.MAX_VALUE;
         for (CrossNetworkTransfers.Point point : CrossNetworkTransfers.points()) {
             commute.updateTransferPoint(point.id(), false, now);
-            OptionalLong cost = transferRouteCost(commute, point);
+            OptionalLong cost = transferRouteCost(commute, point, reads);
             if (cost.isPresent() && cost.getAsLong() < bestCost) {
                 best = point;
                 bestCost = cost.getAsLong();
@@ -574,19 +602,19 @@ public class SavedCommuteService {
         return true;
     }
 
-    private void requireTransferRoute(SavedCommuteEntity commute) {
+    private void requireTransferRoute(SavedCommuteEntity commute, Reads reads) {
         CrossNetworkTransfers.Point point = CrossNetworkTransfers.point(commute.getTransferPointId()).orElseThrow();
-        if (transferRouteCost(commute, point).isEmpty()) {
+        if (transferRouteCost(commute, point, reads).isEmpty()) {
             throw new AccountException(HttpStatus.BAD_REQUEST, "transfer_unreachable",
                 "No route connects both stations through " + point.name() + ".");
         }
     }
 
     /** The watched legs' route-choice cost through the commute's current point; empty when a leg has no route. */
-    private OptionalLong transferRouteCost(SavedCommuteEntity commute, CrossNetworkTransfers.Point point) {
+    private OptionalLong transferRouteCost(SavedCommuteEntity commute, CrossNetworkTransfers.Point point, Reads reads) {
         long cost = 0;
         for (String legId : commute.isWatchReturnTrip() ? List.of("outbound", "return") : List.of("outbound")) {
-            SavedCommuteRoutes.Leg leg = SavedCommuteRoutes.leg(commute, legId, commutePathService, requireRegionalPathService());
+            SavedCommuteRoutes.Leg leg = SavedCommuteRoutes.leg(commute, legId, reads.ttcPaths(), requireRegionalPathService());
             if (!leg.available()) {
                 return OptionalLong.empty();
             }
@@ -735,14 +763,14 @@ public class SavedCommuteService {
     }
 
     /** A saved via station must leave both legs a route. */
-    private void requireViaRoute(SavedCommuteEntity commute) {
+    private void requireViaRoute(SavedCommuteEntity commute, Reads reads) {
         if (commute.getViaStationId() == null) {
             return;
         }
         RegionalCommutePathService regionalPaths = commute.involvesRegional() ? requireRegionalPathService() : null;
-        boolean routed = SavedCommuteRoutes.leg(commute, "outbound", commutePathService, regionalPaths).available()
+        boolean routed = SavedCommuteRoutes.leg(commute, "outbound", reads.ttcPaths(), regionalPaths).available()
             && (!commute.isWatchReturnTrip()
-                || SavedCommuteRoutes.leg(commute, "return", commutePathService, regionalPaths).available());
+                || SavedCommuteRoutes.leg(commute, "return", reads.ttcPaths(), regionalPaths).available());
         if (!routed) {
             throw new AccountException(HttpStatus.BAD_REQUEST, "via_unreachable",
                 "No route passes through that station.");
@@ -828,11 +856,6 @@ public class SavedCommuteService {
     private RegionalCommutePathService requireRegionalPathService() {
         if (regionalCommutePathService == null) throw new IllegalStateException("Regional commute routing is unavailable");
         return regionalCommutePathService;
-    }
-
-    private RegionalCommuteImpactService requireRegionalImpactService() {
-        if (regionalCommuteImpactService == null) throw new IllegalStateException("Regional commute matching is unavailable");
-        return regionalCommuteImpactService;
     }
 
     private void applyNotificationRule(

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The route of one leg of a saved commute: its stations, the via station (TTC; the return leg
@@ -91,6 +92,16 @@ public final class SavedCommuteRoutes {
         SavedCommuteEntity commute,
         String legId,
         CommutePathService ttcPaths,
+        RegionalCommutePathService regionalPaths
+    ) {
+        return leg(commute, legId, ttcPaths::path, regionalPaths);
+    }
+
+    /** {@code ttcPaths} may be shared by the legs of one answer ({@link CommutePathService#forOneAnswer}). */
+    static Leg leg(
+        SavedCommuteEntity commute,
+        String legId,
+        Function<CommuteRouteRequest, CommuteResponses.PathResponse> ttcPaths,
         RegionalCommutePathService regionalPaths
     ) {
         SavedCommuteNotificationSchedule.Window tripTimes = SavedCommuteNotificationSchedule.Window.forLeg(commute, legId);
@@ -218,7 +229,7 @@ public final class SavedCommuteRoutes {
     private static CommuteResponses.PathResponse route(
         String networkId,
         CommuteRouteRequest request,
-        CommutePathService ttcPaths,
+        Function<CommuteRouteRequest, CommuteResponses.PathResponse> ttcPaths,
         RegionalCommutePathService regionalPaths
     ) {
         if (request.originStationId() != null && request.originStationId().equals(request.destinationStationId())) {
@@ -231,7 +242,7 @@ public final class SavedCommuteRoutes {
             if (regionalPaths == null) throw new IllegalStateException("Regional commute routing is unavailable");
             return regionalPaths.path(request);
         }
-        return ttcPaths.path(request);
+        return ttcPaths.apply(request);
     }
 
     /**

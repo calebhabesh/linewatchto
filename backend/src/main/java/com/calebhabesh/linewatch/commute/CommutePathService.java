@@ -15,8 +15,11 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 
 /**
  * Routes a TTC commute leg over the rapid-transit segment graph and times it from the active
@@ -77,13 +80,26 @@ public class CommutePathService {
         return path(CommuteRouteRequest.anyTime(originStationId, destinationStationId));
     }
 
+    /**
+     * Routes for every leg of one answer (a rider's whole commute list) on one schedule, checked when
+     * the first leg needs it. Keep it for that answer only: it never notices a newer import.
+     */
+    public Function<CommuteRouteRequest, CommuteResponses.PathResponse> forOneAnswer() {
+        Supplier<GraphSnapshot> schedule = SingletonSupplier.of(this::graphSnapshot);
+        return request -> path(request, schedule);
+    }
+
     public CommuteResponses.PathResponse path(CommuteRouteRequest request) {
+        return path(request, this::graphSnapshot);
+    }
+
+    private CommuteResponses.PathResponse path(CommuteRouteRequest request, Supplier<GraphSnapshot> schedule) {
         String origin = request.originStationId();
         String destination = request.destinationStationId();
         if (origin == null || destination == null || origin.equals(destination)) {
             return unavailable(origin, destination, request.viaStationId());
         }
-        GraphSnapshot snapshot = graphSnapshot();
+        GraphSnapshot snapshot = schedule.get();
         String cacheKey = snapshot.signature() + "|" + request.key();
         CommuteResponses.PathResponse cached = cachedPaths.get(cacheKey);
         if (cached != null) {
