@@ -1525,8 +1525,16 @@
 }
 
 @media (max-width: 767px) {
-  .linewatch-shell.mobile-map-inspector {
+  /* Every surface that paints with --panel. Set on the shell, or on
+     `> :not(main)`, it restyles the whole map as a station opens (a pin on the stage does not
+     always stop that, base-map.css). */
+  .linewatch-shell.mobile-map-inspector :is(.mobile-impact-inspector, .floating-panel-scroll, .opening-unofficial-notice, .panel, .commute-panel, .analytics-panel, .health-panel, .map-control-rail) {
     --panel: var(--panel-opaque);
+  }
+
+  /* Only the impact inspector and its commute chip read these. The station sheet
+     sizes itself (station-detail.css): set for a station too, they restyled the map. */
+  .linewatch-shell.mobile-map-inspector-impact {
     --mobile-inspector-height: calc(50dvh - var(--mobile-safe-bottom));
     --mobile-inspector-total-height: 50dvh;
   }
@@ -1541,15 +1549,7 @@
     --mobile-inspector-total-height: var(--mobile-impact-inspector-total-height, 50dvh);
   }
 
-  .linewatch-shell.mobile-map-inspector-station.mobile-map-inspector-map-focus {
-    --mobile-inspector-height: clamp(330px, 52dvh, 500px);
-  }
-
-  .linewatch-shell.mobile-map-inspector-station {
-    --mobile-inspector-total-height: var(--mobile-station-sheet-height, 50dvh);
-  }
-
-  .linewatch-shell.mobile-map-inspector[data-network="regional"] {
+  .linewatch-shell.mobile-map-inspector-impact[data-network="regional"] {
     --mobile-inspector-height: calc(50dvh - var(--mobile-safe-bottom));
     --mobile-inspector-total-height: 50dvh;
   }
@@ -1611,7 +1611,6 @@
   .linewatch-shell.mobile-map-inspector-station .station-detail-panel {
     bottom: 0;
     left: 0;
-    max-height: var(--mobile-inspector-total-height);
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -1640,7 +1639,6 @@
 
   .linewatch-shell.mobile-map-inspector-station .station-detail-panel {
     height: auto;
-    max-height: var(--mobile-inspector-total-height);
     padding-bottom: calc(16px + var(--mobile-safe-bottom));
   }
 

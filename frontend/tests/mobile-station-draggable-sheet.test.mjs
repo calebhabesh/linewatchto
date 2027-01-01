@@ -207,7 +207,7 @@ describe("mobile station draggable sheet UX", () => {
 
   it("applies the stored sheet height when opening station submenus without live map layout churn during active drag", () => {
     assert.match(shellSource, /readStoredSheetHeightRatio\(window\.localStorage\)/);
-    assert.match(shellSource, /"--mobile-station-sheet-height":\s*`\$\{Math\.round\(stationSheetRatio\s*\*\s*100\)\}dvh`/);
+    assert.match(hookSource, /"--mobile-station-sheet-height":\s*`\$\{Math\.round\(heightRatio\s*\*\s*100\)\}dvh`/);
     assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector-station > main,\s*\.linewatch-shell\.mobile-map-inspector-station\[data-network="regional"\] > main\s*\{[^}]*bottom:\s*0\s*!important;/s);
     // Both maps frame through the shared camera framing.
     assert.match(framingSource, /\(topPillBottom\s*\+\s*mobileStationTop\)\s*\/\s*2/);

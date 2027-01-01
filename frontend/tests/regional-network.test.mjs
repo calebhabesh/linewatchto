@@ -120,7 +120,7 @@ describe("network-scoped regional dashboard", () => {
   });
 
   it("keeps regional selections in an even mobile split in standard mode and supports rotated preview mode", () => {
-    assert.match(globalsCss, /mobile-map-inspector\[data-network="regional"\][\s\S]*--mobile-inspector-total-height:\s*50dvh/);
+    assert.match(globalsCss, /mobile-map-inspector-impact\[data-network="regional"\][\s\S]*--mobile-inspector-total-height:\s*50dvh/);
     assert.match(shellSource, /rotatedSelectionVisible && !mobileInspectorOpen/);
     assert.match(networkMapSource, /layoutResetSignal=\{props\.layoutResetSignal\}/);
     assert.match(regionalMapSource, /layoutResetSignal,\n    recenterSignal,/);

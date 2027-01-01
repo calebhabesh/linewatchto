@@ -406,7 +406,7 @@ describe("floating menu layout", () => {
     assert.doesNotMatch(impactCardFieldsSource, /aria-pressed/);
     assert.match(shellSource, /MobileImpactInspector/);
     assert.match(shellSource, /mobileImpactInspectorOpen/);
-    assert.match(shellSource, /mobileStationInspectorOpen/);
+    assert.match(shellSource, /"mobile-map-inspector-impact" : "mobile-map-inspector-station"/);
   });
 
   it("asserts those panels pass the direction line", () => {

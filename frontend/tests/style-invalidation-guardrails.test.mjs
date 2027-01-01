@@ -71,4 +71,35 @@ describe("style invalidation guardrails", () => {
       .filter((name) => !pinned.has(name));
     assert.deepEqual(missing, []);
   });
+
+  // Chromium ignores a pin in some browser processes, so what a station opens or closes must not change on the shell.
+  const rules = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
+
+  it("never sets a variable on the shell when a station opens", () => {
+    const offenders = rules.filter(({ selector, body }) => /(?:^|;)\s*--/.test(body)
+      && selector.split(",").some((part) => /\.mobile-map-inspector(?:-station|-map-focus|-details-focus)?(?![\w-])[^\s]*$/.test(part.trim())
+        && !part.includes(".mobile-map-inspector-impact")));
+    assert.deepEqual(offenders.map(({ selector }) => selector), []);
+    const shell = readFileSync(new URL("../src/components/LineWatchShell.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(shell, /--mobile-station-sheet-height/);
+    const peek = readFileSync(new URL("../src/components/MobileStatusPeek.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(peek, /documentElement/);
+  });
+
+  it("makes every surface that paints with --panel opaque behind a phone sheet", () => {
+    const scoped = rules.find(({ selector }) => selector.startsWith(".linewatch-shell.mobile-map-inspector :is(") );
+    assert.match(scoped?.body ?? "", /--panel:\s*var\(--panel-opaque\)/);
+    const readers = rules.filter(({ body }) => /var\(--panel\s*[,)]/.test(body))
+      .flatMap(({ selector }) => selector.split(","))
+      .map((selector) => selector.trim().split(/\s+/).pop())
+      // The station panel sets its own; a stop dot sits in one; the hint and the layers row inherit from their parents.
+      .filter((subject) => subject.startsWith(".") && !/^\.(?:station-detail-panel|mobile-impact-inspector-scroll-hint|map-view-layers-row|surface-route-stop-dot|bg-)/.test(subject));
+    assert.ok(readers.length > 4);
+    assert.deepEqual(readers.filter((subject) => !new RegExp(`\\${subject}(?![\\w-])`).test(scoped.selector)), []);
+  });
+
+  it("never reaches the map through a sibling of <main>", () => {
+    // `.backdrop ~ main .map-stage x` restyled the map whenever a sheet was added to the shell.
+    assert.deepEqual(selectors.filter((selector) => /[~+]\s*main\b/.test(selector)), []);
+  });
 });

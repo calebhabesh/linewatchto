@@ -2577,7 +2577,6 @@ export function LineWatchShell({
   });
   const phoneMapChrome = mobileMapChrome(phoneMapView);
   const mobileImpactInspectorOpen = isMobile && phoneMapView === "impact";
-  const mobileStationInspectorOpen = isMobile && (phoneMapView === "station" || phoneMapView === "surface");
   const mobileInspectorOpen = isMobile && isMobileMapSheet(phoneMapView);
   const phonePreviewOpen = phoneMapView === "preview" || phoneMapView === "strip";
 
@@ -3488,9 +3487,6 @@ export function LineWatchShell({
       "--rotated-map-viewport-width": `${rotatedMapViewportFrame.width}px`,
       "--rotated-map-viewport-height": `${rotatedMapViewportFrame.height}px`,
     } : {}),
-    ...(mobileStationInspectorOpen ? {
-      "--mobile-station-sheet-height": `${Math.round(stationSheetRatio * 100)}dvh`,
-    } : {}),
   } as CSSProperties;
 
   const networkMap = (
@@ -3942,6 +3938,7 @@ export function LineWatchShell({
       ) : (
         <main
           ref={networkMapSurfaceRef}
+          data-plain-backdrop={dotBackgroundEnabled ? undefined : "true"}
           className={`network-map-transition-surface absolute inset-0 z-auto md:z-10 ${showClosedScreen ? "subway-closed-map-backdrop" : ""}`}
         >
           {networkMap}

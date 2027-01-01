@@ -205,7 +205,7 @@ describe("mobile bottom sheet UX", () => {
     assert.match(globalCss, /\.mobile-more-content-scroll,[\s\S]*?\.mobile-status-content-scroll\s*\{[\s\S]*?scrollbar-width:\s*thin\s*!important/);
     assert.match(globalCss, /\.mobile-more-content-scroll::-webkit-scrollbar,[\s\S]*?\.mobile-status-content-scroll::-webkit-scrollbar\s*\{[\s\S]*?width:\s*4px/);
     assert.match(globalCss, /\.mobile-more-content-scroll::-webkit-scrollbar-track,[\s\S]*?\.mobile-status-content-scroll::-webkit-scrollbar-track\s*\{[\s\S]*?background:\s*transparent/);
-    assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector-station \.station-detail-panel\s*\{[\s\S]*?height:\s*auto;[\s\S]*?max-height:\s*var\(--mobile-inspector-total-height\)/);
+    assert.match(globalCss, /\.linewatch-shell\.mobile-map-inspector-station \.station-detail-panel\s*\{[^}]*height:\s*auto;/);
   });
 
   it("simplifies mobile map controls and hides desktop map utilities on phones", () => {

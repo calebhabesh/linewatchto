@@ -22,7 +22,7 @@ describe("mobile Show on Map inspector", () => {
     assert.match(shellSource, /setMobileInspectorDetent\("map-focus"\)/);
     assert.match(shellSource, /setMobileInspectorDetent\("details-focus"\)/);
     assert.match(shellSource, /mobileImpactInspectorOpen/);
-    assert.match(shellSource, /mobileStationInspectorOpen/);
+    assert.match(shellSource, /"mobile-map-inspector-impact" : "mobile-map-inspector-station"/);
     assert.match(shellSource, /mobileInspectorOpen/);
     assert.match(shellSource, /mobile-map-inspector/);
     assert.match(shellSource, /mobile-map-inspector-impact/);
