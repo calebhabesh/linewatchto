@@ -1,11 +1,15 @@
 package com.calebhabesh.linewatch.observability;
 
+import com.calebhabesh.linewatch.ingestion.IngestionRunSnapshot;
 import com.calebhabesh.linewatch.regional.MetrolinxProperties;
 import com.calebhabesh.linewatch.regional.RegionalIngestionFreshness;
 import com.calebhabesh.linewatch.regional.RegionalIngestionRunStore;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
+import java.time.Clock;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,18 +19,28 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RegionalIngestionHealthMetrics implements MeterBinder {
-    private final RegionalIngestionRunStore runStore;
     private final RegionalIngestionFreshness freshness;
     private final MetrolinxProperties properties;
+    private final ScrapeSnapshotCache<Optional<IngestionRunSnapshot>> latestSuccessful;
 
     public RegionalIngestionHealthMetrics(
         RegionalIngestionRunStore runStore,
         RegionalIngestionFreshness freshness,
         MetrolinxProperties properties
     ) {
-        this.runStore = runStore;
+        this(runStore, freshness, properties, Clock.systemUTC());
+    }
+
+    @Autowired
+    public RegionalIngestionHealthMetrics(
+        RegionalIngestionRunStore runStore,
+        RegionalIngestionFreshness freshness,
+        MetrolinxProperties properties,
+        Clock clock
+    ) {
         this.freshness = freshness;
         this.properties = properties;
+        this.latestSuccessful = new ScrapeSnapshotCache<>(clock, runStore::findLatestSuccessful);
     }
 
     @Override
@@ -44,12 +58,14 @@ public class RegionalIngestionHealthMetrics implements MeterBinder {
     }
 
     double live() {
-        return active() ? (freshness.isFresh() ? 1.0 : 0.0) : Double.NaN;
+        return active()
+            ? (freshness.remainingFreshness(latestSuccessful.get()).isPresent() ? 1.0 : 0.0)
+            : Double.NaN;
     }
 
     double quarantined() {
         return active()
-            ? runStore.findLatestSuccessful().map(run -> (double) run.recordsQuarantined()).orElse(0.0)
+            ? latestSuccessful.get().map(run -> (double) run.recordsQuarantined()).orElse(0.0)
             : Double.NaN;
     }
 }
