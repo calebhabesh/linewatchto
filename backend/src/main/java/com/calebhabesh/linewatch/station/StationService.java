@@ -31,8 +31,11 @@ public class StationService {
         "Scheduled arrival data is currently unavailable. Arrival predictions are not live TTC predictions.";
     private static final String LIVE_ARRIVALS_DISCLAIMER =
         "Arrival predictions are source-labeled and may be affected by active TTC service alerts.";
+    static final String STATION_SUMMARIES_CACHE_KEY = "stations:ttc:all";
     static final String PLANNED_CLOSURE_TITLES_CACHE_KEY = "station-detail:ttc:planned-closure-titles";
     static final String REDUCED_SPEED_ZONES_CACHE_KEY = "station-detail:ttc:reduced-speed-zones";
+    private static final TypeReference<StationResponses.StationListResponse> STATION_SUMMARIES_TYPE =
+        new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> PLANNED_CLOSURE_TITLES_TYPE =
         new TypeReference<>() {};
     private static final TypeReference<List<AlertDashboardService.ReducedSpeedZoneDto>> REDUCED_SPEED_ZONES_TYPE =
@@ -137,6 +140,55 @@ public class StationService {
         String lineId,
         String query
     ) {
+        StationResponses.StationListResponse unfiltered = cachedStationSummaries();
+        boolean hasLineFilter = lineId != null && !lineId.isBlank();
+        boolean hasQueryFilter = query != null && !query.isBlank();
+        if (!Boolean.TRUE.equals(wheelchair)
+            && !Boolean.TRUE.equals(elevator)
+            && !Boolean.TRUE.equals(washroom)
+            && !Boolean.TRUE.equals(parking)
+            && !Boolean.TRUE.equals(bicycleLockup)
+            && !Boolean.TRUE.equals(bicycleRepair)
+            && !Boolean.TRUE.equals(bikeShare)
+            && !Boolean.TRUE.equals(ppudo)
+            && !hasLineFilter
+            && !hasQueryFilter) {
+            return unfiltered;
+        }
+
+        String normalizedQuery = hasQueryFilter ? query.toLowerCase().trim() : null;
+        List<StationResponses.StationSummaryResponse> filtered = unfiltered.stations().stream()
+            .filter(summary -> {
+                if (Boolean.TRUE.equals(wheelchair) && !summary.wheelchairAccessible()) return false;
+                if (Boolean.TRUE.equals(elevator) && !summary.hasElevator()) return false;
+                if (Boolean.TRUE.equals(washroom) && !summary.hasWashroom()) return false;
+                if (Boolean.TRUE.equals(parking) && !summary.hasParking()) return false;
+                if (Boolean.TRUE.equals(bicycleLockup) && !summary.hasBicycleLockup()) return false;
+                if (Boolean.TRUE.equals(bicycleRepair) && !summary.hasBicycleRepair()) return false;
+                if (Boolean.TRUE.equals(bikeShare) && !summary.hasBikeShare()) return false;
+                if (Boolean.TRUE.equals(ppudo) && !summary.hasPpudo()) return false;
+                if (hasLineFilter && !summary.lineIds().contains(lineId)) return false;
+                if (normalizedQuery != null && !summary.name().toLowerCase().contains(normalizedQuery)) return false;
+                return true;
+            })
+            .toList();
+
+        return new StationResponses.StationListResponse(unfiltered.generatedAt(), filtered);
+    }
+
+    private StationResponses.StationListResponse cachedStationSummaries() {
+        if (cache == null || cacheProperties == null) {
+            return loadUnfilteredStationSummaries();
+        }
+        return cache.getOrCompute(
+            STATION_SUMMARIES_CACHE_KEY,
+            STATION_SUMMARIES_TYPE,
+            cacheProperties.getAlertsTtl(),
+            this::loadUnfilteredStationSummaries
+        );
+    }
+
+    private StationResponses.StationListResponse loadUnfilteredStationSummaries() {
         List<StationEntity> stations = stationRepository.findAllByOrderBySortOrderAscNameAsc();
         Map<String, List<StationLineEntity>> stationLinesByStation = stationLineRepository.findAllByOrderByStationIdAscSortOrderAsc()
             .stream()
@@ -196,19 +248,6 @@ public class StationService {
                     hasBikeShare,
                     hasPpudo
                 );
-            })
-            .filter(summary -> {
-                if (Boolean.TRUE.equals(wheelchair) && !summary.wheelchairAccessible()) return false;
-                if (Boolean.TRUE.equals(elevator) && !summary.hasElevator()) return false;
-                if (Boolean.TRUE.equals(washroom) && !summary.hasWashroom()) return false;
-                if (Boolean.TRUE.equals(parking) && !summary.hasParking()) return false;
-                if (Boolean.TRUE.equals(bicycleLockup) && !summary.hasBicycleLockup()) return false;
-                if (Boolean.TRUE.equals(bicycleRepair) && !summary.hasBicycleRepair()) return false;
-                if (Boolean.TRUE.equals(bikeShare) && !summary.hasBikeShare()) return false;
-                if (Boolean.TRUE.equals(ppudo) && !summary.hasPpudo()) return false;
-                if (lineId != null && !lineId.isBlank() && !summary.lineIds().contains(lineId)) return false;
-                if (query != null && !query.isBlank() && !summary.name().toLowerCase().contains(query.toLowerCase().trim())) return false;
-                return true;
             })
             .toList();
 
