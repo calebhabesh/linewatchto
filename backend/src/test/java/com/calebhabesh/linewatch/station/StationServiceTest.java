@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -624,5 +625,47 @@ class StationServiceTest {
 
         assertThat(response.arrivalsSource()).isEqualTo("TTC GTFS-RT subway trip updates / TTC scheduled service");
         assertThat(response.disclaimer()).isEqualTo("Arrival predictions are source-labeled and may be affected by active TTC service alerts.");
+    }
+
+    @Test
+    void stationDetailCachesStaticTopologyOnSubsequentReads() {
+        StationEntity union = new StationEntity("union", "Union", 4311, 3597, true, 10, null, true, false, true, true, true, false);
+        TransitLineEntity line = new TransitLineEntity("line-1", "1", "Yonge-University", "#F8C300", 1);
+        StationLineEntity stationLine = new StationLineEntity(
+            1L, "union", "line-1", "Northbound / Southbound", 1, true, true
+        );
+
+        when(stationRepository.findById("union")).thenReturn(Optional.of(union));
+        when(stationLineRepository.findByStationIdOrderBySortOrderAsc("union")).thenReturn(List.of(stationLine));
+        when(transitLineRepository.findAllById(List.of("line-1"))).thenReturn(List.of(line));
+        when(accessStatusRepository.findById("union")).thenReturn(Optional.empty());
+        when(impactRepository.findByStationIdOrderBySortOrderAsc("union")).thenReturn(List.of());
+        when(arrivalService.arrivalsFor(any(), any())).thenReturn(List.of(
+            ArrivalPrediction.scheduled("line-1", "Northbound to Finch", 3, OffsetDateTime.now(), "TTC scheduled service")
+        ));
+
+        StationResponses.StationDetailResponse first = stationService.stationDetail("union");
+        StationResponses.StationDetailResponse second = stationService.stationDetail("union");
+
+        assertThat(second).isEqualTo(first);
+        verify(stationRepository, times(1)).findById("union");
+        verify(stationLineRepository, times(1)).findByStationIdOrderBySortOrderAsc("union");
+        verify(transitLineRepository, times(1)).findAllById(List.of("line-1"));
+        verify(accessStatusRepository, times(2)).findById("union");
+        verify(impactRepository, times(2)).findByStationIdOrderBySortOrderAsc("union");
+        verify(arrivalService, times(2)).arrivalsFor(any(), any());
+        verify(stationNoticeService, times(2)).currentForStation("union");
+    }
+
+    @Test
+    void stationDetailNeverCachesUnknownStationNotFound() {
+        when(stationRepository.findById("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> stationService.stationDetail("missing"))
+            .isInstanceOf(StationNotFoundException.class);
+        assertThatThrownBy(() -> stationService.stationDetail("missing"))
+            .isInstanceOf(StationNotFoundException.class);
+
+        verify(stationRepository, times(2)).findById("missing");
     }
 }
