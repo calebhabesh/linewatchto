@@ -113,6 +113,17 @@ public class RegionalCommuteImpactService {
         return estimateService.responseForMatches(path, matches);
     }
 
+    /**
+     * Matches one path against alerts the caller read, such as the read a push check shares between
+     * accounts; empty means the latest successful poll was missing or stale.
+     */
+    public CommuteResponses.ImpactResponse impactForAlerts(
+        CommuteResponses.PathResponse path,
+        Supplier<Optional<List<RegionalNormalizedAlert>>> freshAlerts
+    ) {
+        return impactFor(path, freshAlerts);
+    }
+
     private static CommuteResponses.ServiceWindows serviceWindow(RegionalNormalizedAlert alert) {
         return new CommuteResponses.ServiceWindows(List.of(new CommuteResponses.ServiceWindow(
             alert.activePeriodStart(), alert.activePeriodEnd(), alert.hasDateOnlyServiceWindow())), true);

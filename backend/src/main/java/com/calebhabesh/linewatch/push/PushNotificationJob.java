@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.push;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,8 +15,9 @@ public class PushNotificationJob {
 
     private final PushNotificationDispatchService dispatchService;
     private final PushEvaluationHealthService healthService;
-    // The scheduler has several threads; an account is never evaluated twice at once.
+    // The timer, each TTC poll and prompt catch-up run on different threads; an account is never evaluated twice at once.
     private final ReentrantLock evaluationLock = new ReentrantLock();
+    private final AtomicBoolean checkWaiting = new AtomicBoolean();
 
     public PushNotificationJob(PushNotificationDispatchService dispatchService, PushEvaluationHealthService healthService) {
         this.dispatchService = dispatchService;
@@ -24,8 +26,11 @@ public class PushNotificationJob {
 
     @Scheduled(fixedDelayString = "${linewatch.push.evaluation-delay-ms:60000}")
     public void evaluateSavedCommuteNotifications() {
+        // A check still waiting its turn will read the newest alerts, so a second one behind it adds nothing.
+        if (!checkWaiting.compareAndSet(false, true)) return;
         evaluationLock.lock();
         try {
+            checkWaiting.set(false);
             healthService.record(dispatchService.evaluateSavedCommuteNotifications());
         } finally {
             evaluationLock.unlock();

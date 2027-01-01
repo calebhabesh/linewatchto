@@ -334,6 +334,14 @@ public class CommuteImpactService {
         matchesByIdentity.putIfAbsent(match.kind() + "|" + match.id(), match);
     }
 
+    /** Matches one path against alerts the caller read, such as the read a push check shares between accounts. */
+    public CommuteResponses.ImpactResponse impactForAlerts(
+        CommuteResponses.PathResponse path,
+        Supplier<TtcDashboardReadModel> alerts
+    ) {
+        return impactFor(path, alerts);
+    }
+
     public CommuteResponses.ImpactResponse responseForMatches(
         CommuteResponses.PathResponse path,
         List<CommuteResponses.MatchedImpactResponse> matches

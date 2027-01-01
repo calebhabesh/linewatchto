@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -52,7 +54,25 @@ public class RegionalLineSubscriptionPushPlanner {
         List<String> subscribedLineIds,
         PlannedClosureFollowUpPolicy followUpPolicy
     ) {
-        if (!freshness.isFresh() || subscribedLineIds == null || subscribedLineIds.isEmpty()) {
+        return candidatesFor(accountId, subscribedLineIds, followUpPolicy, this::readFreshAlerts);
+    }
+
+    /** The active alerts; empty while the latest successful poll is missing or stale. */
+    Optional<List<RegionalNormalizedAlert>> readFreshAlerts() {
+        return freshness.isFresh() ? Optional.of(alertStore.findActiveAlerts()) : Optional.empty();
+    }
+
+    List<PushNotificationCandidate> candidatesFor(
+        String accountId,
+        List<String> subscribedLineIds,
+        PlannedClosureFollowUpPolicy followUpPolicy,
+        Supplier<Optional<List<RegionalNormalizedAlert>>> freshAlerts
+    ) {
+        if (subscribedLineIds == null || subscribedLineIds.isEmpty()) {
+            return List.of();
+        }
+        List<RegionalNormalizedAlert> alerts = freshAlerts.get().orElse(null);
+        if (alerts == null) {
             return List.of();
         }
         PlannedClosureFollowUpPolicy effectivePolicy = followUpPolicy == null
@@ -60,7 +80,7 @@ public class RegionalLineSubscriptionPushPlanner {
             : followUpPolicy;
         Instant now = clock.instant();
         List<PushNotificationCandidate> candidates = new ArrayList<>();
-        for (RegionalNormalizedAlert alert : alertStore.findActiveAlerts()) {
+        for (RegionalNormalizedAlert alert : alerts) {
             if ("advisory".equals(alert.impactKind()) || alert.locationUnknown() || alert.residualDelays()) continue;
             if (!subscribedLineIds.contains(alert.lineId())) {
                 continue;

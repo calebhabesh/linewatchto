@@ -20,7 +20,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +48,8 @@ public class PushNotificationDispatchService {
     private static final Duration SHORT_LIVED_ENDPOINT = Duration.ofMinutes(5);
     private static final Duration CLEARED_DELIVERY_RETRY_WINDOW = Duration.ofHours(24);
     private static final int CLEARED_DELIVERY_RETRY_LIMIT = 25;
+    // Sharing one read among this many accounts keeps the alerts recent however long a large check takes.
+    private static final int ACCOUNTS_PER_ALERT_READ = 50;
     private static final ZoneId TORONTO_ZONE = ZoneId.of("America/Toronto");
     private static final LocalTime PLANNED_CLOSURE_MORNING = LocalTime.of(6, 0);
     private static final List<String> CLEARED_RETRY_CATEGORIES = List.of(
@@ -68,6 +77,9 @@ public class PushNotificationDispatchService {
     private final PushProperties pushProperties;
     private final PushSubscriptionLifecycleService lifecycleService;
     private final Clock clock;
+    private final Semaphore databaseWork;
+    private final PushServiceThrottle throttle = new PushServiceThrottle();
+    private volatile boolean stopping;
 
     @Autowired
     public PushNotificationDispatchService(
@@ -136,40 +148,70 @@ public class PushNotificationDispatchService {
         this.pushProperties = Objects.requireNonNull(pushProperties, "pushProperties");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.lifecycleService = Objects.requireNonNull(lifecycleService, "lifecycleService");
+        this.databaseWork = new Semaphore(pushProperties.getParallelDatabaseWork(), true);
     }
 
-    record FreshnessScope(boolean ttcFresh, boolean regionalFresh) {
-        boolean freshForLine(String lineId) {
-            if (lineId != null && lineId.startsWith("regional-")) {
-                return regionalFresh;
-            }
-            return ttcFresh;
-        }
-    }
-
+    /**
+     * Checks every account with an enabled device. Accounts run side by side; everything for one account,
+     * and so for one device, stays in order on one thread. Callers must not run two checks at once.
+     */
     public PushEvaluationResult evaluateSavedCommuteNotifications() {
+        List<String> accountIds = subscriptionRepository.findEnabledAccountIds();
+        if (accountIds.isEmpty() || stopping) {
+            return new PushEvaluationResult(0, 0, null);
+        }
         int accountsEvaluated = 0;
         int accountsFailed = 0;
         String lastError = null;
-        FreshnessScope freshnessScope = new FreshnessScope(
-            ingestionFreshness.isDashboardFresh(),
-            regionalIngestionFreshness.isFresh()
+        ExecutorService pool = Executors.newFixedThreadPool(
+            Math.min(pushProperties.getParallelAccounts(), accountIds.size()),
+            Thread.ofPlatform().name("push-check-", 1).factory()
         );
-        for (String accountId : subscriptionRepository.findEnabledAccountIds()) {
-            accountsEvaluated++;
-            try {
-                AccountEvaluationResult accountResult = evaluateAccount(accountId, freshnessScope);
-                if (accountResult.candidatesFailed() > 0) {
-                    accountsFailed++;
-                    lastError = accountResult.lastError();
+        try {
+            List<Future<AccountEvaluationResult>> results = new java.util.ArrayList<>();
+            PushCheckAlerts alerts = null;
+            for (int index = 0; index < accountIds.size(); index++) {
+                if (index % ACCOUNTS_PER_ALERT_READ == 0) {
+                    alerts = candidateResolver.readAlertsOnce();
                 }
-            } catch (RuntimeException exception) {
-                accountsFailed++;
-                lastError = exception.getMessage();
-                log.error("Push notification evaluation failed for account {}", accountId, exception);
+                String accountId = accountIds.get(index);
+                PushCheckAlerts shared = alerts;
+                results.add(pool.submit(() -> stopping ? null : evaluateAccount(accountId, shared)));
             }
+            for (int index = 0; index < accountIds.size(); index++) {
+                try {
+                    AccountEvaluationResult accountResult = results.get(index).get();
+                    if (accountResult == null) continue;
+                    accountsEvaluated++;
+                    if (accountResult.candidatesFailed() > 0) {
+                        accountsFailed++;
+                        lastError = accountResult.lastError();
+                    }
+                } catch (ExecutionException exception) {
+                    accountsEvaluated++;
+                    accountsFailed++;
+                    lastError = exception.getCause().getMessage();
+                    log.error("Push notification evaluation failed for account {}", accountIds.get(index), exception.getCause());
+                }
+            }
+        } catch (InterruptedException exception) {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+            lastError = "The push check was interrupted.";
+        } finally {
+            // Waits for accounts already started, so the next check never meets one of them.
+            pool.close();
         }
         return new PushEvaluationResult(accountsEvaluated, accountsFailed, lastError);
+    }
+
+    /**
+     * A stopping server starts no more accounts and finishes those it started: an account cut off between
+     * recording an alert as seen and sending it would lose that push. The rest are checked after the restart.
+     */
+    @EventListener
+    void stopStartingAccounts(ContextClosedEvent event) {
+        if (event.getApplicationContext().getParent() == null) stopping = true;
     }
 
     public record PushEvaluationResult(int accountsEvaluated, int accountsFailed, String lastError) {}
@@ -177,28 +219,41 @@ public class PushNotificationDispatchService {
     record AccountEvaluationResult(int candidatesFailed, String lastError) {}
 
     AccountEvaluationResult evaluateAccount(String accountId) {
-        return evaluateAccount(
-            accountId,
-            new FreshnessScope(
-                ingestionFreshness.isDashboardFresh(),
-                regionalIngestionFreshness.isFresh()
-            )
-        );
+        return evaluateAccount(accountId, candidateResolver.readAlertsOnce());
     }
 
-    AccountEvaluationResult evaluateAccount(String accountId, FreshnessScope freshnessScope) {
+    private AccountEvaluationResult evaluateAccount(String accountId, PushCheckAlerts alerts) {
+        databaseWork.acquireUninterruptibly();
+        try {
+            return evaluateAccountInTurn(accountId, alerts);
+        } finally {
+            databaseWork.release();
+        }
+    }
+
+    /** Sends one push, letting another account use the database while this one waits for the push service. */
+    private PushDeliveryResult send(PushSubscriptionEntity subscription, String topic, WebPushPayload payload) {
+        databaseWork.release();
+        try {
+            return throttle.send(subscription.getEndpoint(), () -> webPushClient.send(subscription, topic, payload));
+        } finally {
+            databaseWork.acquireUninterruptibly();
+        }
+    }
+
+    private AccountEvaluationResult evaluateAccountInTurn(String accountId, PushCheckAlerts alerts) {
             PushNotificationPreferenceEntity preferences = preferenceService.preferenceEntityForAccountId(accountId);
             
             List<SavedCommuteEntity> commutes = savedCommuteRepository.findByAccountIdOrderByCreatedAtAsc(accountId);
             java.util.Map<String, SavedCommuteEntity> commutesById = commutes.stream()
                 .collect(java.util.stream.Collectors.toMap(SavedCommuteEntity::getId, commute -> commute));
             List<PushNotificationCandidate> savedCommuteCandidates = commutes.stream()
-                .flatMap(commute -> candidateResolver.resolveCommuteCandidates(commute, preferences).stream())
+                .flatMap(commute -> candidateResolver.resolveCommuteCandidates(commute, preferences, alerts).stream())
                 .toList();
 
             List<String> subscribedLineIds = preferenceService.subscribedLineIds(accountId);
             List<PushNotificationCandidate> lineCandidates = candidateResolver.resolveLineCandidates(
-                accountId, subscribedLineIds, preferences
+                accountId, subscribedLineIds, preferences, alerts
             );
             Set<String> subscribedLineIdSet = new java.util.HashSet<>(subscribedLineIds);
 
@@ -223,7 +278,6 @@ public class PushNotificationDispatchService {
                 savedCurrentSourceIncidentKeys.add(candidate.sourceIncidentKey());
             }
 
-            List<PushNotificationCandidate> sendableCandidates = new java.util.ArrayList<>();
             Set<String> currentLineNotificationKeys = new java.util.HashSet<>();
             Set<String> currentLineSourceIncidentKeys = new java.util.HashSet<>();
             List<PushNotificationCandidate> currentLineCandidates = new java.util.ArrayList<>();
@@ -231,6 +285,8 @@ public class PushNotificationDispatchService {
             String lastCandidateError = null;
 
             for (PushNotificationCandidate candidate : allowedCandidates) {
+                // Each alert is sent as soon as it is recorded as seen: a current alert that was seen is never
+                // sent later, so a stop, an outage or a failure here costs at most this one.
                 try {
                     if ("line-current".equals(candidate.category()) || "line-trip-change".equals(candidate.category())) {
                         currentLineNotificationKeys.add(candidate.notificationKey());
@@ -242,7 +298,7 @@ public class PushNotificationDispatchService {
                         if (decision.shouldSendActive()
                             && candidate.deliveryAllowed()
                             && lineCurrentDeliveryIsTimely(candidate, observedAt)) {
-                            sendableCandidates.add(candidate);
+                            sendIfNew(candidate);
                         }
                     } else if (savedCurrentCategories.contains(candidate.category())) {
                         PushSavedCommuteEventObservationService.ObservationDecision decision =
@@ -253,27 +309,15 @@ public class PushNotificationDispatchService {
                                 clock.instant()
                             );
                         if (decision.shouldSendActive() && candidate.deliveryAllowed()) {
-                            sendableCandidates.add(candidate);
+                            sendIfNew(candidate);
                         }
                     } else if (candidate.deliveryAllowed()) {
-                        sendableCandidates.add(candidate);
+                        sendIfNew(candidate);
                     }
                 } catch (RuntimeException exception) {
                     candidatesFailed++;
                     lastCandidateError = "Candidate " + candidate.dedupeKey() + ": " + exceptionMessage(exception);
-                    log.warn("Failed to evaluate candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
-                }
-            }
-
-            for (PushNotificationCandidate candidate : sendableCandidates) {
-                // Each save commits on its own, so one push that cannot be stored must not end the check:
-                // current alerts after it are already recorded as seen and would never be sent.
-                try {
-                    sendIfNew(candidate);
-                } catch (RuntimeException exception) {
-                    candidatesFailed++;
-                    lastCandidateError = "Candidate " + candidate.dedupeKey() + ": " + exceptionMessage(exception);
-                    log.warn("Failed to send candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
+                    log.warn("Failed to evaluate or send candidate {} for account {}", candidate.dedupeKey(), accountId, exception);
                 }
             }
             catchUpReplacementSubscriptions(accountId, allowedCandidates);
@@ -285,14 +329,14 @@ public class PushNotificationDispatchService {
                 savedCurrentNotificationKeys,
                 savedCurrentSourceIncidentKeys,
                 savedCommuteCandidates,
-                freshnessScope
+                alerts
             );
             clearStaleSavedCommuteObservations(
                 accountId,
                 savedCurrentNotificationKeys,
                 savedCurrentSourceIncidentKeys,
                 savedCommuteCandidates,
-                freshnessScope
+                alerts
             );
             sendClearedLineObservationNotifications(
                 accountId,
@@ -301,7 +345,7 @@ public class PushNotificationDispatchService {
                 currentLineNotificationKeys,
                 currentLineSourceIncidentKeys,
                 lineCandidates,
-                freshnessScope
+                alerts
             );
             retryRecentClearedLifecycleNotifications(
                 accountId,
@@ -389,7 +433,7 @@ public class PushNotificationDispatchService {
         Set<String> currentNotificationKeys,
         Set<String> currentSourceIncidentKeys,
         List<PushNotificationCandidate> allSavedCommuteCandidates,
-        FreshnessScope freshnessScope
+        PushCheckAlerts alerts
     ) {
         Instant now = clock.instant();
         List<String> currentCategories = List.of("saved-commute-current", "saved-commute-impact");
@@ -401,7 +445,7 @@ public class PushNotificationDispatchService {
         );
 
         for (PushNotificationEventEntity activeEvent : activeEvents) {
-            if (!freshForLine(activeEvent.getLineId(), freshnessScope)) {
+            if (!alerts.freshForLine(activeEvent.getLineId())) {
                 continue;
             }
             if (savedCommuteCurrentCategory(activeEvent.getCategory()) && activeEvent.getCommuteId() == null) {
@@ -489,11 +533,11 @@ public class PushNotificationDispatchService {
         Set<String> currentNotificationKeys,
         Set<String> currentSourceIncidentKeys,
         List<PushNotificationCandidate> allSavedCommuteCandidates,
-        FreshnessScope freshnessScope
+        PushCheckAlerts alerts
     ) {
         Instant now = clock.instant();
         for (PushSavedCommuteEventObservationEntity observation : savedCommuteObservationService.activeObservations(accountId)) {
-            if (!freshForLine(observation.getLineId(), freshnessScope)) {
+            if (!alerts.freshForLine(observation.getLineId())) {
                 continue;
             }
             if (currentNotificationKeys.contains(observation.getNotificationKey())) {
@@ -517,12 +561,12 @@ public class PushNotificationDispatchService {
         Set<String> currentLineNotificationKeys,
         Set<String> currentLineSourceIncidentKeys,
         List<PushNotificationCandidate> allLineCandidates,
-        FreshnessScope freshnessScope
+        PushCheckAlerts alerts
     ) {
         Instant now = clock.instant();
 
         for (PushLineEventObservationEntity observation : lineEventObservationService.activeObservations(accountId)) {
-            if (!freshForLine(observation.getLineId(), freshnessScope)) {
+            if (!alerts.freshForLine(observation.getLineId())) {
                 continue;
             }
             if (regionalLine(observation.getLineId())) {
@@ -721,13 +765,6 @@ public class PushNotificationDispatchService {
     private boolean savedCommuteCurrentCategory(String category) {
         String normalized = normalize(category);
         return "saved-commute-current".equals(normalized) || "saved-commute-impact".equals(normalized);
-    }
-
-    private boolean freshForLine(String lineId, FreshnessScope freshnessScope) {
-        if (freshnessScope != null) {
-            return freshnessScope.freshForLine(lineId);
-        }
-        return freshForLine(lineId);
     }
 
     private boolean freshForLine(String lineId) {
@@ -1005,7 +1042,7 @@ public class PushNotificationDispatchService {
             String deliveryId = existingDelivery
                 .map(PushNotificationDeliveryEntity::getId)
                 .orElseGet(() -> nextId("push_delivery"));
-            PushDeliveryResult result = webPushClient.send(
+            PushDeliveryResult result = send(
                 subscription,
                 topicFor(PushNotificationDisplayTags.forEvent(event)),
                 WebPushPayload.fromDelivery(event, deliveryId, subscription, receiptTokenService, now, pushProperties)
@@ -1073,7 +1110,7 @@ public class PushNotificationDispatchService {
                 continue;
             }
             String deliveryId = nextId("push_delivery");
-            PushDeliveryResult result = webPushClient.send(
+            PushDeliveryResult result = send(
                 subscription,
                 topicFor(PushNotificationDisplayTags.forEvent(event)),
                 WebPushPayload.fromDelivery(event, deliveryId, subscription, receiptTokenService, now, pushProperties)
@@ -1195,7 +1232,7 @@ public class PushNotificationDispatchService {
                 );
             for (PushNotificationEventEntity event : missed) {
                 String deliveryId = nextId("push_delivery");
-                PushDeliveryResult result = webPushClient.send(
+                PushDeliveryResult result = send(
                     subscription,
                     topicFor(PushNotificationDisplayTags.forEvent(event)),
                     WebPushPayload.fromDelivery(event, deliveryId, subscription, receiptTokenService, now, pushProperties)
