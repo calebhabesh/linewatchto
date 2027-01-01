@@ -857,7 +857,7 @@ test("mobile loads compact independent label textures for both maps", async ({ p
   await expect(ttcStage).toHaveAttribute("data-raster-map-ready", "true");
   await expect(ttcStage.locator(".raster-map-plane")).toHaveCount(4);
   await expect(ttcStage.locator(".raster-map-plane--labels")).toHaveCount(1);
-  await expect(ttcStage.locator('img.raster-map-plane--labels')).toHaveAttribute("src", /ttc-labels-dark-mobile\.png/);
+  await expect(ttcStage.locator('img.raster-map-plane--labels')).toHaveAttribute("src", /ttc-labels-dark-mobile\.webp/);
 
   await page.getByRole("group", { name: "Select transit network" })
     .getByRole("button", { name: "GO/UP", exact: true })
@@ -866,10 +866,10 @@ test("mobile loads compact independent label textures for both maps", async ({ p
   await expect(regionalStage).toHaveAttribute("data-raster-map-ready", "true");
   await expect(regionalStage.locator(".raster-map-plane")).toHaveCount(3);
   await expect(regionalStage.locator(".raster-map-plane--labels")).toHaveCount(1);
-  await expect(regionalStage.locator('img.raster-map-plane--labels')).toHaveAttribute("src", /regional-labels-dark-mobile\.png/);
+  await expect(regionalStage.locator('img.raster-map-plane--labels')).toHaveAttribute("src", /regional-labels-dark-mobile\.webp/);
 
   expect(rasterRequests.length).toBeGreaterThanOrEqual(6);
-  expect(rasterRequests.every((pathname) => pathname.endsWith("-mobile.png"))).toBe(true);
+  expect(rasterRequests.every((pathname) => pathname.endsWith("-mobile.webp"))).toBe(true);
 });
 
 test("regional refresh, pan, zoom, and center preserve the authored SVG instance", async ({ page, request, isMobile }) => {

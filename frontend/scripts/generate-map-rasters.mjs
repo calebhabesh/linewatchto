@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import {
   RASTER_MAP_THEMES,
   RASTER_MAP_WIDTHS,
 } from "../src/app/map-raster-manifest.ts";
+import { encodeMapRaster } from "./map-raster-encoding.mjs";
 
 const execFileAsync = promisify(execFile);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -191,10 +192,10 @@ async function main() {
                   : map.foregroundCss;
             const stagedSvg = join(temporaryDirectory, `${map.id}-${plane}-${theme}-${density}.svg`);
             await writeFile(stagedSvg, withRasterStyle(themedSource, `${planeCss}${themeCss}`, renderedSize));
-            const filename = `${map.id}-${plane}-${theme}-${density}.png`;
-            const stagedPng = join(temporaryDirectory, filename);
+            const filename = `${map.id}-${plane}-${theme}-${density}.webp`;
+            const stagedPng = `${stagedSvg}.png`;
             await exportPng(stagedSvg, stagedPng, width);
-            await copyFile(stagedPng, join(outputDirectory, filename));
+            await writeFile(join(outputDirectory, filename), await encodeMapRaster(await readFile(stagedPng)));
             process.stdout.write(`generated ${basename(filename)}\n`);
           }
         }

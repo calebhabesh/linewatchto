@@ -43,5 +43,5 @@ export function rasterMapSource(
   if (process.env.NODE_ENV !== "production" && !isRasterMapPlaneForMap(map, plane)) {
     console.warn(`Attempted to resolve non-existent raster map plane "${plane}" for map "${map}".`);
   }
-  return releaseAssetUrl(`/assets/linewatch/raster-maps/${map}-${plane}-${theme}-${density}.png`);
+  return releaseAssetUrl(`/assets/linewatch/raster-maps/${map}-${plane}-${theme}-${density}.webp`);
 }

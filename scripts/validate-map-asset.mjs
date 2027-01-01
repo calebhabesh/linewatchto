@@ -26,7 +26,7 @@ const normalized = (value) => value.normalize("NFKD").replace(/[̀-ͯ]/g, "").to
 /** The raster files a manifest's planes need, by file name. */
 export function expectedRasterFiles(manifest) {
   return manifest.rasterPlanes.flatMap((plane) => RASTER_MAP_THEMES.flatMap((theme) => (
-    RASTER_MAP_DENSITIES.map((density) => `${manifest.id}-${plane}-${theme}-${density}.png`)
+    RASTER_MAP_DENSITIES.map((density) => `${manifest.id}-${plane}-${theme}-${density}.webp`)
   )));
 }
 

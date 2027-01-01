@@ -120,10 +120,10 @@ test('installed launches open the cached start page rendered with current prefer
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   // The first controlled launch stores the start page rendered with the light preference cookie.
   await page.reload();
-  await expect.poll(() => page.evaluate(async () => (await (await caches.match('/__linewatch/launch-shell'))?.text())?.includes('-light-mobile.png') ?? false)).toBe(true);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.match('/__linewatch/launch-shell'))?.text())?.includes('-light-mobile.webp') ?? false)).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('link[rel="preload"][href*="-light-mobile.png"]').first()).toBeAttached();
+  await expect(page.locator('link[rel="preload"][href*="-light-mobile.webp"]').first()).toBeAttached();
   await context.setOffline(false);
   await page.reload();
   await expect(page.locator('.linewatch-shell')).toBeVisible();
