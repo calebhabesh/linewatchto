@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.calebhabesh.linewatch.station.StationRepository;
@@ -54,6 +56,53 @@ class SavedStationServiceTest {
             assertThat(item.savedAt()).isEqualTo(Instant.parse("2026-07-23T14:20:00Z"));
         });
         verify(savedStationRepository).findByAccountIdOrderByCreatedAtDesc("user_1");
+        verify(stationService, times(1)).stationSummaries();
+    }
+
+    @Test
+    void listWithNoSavedStationsSkipsLoadingTtcStationSummaries() {
+        when(savedStationRepository.findByAccountIdOrderByCreatedAtDesc("user_1")).thenReturn(List.of());
+
+        SavedStationResponses.SavedStationListResponse response = service.list(account);
+
+        assertThat(response.stations()).isEmpty();
+        verify(savedStationRepository).findByAccountIdOrderByCreatedAtDesc("user_1");
+        verifyNoInteractions(stationService);
+    }
+
+    @Test
+    void listWithOnlyRegionalSavedStationsSkipsLoadingTtcStationSummaries() {
+        SavedStationEntity union = savedStation("user_1", "regional", "union", "2026-07-23T14:25:00Z");
+        SavedStationEntity oakville = savedStation("user_1", "regional", "oakville", "2026-07-23T14:20:00Z");
+        when(savedStationRepository.findByAccountIdOrderByCreatedAtDesc("user_1"))
+            .thenReturn(List.of(union, oakville));
+
+        SavedStationResponses.SavedStationListResponse response = service.list(account);
+
+        assertThat(response.stations()).hasSize(2);
+        assertThat(response.stations().get(0).networkId()).isEqualTo("regional");
+        assertThat(response.stations().get(0).station().id()).isEqualTo("union");
+        assertThat(response.stations().get(1).networkId()).isEqualTo("regional");
+        assertThat(response.stations().get(1).station().id()).isEqualTo("oakville");
+        verifyNoInteractions(stationService);
+    }
+
+    @Test
+    void listWithMixedTtcAndRegionalStationsLoadsTtcSummariesOnce() {
+        SavedStationEntity ttcSaved = savedStation("user_1", "ttc", "sheppard-yonge", "2026-07-23T14:25:00Z");
+        SavedStationEntity regionalSaved = savedStation("user_1", "regional", "union", "2026-07-23T14:20:00Z");
+        when(savedStationRepository.findByAccountIdOrderByCreatedAtDesc("user_1"))
+            .thenReturn(List.of(ttcSaved, regionalSaved));
+        stubSummaries(summary("sheppard-yonge", true, "outage"));
+
+        SavedStationResponses.SavedStationListResponse response = service.list(account);
+
+        assertThat(response.stations()).hasSize(2);
+        assertThat(response.stations().get(0).networkId()).isEqualTo("ttc");
+        assertThat(response.stations().get(0).station().id()).isEqualTo("sheppard-yonge");
+        assertThat(response.stations().get(1).networkId()).isEqualTo("regional");
+        assertThat(response.stations().get(1).station().id()).isEqualTo("union");
+        verify(stationService, times(1)).stationSummaries();
     }
 
     @Test
@@ -116,9 +165,13 @@ class SavedStationServiceTest {
     }
 
     private SavedStationEntity savedStation(String accountId, String stationId, String createdAt) {
+        return savedStation(accountId, "ttc", stationId, createdAt);
+    }
+
+    private SavedStationEntity savedStation(String accountId, String networkId, String stationId, String createdAt) {
         SavedStationEntity saved = mock(SavedStationEntity.class);
         when(saved.getAccountId()).thenReturn(accountId);
-        when(saved.getNetworkId()).thenReturn("ttc");
+        when(saved.getNetworkId()).thenReturn(networkId);
         when(saved.getStationId()).thenReturn(stationId);
         when(saved.getCreatedAt()).thenReturn(Instant.parse(createdAt));
         return saved;
