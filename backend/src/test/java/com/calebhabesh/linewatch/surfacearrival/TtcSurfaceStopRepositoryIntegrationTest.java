@@ -6,6 +6,7 @@ import com.calebhabesh.linewatch.arrival.schedule.GtfsImportModels;
 import com.calebhabesh.linewatch.arrival.schedule.GtfsScheduleImportRepository;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
@@ -42,36 +43,65 @@ class TtcSurfaceStopRepositoryIntegrationTest {
             jdbc.update("update gtfs_schedule_imports set active = false where active = true", Map.of());
             long older = importRow(jdbc, false, "2099-01-01");
             long active = importRow(jdbc, true, "2099-03-01");
-            writes.insertSurfaceRoutes(active, List.of(new GtfsImportModels.SurfaceRouteRow("504", "504", "King", "streetcar")));
+            writes.insertSurfaceRoutes(active, List.of(new GtfsImportModels.SurfaceRouteRow("504", "504", "King", "streetcar"),
+                new GtfsImportModels.SurfaceRouteRow("510", "510", null, "streetcar")));
+            writes.insertSurfaceRoutes(older, List.of(new GtfsImportModels.SurfaceRouteRow("501", "501", "Queen", "streetcar")));
             writes.insertSurfaceStops(older, List.of(
-                new GtfsImportModels.SurfaceStopRow("99001", "99001", "Dropped Stop", 43.6, -79.4, null, "")));
+                new GtfsImportModels.SurfaceStopRow("99001", "99001", "Dropped Stop", 43.6, -79.4, null, ""),
+                new GtfsImportModels.SurfaceStopRow("99002", "99002", "Old Name", 43.6, -79.4, null, "")));
+            writes.insertSurfaceStopRoutes(older, List.of(
+                new GtfsImportModels.SurfaceStopRouteRow("99002", "501", "West - 501 Queen")));
             writes.insertSurfaceStops(active, List.of(
                 new GtfsImportModels.SurfaceStopRow("99002", "99002", "King St West at Spadina Ave", 43.64, -79.39, null, ""),
-                new GtfsImportModels.SurfaceStopRow("99003", "", "No Pole Number", null, null, null, "")));
+                new GtfsImportModels.SurfaceStopRow("99003", "", "No Pole Number", null, null, null, ""),
+                new GtfsImportModels.SurfaceStopRow("99004", "99004", "Drop-off Only", null, null, null, "")));
             writes.insertSurfaceStopRoutes(active, List.of(
-                new GtfsImportModels.SurfaceStopRouteRow("99002", "504", "West - 504A King")));
+                new GtfsImportModels.SurfaceStopRouteRow("99002", "510", ""),
+                new GtfsImportModels.SurfaceStopRouteRow("99002", "504", "West - 504A King"),
+                new GtfsImportModels.SurfaceStopRouteRow("99002", "504", "East - 504A King")));
             writes.insertSurfaceTrips(active, List.of(
                 new GtfsImportModels.SurfaceTripRow("t1", "504", "West - 504A King", "weekday", 9)));
             // A stop that is not linked to any station now takes scheduled departures.
             writes.insertSurfaceStopTimes(active, List.of(new GtfsImportModels.StopTimeRow("t1", "99002", 3600, 3600, 1)));
             writes.markSurfaceStopCatalogAvailable(active);
 
-            var catalog = reads.activeCatalog().orElseThrow();
-            assertThat(catalog.importId()).isEqualTo(active);
-            assertThat(catalog.stopCatalogAvailable()).isTrue();
-            assertThat(reads.findStop(active, "99002")).get().satisfies(stop -> {
-                assertThat(stop.stopName()).isEqualTo("King St West at Spadina Ave");
-                assertThat(stop.latitude()).isEqualTo(43.64);
-            });
-            assertThat(reads.findStop(active, "99001")).isEmpty();
+            // Several routes, in route then destination order; only the active import's.
+            var found = reads.lookupStop("99002").orElseThrow();
+            assertThat(found.catalog()).isEqualTo(new TtcSurfaceStopRepository.ActiveCatalog(
+                active, true, LocalDate.parse("2098-12-01"), LocalDate.parse("2099-03-01")));
+            assertThat(found.stop()).isEqualTo(new TtcSurfaceStopRepository.Stop(
+                "99002", "99002", "King St West at Spadina Ave", null, 43.64, -79.39));
+            assertThat(found.routes()).containsExactly(
+                new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", "East - 504A King"),
+                new TtcSurfaceStopRepository.StopRoute("504", "504", "King", "streetcar", "West - 504A King"),
+                new TtcSurfaceStopRepository.StopRoute("510", "510", "", "streetcar", ""));
+
+            // A stop nothing boards at.
+            var withoutRoutes = reads.lookupStop("99004").orElseThrow();
+            assertThat(withoutRoutes.stop().stopId()).isEqualTo("99004");
+            assertThat(withoutRoutes.stop().latitude()).isNull();
+            assertThat(withoutRoutes.routes()).isEmpty();
+
+            // A stop the active import dropped.
+            var dropped = reads.lookupStop("99001").orElseThrow();
+            assertThat(dropped.catalog().importId()).isEqualTo(active);
+            assertThat(dropped.stop()).isNull();
+            assertThat(dropped.routes()).isEmpty();
             assertThat(reads.findStopInOtherImport(active, "99001")).get()
                 .satisfies(stop -> assertThat(stop.stopName()).isEqualTo("Dropped Stop"));
             assertThat(reads.findStopInOtherImport(active, "98999")).isEmpty();
-            assertThat(reads.routes(active, "99002")).singleElement().satisfies(route -> {
-                assertThat(route.route()).isEqualTo("504");
-                assertThat(route.mode()).isEqualTo("streetcar");
-                assertThat(route.destination()).isEqualTo("West - 504A King");
-            });
+
+            // The next lookup follows a switch. This import has stops but its catalog is not marked complete.
+            writes.activateImport(older);
+            var incomplete = reads.lookupStop("99001").orElseThrow();
+            assertThat(incomplete.catalog().importId()).isEqualTo(older);
+            assertThat(incomplete.catalog().stopCatalogAvailable()).isFalse();
+            assertThat(incomplete.stop()).isNull();
+
+            // No active import at all.
+            jdbc.update("update gtfs_schedule_imports set active = false where active = true", Map.of());
+            assertThat(reads.lookupStop("99002")).isEmpty();
+
             Integer departures = jdbc.queryForObject(
                 "select count(*) from ttc_surface_stop_times where import_id = :id and stop_id = '99002'",
                 Map.of("id", active), Integer.class);
