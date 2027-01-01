@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildEpisodesPath,
   describeDrilldown,
@@ -82,6 +82,7 @@ export function EpisodesModule({
   }, [networkId, range.from, range.to, query.line, query.station, drilldown]);
 
   const [attempt, setAttempt] = useState(0);
+  const retryPathRef = useRef<string | null>(null);
   const [state, setState] = useState<{
     key: string;
     items: AnalyticsEpisodeItem[];
@@ -94,9 +95,15 @@ export function EpisodesModule({
 
   useEffect(() => {
     if (demo || !enabled || !basePath) return;
+    const forceFresh = retryPathRef.current === basePath;
     const controller = new AbortController();
-    fetchAnalyticsJson<AnalyticsEpisodesResponse>(basePath, controller.signal).then(
+    fetchAnalyticsJson<AnalyticsEpisodesResponse>(
+      basePath,
+      controller.signal,
+      forceFresh ? { forceFresh: true } : undefined,
+    ).then(
       (data) => {
+        if (retryPathRef.current === basePath) retryPathRef.current = null;
         setState({
           key: basePath,
           items: data.episodes,
@@ -108,6 +115,7 @@ export function EpisodesModule({
       },
       (error) => {
         if (controller.signal.aborted) return;
+        if (retryPathRef.current === basePath) retryPathRef.current = null;
         const detail: AnalyticsError = error && typeof error === "object" && "detail" in error
           ? (error as { detail: AnalyticsError }).detail
           : { kind: "unavailable", message: "Incidents could not be loaded right now." };
@@ -225,7 +233,15 @@ export function EpisodesModule({
         <div className={styles.moduleNotice} role="status">
           <TriangleAlert size={16} aria-hidden="true" />
           <p>{error.message}</p>
-          <button type="button" onClick={() => setAttempt((v) => v + 1)}>Try Again</button>
+          <button
+            type="button"
+            onClick={() => {
+              retryPathRef.current = basePath;
+              setAttempt((v) => v + 1);
+            }}
+          >
+            Try Again
+          </button>
         </div>
       ) : loading || (!enabled && !demo) ? (
         <div className={styles.episodeSkeletonList} aria-busy="true" aria-label="Loading incidents">
