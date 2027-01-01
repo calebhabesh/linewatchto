@@ -36,7 +36,11 @@ public class CommuteTravelTimeRepository {
         return signatures.isEmpty() ? "no-active-gtfs-import" : signatures.getFirst();
     }
 
-    /** Median run time per segment over both directions and all hours (estimated train markers). */
+    /**
+     * Median run time per segment over both directions and all hours (estimated train markers).
+     * Each segment is listed in both directions so the join can hash: matching either way round with
+     * an OR compared every segment with every pair of stops, about 8 s on the production server.
+     */
     public Map<String, SegmentTravelTime> findActiveScheduledSegmentWeights() {
         List<SegmentTravelTime> rows = jdbc.query("""
             with active_import as (
@@ -80,23 +84,21 @@ public class CommuteTravelTimeRepository {
                 where curr_time.station_id <> next_time.station_id
                   and next_time.arrival_seconds - curr_time.departure_seconds between 30 and 900
             ),
+            segment_directions as (
+                select id, line_id, station_a_id as from_station_id, station_b_id as to_station_id
+                from line_segments
+                union all
+                select id, line_id, station_b_id, station_a_id
+                from line_segments
+            ),
             matched as (
                 select segment.id as segment_id,
                        adjacent.travel_seconds
                 from adjacent
-                join line_segments segment
+                join segment_directions segment
                   on segment.line_id = adjacent.line_id
-                 and (
-                    (
-                        segment.station_a_id = adjacent.station_a_id
-                        and segment.station_b_id = adjacent.station_b_id
-                    )
-                    or
-                    (
-                        segment.station_a_id = adjacent.station_b_id
-                        and segment.station_b_id = adjacent.station_a_id
-                    )
-                 )
+                 and segment.from_station_id = adjacent.station_a_id
+                 and segment.to_station_id = adjacent.station_b_id
             )
             select segment_id,
                    round(percentile_cont(0.5) within group (order by travel_seconds))::integer as travel_seconds,
