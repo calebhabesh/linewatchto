@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead, isTimeoutError } from "./api-read.ts";
 
 export type TtcAnnouncementDetail = {
   id: string;
@@ -22,6 +23,8 @@ export type TtcAnnouncementResponse = {
 type TtcAnnouncementResult = {
   source: "backend" | "fallback";
   data: TtcAnnouncementResponse;
+  /** The read hit its time limit, rather than failing. */
+  timedOut?: boolean;
 };
 
 export const fallbackTtcAnnouncements: TtcAnnouncementResponse = {
@@ -45,6 +48,7 @@ export async function getTtcAnnouncements(options: {
   apiBaseUrl?: string;
   query?: string;
   limit?: number;
+  signal?: AbortSignal;
 } = {}): Promise<TtcAnnouncementResult> {
   const params = new URLSearchParams();
   if (options.query?.trim()) params.set("query", options.query.trim());
@@ -53,15 +57,15 @@ export async function getTtcAnnouncements(options: {
   const path = queryString ? `/api/announcements?${queryString}` : "/api/announcements";
 
   try {
-    const response = await (options.fetcher ?? fetch)(apiUrl(path, options.apiBaseUrl));
-    if (!response.ok) {
-      throw new Error(`Announcements request failed with ${response.status}`);
-    }
-    return {
-      source: "backend",
-      data: (await response.json()) as TtcAnnouncementResponse,
-    };
-  } catch {
-    return { source: "fallback", data: fallbackTtcAnnouncements };
+    const data = await boundedRead(async (signal) => {
+      const response = await (options.fetcher ?? fetch)(apiUrl(path, options.apiBaseUrl), { signal });
+      if (!response.ok) {
+        throw new Error(`Announcements request failed with ${response.status}`);
+      }
+      return (await response.json()) as TtcAnnouncementResponse;
+    }, options.signal);
+    return { source: "backend", data };
+  } catch (error) {
+    return { source: "fallback", timedOut: isTimeoutError(error), data: fallbackTtcAnnouncements };
   }
 }

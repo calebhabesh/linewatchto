@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, pressMapPoint, setStubMode } from "./test-support";
+import { installDismissedTransientUi, pressMapPoint, setStubMode, stubBasemapStyle } from "./test-support";
 
 // Plan 13, S8: live bus positions on the Map View, read for the area in view from zoom 13 while
 // bus routes and live vehicles are on. The bus sits on Dufferin St north of Davenport (29 and
@@ -83,6 +83,7 @@ test.describe("Live bus positions on the Map View", () => {
     test.skip(!isMobile, "The saved Map View camera is restored on phones");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
   });
 
   test("a live bus opens its card with its age and the nearest bus stop's departures", async ({ page }) => {
@@ -178,11 +179,11 @@ test.describe("Live bus positions on the Map View", () => {
   test("nothing is read with bus routes off, or below the bus zoom", async ({ page }) => {
     const areas = await servePositions(page, positions());
     await openCamera(page, { buses: "off" });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(areas()).toHaveLength(0);
 
     await openCamera(page, { zoom: 12.4 });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(areas()).toHaveLength(0);
   });
 });

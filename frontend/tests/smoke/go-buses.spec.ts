@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle, waitForNetworkTransition } from "./test-support";
 import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 
 // Plan 13, S6: GO buses on the GO/UP Map View behind their own toggle, off by
@@ -12,6 +12,7 @@ test.describe("GO buses on the GO/UP Map View", () => {
   test.beforeEach(async ({ page, request }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await page.addInitScript((stop) => {
       localStorage.setItem("linewatch-map-view-v1", "geographic");
       localStorage.setItem("linewatch-default-network-v1", "regional");

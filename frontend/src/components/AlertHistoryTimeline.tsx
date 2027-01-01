@@ -31,7 +31,7 @@ import {
   type AlertHistoryIncident,
   type AlertHistoryPeriod,
 } from "../app/alert-history-data";
-import { formatAlertHistoryDuration } from "../app/alert-history-time";
+import { formatAlertHistoryDuration, historyDayHeadings } from "../app/alert-history-time";
 import {
   alertHistoryEmptyMessage,
   alertHistoryLineFilterCopy,
@@ -119,10 +119,13 @@ const HISTORY_PAGE_SIZE = 50;
 const COLLAPSED_LIFECYCLE_THRESHOLD = 4;
 
 const PERIODS: Array<{ value: AlertHistoryPeriod; label: string }> = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
+  { value: "24h", label: "24 Hours" },
+  { value: "7d", label: "7 Days" },
+  { value: "30d", label: "30 Days" },
 ];
+
+/** The next longer range, offered when this one has nothing to show. */
+const WIDER_PERIOD: Partial<Record<AlertHistoryPeriod, AlertHistoryPeriod>> = { "24h": "7d", "7d": "30d" };
 
 const FILTERS: Array<{ value: AlertHistoryStatusFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -292,7 +295,7 @@ export function AlertHistoryTimeline({
       ? savedHistoryView
       : null
   ));
-  const [period, setPeriod] = useState<AlertHistoryPeriod>(restored?.period ?? "today");
+  const [period, setPeriod] = useState<AlertHistoryPeriod>(restored?.period ?? "24h");
   const [filter, setFilter] = useState<AlertHistoryStatusFilter>(restored?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(restored?.searchQuery ?? "");
   const [selectedLineId, setSelectedLineId] = useState(restored?.selectedLineId ?? destination?.lineId ?? ALL_LINES_VALUE);
@@ -308,6 +311,7 @@ export function AlertHistoryTimeline({
   const [pagination, setPagination] = useState(restored?.pagination ?? { key: "", visibleCount: HISTORY_PAGE_SIZE });
   const [loaded, setLoaded] = useState<LoadedHistory | null>(restored?.loaded ?? null);
   const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [clockMs, setClockMs] = useState<number | null>(null);
   useEffect(() => {
     const update = () => setClockMs(Date.now());
@@ -416,7 +420,7 @@ export function AlertHistoryTimeline({
       window.clearTimeout(slowTimer);
       setSlow(false);
     };
-  }, [captureControls, mode, network, period, requestedQuery]);
+  }, [attempt, captureControls, mode, network, period, requestedQuery]);
 
   const loading = !loaded || historyQuery(loaded) !== requestedQuery;
   // Switching mode or period keeps the filters as they are until the new records
@@ -424,6 +428,8 @@ export function AlertHistoryTimeline({
   // flash. Another network's records, or a notification's search, are never held.
   const held = loading && loaded?.network === network && focusSearch === "settled" ? loaded : null;
   const unloaded = loading && !held;
+  // Nothing came back, which is not the same as nothing happened: no counts, and the filters stay.
+  const failed = !unloaded && historyWindow.fromBackend === false;
   const shownMode = held?.mode ?? mode;
   const shownPeriod = held?.period ?? period;
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -446,8 +452,8 @@ export function AlertHistoryTimeline({
   );
   const focusTypeId = destination ? normalizeEventTypeKey(destination.impactKind) : ALL_TYPES_VALUE;
   if (destination && !loading && focusSearch !== "settled" && !focusIncident) {
-    // Ended alerts usually started today; widen once before falling back to the line and type.
-    if (focusSearch === "searching" && period === "today") {
+    // Ended alerts usually started within a day; widen once before falling back to the line and type.
+    if (focusSearch === "searching" && period === "24h") {
       setFocusSearch("widened");
       setPeriod("7d");
     } else {
@@ -472,11 +478,11 @@ export function AlertHistoryTimeline({
 
   // A selection the loaded mode doesn't offer resets to All. Options are stale
   // while loading; resetting then would discard a notification's line filter.
-  if (!loading && availableAlertHistorySelection(selectedLineId, lineOptions, ALL_LINES_VALUE) !== selectedLineId) {
+  if (!loading && !failed && availableAlertHistorySelection(selectedLineId, lineOptions, ALL_LINES_VALUE) !== selectedLineId) {
     setSelectedLineId(ALL_LINES_VALUE);
   }
 
-  if (!loading && availableAlertHistorySelection(selectedTypeId, typeOptions, ALL_TYPES_VALUE) !== selectedTypeId) {
+  if (!loading && !failed && availableAlertHistorySelection(selectedTypeId, typeOptions, ALL_TYPES_VALUE) !== selectedTypeId) {
     setSelectedTypeId(ALL_TYPES_VALUE);
   }
 
@@ -506,12 +512,12 @@ export function AlertHistoryTimeline({
   }, searchIndex), [deferredSearchQuery, filter, history, historyWindow, network, noticesApart, searchIndex, selectedLineId, selectedTypeId]);
 
   const countHistoryOption = (lineId: string, typeId: string) => {
-    if (unloaded) return undefined;
+    if (unloaded || failed) return undefined;
     if (lineId === selectedLineId && typeId === selectedTypeId) return visibleItems.length;
     return lineId === selectedLineId ? optionCounts.type(typeId) : optionCounts.line(lineId);
   };
 
-  const statusOptions = FILTERS.map(option => ({ ...option, count: unloaded ? undefined : optionCounts.status[option.value] }));
+  const statusOptions = FILTERS.map(option => ({ ...option, count: unloaded || failed ? undefined : optionCounts.status[option.value] }));
 
   const resultSetKey = [
     network,
@@ -565,11 +571,28 @@ export function AlertHistoryTimeline({
   const viewIncident = useCallback((incident: AlertHistoryIncident) => {
     const { resolveMapTarget: resolve, onViewMapTarget: view, surfaceIndexState: index } = mapActionsRef.current;
     const target = resolve?.(incident, index);
-    if (target && target.type !== "none") view?.(target);
-  }, []);
+    if (!target || target.type === "none") return;
+    // Where the list is now: the last scroll's record can predate cards taking their real height.
+    recordScrollAnchor();
+    view?.(target);
+  }, [recordScrollAnchor]);
 
   const showLoading = unloaded || (held !== null && slow);
   const noticeTypeSelected = noticesApart && typeOptions.some((option) => option.value === selectedTypeId && option.group === "notices");
+  const filtersActive = Boolean(searchQuery || selectedLineId !== ALL_LINES_VALUE || selectedTypeId !== ALL_TYPES_VALUE || filter !== "all");
+  const resetFilters = () => {
+    setSearchQuery("");
+    setSelectedLineId(ALL_LINES_VALUE);
+    setSelectedTypeId(ALL_TYPES_VALUE);
+    setFilter("all");
+  };
+  const retry = () => {
+    setLoaded(null);
+    setAttempt((current) => current + 1);
+  };
+  const widerPeriod = WIDER_PERIOD[shownPeriod];
+  const widerLabel = PERIODS.find((option) => option.value === widerPeriod)?.label;
+  const dayLabels = alertHistoryDayLabels(displayedItems, selectedSortBy, effectiveNowMs);
   const startNote = showLoading ? null : noticeHistoryStartNote({
     network,
     mode: shownMode,
@@ -629,7 +652,7 @@ export function AlertHistoryTimeline({
         aria-label="Alert history filters"
         data-counts-stale={held && slow ? "true" : undefined}
       >
-        <div className="alert-history-chip-group" aria-label="History period">
+        <div className="alert-history-chip-group" role="group" aria-label="History period">
           {PERIODS.map((option) => (
             <button
               key={option.value}
@@ -643,7 +666,7 @@ export function AlertHistoryTimeline({
           ))}
         </div>
         <div className="alert-history-divider" aria-hidden="true" />
-        <div className="alert-history-chip-group" aria-label="Incident status">
+        <div className="alert-history-chip-group" role="group" aria-label="Incident status">
           {availableFilterOptions(statusOptions, filter).map((option) => (
             <button
               key={option.value}
@@ -658,9 +681,7 @@ export function AlertHistoryTimeline({
           ))}
         </div>
         <div className="alert-history-search-row" aria-label="Alert history search and line selector">
-          <FilterSearchRow active={Boolean(searchQuery || selectedLineId !== ALL_LINES_VALUE || selectedTypeId !== ALL_TYPES_VALUE || filter !== "all")} onReset={() => {
-            setSearchQuery(""); setSelectedLineId(ALL_LINES_VALUE); setSelectedTypeId(ALL_TYPES_VALUE); setFilter("all");
-          }}>
+          <FilterSearchRow active={filtersActive} onReset={resetFilters}>
           <label className="alert-history-search-field" data-reflow="search">
             <Search size={14} aria-hidden="true" />
             <input
@@ -877,8 +898,16 @@ export function AlertHistoryTimeline({
             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
             Loading alert history...
           </p>
+        ) : failed ? (
+          <div className="alert-history-empty" role="alert">
+            <p>Alert history couldn&apos;t be loaded.</p>
+            <div className="alert-history-empty-actions">
+              <button type="button" className="alert-history-load-more" onClick={retry}>Try Again</button>
+            </div>
+          </div>
         ) : visibleItems.length === 0 ? (
-          <p className="notification-settings-note alert-history-empty">
+          <div className="alert-history-empty">
+          <p role="status">
             {alertHistoryEmptyMessage(
               network,
               shownMode,
@@ -887,6 +916,19 @@ export function AlertHistoryTimeline({
               noticeTypeSelected,
             )}
           </p>
+          {widerPeriod || filtersActive ? (
+            <div className="alert-history-empty-actions">
+              {widerPeriod ? (
+                <button type="button" className="alert-history-load-more" onClick={() => setPeriod(widerPeriod)}>
+                  Show Last {widerLabel}
+                </button>
+              ) : null}
+              {filtersActive ? (
+                <button type="button" className="alert-history-load-more" onClick={resetFilters}>Clear Filters</button>
+              ) : null}
+            </div>
+          ) : null}
+          </div>
         ) : (
           <>
             <FilterResultCount
@@ -896,12 +938,15 @@ export function AlertHistoryTimeline({
               subject={alertHistoryModeSubject(network, shownMode, visibleItems.length, noticeTypeSelected)}
             />
             <ol className="alert-history-list" aria-busy={searchQuery !== deferredSearchQuery}>
-              {displayedItems.map((item) => {
+              {displayedItems.map((item, index) => {
                 const key = historyIncidentKey(item.incident);
                 const target = mapTargets?.get(key);
                 return (
+                <Fragment key={key}>
+                {dayLabels[index] ? (
+                  <li className="alert-history-day"><h3>{dayLabels[index]}</h3></li>
+                ) : null}
                 <HistoryIncident
-                  key={key}
                   incident={item.incident}
                   latestEvent={item.latestEvent}
                   cleared={item.cleared}
@@ -913,6 +958,7 @@ export function AlertHistoryTimeline({
                   onClearView={clearView}
                   nowMs={effectiveNowMs}
                 />
+                </Fragment>
                 );
               })}
             </ol>
@@ -934,6 +980,12 @@ export function AlertHistoryTimeline({
       </div>
     </section>
   );
+}
+
+/** Day headings, only where the list runs in time order. */
+function alertHistoryDayLabels(items: readonly AlertHistoryViewItem[], sortBy: string, nowMs: number | null) {
+  if (nowMs === null || (sortBy !== MOST_RECENT_SORT_VALUE && sortBy !== SORT_OLDEST)) return [];
+  return historyDayHeadings(items.map((item) => Date.parse(item.latestEvent.happenedAt)), nowMs);
 }
 
 const HistoryIncident = memo(function HistoryIncident({

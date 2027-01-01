@@ -2,12 +2,16 @@ package com.calebhabesh.linewatch.cache;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -30,6 +34,14 @@ public class DashboardCacheService {
     private final ObjectMapper objectMapper;
     private final DashboardCacheProperties properties;
     private final ConcurrentMap<String, CompletableFuture<Object>> inFlight = new ConcurrentHashMap<>();
+    /**
+     * Key patterns whose eviction Redis has not confirmed, with the number of the latest request.
+     * Until this is empty nothing is read from or written to Redis: entries from before an outage
+     * can outlive it by up to six hours, and must not come back as current.
+     */
+    private final ConcurrentMap<String, Long> unconfirmedEvictions = new ConcurrentHashMap<>();
+    private final AtomicLong evictionRequests = new AtomicLong();
+    private final ReentrantLock evicting = new ReentrantLock();
 
     public DashboardCacheService(
         StringRedisTemplate redis,
@@ -39,6 +51,13 @@ public class DashboardCacheService {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.properties = properties;
+    }
+
+    /** An eviction the last process could not finish is forgotten with it, so start from empty. */
+    @PostConstruct
+    void evictLeftoversOnFirstUse() {
+        requestEviction(PREFIX + "*");
+        requestEviction(CLOSED_RELIABILITY_PREFIX + "*");
     }
 
     public <T> T getOrCompute(String key, TypeReference<T> type, Duration ttl, Supplier<T> supplier) {
@@ -102,13 +121,15 @@ public class DashboardCacheService {
             }
 
             T computed = supplier.get();
-            if (shouldCache.test(computed)) {
+            if (shouldCache.test(computed) && evictionsConfirmed()) {
                 try {
                     redis.opsForValue().set(
                         redisKey,
                         objectMapper.writeValueAsString(computed),
                         ttl
                     );
+                } catch (FailFastRedisTemplate.SkippedException skipped) {
+                    // Already logged when Redis failed.
                 } catch (Exception exception) {
                     log.warn("Dashboard cache write failed for key {}", redisKey, exception);
                 }
@@ -128,6 +149,9 @@ public class DashboardCacheService {
         TypeReference<T> type,
         Predicate<T> shouldCache
     ) {
+        if (!evictionsConfirmed()) {
+            return null;
+        }
         try {
             String cached = redis.opsForValue().get(redisKey);
             if (cached == null || cached.isBlank()) {
@@ -135,6 +159,8 @@ public class DashboardCacheService {
             }
             T value = objectMapper.readValue(cached, type);
             return value != null && shouldCache.test(value) ? value : null;
+        } catch (FailFastRedisTemplate.SkippedException skipped) {
+            return null;
         } catch (Exception exception) {
             log.warn("Dashboard cache read failed for key {}", redisKey, exception);
             return null;
@@ -158,33 +184,54 @@ public class DashboardCacheService {
     }
 
     public void evictDashboard() {
-        if (!properties.isEnabled()) {
-            return;
-        }
-        try {
-            Set<String> keys = redis.keys(PREFIX + "*");
-            if (keys != null && !keys.isEmpty()) {
-                redis.delete(keys);
-            }
-        } catch (Exception exception) {
-            log.warn("Dashboard cache eviction failed", exception);
-        }
+        evict(PREFIX + "*");
     }
 
     /** Evicts {@code networkId}'s closed reliability ranges, or every network's when null. */
     public void evictClosedReliabilityRanges(String networkId) {
+        evict(CLOSED_RELIABILITY_PREFIX + (networkId == null ? "" : networkId + ":") + "*");
+    }
+
+    private void evict(String pattern) {
         if (!properties.isEnabled()) {
             return;
         }
-        try {
-            String pattern = CLOSED_RELIABILITY_PREFIX + (networkId == null ? "" : networkId + ":") + "*";
-            Set<String> keys = redis.keys(pattern);
-            if (keys != null && !keys.isEmpty()) {
-                redis.delete(keys);
-            }
-        } catch (Exception exception) {
-            log.warn("Closed reliability range cache eviction failed", exception);
+        requestEviction(pattern);
+        evictionsConfirmed();
+    }
+
+    private void requestEviction(String pattern) {
+        unconfirmedEvictions.put(pattern, evictionRequests.incrementAndGet());
+    }
+
+    /**
+     * Whether every requested eviction has reached Redis, first trying the ones that have not. A
+     * caller that finds another one evicting does not wait: it gets false and goes without Redis.
+     */
+    private boolean evictionsConfirmed() {
+        if (unconfirmedEvictions.isEmpty()) {
+            return true;
         }
+        if (!evicting.tryLock()) {
+            return false;
+        }
+        try {
+            for (Map.Entry<String, Long> eviction : Map.copyOf(unconfirmedEvictions).entrySet()) {
+                Set<String> keys = redis.keys(eviction.getKey());
+                if (keys != null && !keys.isEmpty()) {
+                    redis.delete(keys);
+                }
+                // Stays when it was requested again meanwhile: these keys may be older than that.
+                unconfirmedEvictions.remove(eviction.getKey(), eviction.getValue());
+            }
+        } catch (FailFastRedisTemplate.SkippedException skipped) {
+            // Already logged when Redis failed.
+        } catch (Exception exception) {
+            log.warn("Dashboard cache eviction failed; the cache stays unused until it succeeds", exception);
+        } finally {
+            evicting.unlock();
+        }
+        return unconfirmedEvictions.isEmpty();
     }
 
     void onInFlightJoined(String redisKey) {

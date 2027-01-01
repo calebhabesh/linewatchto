@@ -5,6 +5,7 @@ import com.calebhabesh.linewatch.account.AccountException;
 import com.calebhabesh.linewatch.account.AccountService;
 import com.calebhabesh.linewatch.account.AuthCookieFactory;
 import com.calebhabesh.linewatch.account.AccountErrorResponse;
+import com.calebhabesh.linewatch.account.CommuteTimetableGate;
 import com.calebhabesh.linewatch.account.SessionToken;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -26,15 +27,18 @@ public class PushNotificationController {
     private final AccountService accountService;
     private final PushNotificationService pushNotificationService;
     private final PushDeliveryDiagnosticsService pushDeliveryDiagnosticsService;
+    private final CommuteTimetableGate timetableGate;
 
     public PushNotificationController(
         AccountService accountService,
         PushNotificationService pushNotificationService,
-        PushDeliveryDiagnosticsService pushDeliveryDiagnosticsService
+        PushDeliveryDiagnosticsService pushDeliveryDiagnosticsService,
+        CommuteTimetableGate timetableGate
     ) {
         this.accountService = Objects.requireNonNull(accountService, "accountService");
         this.pushNotificationService = Objects.requireNonNull(pushNotificationService, "pushNotificationService");
         this.pushDeliveryDiagnosticsService = Objects.requireNonNull(pushDeliveryDiagnosticsService, "pushDeliveryDiagnosticsService");
+        this.timetableGate = Objects.requireNonNull(timetableGate, "timetableGate");
     }
 
     @GetMapping("/config")
@@ -98,6 +102,7 @@ public class PushNotificationController {
         @RequestBody PushRequests.SubscriptionEndpointRequest request
     ) {
         AccountEntity account = accountService.requireAccount(rawSessionToken);
+        timetableGate.awaitFor(account);
         return pushNotificationService.activeNotifications(account, request);
     }
 

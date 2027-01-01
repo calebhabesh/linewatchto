@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle } from "./test-support";
 
 // Plan 13, S10: the TTC night network draws with Bus Routes on. The camera sits on the
 // 322 Coxwell night bus where no daytime line runs within 400 m.
@@ -12,6 +12,7 @@ test.describe("TTC night routes on the Map View", () => {
     test.skip(!isMobile, "The saved Map View camera is restored on phones");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
   });
 
   async function open(page: import("@playwright/test").Page, buses: "on" | "off") {

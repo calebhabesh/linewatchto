@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { testSlot } from "../scripts/lib/test-slot.mjs";
@@ -32,7 +32,8 @@ test("tsconfig.json lists every slot's build folder, so a build does not edit it
 });
 
 test("no browser spec names the shared stub's port itself", () => {
-  for (const spec of ["mobile-service-sheet", "mobile-overview-scroll"]) {
-    assert.doesNotMatch(read(`./smoke/${spec}.spec.ts`), /127\.0\.0\.1:4174/);
+  const dir = new URL("./smoke/", import.meta.url);
+  for (const spec of readdirSync(dir).filter((name) => name.endsWith(".spec.ts"))) {
+    assert.doesNotMatch(readFileSync(new URL(spec, dir), "utf8"), /127\.0\.0\.1:4174/, spec);
   }
 });

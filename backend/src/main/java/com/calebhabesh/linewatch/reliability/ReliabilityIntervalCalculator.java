@@ -53,6 +53,13 @@ final class ReliabilityIntervalCalculator {
         return List.copyOf(intersections);
     }
 
+    /** The parts of {@code merged} pieces, each of which overlaps {@code span}, that lie inside it. */
+    static List<TimeRange> clip(List<TimeRange> merged, TimeRange span) {
+        return merged.stream()
+            .map(piece -> new TimeRange(later(piece.start(), span.start()), earlier(piece.end(), span.end())))
+            .toList();
+    }
+
     @SafeVarargs
     static List<TimeRange> intersectAll(List<TimeRange>... rangeSets) {
         if (rangeSets == null || rangeSets.length == 0) return List.of();

@@ -176,6 +176,8 @@ export function MobileStatusPeek({
     const el = containerRef.current;
     if (!el) return;
 
+    // Not <html>: a variable there restyles every element on the page, and the map stage cannot opt out.
+    const shell = el.closest<HTMLElement>(".linewatch-shell");
     const notice = el.querySelector<HTMLElement>(".mobile-service-sheet-notice-row");
     const minimum = el.querySelector<HTMLElement>(".mobile-service-sheet-minimum");
     const updateHeight = () => {
@@ -185,7 +187,7 @@ export function MobileStatusPeek({
       // This height depends on the notice variable; read after publishing it.
       const height = minimum?.getBoundingClientRect().height ?? 0;
       if (height > 0) {
-        document.documentElement.style.setProperty(
+        shell?.style.setProperty(
           "--mobile-status-peek-actual-height",
           `${Math.round(height)}px`
         );
@@ -209,7 +211,7 @@ export function MobileStatusPeek({
       resizeObserver?.disconnect();
       el.removeEventListener("transitionend", updateHeight);
       window.removeEventListener("resize", updateHeight);
-      document.documentElement.style.removeProperty("--mobile-status-peek-actual-height");
+      shell?.style.removeProperty("--mobile-status-peek-actual-height");
     };
   }, [categoryCount, impactCount, snap, operatingNotice, connectionNotice]);
 

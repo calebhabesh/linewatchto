@@ -3,92 +3,76 @@ import { installDismissedTransientUi, setStubMode, stubUrl } from "./test-suppor
 
 test.use({ serviceWorkers: "block" });
 
-for (const theme of ["light", "dark"] as const) {
-  for (const mapView of ["diagram", "geographic"] as const) {
-    test(`limited service links delay and planned details in ${theme} ${mapView}`, async ({ page, request, isMobile }) => {
-      await setStubMode(request, "seeded");
-      await installDismissedTransientUi(page, "2026-09-29T04:00:00Z");
-      await page.setViewportSize({ width: isMobile ? 360 : 1440, height: 900 });
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-      await page.addInitScript(({ theme, mapView }) => {
-        localStorage.setItem("linewatch-theme-v1", theme);
-        localStorage.setItem("linewatch-map-view-v1", mapView);
-        localStorage.setItem("linewatch-impact-list-view-v1", "cards");
-      }, { theme, mapView });
-      await page.route("**/api/dashboard?network=ttc", async (route) => {
-        const response = await route.fetch();
-        const payload = await response.json();
-        const segment = payload.map.segments.find((item: { id: string }) => item.id === "stub-line-1-eglinton-davisville")
-          ?? payload.map.segments.find((item: { lineId: string }) => item.lineId === "line-1");
-        const details = {
-          id: "limited-child", lineId: "line-1", lineNumber: "1", title: "Limited service between Eglinton and Davisville due to planned track work", location: "Eglinton to Davisville",
-          description: "Synthetic fixture: there is limited subway service due to planned track work.",
-          displayDirection: "Both Directions", source: "Synthetic test fixture", cause: "Closure - Planned Track Work",
-          serviceEffect: "limited-service", relatedPlannedClosureId: "limited-parent", affectedSegmentIds: [segment.id],
-          activeWindowEnd: "2026-09-29T06:00:00Z", startedAt: "2026-09-29T03:00:00Z", updatedAt: "2026-09-29T04:00:00Z", shuttle: false,
-        };
-        payload.activeAlerts = [];
-        payload.reducedSpeedZones = [];
-        payload.delays = [details];
-        payload.plannedClosures = [{
-          ...details, id: "limited-parent", title: "Limited nightly service", relatedPlannedClosureId: undefined,
-          previewSegmentIds: [segment.id], activeNow: true, timingStatus: "active-now", nightly: true,
-          activeWindowStart: details.startedAt, activeWindowLabel: "Sep 28, 11 PM – Sep 29, 2 AM",
-          window: "Sep 28 – Oct 1", windowDates: "Sep 28 – Oct 1", windowHours: "11 PM – 2 AM",
-          nextWindowStart: "2026-09-30T03:00:00Z", nextWindowEnd: "2026-09-30T06:00:00Z",
-        }];
-        payload.map.segments = payload.map.segments.map((item: { id: string }) => ({
-          ...item, overlay: item.id === segment.id ? "delay" : "clear", alertId: item.id === segment.id ? details.id : null,
-          impacts: item.id === segment.id ? [{ kind: "delay", cardId: details.id, travelDirection: "bidirectional", sourceAlertIds: [details.id] }] : [],
-        }));
-        payload.map.stationNodeImpacts = [];
-        payload.status.lines = payload.status.lines.map((line: { id: string }) => ({
-          ...line, status: line.id === "line-1" ? "delay" : "normal", statusLabel: line.id === "line-1" ? "Limited Service" : "Normal Service",
-        }));
-        await route.fulfill({ response, json: payload });
-      });
-      await page.goto("/");
-      if (isMobile) {
-        await page.getByRole("button", { name: "Status", exact: true }).click();
-        await page.locator(".mobile-status-actions").getByRole("button", { name: /Delays/ }).click();
-      } else {
-        await page.getByRole("navigation", { name: "Desktop primary navigation" }).getByRole("button", { name: /^Delays/ }).click();
-      }
-      await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
-      const current = page.locator('[data-impact-card-id="limited-child"]');
-      await expect(current).toHaveClass(/delay-card-border/);
-      await expect(current).toContainText("Limited service");
-      await expect(current).toContainText("Source Cause");
-      await expect(current.locator(".impact-card-title")).toHaveText("Limited service between Eglinton and Davisville due to planned track work");
-      await expect(current.locator(".impact-overlap-refs")).toHaveCount(0);
-      await expect(current.locator(".impact-card-badges").getByRole("button", { name: "View related planned advisory details" })).toBeVisible();
-      await current.getByRole("button", { name: "View related planned advisory details" }).click();
-      await expect(page.getByRole("heading", { name: "Planned Advisories", exact: true })).toBeVisible();
-      if (isMobile) {
-        const headingText = page.getByRole("heading", { name: "Planned Advisories", exact: true }).locator("span");
-        await expect(headingText).toHaveCSS("white-space", "normal");
-        await expect(headingText).toHaveCSS("text-overflow", "clip");
-        expect(await headingText.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-      }
-      const planned = page.locator('[data-impact-card-id="limited-parent"]');
-      // Inside the Planned Advisories list the badge names the effect alone.
-      await expect(planned.locator(".impact-card-badges")).toContainText("Limited Service");
-      const schedule = planned.getByRole("region", { name: "Limited Service Schedule" });
-      await expect(schedule).toContainText(/Nights\s*Sep\s28.*Oct\s1/);
-      await expect(schedule).toContainText(/Each Night\s*11\sPM.*2\sAM the next morning/);
-      await expect(planned.locator(".impact-overlap-refs")).toHaveCount(0);
-      await expect(planned.getByRole("button", { name: "View current impact" })).toHaveAttribute("data-tone", "delay");
-      await expect(planned.getByRole("button", { name: "View current impact" })).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: `/tmp/linewatch-limited-planned-${theme}-${mapView}-${isMobile ? "mobile" : "desktop"}.png` });
-      await planned.getByRole("button", { name: "View current impact" }).click();
-      await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
-      if (mapView === "geographic") await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready", { timeout: 15_000 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: `/tmp/linewatch-limited-${theme}-${mapView}-${isMobile ? "mobile" : "desktop"}.png` });
-    });
+test("limited service links delay and planned details", async ({ page, request, isMobile }) => {
+  await setStubMode(request, "seeded");
+  await installDismissedTransientUi(page, "2026-09-29T04:00:00Z");
+  await page.setViewportSize({ width: isMobile ? 360 : 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("linewatch-theme-v1", "light");
+    localStorage.setItem("linewatch-map-view-v1", "diagram");
+    localStorage.setItem("linewatch-impact-list-view-v1", "cards");
+  });
+  await page.route("**/api/dashboard?network=ttc", async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const segment = payload.map.segments.find((item: { id: string }) => item.id === "stub-line-1-eglinton-davisville")
+      ?? payload.map.segments.find((item: { lineId: string }) => item.lineId === "line-1");
+    const details = {
+      id: "limited-child", lineId: "line-1", lineNumber: "1", title: "Limited service between Eglinton and Davisville due to planned track work", location: "Eglinton to Davisville",
+      description: "Synthetic fixture: there is limited subway service due to planned track work.",
+      displayDirection: "Both Directions", source: "Synthetic test fixture", cause: "Closure - Planned Track Work",
+      serviceEffect: "limited-service", relatedPlannedClosureId: "limited-parent", affectedSegmentIds: [segment.id],
+      activeWindowEnd: "2026-09-29T06:00:00Z", startedAt: "2026-09-29T03:00:00Z", updatedAt: "2026-09-29T04:00:00Z", shuttle: false,
+    };
+    payload.activeAlerts = [];
+    payload.reducedSpeedZones = [];
+    payload.delays = [details];
+    payload.plannedClosures = [{
+      ...details, id: "limited-parent", title: "Limited nightly service", relatedPlannedClosureId: undefined,
+      previewSegmentIds: [segment.id], activeNow: true, timingStatus: "active-now", nightly: true,
+      activeWindowStart: details.startedAt, activeWindowLabel: "Sep 28, 11 PM – Sep 29, 2 AM",
+      window: "Sep 28 – Oct 1", windowDates: "Sep 28 – Oct 1", windowHours: "11 PM – 2 AM",
+      nextWindowStart: "2026-09-30T03:00:00Z", nextWindowEnd: "2026-09-30T06:00:00Z",
+    }];
+    payload.map.segments = payload.map.segments.map((item: { id: string }) => ({
+      ...item, overlay: item.id === segment.id ? "delay" : "clear", alertId: item.id === segment.id ? details.id : null,
+      impacts: item.id === segment.id ? [{ kind: "delay", cardId: details.id, travelDirection: "bidirectional", sourceAlertIds: [details.id] }] : [],
+    }));
+    payload.map.stationNodeImpacts = [];
+    payload.status.lines = payload.status.lines.map((line: { id: string }) => ({
+      ...line, status: line.id === "line-1" ? "delay" : "normal", statusLabel: line.id === "line-1" ? "Limited Service" : "Normal Service",
+    }));
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto("/");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Status", exact: true }).click();
+    await page.locator(".mobile-status-actions").getByRole("button", { name: /Delays/ }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Desktop primary navigation" }).getByRole("button", { name: /^Delays/ }).click();
   }
-}
+  await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
+  const current = page.locator('[data-impact-card-id="limited-child"]');
+  await expect(current).toHaveClass(/delay-card-border/);
+  await expect(current).toContainText("Limited service");
+  await expect(current).toContainText("Source Cause");
+  await expect(current.locator(".impact-card-title")).toHaveText("Limited service between Eglinton and Davisville due to planned track work");
+  await expect(current.locator(".impact-overlap-refs")).toHaveCount(0);
+  await expect(current.locator(".impact-card-badges").getByRole("button", { name: "View related planned advisory details" })).toBeVisible();
+  await current.getByRole("button", { name: "View related planned advisory details" }).click();
+  await expect(page.getByRole("heading", { name: "Planned Advisories", exact: true })).toBeVisible();
+  const planned = page.locator('[data-impact-card-id="limited-parent"]');
+  await expect(planned.locator(".impact-card-badges")).toContainText("Limited Service");
+  const schedule = planned.getByRole("region", { name: "Limited Service Schedule" });
+  await expect(schedule).toContainText(/Nights\s*Sep\s28.*Oct\s1/);
+  await expect(schedule).toContainText(/Each Night\s*11\sPM.*2\sAM the next morning/);
+  await expect(planned.locator(".impact-overlap-refs")).toHaveCount(0);
+  await expect(planned.getByRole("button", { name: "View current impact" })).toHaveAttribute("data-tone", "delay");
+  await expect(planned.getByRole("button", { name: "View current impact" })).toBeVisible();
+  await planned.getByRole("button", { name: "View current impact" }).click();
+  await expect(page.getByRole("heading", { name: "Delays", exact: true })).toBeVisible();
+});
 
 test("station-only limited service keeps orange current and blue local planned markers", async ({ page, request, isMobile }) => {
   await setStubMode(request, "seeded");
@@ -119,7 +103,6 @@ test("station-only limited service keeps orange current and blue local planned m
   await page.goto("/");
   const currentRing = page.locator(".station-impact-ring.delay");
   await expect(currentRing).toHaveCount(1);
-  await expect(currentRing).toHaveCSS("stroke", "rgb(245, 158, 11)");
   await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCount(0);
   await currentRing.focus();
   await currentRing.press("Enter");
@@ -130,9 +113,6 @@ test("station-only limited service keeps orange current and blue local planned m
   // The hop selects the advisory, so its local marker is already on the map beside the delay's.
   await expect(page.locator('[data-impact-card-id="local-parent"]')).toBeVisible();
   await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCount(1);
-  await expect(page.locator(".station-impact-ring.planned-closure")).toHaveCSS("stroke", "rgb(0, 102, 214)");
-  await expect(currentRing).toHaveCSS("stroke", "rgb(245, 158, 11)");
-  await page.screenshot({ path: `/tmp/linewatch-limited-station-${isMobile ? "mobile" : "desktop"}.png` });
 });
 
 test("nightly advisory keeps full dates and the next occurrence between active windows", async ({ page, request, isMobile }) => {

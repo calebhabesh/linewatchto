@@ -1,5 +1,6 @@
 package com.calebhabesh.linewatch.health;
 
+import com.calebhabesh.linewatch.cache.DashboardCacheProperties;
 import com.calebhabesh.linewatch.regional.MetrolinxProperties;
 import com.calebhabesh.linewatch.regional.MetrolinxSourceSystem;
 import com.calebhabesh.linewatch.regional.RegionalIngestionRunStore;
@@ -28,20 +29,47 @@ public class RegionalFeedAvailabilityService {
 
     private final RegionalIngestionRunStore store;
     private final MetrolinxProperties properties;
+    private final DashboardCacheProperties cacheProperties;
     private final Clock clock;
+    private Counted counted;
 
     public RegionalFeedAvailabilityService(
         RegionalIngestionRunStore store,
         MetrolinxProperties properties,
+        DashboardCacheProperties cacheProperties,
         Clock clock
     ) {
         this.store = store;
         this.properties = properties;
+        this.cacheProperties = cacheProperties;
         this.clock = clock;
     }
 
-    public RegionalFeedAvailability summarize() {
+    /**
+     * The 30 days ending now, counted at most once per ingestion health TTL, as the TTC endpoint does.
+     * Kept in memory, so this health read never waits on Redis; run status and freshness are not cached.
+     */
+    public synchronized RegionalFeedAvailability summarize() {
         ZonedDateTime now = clock.instant().atZone(TORONTO);
+        if (counted == null || !counted.covers(now, cacheTtl())) {
+            counted = new Counted(now, summarize(now));
+        }
+        return counted.summary();
+    }
+
+    private Duration cacheTtl() {
+        Duration ttl = cacheProperties.getIngestionHealthTtl();
+        return cacheProperties.isEnabled() && ttl != null ? ttl : Duration.ZERO;
+    }
+
+    private record Counted(ZonedDateTime at, RegionalFeedAvailability summary) {
+        /** A new Toronto day adds a bucket, so it is always counted afresh. */
+        boolean covers(ZonedDateTime now, Duration ttl) {
+            return !now.isBefore(at) && now.isBefore(at.plus(ttl)) && now.toLocalDate().equals(at.toLocalDate());
+        }
+    }
+
+    private RegionalFeedAvailability summarize(ZonedDateTime now) {
         LocalDate firstDate = now.toLocalDate().minusDays(PERIOD_DAYS - 1L);
         ZonedDateTime periodStart = firstDate.atStartOfDay(TORONTO);
         OffsetDateTime queryStart = periodStart.toOffsetDateTime();

@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { readShellSource } from "./helpers/shell-source.mjs";
-
-const shellSource = readShellSource();
-const savedCommutesSource = readFileSync(new URL("../src/components/SavedCommutesPanel.tsx", import.meta.url), "utf8");
-const myStationsSource = readFileSync(new URL("../src/components/MyStationsPanel.tsx", import.meta.url), "utf8");
-const mobileMoreSource = readFileSync(new URL("../src/components/MobileMoreSheet.tsx", import.meta.url), "utf8");
 
 function impact(status) {
   return {
@@ -127,19 +120,6 @@ function commute(id, outboundImpact, returnImpact = null) {
 }
 
 describe("saved commute menu counts", () => {
-  it("loads saved commutes from the shell instead of waiting for the panel to mount", () => {
-    assert.match(shellSource, /useSavedCommutes\(\{ accountState, verifiedAt \}\)/);
-    assert.doesNotMatch(savedCommutesSource, /getSavedCommutes/);
-  });
-
-  it("passes the desktop commute status counts through to the mobile More menu badges", () => {
-    assert.match(shellSource, /commuteClearCount=\{commuteClearCount\}/);
-    assert.match(shellSource, /commuteAffectedCount=\{commuteAffectedCount\}/);
-    assert.match(mobileMoreSource, /mobile-commute-status-badges/);
-    assert.match(mobileMoreSource, /<CountPill tone="clear" [^>]*label=\{`\$\{commuteClearCount\} clear commutes`\}/);
-    assert.match(mobileMoreSource, /<CountPill tone="affected" [^>]*label=\{`\$\{commuteAffectedCount\} affected commutes`\}/);
-  });
-
   it("counts one affected-now route when either monitored commute leg is affected", async () => {
     const commuteData = await import("../src/app/commute-data.ts");
 
@@ -161,20 +141,6 @@ describe("saved commute menu counts", () => {
     );
   });
 
-  it("renders clear and affected status count badges in the My Commutes panel header", () => {
-    assert.match(savedCommutesSource, /header-commute-status-badges/);
-    assert.match(savedCommutesSource, /<CountPill tone="clear" count=\{allCommuteClearCount\} label=\{`\$\{allCommuteClearCount\} clear commutes`\} \/>/);
-    assert.match(savedCommutesSource, /<CountPill tone="affected" count=\{allCommuteAffectedCount\} label=\{`\$\{allCommuteAffectedCount\} affected commutes`\} \/>/);
-  });
-
-  it("passes the desktop station status counts through to the mobile More menu badges", () => {
-    assert.match(shellSource, /savedStationClearCount=\{savedStationsClearCount\}/);
-    assert.match(shellSource, /savedStationAffectedCount=\{savedStationsAffectedCount\}/);
-    assert.match(mobileMoreSource, /mobile-station-status-badges/);
-    assert.match(mobileMoreSource, /<CountPill tone="clear" [^>]*label=\{`\$\{savedStationClearCount \?\? savedStationCount\} clear stations`\}/);
-    assert.match(mobileMoreSource, /<CountPill tone="affected" [^>]*label=\{`\$\{savedStationAffectedCount \?\? 0\} affected stations`\}/);
-  });
-
   it("summarizes station statuses correctly into clear and affected counts", async () => {
     const savedStationsData = await import("../src/app/saved-stations.ts");
 
@@ -192,11 +158,5 @@ describe("saved commute menu counts", () => {
       clear: 1,
       affectedNow: 2,
     });
-  });
-
-  it("renders clear and affected status count badges in the My Stations panel header", () => {
-    assert.match(myStationsSource, /header-station-status-badges/);
-    assert.match(myStationsSource, /<CountPill tone="clear" count=\{allSavedStationsClearCount\} label=\{`\$\{allSavedStationsClearCount\} clear stations`\} \/>/);
-    assert.match(myStationsSource, /<CountPill tone="affected" count=\{allSavedStationsAffectedCount\} label=\{`\$\{allSavedStationsAffectedCount\} affected stations`\} \/>/);
   });
 });

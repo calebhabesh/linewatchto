@@ -54,9 +54,9 @@ public class RegionalCommutePathService {
     private static final int REPRESENTATIVE_DATE_CANDIDATES = 3;
     private static final int MAX_CACHED_PATHS = 2_048;
 
-    private static final Snapshot TOPOLOGY_ONLY = Snapshot.build("", Map.of());
+    private static final Snapshot TOPOLOGY_ONLY = Snapshot.build(null, Map.of());
 
-    private final RegionalGtfsScheduleRepository repository;
+    private final RegionalActiveSchedule activeSchedule;
     private final CommuteTransferRules transferRules;
     private final Clock clock;
     private volatile Snapshot snapshot = TOPOLOGY_ONLY;
@@ -73,17 +73,17 @@ public class RegionalCommutePathService {
         this(null);
     }
 
-    public RegionalCommutePathService(RegionalGtfsScheduleRepository repository) {
-        this(repository, new CommuteTransferRules(), Clock.systemUTC());
+    RegionalCommutePathService(RegionalActiveSchedule activeSchedule) {
+        this(activeSchedule, new CommuteTransferRules(), Clock.systemUTC());
     }
 
     @Autowired
     public RegionalCommutePathService(
-        RegionalGtfsScheduleRepository repository,
+        RegionalActiveSchedule activeSchedule,
         CommuteTransferRules transferRules,
         Clock clock
     ) {
-        this.repository = repository;
+        this.activeSchedule = activeSchedule;
         this.transferRules = transferRules;
         this.clock = clock;
     }
@@ -104,7 +104,7 @@ public class RegionalCommutePathService {
         Snapshot current = currentSnapshot();
         if (current.planner() != null) {
             LocalDate today = LocalDate.now(clock.withZone(TORONTO));
-            String cacheKey = current.signature() + "|" + today + "|" + origin + ">" + destination + "|" + request.window().key()
+            String cacheKey = current.schedule().signature() + "|" + today + "|" + origin + ">" + destination + "|" + request.window().key()
                 + (request.waitForFirstTrain() ? "|wait" : "");
             CommuteResponses.PathResponse cached = cachedPaths.get(cacheKey);
             if (cached != null) return cached;
@@ -115,11 +115,11 @@ public class RegionalCommutePathService {
                 log.warn("Regional timetable routing failed; using scheduled medians: {}", failure.getClass().getSimpleName());
                 timed = Optional.empty();
             }
-            CommuteResponses.PathResponse result = timed.orElseGet(() -> path(origin, destination));
+            CommuteResponses.PathResponse result = timed.orElseGet(() -> staticPath(current, origin, destination));
             cachedPaths.put(cacheKey, result);
             return result;
         }
-        return path(origin, destination);
+        return staticPath(current, origin, destination);
     }
 
     public CommuteResponses.PathResponse path(String originStationId, String destinationStationId) {
@@ -129,8 +129,11 @@ public class RegionalCommutePathService {
             || RegionalNetworkCatalog.station(origin).isEmpty() || RegionalNetworkCatalog.station(destination).isEmpty()) {
             return unavailable();
         }
+        return staticPath(currentSnapshot(), origin, destination);
+    }
 
-        Snapshot current = currentSnapshot();
+    /** The best path by the static model's link weights. */
+    private CommuteResponses.PathResponse staticPath(Snapshot current, String origin, String destination) {
         PriorityQueue<State> queue = new PriorityQueue<>(Comparator
             .comparingInt(State::seconds)
             .thenComparingInt(state -> state.segmentIds().size())
@@ -170,37 +173,26 @@ public class RegionalCommutePathService {
         return unavailable();
     }
 
+    /** The routing graph for the timetable in use: the active one, or the last read while a new one loads. */
     private Snapshot currentSnapshot() {
-        if (repository == null) return TOPOLOGY_ONLY;
+        RegionalSchedule schedule = activeSchedule == null ? null : activeSchedule.current().schedule();
+        if (schedule == null) return TOPOLOGY_ONLY;
         Snapshot cached = snapshot;
-        String signature;
-        try {
-            signature = repository.activeImportSignature();
-        } catch (RuntimeException failure) {
-            log.warn("Regional schedule signature unavailable; keeping current commute weights: {}",
-                failure.getClass().getSimpleName());
-            return cached;
-        }
-        if (signature.equals(cached.signature())) return cached;
-
+        if (cached.schedule() == schedule) return cached;
         synchronized (this) {
             cached = snapshot;
-            if (signature.equals(cached.signature())) return cached;
-            try {
-                Map<String, Integer> pairs = new HashMap<>();
-                for (RegionalGtfsScheduleRepository.StationPairTime pair : repository.scheduledStationPairTimes()) {
-                    if (pair.seconds() > 0) pairs.put(key(pair.lineId(), pair.fromStationId(), pair.toStationId()), pair.seconds());
-                }
-                Snapshot next = Snapshot.build(signature, pairs).withPlanner(loadPlanner());
-                snapshot = next;
-                cachedPaths.clear();
-                return next;
-            } catch (RuntimeException failure) {
-                // Keep the previous weights; the next call retries the load.
-                log.warn("Regional schedule ride times unavailable; keeping current commute weights: {}",
-                    failure.getClass().getSimpleName());
-                return cached;
+            if (cached.schedule() == schedule) return cached;
+            Map<String, Integer> pairs = new HashMap<>();
+            for (RegionalGtfsScheduleRepository.StationPairTime pair : schedule.stationPairTimes()) {
+                if (pair.seconds() > 0) pairs.put(key(pair.lineId(), pair.fromStationId(), pair.toStationId()), pair.seconds());
             }
+            Snapshot next = Snapshot.build(schedule, pairs);
+            if (!schedule.timetable().isEmpty()) {
+                next = next.withPlanner(new RegionalJourneyPlanner(schedule.timetable(), this::connectionSeconds));
+            }
+            snapshot = next;
+            cachedPaths.clear();
+            return next;
         }
     }
 
@@ -269,8 +261,9 @@ public class RegionalCommutePathService {
         if (path == null || !path.available() || path.segmentHops() == null || path.segmentHops().isEmpty()) {
             return Optional.empty();
         }
-        RegionalTimetable timetable = currentSnapshot().timetable();
-        if (timetable == null) return Optional.empty();
+        Snapshot current = currentSnapshot();
+        if (current.planner() == null) return Optional.empty();
+        RegionalTimetable timetable = current.schedule().timetable();
         List<RegionalTimetable.Trip> trips = timetable.tripsOn(date);
         CommuteResponses.FewTrainsResponse fewest = null;
         for (CommuteResponses.PathSegmentHopResponse ride : RegionalServiceDays.stretches(path.segmentHops())) {
@@ -284,19 +277,6 @@ public class RegionalCommutePathService {
             }
         }
         return Optional.ofNullable(fewest).filter(ride -> ride.trains() < RegionalServiceDays.FEWER_TRAINS_UNDER);
-    }
-
-    private Optional<Map.Entry<RegionalTimetable, RegionalJourneyPlanner>> loadPlanner() {
-        try {
-            RegionalTimetable timetable = repository.loadActiveTimetable();
-            if (timetable == null || timetable.isEmpty()) return Optional.empty();
-            RegionalJourneyPlanner planner = new RegionalJourneyPlanner(timetable, this::connectionSeconds);
-            return Optional.of(Map.entry(timetable, planner));
-        } catch (RuntimeException failure) {
-            log.warn("Regional timetable unavailable for commute routing; using scheduled medians: {}",
-                failure.getClass().getSimpleName());
-            return Optional.empty();
-        }
     }
 
     private int connectionSeconds(String stationId, String fromLineId, String toLineId) {
@@ -323,7 +303,7 @@ public class RegionalCommutePathService {
             Map<LocalDate, List<RegionalJourneyPlanner.Journey>> byDate = new LinkedHashMap<>();
             Map<LocalDate, CommuteTripWindow.Instance> instances = new HashMap<>();
             for (CommuteTripWindow.Instance instance : candidate.instances()) {
-                LocalDate date = representativeDate(current.timetable(), today, instance.dayBit());
+                LocalDate date = representativeDate(current.schedule().timetable(), today, instance.dayBit());
                 if (date == null) continue;
                 List<RegionalJourneyPlanner.Journey> journeys = current.planner().journeys(date, instance, origin, destination);
                 if (!journeys.isEmpty()) {
@@ -572,21 +552,19 @@ public class RegionalCommutePathService {
         }
     }
 
-    /** The routing graph and ride times for one set of active imports. */
+    /** The routing graph and ride times for one timetable; no schedule without one, no planner when it is empty. */
     private record Snapshot(
-        String signature,
+        RegionalSchedule schedule,
         Map<String, List<Edge>> graph,
         Map<String, Weight> weights,
         Map<String, Integer> pairSeconds,
-        RegionalTimetable timetable,
         RegionalJourneyPlanner planner
     ) {
-        Snapshot withPlanner(Optional<Map.Entry<RegionalTimetable, RegionalJourneyPlanner>> loaded) {
-            return loaded.map(entry -> new Snapshot(signature, graph, weights, pairSeconds, entry.getKey(), entry.getValue()))
-                .orElse(this);
+        Snapshot withPlanner(RegionalJourneyPlanner loaded) {
+            return new Snapshot(schedule, graph, weights, pairSeconds, loaded);
         }
 
-        static Snapshot build(String signature, Map<String, Integer> pairSeconds) {
+        static Snapshot build(RegionalSchedule schedule, Map<String, Integer> pairSeconds) {
             Map<String, List<Edge>> graph = new LinkedHashMap<>();
             Map<String, Weight> weights = new HashMap<>();
             for (RegionalNetworkCatalog.Segment segment : RegionalNetworkCatalog.segments()) {
@@ -602,7 +580,7 @@ public class RegionalCommutePathService {
             graph.replaceAll((station, edges) -> edges.stream()
                 .sorted(Comparator.comparing(Edge::lineId).thenComparing(Edge::segmentId).thenComparing(Edge::toStationId))
                 .toList());
-            return new Snapshot(signature, Map.copyOf(graph), Map.copyOf(weights), Map.copyOf(pairSeconds), null, null);
+            return new Snapshot(schedule, Map.copyOf(graph), Map.copyOf(weights), Map.copyOf(pairSeconds), null);
         }
 
         /** The link's run time in this direction, else the opposite direction's, else the topology weight. */

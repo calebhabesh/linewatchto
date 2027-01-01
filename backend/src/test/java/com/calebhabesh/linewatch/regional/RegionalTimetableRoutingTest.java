@@ -129,8 +129,9 @@ class RegionalTimetableRoutingTest {
     void keepsTheStaticModelWhenNoTimetableIsLoaded() {
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn("go:1:100");
-        when(repository.scheduledStationPairTimes()).thenReturn(List.of());
-        RegionalCommutePathService service = new RegionalCommutePathService(repository, new CommuteTransferRules(), MONDAY_NOON);
+        when(repository.loadActiveSchedule()).thenReturn(new RegionalSchedule(
+            "go:1:100", RegionalTimetable.of(List.of(), List.of(), List.of()), List.of(), List.of()));
+        RegionalCommutePathService service = service(repository);
 
         var path = service.path(new CommuteRouteRequest("oakville", "union", null, WEEKDAY_MORNING));
 
@@ -162,14 +163,18 @@ class RegionalTimetableRoutingTest {
     private static RegionalCommutePathService service(List<RegionalTimetable.Trip> trips) {
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn("go:1:100");
-        when(repository.scheduledStationPairTimes()).thenReturn(List.of());
-        when(repository.loadActiveTimetable()).thenReturn(RegionalTimetable.of(
+        when(repository.loadActiveSchedule()).thenReturn(new RegionalSchedule("go:1:100", RegionalTimetable.of(
             trips,
             List.of(new RegionalTimetable.ServiceCalendar("1:weekday",
                 EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
                 LocalDate.parse("2026-11-01"), LocalDate.parse("2026-12-31"))),
-            List.of()));
-        return new RegionalCommutePathService(repository, new CommuteTransferRules(), MONDAY_NOON);
+            List.of()), List.of(), List.of()));
+        return service(repository);
+    }
+
+    private static RegionalCommutePathService service(RegionalGtfsScheduleRepository repository) {
+        return new RegionalCommutePathService(
+            new RegionalActiveSchedule(repository, MONDAY_NOON, Runnable::run), new CommuteTransferRules(), MONDAY_NOON);
     }
 
     private static RegionalTimetable.Trip allStops(String tripId, int departure, int rideSeconds) {

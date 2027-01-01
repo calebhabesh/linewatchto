@@ -2576,8 +2576,12 @@ export function LineWatchShell({
     preview: Boolean(commutePathPreview) || surfaceNav.hasNoticeView,
   });
   const phoneMapChrome = mobileMapChrome(phoneMapView);
+  // The opening view with nothing open: a quiet update may reload it (`update-rest-state.ts`).
+  const atRest = (activeView === "map" || (!isMobile && activeView === "status"))
+    && !rotatedMapMode && !selectedStationId && !selectedSurfaceStopCode && !visibleSurfaceRoute && !selection
+    && !surfaceNav.mobileNoticeStrip && !surfaceNav.hasNoticeView && !commutePathPreview
+    && !accountDialogRequest && !mapLayersSheetOpen && !pendingNotificationTarget;
   const mobileImpactInspectorOpen = isMobile && phoneMapView === "impact";
-  const mobileStationInspectorOpen = isMobile && (phoneMapView === "station" || phoneMapView === "surface");
   const mobileInspectorOpen = isMobile && isMobileMapSheet(phoneMapView);
   const phonePreviewOpen = phoneMapView === "preview" || phoneMapView === "strip";
 
@@ -3488,9 +3492,6 @@ export function LineWatchShell({
       "--rotated-map-viewport-width": `${rotatedMapViewportFrame.width}px`,
       "--rotated-map-viewport-height": `${rotatedMapViewportFrame.height}px`,
     } : {}),
-    ...(mobileStationInspectorOpen ? {
-      "--mobile-station-sheet-height": `${Math.round(stationSheetRatio * 100)}dvh`,
-    } : {}),
   } as CSSProperties;
 
   const networkMap = (
@@ -3575,6 +3576,7 @@ export function LineWatchShell({
       <div
         style={shellViewportStyle}
         data-active-view={activeView}
+        data-at-rest={atRest}
         data-network={selectedNetwork}
         data-network-switch-target={networkSwitchTarget ?? undefined}
         className={`linewatch-shell relative w-full overflow-hidden transition-colors duration-500 ${(isDark || highContrast) ? (highContrast ? "dark bg-[#000000] text-slate-100" : "dark bg-[#0e1622] text-slate-100") : "bg-slate-50 text-slate-900"} ${highContrast ? "high-contrast" : ""} ${reducedMotion ? "motion-paused" : ""} ${mobileMapPerformanceMode ? "mobile-performance-mode" : ""} ${shellInspectorClasses}`}
@@ -3942,6 +3944,7 @@ export function LineWatchShell({
       ) : (
         <main
           ref={networkMapSurfaceRef}
+          data-plain-backdrop={dotBackgroundEnabled ? undefined : "true"}
           className={`network-map-transition-surface absolute inset-0 z-auto md:z-10 ${showClosedScreen ? "subway-closed-map-backdrop" : ""}`}
         >
           {networkMap}

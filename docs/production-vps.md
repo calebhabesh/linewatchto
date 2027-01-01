@@ -6,11 +6,12 @@ Do not commit passwords, SMTP credentials, VAPID private keys, or SSH deploy key
 
 ## Hardware And Operating System
 
-- Cloud provider: Oracle Cloud Infrastructure Always Free Tier with PAYG account.
+- Cloud provider: Oracle Cloud Infrastructure Always Free Tier with PAYG account, home region `ca-toronto-1`.
 - Instance shape: `VM.Standard.A1.Flex` ARM64 Ampere.
 - Compute: 4 OCPUs and 24 GB RAM.
-- Boot volume: 100 GB.
+- Boot volume: 200 GB (the whole Always Free block storage allowance, so there are no boot volume backups).
 - Operating system: Ubuntu 24.04 LTS aarch64.
+- Network: one VCN, `main-instance-vnc`. The instance's subnet uses the VCN's default security list, with no network security groups.
 
 ## Host-Managed Services
 
@@ -32,7 +33,7 @@ Public traffic reaches the sites only through Cloudflare Tunnel: each `cloudflar
 OCI ingress (the default security list) allows only:
 
 - TCP `8443` and UDP `3478` for the `orbit-net` relay.
-- ICMP types 3 and 4.
+- ICMP type 3 code 4 (path MTU discovery) from anywhere, and ICMP type 3 from the VCN (`10.0.0.0/16`), both OCI defaults.
 
 There is no public TCP `22`, `80`, or `443`. SSH is reached only over Tailscale (`100.67.196.101`).
 

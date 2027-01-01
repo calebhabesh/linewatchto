@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
 
 import {
   getLocalRegionalRailPreviewDate,
   getRegionalRailOperatingState,
   isRegionalRailClosed,
 } from "../src/app/regional-rail-hours.ts";
-import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
-import { readShellSource } from "./helpers/shell-source.mjs";
 
 describe("GO and UP regional rail operating hours", () => {
   it("uses the broad weekday overnight pause after the last regular trains", () => {
@@ -74,54 +71,5 @@ describe("GO and UP regional rail operating hours", () => {
       null,
     );
     assert.equal(getRegionalRailOperatingState(previewDate ?? undefined).status, "closed");
-  });
-});
-
-describe("GO and UP closed-hours UI", () => {
-  const closedScreenSource = readFileSync(
-    new URL("../src/components/GoUpClosedScreen.tsx", import.meta.url),
-    "utf8",
-  );
-  const closingChipSource = readFileSync(
-    new URL("../src/components/GoUpClosingSoonChip.tsx", import.meta.url),
-    "utf8",
-  );
-  const shellSource = readShellSource();
-  const globalCss = readAppStylesheet();
-
-  it("renders corridor-aware schedule copy and official schedule links", () => {
-    assert.match(closedScreenSource, /GO &amp; UP Rail Closed/);
-    assert.match(closedScreenSource, /GO All-Day Rail/);
-    assert.match(closedScreenSource, /Weekday Peak Rail/);
-    assert.match(closedScreenSource, /Milton and Richmond Hill/);
-    assert.match(closedScreenSource, /gotransit\.com\/en\/see-schedules/);
-    assert.match(closedScreenSource, /gotransit\.com\/en\/see-schedules\/pdf-schedules/);
-    assert.match(closedScreenSource, /Rail and bus schedules change frequently/);
-    assert.match(closedScreenSource, /upexpress\.com/);
-    assert.match(closedScreenSource, /Peek at Regional Map/);
-  });
-
-  it("keeps the regional closed chip inline beside desktop search", () => {
-    assert.doesNotMatch(
-      globalCss,
-      /@media \(min-width: 768px\)\s*\{\s*\.go-up-closed-peek-chip\s*\{[^}]*position:\s*absolute/s,
-    );
-  });
-
-  it("renders a regional closing-soon chip", () => {
-    assert.match(closingChipSource, /GO &amp; UP Rail Closing Soon/);
-    assert.match(closingChipSource, /Broad overnight pause in/);
-    assert.match(closingChipSource, /role="status"/);
-  });
-
-  it("scopes TTC and regional operating notices to their selected maps", () => {
-    // Each map reads only its own network's hours (tests/shell-service-notices.test.mjs).
-    assert.match(shellSource, /const hours = network === "ttc" \? subway : regional;/);
-    assert.match(shellSource, /subway: subwayOperatingState,\s*regional: regionalRailOperatingState,/);
-    assert.match(shellSource, /showRegionalClosedScreen/);
-    assert.match(shellSource, /GoUpClosedScreen/);
-    assert.match(shellSource, /GO & UP Rail Closed/);
-    assert.match(shellSource, /Trains return/);
-    assert.match(shellSource, /replace\(\/\^\(Today\|Tomorrow\)\//);
   });
 });

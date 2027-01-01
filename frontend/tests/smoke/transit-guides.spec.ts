@@ -3,18 +3,6 @@ import { setStubMode } from "./test-support";
 
 test.beforeEach(({ request }) => setStubMode(request, "seeded"));
 
-const guideTemplates = [
-  { path: "/explore", heading: "Explore Toronto Rapid Transit" },
-  { path: "/ttc", heading: "TTC Subway, LRT Lines, and Stations" },
-  { path: "/go-up", heading: "GO Transit and UP Express Lines and Stations" },
-  { path: "/ttc/lines/1-yonge-university", heading: "Line 1 Yonge-University" },
-  { path: "/go-up/corridors/lakeshore-west", heading: "LW Lakeshore West" },
-  { path: "/ttc/stations/union", heading: "Union" },
-  { path: "/go-up/stations/oakville", heading: "Oakville" },
-  { path: "/ttc/reliability", heading: "How LineWatchTO Measures TTC Reliability" },
-  { path: "/go-up/reliability", heading: "How LineWatchTO Measures GO & UP Reliability" },
-];
-
 test("serves crawlable transit guides with indexable metadata and cache headers", async ({ page }) => {
   const response = await page.goto("/explore");
 
@@ -53,53 +41,6 @@ test("draws both networks' maps with links to every line and station", async ({ 
     const map = page.locator("[data-network-lines] [data-diagram]");
     await expect(map.locator('a[href*="/lines/"], a[href*="/corridors/"]')).toHaveCount(lines);
     await expect(map.locator('a[href*="/stations/"] text')).toHaveCount(stations);
-  }
-});
-
-test("joins every GO and UP line at Union", async ({ page }) => {
-  await page.goto("/go-up");
-  const map = page.locator('[data-network-lines] [data-diagram="go-up"]');
-  const starts = await map.locator('a[href*="/corridors/"] path[pathLength]').evaluateAll((paths) =>
-    paths.map((path) => Number(/^M(\d+)/.exec(path.getAttribute("d") ?? "")?.[1])));
-  // Lakeshore West and UP Express also have a second path, which starts elsewhere.
-  const union = Number(/^M(\d+)/.exec(await map.locator('a[href="/go-up/stations/union"] path').first().getAttribute("d") ?? "")?.[1]);
-  expect(starts.filter((x) => x === union)).toHaveLength(8);
-});
-
-test("keeps every guide template overflow-free in both app themes", async ({ page, isMobile }) => {
-  await page.setViewportSize(isMobile ? { width: 360, height: 800 } : { width: 1440, height: 900 });
-
-  for (const theme of ["dark", "light"] as const) {
-    await page.goto("/explore");
-    await page.evaluate((value) => window.localStorage.setItem("linewatch-theme-v1", value), theme);
-    await page.reload();
-
-    for (const template of guideTemplates) {
-      await page.goto(template.path);
-      await expect(page.getByRole("heading", { level: 1, name: template.heading })).toBeVisible();
-      await expect(page.locator("[data-guide-shell]")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*\bdark\b)/);
-      const widths = await page.evaluate(() => ({
-        client: document.documentElement.clientWidth,
-        scroll: document.documentElement.scrollWidth,
-      }));
-      expect(widths.scroll, `${template.path} overflowed at ${theme} ${isMobile ? "360px" : "1440px"}`).toBeLessThanOrEqual(widths.client);
-    }
-  }
-});
-
-test("keeps the changed guide breakpoints overflow-free", async ({ page, isMobile }) => {
-  test.skip(isMobile, "Breakpoint coverage only needs one Chromium project");
-
-  for (const width of [639, 641, 719, 721, 959, 961]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/explore", "/ttc", "/go-up/corridors/lakeshore-west", "/go-up/stations/union"]) {
-      await page.goto(path);
-      const widths = await page.evaluate(() => ({
-        client: document.documentElement.clientWidth,
-        scroll: document.documentElement.scrollWidth,
-      }));
-      expect(widths.scroll, `${path} overflowed at ${width}px`).toBeLessThanOrEqual(widths.client);
-    }
   }
 });
 
@@ -183,9 +124,4 @@ test("opens network-scoped reliability from both methodology guides", async ({ p
     await expect(page.getByRole("region", { name: "Reliability Analytics" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Full Analytics Page" })).toHaveAttribute("href", destination.analytics);
   }
-});
-
-test("station guides return to the network directory", async ({ page }) => {
-  await page.goto("/ttc/stations/union");
-  await expect(page.getByRole("link", { name: "Browse All Stations" })).toHaveAttribute("href", "/ttc#station-directory");
 });

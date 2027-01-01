@@ -31,7 +31,10 @@ export function shouldShowAppUpdate(latest: AppUpdateVersion, installed: AppUpda
 // Unversioned local builds share labels across code changes, so they never imply a deploy.
 const UNVERSIONED_BUILD_LABELS = new Set(["local", "dev"]);
 
+// Without a service worker the reload downloads the release, so it only happens this soon after opening.
 export const QUIET_UPDATE_WINDOW_MS = 5_000;
+// A notification tap brings the app forward just before it opens its alert.
+export const QUIET_UPDATE_SETTLE_MS = 1_000;
 
 // A deploy inside the same app version updates silently instead of prompting.
 export function shouldApplyBackgroundUpdate(latest: AppUpdateVersion, installed: AppUpdateVersion) {
@@ -52,17 +55,21 @@ export function shouldApplyBackgroundUpdate(latest: AppUpdateVersion, installed:
   return latestBuildLabel !== installedBuildLabel;
 }
 
-// Reload only right after a launch or resume, before the person has touched the app.
+// Reload only while the person has not touched the app since a launch or resume. A release that is
+// already downloaded may do so however long the download took; otherwise the window applies.
 export function isQuietUpdateMoment({
   now,
   foregroundStartedAt,
   lastInteractionAt,
+  downloaded = false,
 }: {
   now: number;
   foregroundStartedAt: number;
   lastInteractionAt: number;
+  downloaded?: boolean;
 }) {
-  return now - foregroundStartedAt <= QUIET_UPDATE_WINDOW_MS && lastInteractionAt < foregroundStartedAt;
+  if (lastInteractionAt >= foregroundStartedAt) return false;
+  return downloaded || now - foregroundStartedAt <= QUIET_UPDATE_WINDOW_MS;
 }
 
 export function appUpdateReleaseNote(latest: AppUpdateVersion, installed: AppUpdateVersion): ReleaseNotePreview | null {

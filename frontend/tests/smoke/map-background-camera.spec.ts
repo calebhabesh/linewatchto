@@ -1,24 +1,32 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { installDismissedTransientUi, setStubMode } from './test-support';
 
+async function flushFrames(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
 for (const network of ['ttc', 'regional'] as const) {
-  for (const interruption of ['blur', 'hidden', 'pagehide', 'lost capture', 'released mouse'] as const) {
-    test(`${network} camera ignores interrupted pointers after ${interruption}`, async ({ page, request, isMobile }) => {
-      test.skip(isMobile && interruption === 'released mouse', 'Button-state recovery is specific to a mouse.');
-      if (!isMobile) await page.setViewportSize({ width: 2048, height: 1164 });
-      await setStubMode(request, 'seeded');
-      await installDismissedTransientUi(page);
-      await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto('/');
-      const stage = page.locator(`[data-system-map=${network}] .map-stage`);
-      await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
-      await page.getByRole('button', { name: 'Center map view', exact: true }).click();
-      const viewport = stage.locator('..');
-      const pointer = { pointerId: 82, pointerType: isMobile ? 'touch' : 'mouse', isPrimary: true, button: 0, buttons: 1 };
+  test(`${network} camera discards interrupted pointers and queued hidden gestures`, async ({ page, request, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 2048, height: 1164 });
+    await setStubMode(request, 'seeded');
+    await installDismissedTransientUi(page);
+    await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const stage = page.locator(`[data-system-map=${network}] .map-stage`);
+    await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
+    await page.getByRole('button', { name: 'Center map view', exact: true }).click();
+    const viewport = stage.locator('..');
+    const pointer = { pointerId: 82, pointerType: isMobile ? 'touch' : 'mouse', isPrimary: true, button: 0, buttons: 1 };
+
+    const interruptions = isMobile
+      ? (['blur', 'hidden', 'pagehide', 'lost capture'] as const)
+      : (['blur', 'hidden', 'pagehide', 'lost capture', 'released mouse'] as const);
+
+    for (const interruption of interruptions) {
       await viewport.dispatchEvent('pointerdown', { ...pointer, clientX: 200, clientY: 250 });
       await viewport.dispatchEvent('pointermove', { ...pointer, clientX: 230, clientY: 270 });
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await flushFrames(page);
       const before = await stage.evaluate(element => element.style.transform);
       await viewport.evaluate((element, interruption) => {
         if (interruption === 'hidden') {
@@ -38,11 +46,10 @@ for (const network of ['ttc', 'regional'] as const) {
       }, interruption);
       await expect(page.locator(`[data-system-map=${network}]`))
         .toHaveAttribute('data-map-gesture-active', 'false');
-      // The release occurs outside this page. Late movement must not continue
-      // the old drag, either while hidden or when the pointer returns.
+      // Late movement must not continue the old drag while hidden or after returning.
       await viewport.dispatchEvent('pointermove', { ...pointer, clientX: 320, clientY: 390 });
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      expect(await stage.evaluate(element => element.style.transform)).toBe(before);
+      await flushFrames(page);
+      expect(await stage.evaluate(element => element.style.transform), interruption).toBe(before);
       await page.evaluate(() => {
         delete (document as unknown as Record<string, unknown>).visibilityState;
         document.dispatchEvent(new Event('visibilitychange'));
@@ -52,69 +59,58 @@ for (const network of ['ttc', 'regional'] as const) {
       await expect.poll(() => stage.evaluate(element => element.style.transform)).toBe(before);
       await expect(page.locator(`[data-system-map=${network}]`))
         .toHaveAttribute('data-map-gesture-active', 'false');
-      // A new gesture should still work after the interrupted one is discarded.
+      // A new gesture still works after the interrupted one is discarded.
       await viewport.dispatchEvent('pointerdown', { ...pointer, clientX: 200, clientY: 250 });
       await viewport.dispatchEvent('pointermove', { ...pointer, clientX: 250, clientY: 280 });
       await viewport.dispatchEvent('pointerup', { ...pointer, buttons: 0, clientX: 250, clientY: 280 });
       await expect.poll(() => stage.evaluate(element => element.style.transform)).not.toBe(before);
-    });
-  }
-}
+    }
 
-for (const network of ['ttc', 'regional'] as const) {
-  for (const gesture of ['drag', 'pinch'] as const) {
-    test(`${network} discards a queued ${gesture} frame when the page becomes hidden`, async ({ page, request, isMobile }) => {
-      if (!isMobile) await page.setViewportSize({ width: 2048, height: 1164 });
-      await setStubMode(request, 'seeded');
-      await installDismissedTransientUi(page);
-      await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto('/');
-      const stage = page.locator(`[data-system-map=${network}] .map-stage`);
-      await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
+    // Queued drag and pinch frames are discarded when the page becomes hidden.
+    for (const gesture of ['drag', 'pinch'] as const) {
       await page.getByRole('button', { name: 'Center map view', exact: true }).click();
+      await flushFrames(page);
       const before = await stage.evaluate(element => element.style.transform);
-      await stage.locator('..').evaluate((viewport, gesture) => {
-        const pointer = { bubbles: true, pointerId: 82, pointerType: 'touch', button: 0, buttons: 1, clientX: 200, clientY: 250 };
-        viewport.dispatchEvent(new PointerEvent('pointerdown', pointer));
+      await viewport.evaluate((viewportEl, gesture) => {
+        const touch = { bubbles: true, pointerId: 82, pointerType: 'touch', button: 0, buttons: 1, clientX: 200, clientY: 250 };
+        viewportEl.dispatchEvent(new PointerEvent('pointerdown', touch));
         if (gesture === 'pinch') {
-          viewport.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, pointerId: 83, clientX: 250 }));
+          viewportEl.dispatchEvent(new PointerEvent('pointerdown', { ...touch, pointerId: 83, clientX: 250 }));
         }
-        viewport.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: 120, clientY: 180 }));
+        viewportEl.dispatchEvent(new PointerEvent('pointermove', { ...touch, clientX: 120, clientY: 180 }));
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
         document.dispatchEvent(new Event('visibilitychange'));
       }, gesture);
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      expect(await stage.evaluate(element => element.style.transform)).toBe(before);
+      await flushFrames(page);
+      expect(await stage.evaluate(element => element.style.transform), gesture).toBe(before);
       await page.evaluate(() => {
         delete (document as unknown as Record<string, unknown>).visibilityState;
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      // Neither finger can resume its old drag or pinch after returning.
       for (const pointerId of [82, 83]) {
-        await stage.locator('..').dispatchEvent('pointermove', {
+        await viewport.dispatchEvent('pointermove', {
           pointerId, pointerType: 'touch', buttons: 1, clientX: 300, clientY: 400,
         });
       }
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      expect(await stage.evaluate(element => element.style.transform)).toBe(before);
-    });
-  }
-}
+      await flushFrames(page);
+      expect(await stage.evaluate(element => element.style.transform), gesture).toBe(before);
+    }
+  });
 
-for (const network of ['ttc', 'regional'] as const) {
-  for (const explored of [false, true]) {
-    test(`${network} ${explored ? 'explored' : 'fitted'} camera survives background layout changes`, async ({ page, request, isMobile }) => {
-      if (!isMobile) await page.setViewportSize({ width: 2048, height: 1164 });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
+  test(`${network} fitted and explored cameras survive background layout changes`, async ({ page, request, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 2048, height: 1164 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setStubMode(request, 'seeded');
+    await installDismissedTransientUi(page);
+    await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
+    await page.goto('/');
+    const stage = page.locator(`[data-system-map=${network}] .map-stage`);
+    await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
+    await expect(stage).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    for (const explored of [false, true]) {
       await setStubMode(request, 'seeded');
-      await installDismissedTransientUi(page);
-      await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
-      await page.goto('/');
-      const stage = page.locator(`[data-system-map=${network}] .map-stage`);
-      await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
-      await expect(stage).toBeVisible();
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.getByRole('button', { name: 'Center map view', exact: true }).click();
       if (explored) {
         await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -123,15 +119,12 @@ for (const network of ['ttc', 'regional'] as const) {
         await page.mouse.move(isMobile ? 240 : 1150, 350, { steps: 8 });
         await page.mouse.up();
       }
-      // Flush layout effects before recording the settled camera.
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await flushFrames(page);
       const before = await stage.evaluate(el => el.style.transform);
       expect(before).not.toBe('');
-      for (let cycle = 0; cycle < 3; cycle++) {
+      for (let cycle = 0; cycle < 2; cycle++) {
         const hidden = await stage.evaluate(async el => {
           const viewport = el.parentElement!;
-          // Simulate a background browser reporting a collapsed layout. Keeping
-          // the real CSS size unchanged means no resize is required on resume.
           Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
           document.dispatchEvent(new Event('visibilitychange'));
           Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 40 });
@@ -161,25 +154,24 @@ for (const network of ['ttc', 'regional'] as const) {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       await refresh;
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await flushFrames(page);
       expect(await stage.evaluate(el => el.style.transform)).toBe(before);
-    });
-  }
-}
+    }
+  });
 
-for (const network of ['ttc', 'regional'] as const) {
-  for (const explored of [false, true]) {
-    test(`${network} ${explored ? 'explored' : 'fitted'} camera survives a narrow window round trip`, async ({ page, request, isMobile }) => {
-      test.skip(isMobile, 'Covers desktop windows that a tiling or minimizing window manager resizes.');
-      await page.setViewportSize({ width: 2048, height: 1164 });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await setStubMode(request, 'seeded');
-      await installDismissedTransientUi(page);
-      await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
-      await page.goto('/');
-      const stage = page.locator(`[data-system-map=${network}] .map-stage`);
-      await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  test(`${network} fitted and explored cameras survive a narrow window round trip`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile, 'Covers desktop windows that a tiling or minimizing window manager resizes.');
+    await page.setViewportSize({ width: 2048, height: 1164 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setStubMode(request, 'seeded');
+    await installDismissedTransientUi(page);
+    await page.addInitScript(value => localStorage.setItem('linewatch-default-network-v1', value), network);
+    await page.goto('/');
+    const stage = page.locator(`[data-system-map=${network}] .map-stage`);
+    await expect(stage).toHaveAttribute('data-raster-map-ready', 'true');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    for (const explored of [false, true]) {
       await page.getByRole('button', { name: 'Center map view', exact: true }).click();
       if (explored) {
         await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -188,17 +180,14 @@ for (const network of ['ttc', 'regional'] as const) {
         await page.mouse.move(1150, 350, { steps: 8 });
         await page.mouse.up();
       }
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await flushFrames(page);
       const before = await stage.evaluate(el => el.style.transform);
-      // Desktop keeps activeView "status" beside the visible map, so its resizes
-      // must still be reconciled. Crossing into the mobile layout remounts the
-      // map, which only a fitted camera survives.
       const widths = explored ? [1600, 1100, 820, 1100, 1600, 2048] : [1600, 1100, 820, 600, 400, 600, 820, 1100, 1600, 2048];
       for (const width of widths) {
         await page.setViewportSize({ width, height: 1164 });
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await flushFrames(page);
       }
       await expect.poll(() => stage.evaluate(el => el.style.transform)).toBe(before);
-    });
-  }
+    }
+  });
 }

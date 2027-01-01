@@ -1,8 +1,9 @@
+import { boundedRead } from "./api-read.ts";
 import type { AlertHistoryMode } from "./alert-history-mode.ts";
 import type { PlannedScheduledWindow } from "./linewatch-data.ts";
 import type { NetworkId } from "./regional-data";
 
-export type AlertHistoryPeriod = "today" | "7d" | "30d";
+export type AlertHistoryPeriod = "24h" | "7d" | "30d";
 type AlertHistorySource = "backend" | "fallback";
 
 export type AlertHistoryEvent = {
@@ -110,14 +111,14 @@ type AlertHistoryResult = {
 
 export const emptyAlertHistory: AlertHistoryResponse = {
   generatedAt: "",
-  period: "today",
+  period: "24h",
   since: "",
   until: "",
   incidents: [],
 };
 
 export async function getAlertHistory(
-  period: AlertHistoryPeriod = "today",
+  period: AlertHistoryPeriod = "24h",
   network: NetworkId = "ttc",
   // Always sent: without a mode the API answers rail alerts only ("alerts").
   mode: AlertHistoryMode = "rail",
@@ -131,13 +132,16 @@ export async function getAlertHistory(
   });
 
   try {
-    const response = await fetch(`/api/alert-history?${params.toString()}`, {
-      credentials: "include",
+    const data = await boundedRead(async (signal) => {
+      const response = await fetch(`/api/alert-history?${params.toString()}`, {
+        credentials: "include",
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Alert history request failed: ${response.status}`);
+      }
+      return await response.json() as AlertHistoryResponse;
     });
-    if (!response.ok) {
-      throw new Error(`Alert history request failed: ${response.status}`);
-    }
-    const data = await response.json() as AlertHistoryResponse;
     return { source: "backend", data };
   } catch {
     return {

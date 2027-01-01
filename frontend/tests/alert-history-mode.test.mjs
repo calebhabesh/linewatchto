@@ -117,12 +117,12 @@ describe("alert history mode copy", () => {
     assert.equal(alertHistoryModeSubject("regional", "rail", 1, true), "GO/UP Rail notice");
     assert.equal(alertHistoryModeSubject("ttc", "all", 2), "alerts and notices");
 
-    assert.equal(alertHistoryEmptyMessage("ttc", "surface", "today", false), "No Streetcar & Bus notices today.");
+    assert.equal(alertHistoryEmptyMessage("ttc", "surface", "24h", false), "No Streetcar & Bus notices in the last 24 hours.");
     assert.equal(alertHistoryEmptyMessage("regional", "surface", "7d", false), "No GO Bus notices in the last 7 days.");
     assert.equal(alertHistoryEmptyMessage("regional", "rail", "30d", false), "No GO/UP Rail alerts in the last 30 days.");
     assert.equal(alertHistoryEmptyMessage("regional", "rail", "30d", false, true), "No GO/UP Rail notices in the last 30 days.");
-    assert.equal(alertHistoryEmptyMessage("ttc", "all", "today", true), "No alerts or notices match the selected filters.");
-    assert.equal(alertHistoryEmptyMessage("ttc", "rail", "today", true), "No Subway & LRT alerts match the selected filters.");
+    assert.equal(alertHistoryEmptyMessage("ttc", "all", "24h", true), "No alerts or notices match the selected filters.");
+    assert.equal(alertHistoryEmptyMessage("ttc", "rail", "24h", true), "No Subway & LRT alerts match the selected filters.");
   });
 
   it("reads the line filter as Line, Route or Line / Route by mode", () => {

@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 const prodCaddyfile = readFileSync(new URL("../../Caddyfile", import.meta.url), "utf8");
 const stagingCaddyfile = readFileSync(new URL("../../Caddyfile.staging", import.meta.url), "utf8");
 const awsLabCaddyfile = readFileSync(new URL("../../Caddyfile.aws-lab", import.meta.url), "utf8");
-const trafficSpikeRunbook = readFileSync(new URL("../../docs/traffic-spike-runbook.md", import.meta.url), "utf8");
 const applicationConfig = readFileSync(new URL("../../backend/src/main/resources/application.yml", import.meta.url), "utf8");
 const devLiveConfig = readFileSync(new URL("../../backend/src/main/resources/application-dev-live.yml", import.meta.url), "utf8");
 const stagingCompose = readFileSync(new URL("../../docker-compose.staging.yml", import.meta.url), "utf8");
@@ -141,24 +140,11 @@ describe("Caddy cache headers", () => {
     assert.match(stagingCompose, /LINEWATCH_DIAGNOSTICS_RAW_ALERTS_ENABLED: "true"/);
     assert.doesNotMatch(productionCompose, /LINEWATCH_DIAGNOSTICS_RAW_ALERTS_ENABLED/);
   });
+});
 
-  it("documents public API caching and dynamic station cache bypass in traffic spike runbook", () => {
-    assert.match(trafficSpikeRunbook, /"\/api\/trains"/, "runbook should include train markers in cache rules");
-    assert.match(trafficSpikeRunbook, /"\/api\/stations"/, "runbook should include stations in cache rules");
-    assert.match(trafficSpikeRunbook, /starts_with\(http\.request\.uri\.path, "\/api\/stations\/"\)/, "runbook should include dynamic station details in bypass rules");
-    assert.match(trafficSpikeRunbook, /starts_with\(http\.request\.uri\.path, "\/api\/regional\/stations\/"\)/, "runbook should include regional station arrivals in bypass rules");
-    assert.match(trafficSpikeRunbook, /"\/api\/alert-history"/, "runbook should include alert history in cache rules");
-    assert.match(trafficSpikeRunbook, /"\/api\/announcements"/, "runbook should include announcements in cache rules");
-    assert.match(trafficSpikeRunbook, /curl -I https:\/\/linewatchto\.ca\/api\/trains/, "runbook should verify train marker cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I https:\/\/linewatchto\.ca\/api\/stations\/union/, "runbook should verify station detail cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I https:\/\/linewatchto\.ca\/api\/regional\/stations\/bloor\/arrivals/, "runbook should verify regional arrival cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I https:\/\/linewatchto\.ca\/api\/alert-history/, "runbook should verify alert history cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I https:\/\/linewatchto\.ca\/api\/announcements/, "runbook should verify announcement cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I 'https:\/\/linewatchto\.ca\/api\/reliability\/lines\?network=ttc'/, "runbook should verify TTC reliability cache headers");
-    assert.match(trafficSpikeRunbook, /curl -I 'https:\/\/linewatchto\.ca\/api\/reliability\/lines\?network=regional'/, "runbook should verify regional reliability cache headers");
-    assert.match(trafficSpikeRunbook, /linewatch:dashboard:v1:reliability:\*/, "runbook should verify backend reliability cache keys");
-    assert.match(trafficSpikeRunbook, /autocannon .*https:\/\/linewatchto\.ca\/api\/trains/, "runbook should load-test train markers");
-    assert.match(trafficSpikeRunbook, /autocannon .*https:\/\/linewatchto\.ca\/api\/stations\/union/, "runbook should load-test station details");
-    assert.match(trafficSpikeRunbook, /autocannon .*https:\/\/linewatchto\.ca\/api\/alert-history/, "runbook should load-test alert history");
-  });
+it("keeps the visitor address from the tunnel, so rate limits are per visitor", () => {
+  for (const [label, source] of [["production", prodCaddyfile], ["staging", stagingCaddyfile]]) {
+    assert.match(source, /servers\s*\{\s*trusted_proxies static private_ranges\s*\}/,
+      `${label} Caddy drops X-Forwarded-For from proxies it does not trust`);
+  }
 });

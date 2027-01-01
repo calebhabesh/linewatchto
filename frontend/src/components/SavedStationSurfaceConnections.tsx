@@ -58,10 +58,15 @@ export function SavedStationSurfaceConnections({
   useEffect(() => {
     if (offline) return;
     let mounted = true;
+    let latestRead = 0;
+    let shownRead = 0;
     async function load() {
+      const read = ++latestRead;
       try {
         const result = await getSurfaceArrivals(networkId, stationId);
-        if (!mounted) return;
+        // A slow read never replaces what a later one brought.
+        if (!mounted || read < shownRead) return;
+        shownRead = read;
         rememberSurfaceSnapshot(networkId, stationId, result);
         setSnapshot(result);
       } catch {

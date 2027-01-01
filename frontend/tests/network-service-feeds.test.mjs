@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import {
   createEmptyNetworkFeedsStore,
   createNetworkFeedLoader,
@@ -7,6 +7,7 @@ import {
   isNetworkFeedFresh,
   networkFeedsNeedRetry,
   selectNetworkFeedsView,
+  timedOutFeedKeepsLastGood,
 } from "../src/hooks/useNetworkServiceFeeds.ts";
 
 function sampleOutages(source, count) {
@@ -167,5 +168,46 @@ describe("per-network service feed store", () => {
     assert.equal(calls.regional, 2);
     resolvers.regional();
     await nextRegional;
+  });
+
+  it("starts over a load that a hidden page or a lost connection probably cut off", async () => {
+    mock.timers.enable({ apis: ["Date"] });
+    try {
+      const signals = [];
+      const resolvers = [];
+      const loader = createNetworkFeedLoader((_, signal) => {
+        signals.push(signal);
+        return new Promise((resolve) => resolvers.push(resolve));
+      });
+      void loader.load("ttc");
+      mock.timers.tick(9_999);
+      void loader.load("ttc", 10_000);
+      assert.equal(signals.length, 1, "a recent read is joined, not doubled");
+      mock.timers.tick(1);
+      void loader.load("ttc");
+      assert.equal(signals.length, 1, "a periodic refresh never cancels a slow read");
+      const replacement = loader.load("ttc", 10_000);
+      assert.equal(signals.length, 2);
+      assert.equal(signals[0].aborted, true);
+
+      // The abandoned load ending late leaves the replacement in charge.
+      resolvers[0]();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(loader.isInFlight("ttc"), true);
+      resolvers[1]();
+      await replacement;
+      assert.equal(loader.isInFlight("ttc"), false);
+      assert.equal(signals[1].aborted, false);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("keeps the last good feed through one timed-out read, never two, and never an old one", () => {
+    const good = { ...createEmptyNetworkFeedsStore().ttc, fetchedAt: 1_000_000 };
+    assert.equal(timedOutFeedKeepsLastGood(good, 1_000_000 + 75_000, 30_000), true, "one poll and its 45 s limit");
+    assert.equal(timedOutFeedKeepsLastGood({ ...good, needsRetry: true }, 1_000_000 + 75_000, 30_000), false);
+    assert.equal(timedOutFeedKeepsLastGood(good, 1_000_000 + 105_001, 30_000), false, "after a long hidden spell");
+    assert.equal(timedOutFeedKeepsLastGood({ ...good, fetchedAt: null }, 1_000_000, 30_000), false);
   });
 });

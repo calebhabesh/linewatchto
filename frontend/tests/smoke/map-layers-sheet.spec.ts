@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle } from "./test-support";
 
 // Plan 15, L2: the phone's Layers button and sheet.
 test.use({ serviceWorkers: "block" });
@@ -32,6 +32,7 @@ test.describe("Phone Layers sheet", () => {
     test.skip(!isMobile, "Phones only");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
   });
 
   test("lists the TTC switches, applies and remembers them, and marks the button", async ({ page }) => {
@@ -194,6 +195,7 @@ test("the desktop Map View has no Layers button or sheet", async ({ page, reques
   test.skip(isMobile, "Desktop only");
   await setStubMode(request, "seeded");
   await installDismissedTransientUi(page);
+  await stubBasemapStyle(page);
   await openMap(page, "ttc");
   await expect(page.locator("#map-view-layers-row")).toBeVisible();
   await expect(button(page)).toBeHidden();

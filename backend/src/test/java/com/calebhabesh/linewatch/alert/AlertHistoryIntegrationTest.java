@@ -414,6 +414,63 @@ class AlertHistoryIntegrationTest {
         });
     }
 
+    @Test
+    void anAlertSeenInThePeriodKeepsItsWholeStoryAndOneOnlySeenBeforeItIsLeftOut() {
+        inRolledBackTransaction(database -> {
+            database.ttcAlert("ttc-long", "line-1");
+            database.ttcSnapshot(960_201, "ttc-long", "line-1", true, "delay", "union", "union", null, "2031-05-01T10:00:00Z");
+            database.ttcSnapshot(960_202, "ttc-long", "line-1", false, "delay", "union", "union", null, "2031-05-01T11:00:00Z");
+            database.ttcSnapshot(960_203, "ttc-long", "line-1", true, "delay", "union", "union", null, "2031-05-02T10:00:00Z");
+            database.ttcSnapshot(960_204, "ttc-long", "line-1", false, "delay", "union", "union", null, "2031-06-20T10:00:00Z");
+            database.ttcAlert("ttc-old", "line-1");
+            database.ttcSnapshot(960_205, "ttc-old", "line-1", true, "delay", "union", "union", null, "2031-05-02T10:00:00Z");
+            // Today starts at 04:00Z: the first instant is in the period, the one before it is not.
+            database.ttcAlert("ttc-edge", "line-1");
+            database.ttcSnapshot(960_206, "ttc-edge", "line-1", true, "delay", "union", "union", null, "2031-06-20T04:00:00Z");
+            database.ttcAlert("ttc-before-edge", "line-1");
+            database.ttcSnapshot(960_207, "ttc-before-edge", "line-1", true, "delay", "union", "union", null, "2031-06-20T03:59:59Z");
+
+            for (String period : List.of("today", "7d", "30d")) {
+                var incidents = service.history("ttc", period, "rail", 5_000).incidents();
+                assertThat(incidents).extracting(AlertHistoryResponses.AlertHistoryIncidentDto::alertId)
+                    .containsExactlyElementsOf("today".equals(period)
+                        ? List.of("ttc-long", "ttc-edge") : List.of("ttc-long", "ttc-edge", "ttc-before-edge"));
+                assertThat(incidents.getFirst().incidentId()).isEqualTo("ttc-long:occurrence:960203");
+                assertThat(incidents.getFirst().firstSeenAt()).isEqualTo(OffsetDateTime.parse("2031-05-02T10:00:00Z"));
+                assertThat(incidents.getFirst().events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::state)
+                    .containsExactly("cleared", "opened");
+            }
+        });
+    }
+
+    @Test
+    void aGoUpAdvisoryThatOnlyEndedInThePeriodIsListedWithItsPosting() {
+        inRolledBackTransaction(database -> {
+            database.regionalAlert("regional-go-10-lw", "M0000000010", "advisory", false, "2031-06-20T04:00:00Z");
+            database.regionalSnapshot(970_201, "regional-go-10-lw", "advisory", "Service adjustments", false, "2031-05-01T12:00:00Z");
+            // Ended just before today, still listed, and an alert (its own snapshot dates its end).
+            database.regionalAlert("regional-go-11-lw", "M0000000011", "advisory", false, "2031-06-20T03:59:59Z");
+            database.regionalSnapshot(970_202, "regional-go-11-lw", "advisory", "Ended yesterday", false, "2031-05-01T12:00:00Z");
+            database.regionalAlert("regional-go-12-lw", "M0000000012", "advisory", true, "2031-06-20T12:00:00Z");
+            database.regionalSnapshot(970_203, "regional-go-12-lw", "advisory", "Still listed", false, "2031-05-01T12:00:00Z");
+            database.regionalAlert("regional-go-13-lw", "M0000000013", "delay", false, "2031-06-20T12:00:00Z");
+            database.regionalSnapshot(970_204, "regional-go-13-lw", "delay", "Delay", true, "2031-05-01T12:00:00Z");
+            database.regionalSnapshot(970_205, "regional-go-13-lw", "delay", "Delay", false, "2031-05-01T13:00:00Z");
+
+            var today = service.history("regional", "today", "rail", 5_000).incidents();
+
+            assertThat(today).singleElement().satisfies(advisory -> {
+                assertThat(advisory.alertId()).isEqualTo("regional-go-10-lw");
+                assertThat(advisory.firstSeenAt()).isEqualTo(OffsetDateTime.parse("2031-05-01T12:00:00Z"));
+                assertThat(advisory.events()).extracting(AlertHistoryResponses.AlertHistoryEventDto::id)
+                    .containsExactly(-970_201L, 970_201L);
+                assertThat(advisory.events().getFirst().label()).isEqualTo("No Longer Listed");
+            });
+            assertThat(keys(service.history("regional", "7d", "rail", 5_000)))
+                .containsExactly("regional-go-10-lw", "regional-go-11-lw");
+        });
+    }
+
     private static List<String> keys(AlertHistoryResponses.AlertHistoryResponse response) {
         return response.incidents().stream().map(AlertHistoryResponses.AlertHistoryIncidentDto::alertId).toList();
     }

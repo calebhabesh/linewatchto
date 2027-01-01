@@ -14,23 +14,22 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ScheduledArrivalProvider implements ArrivalProvider {
     private static final ZoneId TORONTO_ZONE = GtfsServiceTime.TORONTO;
-    private final GtfsScheduleReadRepository repository;
+    private final StationTimetables timetables;
     private final ArrivalProperties properties;
     private final Clock clock;
 
     public ScheduledArrivalProvider(
-        GtfsScheduleReadRepository repository,
+        StationTimetables timetables,
         ArrivalProperties properties,
         Clock clock
     ) {
-        this.repository = repository;
+        this.timetables = timetables;
         this.properties = properties;
         this.clock = clock;
     }
@@ -39,90 +38,26 @@ public class ScheduledArrivalProvider implements ArrivalProvider {
     public List<ArrivalPrediction> arrivalsFor(String stationId, List<StationResponses.StationLineResponse> lines) {
         ZonedDateTime nowToronto = ZonedDateTime.now(clock).withZoneSameInstant(TORONTO_ZONE);
         LocalDate today = nowToronto.toLocalDate();
-        LocalDate yesterday = today.minusDays(1);
-        // GTFS seconds of "now" on today's and yesterday's service days; not the wall-clock second of day,
-        // which drifts by an hour on daylight-saving change days.
-        int nowSecondsToday = GtfsServiceTime.secondsAt(today, nowToronto.toInstant());
-        int nowSecondsYesterday = GtfsServiceTime.secondsAt(yesterday, nowToronto.toInstant());
-        long horizonSeconds = properties.getScheduleHorizon().toSeconds();
-        List<String> lineIds = lines.stream().map(StationResponses.StationLineResponse::id).collect(Collectors.toList());
-
-        Optional<Long> todayImportId = repository.findImportIdForServiceDate(today);
-        Optional<Long> yesterdayImportId = repository.findImportIdForServiceDate(yesterday);
-        boolean futureImportAvailable = java.util.stream.IntStream
-            .rangeClosed(1, Math.max(0, properties.getScheduleLookaheadDays()))
-            .mapToObj(today::plusDays)
-            .anyMatch(serviceDate -> repository.findImportIdForServiceDate(serviceDate).isPresent());
-        if (todayImportId.isEmpty() && yesterdayImportId.isEmpty() && !futureImportAvailable) {
+        List<LocalDate> serviceDates = new ArrayList<>(List.of(today, today.minusDays(1)));
+        for (int dayOffset = 1; dayOffset <= properties.getScheduleLookaheadDays(); dayOffset++) {
+            serviceDates.add(today.plusDays(dayOffset));
+        }
+        List<StationTimetables.ServiceDay> runningDays = timetables.serviceDays(serviceDates).stream()
+            .filter(StationTimetables.ServiceDay::hasService)
+            .toList();
+        if (runningDays.isEmpty()) {
             return lines.stream()
                 .map(line -> ArrivalPrediction.unavailable(line.id(), "Scheduled service"))
                 .collect(Collectors.toList());
         }
 
-        List<String> activeServiceIdsToday = todayImportId
-            .map(importId -> repository.findActiveServiceIds(importId, today))
-            .orElseGet(List::of);
-        List<String> activeServiceIdsYesterday = yesterdayImportId
-            .map(importId -> repository.findActiveServiceIds(importId, yesterday))
-            .orElseGet(List::of);
-        boolean[] activeCalendar = {
-            !activeServiceIdsToday.isEmpty() || !activeServiceIdsYesterday.isEmpty()
-        };
-        List<GtfsScheduleReadRepository.ScheduledDeparture> depsToday = todayImportId
-            .map(importId -> repository.findUpcomingDepartures(
-                importId,
-                stationId,
-                lineIds,
-                activeServiceIdsToday,
-                nowSecondsToday,
-                172799,
-                properties.getMaxArrivalsPerLine()
-            ))
-            .orElseGet(List::of);
-        List<GtfsScheduleReadRepository.ScheduledDeparture> resolvedToday = depsToday.stream()
-            .map(d -> d.withServiceDate(today))
-            .collect(Collectors.toList());
-
-        List<GtfsScheduleReadRepository.ScheduledDeparture> depsYesterday = yesterdayImportId
-            .map(importId -> repository.findUpcomingDepartures(
-                importId,
-                stationId,
-                lineIds,
-                activeServiceIdsYesterday,
-                nowSecondsYesterday,
-                172799,
-                properties.getMaxArrivalsPerLine()
-            ))
-            .orElseGet(List::of);
-        List<GtfsScheduleReadRepository.ScheduledDeparture> resolvedYesterday = depsYesterday.stream()
-            .map(d -> d.withServiceDate(yesterday))
-            .collect(Collectors.toList());
-
+        List<String> lineIds = lines.stream().map(StationResponses.StationLineResponse::id).toList();
         List<GtfsScheduleReadRepository.ScheduledDeparture> allDeps = new ArrayList<>();
-        allDeps.addAll(resolvedToday);
-        allDeps.addAll(resolvedYesterday);
-        for (int dayOffset = 1; dayOffset <= Math.max(0, properties.getScheduleLookaheadDays()); dayOffset++) {
-            LocalDate serviceDate = today.plusDays(dayOffset);
-            repository.findImportIdForServiceDate(serviceDate).ifPresent(importId -> {
-                List<String> activeServiceIds = repository.findActiveServiceIds(importId, serviceDate);
-                if (!activeServiceIds.isEmpty()) {
-                    activeCalendar[0] = true;
-                    allDeps.addAll(repository.findUpcomingDepartures(
-                        importId,
-                        stationId,
-                        lineIds,
-                        activeServiceIds,
-                        0,
-                        172799,
-                        properties.getMaxArrivalsPerLine()
-                    ).stream().map(departure -> departure.withServiceDate(serviceDate)).toList());
-                }
-            });
-        }
-        if (!activeCalendar[0]) {
-            return lines.stream()
-                .map(line -> ArrivalPrediction.unavailable(line.id(), "Scheduled service"))
-                .collect(Collectors.toList());
+        for (StationTimetables.ServiceDay day : runningDays) {
+            // GTFS seconds of "now" on that service day; not the wall-clock second of day, which
+            // drifts by an hour on daylight-saving change days. Days ahead count from their start.
+            int fromSeconds = Math.max(0, GtfsServiceTime.secondsAt(day.date(), nowToronto.toInstant()));
+            allDeps.addAll(day.departures(stationId, lineIds, fromSeconds, properties.getMaxArrivalsPerLine()));
         }
 
         OffsetDateTime cutoff = nowToronto.minusSeconds(30).toOffsetDateTime();

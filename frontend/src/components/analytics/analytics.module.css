@@ -345,6 +345,9 @@
 
 .laneLabel { fill: var(--guide-text); font-size: 13px; font-weight: 700; }
 .lanePeak { fill: var(--guide-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.laneKey { display: flex; gap: 14px; color: var(--guide-muted); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.laneKey[data-beside] { justify-content: flex-end; }
+.laneKey > span { display: inline-flex; align-items: center; gap: 6px; }
 .histogramLabel { fill: var(--guide-text); font-size: 13px; font-variant-numeric: tabular-nums; }
 .markBand { fill: transparent; }
 .chartMark[data-active="true"] .markBand { fill: color-mix(in srgb, var(--guide-text) 9%, transparent); }

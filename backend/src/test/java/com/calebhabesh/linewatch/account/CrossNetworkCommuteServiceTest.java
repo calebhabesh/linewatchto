@@ -85,6 +85,9 @@ class CrossNetworkCommuteServiceTest {
             return ride == null ? unavailable()
                 : path(request, "regional-mi", ride, request.waitForFirstTrain() ? GO_FIRST_TRAIN_WAIT : 0);
         });
+        when(ttcPaths.forOneAnswer()).thenReturn(ttcPaths::path);
+        when(ttcImpacts.forOneAnswer()).thenReturn(ttcImpacts::impactFor);
+        when(regionalImpacts.forOneAnswer()).thenReturn(regionalImpacts::impactFor);
         when(ttcImpacts.impactFor(any())).thenReturn(clear());
         when(ttcImpacts.responseForMatches(any(), any())).thenAnswer(invocation -> clearWith(invocation.getArgument(1)));
         when(regionalImpacts.impactFor(any())).thenReturn(clear());

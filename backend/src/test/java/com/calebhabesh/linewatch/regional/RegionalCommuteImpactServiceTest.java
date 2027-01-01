@@ -95,11 +95,13 @@ class RegionalCommuteImpactServiceTest {
         when(alertStore.findActiveAlerts()).thenReturn(List.of());
         RegionalGtfsScheduleRepository repository = mock(RegionalGtfsScheduleRepository.class);
         when(repository.activeImportSignature()).thenReturn("go:1:100");
-        when(repository.scheduledStationPairTimes()).thenReturn(List.of(
+        when(repository.loadActiveSchedule()).thenReturn(new RegionalSchedule(
+            "go:1:100", RegionalTimetable.of(List.of(), List.of(), List.of()), List.of(
             new RegionalGtfsScheduleRepository.StationPairTime("regional-lw", "union", "exhibition", 480, 10),
             new RegionalGtfsScheduleRepository.StationPairTime("regional-lw", "exhibition", "mimico", 420, 10)
-        ));
-        RegionalCommutePathService scheduledPaths = new RegionalCommutePathService(repository);
+        ), List.of()));
+        RegionalCommutePathService scheduledPaths = new RegionalCommutePathService(
+            new RegionalActiveSchedule(repository, java.time.Clock.systemUTC(), Runnable::run));
 
         var scheduled = service.impactFor(scheduledPaths.path("union", "mimico")).travelTimeEstimate();
         var partlyScheduled = service.impactFor(scheduledPaths.path("union", "long-branch")).travelTimeEstimate();

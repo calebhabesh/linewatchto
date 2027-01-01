@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-client.ts";
+import { boundedRead } from "./api-read.ts";
 
 export type EstimatedTrainMarker = {
   id: string;
@@ -76,8 +77,11 @@ type EstimatedTrainMarkerMotionSample = {
   progress: number;
 };
 
+/** False when finished; true to run in the next frame; a `performance.now()` time to run again then. */
+type EstimatedTrainMarkerAnimationStep = boolean | number;
 type EstimatedTrainMarkerAnimation = {
-  callback: (now: number) => boolean;
+  callback: (now: number) => EstimatedTrainMarkerAnimationStep;
+  dueAt: number;
 };
 
 export const TRAIN_MARKER_BODY_PATH =
@@ -124,27 +128,59 @@ export const TRAIN_MARKER_CORRECTION_FADE_MS = 500;
 const estimatedTrainMarkerAnimations = new Map<number, EstimatedTrainMarkerAnimation>();
 let nextEstimatedTrainMarkerAnimationId = 1;
 let estimatedTrainMarkerAnimationFrame: number | null = null;
+let estimatedTrainMarkerAnimationTimer: { id: number; dueAt: number } | null = null;
+/** A wait shorter than this is the next frame's: a timer would only add to it. */
+const TRAIN_MARKER_TIMER_MIN_MS = 24;
 
 export function scheduleEstimatedTrainMarkerAnimation(
-  callback: (now: number) => boolean,
+  callback: (now: number) => EstimatedTrainMarkerAnimationStep,
+  dueAt = 0,
 ) {
   if (typeof window === "undefined") return () => undefined;
   const animationId = nextEstimatedTrainMarkerAnimationId++;
-  estimatedTrainMarkerAnimations.set(animationId, { callback });
+  estimatedTrainMarkerAnimations.set(animationId, { callback, dueAt });
   requestEstimatedTrainMarkerAnimationFrame();
 
   return () => {
     estimatedTrainMarkerAnimations.delete(animationId);
-    if (estimatedTrainMarkerAnimations.size === 0 && estimatedTrainMarkerAnimationFrame !== null) {
+    if (estimatedTrainMarkerAnimations.size > 0) return;
+    clearEstimatedTrainMarkerAnimationTimer();
+    if (estimatedTrainMarkerAnimationFrame !== null) {
       window.cancelAnimationFrame(estimatedTrainMarkerAnimationFrame);
       estimatedTrainMarkerAnimationFrame = null;
     }
   };
 }
 
+/** Runs every waiting marker in the next frame: the camera zoomed in, so a step too small to see may show. */
+export function wakeEstimatedTrainMarkerAnimations() {
+  if (estimatedTrainMarkerAnimations.size === 0) return;
+  for (const animation of estimatedTrainMarkerAnimations.values()) animation.dueAt = 0;
+  requestEstimatedTrainMarkerAnimationFrame();
+}
+
+function clearEstimatedTrainMarkerAnimationTimer() {
+  if (estimatedTrainMarkerAnimationTimer !== null) window.clearTimeout(estimatedTrainMarkerAnimationTimer.id);
+  estimatedTrainMarkerAnimationTimer = null;
+}
+
+/** The next frame, or a timer to it when no marker has a visible change until later. */
 function requestEstimatedTrainMarkerAnimationFrame() {
   if (estimatedTrainMarkerAnimationFrame !== null || estimatedTrainMarkerAnimations.size === 0) return;
-  estimatedTrainMarkerAnimationFrame = window.requestAnimationFrame(runEstimatedTrainMarkerAnimations);
+  let dueAt = Infinity;
+  for (const animation of estimatedTrainMarkerAnimations.values()) dueAt = Math.min(dueAt, animation.dueAt);
+  if (estimatedTrainMarkerAnimationTimer && estimatedTrainMarkerAnimationTimer.dueAt <= dueAt) return;
+  clearEstimatedTrainMarkerAnimationTimer();
+  const wait = dueAt - performance.now();
+  if (wait < TRAIN_MARKER_TIMER_MIN_MS) {
+    estimatedTrainMarkerAnimationFrame = window.requestAnimationFrame(runEstimatedTrainMarkerAnimations);
+    return;
+  }
+  const id = window.setTimeout(() => {
+    estimatedTrainMarkerAnimationTimer = null;
+    estimatedTrainMarkerAnimationFrame ??= window.requestAnimationFrame(runEstimatedTrainMarkerAnimations);
+  }, wait);
+  estimatedTrainMarkerAnimationTimer = { id, dueAt };
 }
 
 function runEstimatedTrainMarkerAnimations() {
@@ -155,15 +191,18 @@ function runEstimatedTrainMarkerAnimations() {
   // on mobile and after an installed PWA resumes.
   const now = performance.now();
   for (const [animationId, animation] of estimatedTrainMarkerAnimations) {
-    let keepAnimating = false;
+    if (animation.dueAt > now) continue;
+    let next: EstimatedTrainMarkerAnimationStep = false;
     try {
-      keepAnimating = animation.callback(now);
+      next = animation.callback(now);
     } catch {
       // One malformed path or platform-specific SVG geometry failure must not
       // stop the shared frame loop and freeze every other train marker.
     }
-    if (!keepAnimating) {
+    if (next === false) {
       estimatedTrainMarkerAnimations.delete(animationId);
+    } else {
+      animation.dueAt = next === true ? 0 : next;
     }
   }
   requestEstimatedTrainMarkerAnimationFrame();
@@ -420,6 +459,8 @@ export function createEstimatedTrainMarkerTransition(
     return {
       sample: lastSample,
       opacity: correction ? Math.abs(1 - 2 * progress) : 1,
+      /** Fading between two places, not travelling; every frame differs. */
+      correction,
       done: progress >= 1,
     };
   };
@@ -616,6 +657,9 @@ const EMPTY_MARKER_FOR_MOTION: EstimatedTrainMarker = {
   predictedAt: "",
 };
 
+/** A round trip on a slow mobile link takes 2 s alone; polls never overlap, so a slow read only spaces them out. */
+const TRAIN_MARKER_TIMEOUT_MS = 5_000;
+
 export async function getEstimatedTrainMarkers(
   options: EstimatedTrainFetchOptions = {},
 ): Promise<EstimatedTrainDataResult> {
@@ -623,14 +667,14 @@ export async function getEstimatedTrainMarkers(
 
   try {
     const path = options.network === "regional" ? "/api/regional/trains" : "/api/trains";
-    const response = await fetcher(apiUrl(path, options.apiBaseUrl), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!response.ok) {
-      throw new Error(`Estimated train markers request failed with ${response.status}`);
-    }
-    return { source: "backend", data: (await response.json()) as EstimatedTrainSnapshot };
+    const data = await boundedRead(async (signal) => {
+      const response = await fetcher(apiUrl(path, options.apiBaseUrl), { cache: "no-store", signal });
+      if (!response.ok) {
+        throw new Error(`Estimated train markers request failed with ${response.status}`);
+      }
+      return (await response.json()) as EstimatedTrainSnapshot;
+    }, undefined, TRAIN_MARKER_TIMEOUT_MS);
+    return { source: "backend", data };
   } catch {
     return {
       source: "fallback",

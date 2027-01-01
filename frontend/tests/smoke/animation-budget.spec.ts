@@ -28,19 +28,17 @@ function runningAnimations(page: Page) {
  * for 120 frames in 2 s at 60 Hz (40 even at the 20 fps the constellation
  * once ran at), so a handful is the line.
  */
-const AT_REST_FRAME_ALLOWANCE = 6;
+const AT_REST_FRAME_ALLOWANCE = 4;
 /**
- * Style recalculations allowed in the same 2 s. A per-frame loop recalculates
- * 120 times at 60 Hz (40 at 20 fps); once-a-second clocks a few. CI's mobile
- * Chromium measured 5-6 with a station sheet open and no DOM change or request
- * in the window (0 locally), so 4 was CI noise, not a loop.
+ * Style recalculations allowed in the same 1 s window. A per-frame loop
+ * recalculates 60 times at 60 Hz (20 at 20 fps); once-a-second clocks a few.
  */
-const AT_REST_RESTYLE_ALLOWANCE = 12;
+const AT_REST_RESTYLE_ALLOWANCE = 8;
 
 async function expectStillAtRest(page: Page, browserName: string) {
   await expect.poll(() => runningAnimations(page), { timeout: 10_000 }).toEqual([]);
   // Let one-off work finish before counting.
-  await page.waitForTimeout(1_000);
+  await page.waitForTimeout(400);
   const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
   await cdp?.send("Performance.enable");
   const styleRecalcs = async () => {
@@ -53,7 +51,7 @@ async function expectStillAtRest(page: Page, browserName: string) {
     (window as FrameCounter).__appFrames = 0;
     (window as FrameCounter).__appFrameCallers = [];
   });
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout(1_000);
   const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
   expect(callers.length, `animation frames requested at rest, by:\n${callers.join("\n")}`)
     .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
@@ -73,9 +71,9 @@ async function expectOnlySelectionBreathes(page: Page, browserName: string, isMo
     .filter(name => !/^map-selection-(?:path|station)-breathe on .*\.map-selection-attention/.test(name));
   await expect.poll(others, { timeout: 10_000 }).toEqual([]);
   expect(await runningAnimations(page), "the selection breathes").not.toEqual([]);
-  await page.waitForTimeout(1_000);
+  await page.waitForTimeout(400);
   await page.evaluate(() => { (window as FrameCounter).__appFrameCallers = []; });
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout(1_000);
   const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
   expect(callers.length, `animation frames requested beside the breathe, by:\n${callers.join("\n")}`)
     .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);
@@ -188,6 +186,7 @@ test.describe("still at rest", () => {
   });
 
   test("a selected alert breathes alone after its intro, until it is closed", async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== "chromium", "Cross-browser stillness is covered by the TTC System Map test; CDP style-recalc budgets run on Chromium");
     await page.goto("/");
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
     await page.getByRole("button", { name: "reduced-speed-zone: King to Union" }).dispatchEvent("click");
@@ -201,6 +200,7 @@ test.describe("still at rest", () => {
   });
 
   test("a selected station breathes alone beside its arrivals, until it is closed", async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== "chromium", "Cross-browser stillness is covered by the TTC System Map test; CDP style-recalc budgets run on Chromium");
     // The stub's catalog and details know only its own stations. The catalog
     // replaces TTC's built-in one shortly after load, and the map then has no
     // Union target (on a slow runner, before the press). Add Union to both,
@@ -232,6 +232,7 @@ test.describe("still at rest", () => {
   });
 
   test("the GO/UP System Map, then with a selected alert breathing alone", async ({ page, request, browserName, isMobile }) => {
+    test.skip(browserName !== "chromium", "Cross-browser stillness is covered by the TTC System Map test; CDP style-recalc budgets run on Chromium");
     await setStubMode(request, "regional-live");
     await page.goto("/");
     await (isMobile
@@ -245,6 +246,50 @@ test.describe("still at rest", () => {
     await expect(page.locator('[data-selected-impact-emphasis="regional-demo-delay"]').first())
       .toHaveClass(/selection-intro-complete/, { timeout: 8_000 });
     await expectOnlySelectionBreathes(page, browserName, isMobile);
+  });
+
+  test("GO/UP train markers moving less than a pixel a second wait between draws", async ({ page, request, isMobile }) => {
+    await setStubMode(request, "regional-live");
+    // Trains advance by the clock, which the setup froze.
+    await page.addInitScript(() => {
+      const RealDate = Object.getPrototypeOf(Date);
+      if (typeof RealDate === "function" && "now" in RealDate) window.Date = RealDate;
+      localStorage.setItem("linewatch-pwa-install-dismissed-at-v1", String(Date.now()));
+    });
+    // Twelve timed trains on a 20-minute link: each advances every second, by a fraction of a pixel.
+    const stamp = new Date().toISOString();
+    await page.route("**/api/regional/trains", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const markers = Array.from({ length: 12 }, (_, index) => ({
+        ...body.markers[0],
+        id: `slow-${index}`, vehicleId: `slow-${index}`, tripId: `slow-${index}`,
+        timed: true, moving: true, progress: 0.05 * index, segmentTravelSeconds: 1_200,
+        predictedAt: new Date(Date.parse(stamp) + (1 - 0.05 * index) * 1_200_000).toISOString(),
+        feedCreatedAt: stamp, updatedAt: stamp,
+      }));
+      await route.fulfill({ response, json: { ...body, feedCreatedAt: stamp, generatedAt: stamp, markers } });
+    });
+    await page.goto("/");
+    await (isMobile
+      ? page.locator(".mobile-map-network-switch")
+      : page.getByRole("group", { name: "Select transit network" }))
+      .getByRole("button", { name: "GO/UP", exact: true }).click();
+    await waitForNetworkTransition(page, "regional");
+    const name = /Toggle estimated train markers/;
+    await page.getByRole("switch", { name }).or(page.getByRole("button", { name })).filter({ visible: true }).click();
+    const markers = page.locator("#regional-train-marker-layer .estimated-train-marker");
+    await expect(markers).toHaveCount(12);
+    await page.waitForTimeout(1_500);
+    const places = () => markers.evaluateAll(nodes => nodes.map(node => node.getAttribute("transform")));
+    const before = await places();
+    await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
+    await page.waitForTimeout(4_000);
+    const frames = await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0);
+    // Drawing every frame of each glide asks for about 60 a second.
+    expect(frames, "animation frames in 4 s").toBeLessThan(80);
+    const after = await places();
+    expect(after.filter((place, index) => place !== before[index]).length, "trains that still moved").toBeGreaterThan(6);
   });
 
   /** Opens the app on the Map View, over a plain base map, with the stub delay on a segment it draws. */
@@ -274,9 +319,10 @@ test.describe("still at rest", () => {
   const hasWebgl2 = (page: Page) => page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null);
 
   test("the Map View, and a delay on it that breathes until it is closed", async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== "chromium", "WebGL2 and CDP style-recalc budgets run on Chromium");
     await stubMapView(page);
     await page.goto("/");
-    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2");
     await mapViewAtRest(page);
     await expectStillAtRest(page, browserName);
 
@@ -286,11 +332,11 @@ test.describe("still at rest", () => {
     const view = page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first();
     await view.click();
     await mapViewAtRest(page);
-    await page.waitForTimeout(2_500);
+    await page.waitForTimeout(1_200);
     if (!isMobile) {
       await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
-      await page.waitForTimeout(1_000);
-      expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the selection breathes").toBeGreaterThan(10);
+      await page.waitForTimeout(700);
+      expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the selection breathes").toBeGreaterThan(5);
       await view.click();
       await expect(view).toContainText("View");
     }
@@ -299,38 +345,40 @@ test.describe("still at rest", () => {
 
   test("a Map View built ahead behind the System Map", async ({ page, browserName, isMobile }) => {
     test.skip(isMobile, "Phones do not build it ahead");
+    test.skip(browserName !== "chromium", "WebGL2 and CDP style-recalc budgets run on Chromium");
     await stubMapView(page);
     await page.addInitScript(() => {
       localStorage.setItem("linewatch-map-view-v1", "diagram");
       localStorage.setItem("linewatch-map-view-opened-v1", "true");
     });
     await page.goto("/");
-    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2");
     await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
     await expectStillAtRest(page, browserName);
   });
 
-  test("leaving the Map View with a delay open leaves none of its frames running", async ({ page, isMobile }) => {
+  test("leaving the Map View with a delay open leaves none of its frames running", async ({ page, browserName, isMobile }) => {
     test.skip(isMobile, "Phones hide the view toggle while something is selected");
+    test.skip(browserName !== "chromium", "WebGL2 and CDP style-recalc budgets run on Chromium");
     await stubMapView(page);
     await page.goto("/?panel=delays");
-    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2, which CI's headless Firefox lacks");
+    test.skip(!await hasWebgl2(page), "The Map View needs WebGL2");
     await mapViewAtRest(page);
     await page.locator('[data-impact-card-id="stub-delay-line-4"] .impact-card-map-btn:visible').first().click();
     await mapViewAtRest(page);
-    await page.waitForTimeout(2_500);
+    await page.waitForTimeout(1_200);
     await page.evaluate(() => { (window as FrameCounter).__appFrames = 0; });
-    await page.waitForTimeout(1_000);
-    expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the Map View's selection breathes").toBeGreaterThan(10);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => (window as FrameCounter).__appFrames ?? 0), "the Map View's selection breathes").toBeGreaterThan(5);
 
     await page.locator(".map-view-toggle-btn:visible").first().click();
     await expect(page.locator('[data-map-view-layer="geographic"]')).toHaveAttribute("data-map-view-parked", "true");
     await expect(page.locator(".geographic-network-map")).toBeHidden();
     await expect(page.locator("[data-system-map=ttc] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
     // The System Map breathes by CSS, so nothing should ask for frames.
-    await page.waitForTimeout(1_000);
+    await page.waitForTimeout(400);
     await page.evaluate(() => { (window as FrameCounter).__appFrameCallers = []; });
-    await page.waitForTimeout(2_000);
+    await page.waitForTimeout(1_000);
     const callers = await page.evaluate(() => (window as FrameCounter).__appFrameCallers ?? []);
     expect(callers.length, `animation frames requested after the Map View closed, by:\n${callers.slice(0, 5).join("\n")}`)
       .toBeLessThanOrEqual(AT_REST_FRAME_ALLOWANCE);

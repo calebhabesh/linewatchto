@@ -101,8 +101,7 @@ export function LineImpactsPanel({ lineId, initialCategory, selection, onSelectI
     };
     void load();
     const stopPolling = pollWhileVisible(load, 30_000);
-    window.addEventListener("online", load);
-    return () => { active = false; stopPolling(); window.removeEventListener("online", load); };
+    return () => { active = false; stopPolling(); };
   }, [dashboard.networkId]);
   const lineNotices = useMemo(() => lineServiceNotices(
     { number: line?.number ?? lineId.replace("regional-", "") },

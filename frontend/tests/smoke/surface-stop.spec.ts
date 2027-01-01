@@ -1,9 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle } from "./test-support";
 import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 
 // Plan 13, S3: a streetcar stop's departures, each time labelled live or scheduled.
 const STOP = { code: "100", lng: -79.400771, lat: 43.638947 };
+
+test.use({ serviceWorkers: "block" });
 
 test.describe("Surface stop departures on the Map View", () => {
   // The Map View is drawn without a GPU on GitHub, where these take 15-35 s.
@@ -12,6 +14,7 @@ test.describe("Surface stop departures on the Map View", () => {
   test.beforeEach(async ({ page, request }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await page.addInitScript((stop) => {
       localStorage.setItem("linewatch-map-view-v1", "geographic");
       // The phone Map View reopens at its saved camera: street level, centred on the stop.

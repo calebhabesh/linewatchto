@@ -70,8 +70,8 @@ import { clearMapStationHover, setMapStationHovered } from "../map-overlays/stat
 import { useMapOverlapChooser, useMapViewportSize } from "../map-overlays/useMapOverlapChooser";
 import { useMapTaps } from "../map-overlays/useMapTaps";
 import { useRetainedMapItems } from "../map-overlays/useRetainedMapItems";
-import { usePanZoom } from "../../hooks/usePanZoom";
-import type { MapViewportOrientation } from "../../hooks/panZoomMath";
+import { usePanZoom, type MapCameraFollower } from "../../hooks/usePanZoom";
+import { currentDevicePixelRatio, type MapViewportOrientation } from "../../hooks/panZoomMath";
 import { observeMobileMapFrame } from "../../hooks/mobileMapFrame";
 import { useRetainedHover } from "../../hooks/useRetainedHover";
 import { mobilePerformanceModeMatches } from "../../hooks/useMobilePerformanceMode";
@@ -88,7 +88,7 @@ import type { StationSummary } from "../../app/station-data";
 import type { ImpactSelection, MapImpact, MapImpactKind } from "../../app/linewatch-data";
 import { chooserKindFilters, chooserShownImpacts } from "../../app/overlap-chooser-rows";
 import type { AccountCommutePathPreview } from "../../app/commute-data";
-import { estimatedTrainMarkerRenderKey, type EstimatedTrainMarker } from "../../app/train-markers";
+import { estimatedTrainMarkerRenderKey, wakeEstimatedTrainMarkerAnimations, type EstimatedTrainMarker } from "../../app/train-markers";
 import type { MapPoint } from "../../app/map-geometry";
 import { EstimatedTrainCard } from "../EstimatedTrainCard";
 import { streetcarVehicleCardSize } from "../map-chooser-layout";
@@ -407,6 +407,19 @@ function SystemMapComponent({
   }), [desktopInsets.bottom, desktopInsets.top, framing, manifest.contentBounds]);
   const cameraOwnedBySelection = Boolean(selection || selectedStationId || commutePathPreview);
   const [chooserFollower] = useState(() => new MapChooserFollower());
+  // Every camera write also reaches the train markers: zooming in makes a
+  // step they were leaving undrawn visible (app/train-marker-steps.ts).
+  const [cameraFollower] = useState<MapCameraFollower>(() => {
+    let scale = 0;
+    return {
+      writeCamera: (camera) => {
+        chooserFollower.writeCamera(camera);
+        if (camera.scale > scale) wakeEstimatedTrainMarkerAnimations();
+        scale = camera.scale;
+      },
+      setCameraTransition: (transition) => chooserFollower.setCameraTransition(transition),
+    };
+  });
   const {
     cameraStore,
     fitScale,
@@ -452,7 +465,7 @@ function SystemMapComponent({
     defaultFrame,
     animateInitialEntrance,
     isMapActive,
-    cameraFollower: chooserFollower,
+    cameraFollower,
     containerRef: viewportRef,
     mapRef: stageRef,
     flagRootRef: rootRef,
@@ -819,6 +832,10 @@ function SystemMapComponent({
     () => meetStageTransform(manifest.viewBox, manifest.stage.width, manifest.stage.height),
     [manifest.stage.height, manifest.stage.width, manifest.viewBox],
   );
+  const devicePixelsPerUnit = useCallback(
+    () => readCamera().scale * stage.scale * currentDevicePixelRatio(),
+    [readCamera, stage.scale],
+  );
   const expandedOverlapChooser = useMapOverlapChooser({
     badge: trainCardBadge ?? (expandedOverlapBadge && {
       id: expandedOverlapBadge.markerId,
@@ -1032,6 +1049,7 @@ function SystemMapComponent({
                 placement={map.trainMarkers.placement}
                 stations={dataStations}
                 animate={!mapEffectMotionPaused}
+                devicePixelsPerUnit={devicePixelsPerUnit}
                 pressable
                 selectedKey={openTrain?.key ?? heldTrainKey}
               />

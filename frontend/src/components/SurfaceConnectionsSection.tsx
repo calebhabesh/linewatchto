@@ -312,11 +312,16 @@ export function SurfaceConnectionsSection({ networkId, stationId, className, onO
 
   useEffect(() => {
     let mounted = true;
+    let latestRead = 0;
+    let shownRead = 0;
 
     async function load() {
+      const read = ++latestRead;
       try {
         const result = await getSurfaceArrivals(networkId, stationId);
-        if (mounted) {
+        // A slow read never replaces what a later one brought.
+        if (mounted && read > shownRead) {
+          shownRead = read;
           rememberSurfaceSnapshot(networkId, stationId, result);
           setSnapshot(result);
           setLoading(false);

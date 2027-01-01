@@ -383,7 +383,7 @@ describe("alert history filtering", () => {
     ]);
 
     assert.equal(options[0].value, "most-recent");
-    assert.equal(options[0].label, "Most Recent");
+    assert.equal(options[0].label, "Newest");
     assert.ok(options.some((o) => o.value === SORT_OLDEST && o.label === "Oldest"));
     assert.ok(options.some((o) => o.value === SORT_LONGEST_DURATION && o.label === "Longest Duration"));
     assert.ok(options.some((o) => o.value === SORT_SHORTEST_DURATION && o.label === "Shortest Duration"));

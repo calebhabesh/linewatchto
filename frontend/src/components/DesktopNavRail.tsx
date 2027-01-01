@@ -55,6 +55,8 @@ export type DesktopNavRailProps = {
 type RailItemDef = {
   key: DesktopRailDestination | "sign-in";
   label: string;
+  /** The full name, where the rail label is a short form of it. */
+  name?: string;
   Icon: typeof AlertTriangle;
 };
 
@@ -64,6 +66,7 @@ const RAIL_ITEMS: readonly RailItemDef[] = [
   { key: "commutes", label: "My Commutes", Icon: Navigation },
   { key: "stations", label: "My Stations", Icon: MapPin },
   { key: "alert-history", label: "Alert History", Icon: History },
+  { key: "analytics", label: "Data", name: "Reliability Analytics", Icon: BarChart3 },
 ];
 
 export function DesktopNavRail({
@@ -144,8 +147,7 @@ export function DesktopNavRail({
   // Feedback; focus order follows the rail top to bottom.
   const moreIndex = RAIL_ITEMS.length + noticeShortcuts.length + alertShortcuts.length;
   const feedbackIndex = moreIndex + 1;
-  const analyticsIndex = feedbackIndex + 1;
-  const sourceStatusIndex = analyticsIndex + 1;
+  const sourceStatusIndex = feedbackIndex + 1;
   const totalSlots = sourceStatusIndex + 1;
 
   const handleToggleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -210,7 +212,7 @@ export function DesktopNavRail({
       </div>
 
       <nav className="desktop-rail-items" aria-label="Navigation destinations">
-        {RAIL_ITEMS.map(({ key, label, Icon }, index) => {
+        {RAIL_ITEMS.map(({ key, label, name = label, Icon }, index) => {
           if (key === "sign-in") {
             const isAccountActive = false;
             return (
@@ -263,8 +265,8 @@ export function DesktopNavRail({
               data-active={isSelected ? "true" : "false"}
               data-dest={key}
               aria-current={isSelected ? "page" : undefined}
-              aria-label={badge ? `${label}, ${badgeLabel}` : label}
-              title={label}
+              aria-label={badge ? `${name}, ${badgeLabel}` : name}
+              title={name}
               onClick={() => onSelectDestination(key as DesktopRailDestination)}
               onKeyDown={(e) => handleItemKeyDown(index, e)}
             >
@@ -409,26 +411,6 @@ export function DesktopNavRail({
               <MessageSquareText size={21} aria-hidden="true" />
             </span>
             <span className="desktop-rail-label">Feedback</span>
-          </button>
-
-          <button
-            ref={(element) => {
-              itemRefs.current[analyticsIndex] = element;
-            }}
-            type="button"
-            className="desktop-rail-item desktop-rail-analytics-item"
-            data-active={activeDestination === "analytics" ? "true" : "false"}
-            data-dest="analytics"
-            aria-current={activeDestination === "analytics" ? "page" : undefined}
-            aria-label="Reliability Analytics"
-            title="Reliability Analytics"
-            onClick={() => onSelectDestination("analytics")}
-            onKeyDown={(e) => handleItemKeyDown(analyticsIndex, e)}
-          >
-            <span className="desktop-rail-icon-slot">
-              <BarChart3 size={21} aria-hidden="true" />
-            </span>
-            <span className="desktop-rail-label">Data</span>
           </button>
 
           <button

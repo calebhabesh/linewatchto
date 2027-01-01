@@ -94,6 +94,7 @@ public class AlertHistoryService {
         String mode = normalizeMode(requestedMode);
         OffsetDateTime until = OffsetDateTime.now(clock).atZoneSameInstant(TORONTO_ZONE).toOffsetDateTime();
         OffsetDateTime since = switch (period) {
+            case "24h" -> until.minusHours(24);
             case "7d" -> until.minusDays(7);
             case "30d" -> until.minusDays(30);
             default -> until.toLocalDate().atStartOfDay(TORONTO_ZONE).toOffsetDateTime();
@@ -152,6 +153,10 @@ public class AlertHistoryService {
         if ("30d".equalsIgnoreCase(period) || "month".equalsIgnoreCase(period)) {
             return "30d";
         }
+        if ("24h".equalsIgnoreCase(period)) {
+            return "24h";
+        }
+        // Since midnight: what pages loaded before the 24-hour range still ask for.
         return "today";
     }
 

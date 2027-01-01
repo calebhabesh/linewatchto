@@ -45,6 +45,7 @@ import {
   type RegionalArrivalDataResult,
 } from "../app/regional-arrivals";
 import { recentRegionalArrivals, rememberRegionalArrivals } from "../app/station-request-lifecycle";
+import { pollWhileVisible } from "../app/visible-polling";
 import type { StationSummary } from "../app/station-data";
 import type { AccessibilityOutageDetail } from "../app/accessibility-outage-data";
 import { plannedClosuresForStation, stationImpactSelection } from "../app/station-impact-types";
@@ -398,23 +399,12 @@ export function RegionalStationDetailPanel({
     };
 
     refreshArrivals();
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        refreshArrivals();
-      }
-    }, REGIONAL_ARRIVAL_REFRESH_MS);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        refreshArrivals();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const stopPolling = pollWhileVisible(refreshArrivals, REGIONAL_ARRIVAL_REFRESH_MS);
 
     return () => {
       active = false;
       controller?.abort();
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPolling();
     };
   }, [station.id]);
 

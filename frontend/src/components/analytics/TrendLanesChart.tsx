@@ -10,6 +10,8 @@ export type TrendLane = {
   key: string;
   label: string;
   tone: "stopped" | "delay" | "slow";
+  /** Names the unplanned and planned colours beside the lane's heading. */
+  splitKey?: boolean;
 };
 
 export type TrendLaneItem = {
@@ -28,6 +30,9 @@ export type TrendLaneItem = {
 const LANE_HEIGHT = 78;
 const LANE_HEADING = 28;
 const LANE_GAP = 14;
+/** Below this width the colour key takes its own row under the heading. */
+const KEY_BESIDE_WIDTH = 420;
+const KEY_ROW = 20;
 const PAD_LEFT = 48;
 const PAD_RIGHT = 4;
 const PAD_BOTTOM = 26;
@@ -55,12 +60,14 @@ export function TrendLanesChart({ accessibleName, lanes, items, formatValue, sca
   const step = plotWidth / count;
   const barWidth = Math.max(2, Math.min(40, step - (step > 8 ? step * 0.28 : 1)));
   const width = PAD_LEFT + plotWidth + PAD_RIGHT;
+  const keyBeside = width >= KEY_BESIDE_WIDTH;
+  const keyRow = !keyBeside && lanes.some((lane) => lane.splitKey) ? KEY_ROW : 0;
   const laneStep = LANE_HEADING + LANE_HEIGHT + LANE_GAP;
-  const height = lanes.length * laneStep - LANE_GAP + PAD_BOTTOM;
+  const height = lanes.length * laneStep - LANE_GAP + PAD_BOTTOM + keyRow;
   const plotBottom = height - PAD_BOTTOM;
   const scales = lanes.map((lane, index) => {
     const peak = Math.max(0, ...items.map((item) => item.values?.[lane.key] ?? 0));
-    return { lane, peak, max: niceScaleMax(peak, scaleUnit(peak)), top: index * laneStep + LANE_HEADING };
+    return { lane, peak, max: niceScaleMax(peak, scaleUnit(peak)), heading: index * laneStep + (index > 0 ? keyRow : 0), top: index * laneStep + LANE_HEADING + keyRow };
   });
 
   function activate(item: TrendLaneItem | null) {
@@ -78,13 +85,21 @@ export function TrendLanesChart({ accessibleName, lanes, items, formatValue, sca
           </pattern>
         </defs>
 
-        {scales.map(({ lane, peak, max, top }) => (
+        {scales.map(({ lane, peak, max, heading, top }) => (
           <g key={lane.key}>
-            <rect x={0} y={top - 24} width={10} height={10} rx={2} className={styles.barSegment} data-tone={lane.tone} />
-            <text x={16} y={top - 14} className={styles.laneLabel}>
+            <rect x={0} y={heading + 4} width={10} height={10} rx={2} className={styles.barSegment} data-tone={lane.tone} />
+            <text x={16} y={heading + 14} className={styles.laneLabel}>
               {lane.label}
               <tspan dx={8} className={styles.lanePeak}>{peak > 0 ? `Peak ${formatValue(peak)}` : "None Counted"}</tspan>
             </text>
+            {lane.splitKey ? (
+              <foreignObject x={0} y={keyBeside ? heading : heading + KEY_ROW} width={width - PAD_RIGHT} height={18}>
+                <div className={styles.laneKey} data-beside={keyBeside || undefined}>
+                  <span><span className={styles.legendSwatch} data-tone="stopped" />Unplanned</span>
+                  <span><span className={styles.legendSwatch} data-tone="planned-solid" />Planned</span>
+                </div>
+              </foreignObject>
+            ) : null}
             {(peak > 0 ? [0, 0.5, 1] : [0]).map((ratio) => {
               const y = top + LANE_HEIGHT * (1 - ratio);
               return (
@@ -125,7 +140,7 @@ export function TrendLanesChart({ accessibleName, lanes, items, formatValue, sca
                 }
               }}
             >
-              <rect x={left} y={LANE_HEADING} width={step} height={plotBottom - LANE_HEADING} className={styles.markBand} />
+              <rect x={left} y={LANE_HEADING + keyRow} width={step} height={plotBottom - LANE_HEADING - keyRow} className={styles.markBand} />
               {scales.map(({ lane, max, top }) => {
                 if (!values) {
                   return <rect key={lane.key} x={x} y={top} width={barWidth} height={LANE_HEIGHT} rx={2} fill={`url(#${uid}-gap)`} />;

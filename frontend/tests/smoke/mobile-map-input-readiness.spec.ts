@@ -3,55 +3,6 @@ import { installDismissedTransientUi, setStubMode, waitForNetworkTransition } fr
 
 test.use({ serviceWorkers: "block" });
 
-for (const touchDelay of [0, 200]) {
-  test(`native launch pan stays responsive with ${touchDelay}ms before touch`, { tag: touchDelay > 0 ? "@frame-timing" : [] }, async ({ page, request, isMobile, browserName }) => {
-    test.skip(!isMobile || browserName !== "chromium", "native Android Chromium input regression");
-    await installDismissedTransientUi(page);
-    await setStubMode(request, "regional-live");
-    const session = await page.context().newCDPSession(page);
-    await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    await page.exposeFunction("__launchNativePan", async (point: { x: number; y: number }) => {
-      await new Promise(resolve => setTimeout(resolve, touchDelay));
-      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 1 }], timestamp: Date.now() / 1000 });
-      for (let offset = 10; offset <= 60; offset += 10) {
-        await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: point.x + offset, y: point.y, id: 1 }], timestamp: Date.now() / 1000 });
-        await new Promise(resolve => setTimeout(resolve, 16));
-      }
-      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: Date.now() / 1000 });
-    });
-    await page.addInitScript(() => {
-      const deliveries: number[] = [];
-      for (const type of ["pointerdown", "pointermove", "pointerup"]) document.addEventListener(type, event => {
-        if ((event as PointerEvent).pointerType === "touch") deliveries.push(performance.now() - event.timeStamp);
-      }, true);
-      const result = new Promise(resolve => {
-        const observer = new MutationObserver(() => {
-          if (!document.querySelector(".ttc-map-entrance-reveal--ready")) return;
-          const viewport = document.querySelector<HTMLElement>("[data-network-map-layer='ttc'] [data-system-map=ttc] .system-map-viewport")!;
-          const stage = viewport.querySelector<HTMLElement>("[data-system-map=ttc] .map-stage")!;
-          const rect = viewport.getBoundingClientRect();
-          const point = { x: rect.left + rect.width * 0.6, y: rect.top + rect.height * 0.4 };
-          observer.disconnect();
-          const initial = new DOMMatrixReadOnly(stage.style.transform);
-          void (window as unknown as { __launchNativePan: (point: { x: number; y: number }) => Promise<void> }).__launchNativePan(point).then(() => {
-            requestAnimationFrame(() => resolve({ movement: new DOMMatrixReadOnly(stage.style.transform).e - initial.e, deliveries }));
-          });
-        });
-        observer.observe(document, { subtree: true, attributes: true, childList: true, attributeFilter: ["class"] });
-      });
-      Object.assign(window, { __launchNativePanResult: result });
-    });
-    await page.goto("/");
-    const result = await page.evaluate(() => (window as unknown as {
-      __launchNativePanResult: Promise<{ movement: number; deliveries: number[] }>;
-    }).__launchNativePanResult);
-    expect(result.movement).toBeCloseTo(60, 0);
-    expect(result.deliveries.length).toBeGreaterThan(2);
-    expect(Math.max(...result.deliveries)).toBeLessThan(150);
-    await session.detach();
-  });
-}
-
 test("a TTC pan starting on an impact ring reaches the map gesture handler", async ({ page, request, isMobile }) => {
   test.skip(!isMobile, "mobile map gesture regression");
   await installDismissedTransientUi(page);

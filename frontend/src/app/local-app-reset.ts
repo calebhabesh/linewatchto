@@ -27,6 +27,8 @@ export async function reloadLineWatchAppForUpdate() {
 }
 
 const BACKGROUND_UPDATE_WORKER_TIMEOUT_MS = 3_000;
+// The worker answers once the current start page's files are held. Reloading sooner reopens the old page.
+const LAUNCH_SHELL_TIMEOUT_MS = 30_000;
 
 function waitForControllerChange(serviceWorker: ServiceWorkerContainer) {
   return new Promise<void>((resolve) => {
@@ -43,7 +45,7 @@ function waitForControllerChange(serviceWorker: ServiceWorkerContainer) {
 function refreshLaunchShell(controller: ServiceWorker) {
   return new Promise<void>((resolve) => {
     const channel = new MessageChannel();
-    const timeout = window.setTimeout(resolve, BACKGROUND_UPDATE_WORKER_TIMEOUT_MS);
+    const timeout = window.setTimeout(resolve, LAUNCH_SHELL_TIMEOUT_MS);
     channel.port1.onmessage = () => {
       window.clearTimeout(timeout);
       resolve();

@@ -103,7 +103,7 @@ export function alertHistoryModeSubject(network: NetworkId, mode: AlertHistoryMo
 }
 
 const PERIOD_PHRASES: Record<AlertHistoryPeriod, string> = {
-  today: "today",
+  "24h": "in the last 24 hours",
   "7d": "in the last 7 days",
   "30d": "in the last 30 days",
 };

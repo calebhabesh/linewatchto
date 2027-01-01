@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
-import { laneCount, MAX_LANES, ONE_AT_A_TIME, phaseArguments, testLane } from "../scripts/lib/test-lanes.mjs";
+import { expandScriptArgs, laneCount, MAX_LANES, ONE_AT_A_TIME, phaseArguments, testLane } from "../scripts/lib/test-lanes.mjs";
 
 test("an ordinary run has no lanes, and a wrong count is refused", () => {
   assert.equal(laneCount({}), 0);
@@ -58,4 +58,22 @@ test("every spec sets the stub's scenario, as another worker's test may have run
   for (const spec of readdirSync(directory).filter((name) => name.endsWith(".spec.ts"))) {
     assert.match(readFileSync(new URL(spec, directory), "utf8"), /setStubMode\(|__test\/mode/, spec);
   }
+});
+
+test("expandScriptArgs resolves named Playwright scripts and preserves env and extra args", () => {
+  const scripts = {
+    "test:surface": "playwright test surface-buses.spec.ts --project=desktop-chrome",
+    "test:browser-sweep": "LINEWATCH_BROWSER_SWEEP=1 playwright test --project=desktop-chrome",
+    "test:fast": "node --test tests/*.test.mjs",
+  };
+  assert.deepEqual(
+    expandScriptArgs(["--script", "test:surface", "--workers=2", "--shard=1/3"], scripts),
+    { args: ["surface-buses.spec.ts", "--project=desktop-chrome", "--workers=2", "--shard=1/3"], env: {} },
+  );
+  assert.deepEqual(
+    expandScriptArgs(["--script=test:browser-sweep", "--shard=1/6"], scripts),
+    { args: ["--project=desktop-chrome", "--shard=1/6"], env: { LINEWATCH_BROWSER_SWEEP: "1" } },
+  );
+  assert.throws(() => expandScriptArgs(["--script", "test:fast"], scripts), /not a playwright test command/);
+  assert.throws(() => expandScriptArgs(["--script", "missing"], scripts), /Unknown npm script/);
 });

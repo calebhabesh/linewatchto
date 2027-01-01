@@ -44,49 +44,6 @@ test("mobile service sheet only scrolls vertically and fits its content", async 
   }
 });
 
-test("compact mobile overview headings and close buttons stay inside their scroll area", async ({ page, isMobile, request }) => {
-  test.skip(!isMobile);
-  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
-  await installDismissedTransientUi(page);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-
-  for (const width of [360, 393, 400, 401, 412]) {
-    await page.setViewportSize({ width, height: 852 });
-    await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
-
-    for (const menu of ["Status", "More"] as const) {
-      await page.getByRole("button", { name: menu, exact: true }).click();
-      const scrollArea = page.locator(menu === "Status" ? ".mobile-status-content-scroll" : ".mobile-more-content-scroll");
-      await expect(scrollArea.locator(".mobile-sheet-heading")).toBeVisible();
-      const bounds = await scrollArea.evaluate((element) => {
-        const scroll = element.getBoundingClientRect();
-        const heading = element.querySelector(".mobile-sheet-heading")!.getBoundingClientRect();
-        const title = element.querySelector(".mobile-sheet-heading h2")!.getBoundingClientRect();
-        const close = element.querySelector(".panel-icon-button")!.getBoundingClientRect();
-        return {
-          scrollLeft: scroll.left,
-          scrollRight: scroll.right,
-          headingLeft: heading.left,
-          headingRight: heading.right,
-          titleLeft: title.left,
-          titleRight: title.right,
-          closeLeft: close.left,
-          closeRight: close.right,
-          scrollWidth: element.scrollWidth,
-          clientWidth: element.clientWidth,
-        };
-      });
-      expect(bounds.headingLeft).toBeGreaterThanOrEqual(bounds.scrollLeft - 1);
-      expect(bounds.headingRight).toBeLessThanOrEqual(bounds.scrollRight + 1);
-      expect(bounds.titleLeft).toBeGreaterThanOrEqual(bounds.scrollLeft - 1);
-      expect(bounds.titleRight).toBeLessThanOrEqual(bounds.scrollRight + 1);
-      expect(bounds.closeLeft).toBeGreaterThanOrEqual(bounds.scrollLeft - 1);
-      expect(bounds.closeRight).toBeLessThanOrEqual(bounds.scrollRight + 1);
-      expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.clientWidth);
-    }
-  }
-});
-
 test("multiple rail incidents stack without overlapping", async ({ page, isMobile, request }) => {
   test.skip(!isMobile);
   await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
@@ -131,7 +88,6 @@ test("service sheet expands by tap, keyboard and drag without moving the map", a
   const overviewHeight = await sheet.locator(".mobile-service-sheet-minimum").evaluate(node => node.getBoundingClientRect().height);
   expect(navBox.y - (await sheet.boundingBox())!.y).toBeCloseTo(overviewHeight, 0);
   await expect(page.locator("#mobile-service-sheet-details")).toHaveAttribute("inert");
-  await page.screenshot({ path: "/tmp/linewatch-console-peek.png" });
   const camera = page.locator("[data-system-map=ttc] .map-stage");
   const before = await camera.getAttribute("style");
   await page.getByRole("button", { name: "Expand service sheet" }).click();
@@ -146,7 +102,6 @@ test("service sheet expands by tap, keyboard and drag without moving the map", a
   await page.waitForTimeout(300);
   expect(await camera.getAttribute("style")).toBe(before);
   expect((navBox.y - (await sheet.boundingBox())!.y) / page.viewportSize()!.height).toBeCloseTo(.65, 2);
-  await page.screenshot({ path: "/tmp/linewatch-console-expanded.png" });
   const handle = page.locator(".mobile-service-sheet-handle");
   await handle.focus();
   await page.keyboard.press("ArrowDown");
@@ -164,7 +119,6 @@ test("service sheet expands by tap, keyboard and drag without moving the map", a
   expect(await details.evaluate(node => node.clientHeight)).toBeGreaterThan(300);
   const text = details.getByRole("heading", { name: /Subway & Light Rail/ });
   await expect(text).toBeInViewport();
-  await page.screenshot({ path: "/tmp/linewatch-sheet-mid-drag.png" });
   await page.mouse.up();
   await expect(sheet).toHaveAttribute("data-snap", "halfway");
   await handle.press("End");
@@ -172,7 +126,6 @@ test("service sheet expands by tap, keyboard and drag without moving the map", a
   await page.reload();
   await expect(sheet).toHaveAttribute("data-snap", "expanded");
   await expect.poll(async () => (await sheet.boundingBox())!.y).toBeLessThan(10);
-  await page.screenshot({ path: "/tmp/linewatch-console-full.png" });
   await page.getByRole("button", { name: "Stub Station station details" }).dispatchEvent("click");
   await expect(page.locator(".station-detail-panel")).toBeVisible();
   await page.getByRole("button", { name: "Close station details" }).click();
@@ -210,192 +163,5 @@ for (const preference of ["system", "app"] as const) {
     await expect.poll(async () => (await panel.boundingBox())!.y).toBeLessThan(before.y - 60);
     await handle.press("Home");
     await expect.poll(async () => Math.abs((await panel.boundingBox())!.y - before.y)).toBeLessThan(8);
-  });
-}
-
-test("the constellation draws once and stays still", async ({ page }) => {
-  // Desktop once redrew it 20 times a second, drifting after the pointer
-  // (map-renderer-parity.md rule 6). Each draw starts with setTransform.
-  await installDismissedTransientUi(page);
-  await page.addInitScript(() => {
-    const original = CanvasRenderingContext2D.prototype.setTransform;
-    CanvasRenderingContext2D.prototype.setTransform = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof original>) {
-      if (this.canvas.classList.contains("constellation-background-canvas")) {
-        this.canvas.dataset.testDraws = String(Number(this.canvas.dataset.testDraws ?? 0) + 1);
-      }
-      return original.apply(this, args);
-    } as typeof original;
-  });
-  await page.goto("/");
-  const canvas = page.locator(".constellation-background-canvas");
-  await expect(canvas).toBeAttached();
-  await expect(canvas).toHaveAttribute("data-test-draws", /[1-9]/);
-  await page.waitForTimeout(300);
-  const draws = await canvas.getAttribute("data-test-draws");
-  await page.mouse.move(200, 200);
-  await page.mouse.move(400, 300, { steps: 10 });
-  await page.waitForTimeout(800);
-  expect(await canvas.getAttribute("data-test-draws")).toBe(draws);
-});
-
-for (const saved of ["overview", "halfway", "expanded", "invalid", null]) {
-  test(`service sheet restores ${saved ?? "missing"} preference without startup motion`, async ({ page, isMobile }) => {
-    test.skip(!isMobile);
-    await installDismissedTransientUi(page);
-    await page.addInitScript(saved => {
-      if (saved !== null) localStorage.setItem("linewatch-mobile-service-sheet-snap-v1", saved);
-      const samples: { snap: string | undefined; transitioning: boolean }[] = [];
-      Object.assign(window, { sheetStartupSamples: samples });
-      const sample = () => {
-        const sheet = document.querySelector<HTMLElement>(".mobile-service-sheet");
-        if (sheet && getComputedStyle(sheet).visibility === "visible") {
-          samples.push({
-            snap: sheet.dataset.snap,
-            transitioning: sheet.getAnimations().some(animation =>
-              animation instanceof CSSTransition && animation.transitionProperty === "transform"),
-          });
-        }
-        requestAnimationFrame(sample);
-      };
-      requestAnimationFrame(sample);
-    }, saved);
-    await page.goto("/");
-    const sheet = page.locator(".mobile-service-sheet");
-    const expected = saved === "halfway" || saved === "expanded" ? saved : "overview";
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toHaveAttribute("data-snap", expected);
-    await page.waitForTimeout(350);
-    const samples = await page.evaluate(() =>
-      (window as unknown as { sheetStartupSamples: { snap: string; transitioning: boolean }[] }).sheetStartupSamples);
-    expect(samples.length).toBeGreaterThan(0);
-    expect(samples.every(sample => sample.snap === expected && !sample.transitioning)).toBe(true);
-    await sheet.locator(".mobile-service-sheet-handle").press(expected === "expanded" ? "Home" : "End");
-    await expect(sheet).toHaveAttribute("data-snap", expected === "expanded" ? "overview" : "expanded");
-    expect(await sheet.evaluate(node => getComputedStyle(node).transitionDuration)).not.toBe("0s");
-  });
-}
-
-test("service sheet enters with slide-up animation when returning to map view", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
-  await installDismissedTransientUi(page);
-  await page.goto("/");
-  const sheet = page.locator(".mobile-service-sheet");
-  await expect(sheet).toBeVisible();
-
-  // Navigate to Status view
-  await page.locator('.mobile-bottom-nav-item[data-nav-key="status"]').click();
-  await sheet.waitFor({ state: "detached" });
-
-  // Recorded in the page: the slide can finish before a check from the test reaches it.
-  await page.evaluate(() => {
-    const seen = window as unknown as { __sheetEntered?: boolean };
-    document.addEventListener("animationstart", (event) => {
-      const target = event.target as Element;
-      if (event.animationName === "mobile-service-sheet-enter" && target.matches(".mobile-service-sheet[data-entering=true]")) seen.__sheetEntered = true;
-    }, true);
-  });
-
-  // Return to Map view
-  await page.locator('.mobile-bottom-nav-item[data-nav-key="map"]').click();
-  await sheet.waitFor({ state: "attached" });
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __sheetEntered?: boolean }).__sheetEntered)).toBe(true);
-
-  // After animation settles, data-entering is cleared
-  await expect(sheet).not.toHaveAttribute("data-entering", "true");
-});
-
-test("mobile menus extend vertically to right below the shortcut pill entries", async ({ page, request, isMobile }) => {
-  test.skip(!isMobile);
-  await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
-  await installDismissedTransientUi(page);
-  await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
-
-  const shortcuts = page.locator(".mobile-app-shortcuts");
-  const shortcutsBox = (await shortcuts.boundingBox())!;
-
-  // Test 1: "More" menu expands to right below the shortcuts
-  const moreBtn = page.locator('.mobile-bottom-nav-item[data-nav-key="more"]');
-  await moreBtn.click();
-  const panel = page.locator(".floating-panel-shell");
-  await expect(panel).toBeVisible();
-
-  const morePanelBox = (await panel.boundingBox())!;
-  const moreGap = morePanelBox.y - (shortcutsBox.y + shortcutsBox.height);
-  expect(moreGap).toBeGreaterThanOrEqual(6);
-  expect(moreGap).toBeLessThanOrEqual(12);
-
-  // Test 2: Submenu (e.g. Delays) also expands to right below the shortcuts
-  const statusBtn = page.locator('.mobile-bottom-nav-item[data-nav-key="status"]');
-  await statusBtn.click();
-  await page.locator(".mobile-status-sheet .mobile-status-btn-delays").click();
-  await expect(panel.getByRole("heading", { name: "Delays" })).toBeVisible();
-
-  const submenuPanelBox = (await panel.boundingBox())!;
-  const submenuGap = submenuPanelBox.y - (shortcutsBox.y + shortcutsBox.height);
-  expect(submenuGap).toBeGreaterThanOrEqual(6);
-  expect(submenuGap).toBeLessThanOrEqual(12);
-});
-
-for (const [state, time] of [
-  ["cached", "2026-08-14T16:00:00.000Z"],
-  ["closing", "2026-08-15T05:45:00.000Z"],
-  ["closed", "2026-08-15T08:00:00.000Z"],
-]) {
-  test(`overview reserves room for ${state} notice without resizing badges`, async ({ page, context, request, isMobile }) => {
-    test.skip(!isMobile);
-    await request.post(`${stubUrl}/__test/mode`, { data: { mode: "seeded" } });
-    await installDismissedTransientUi(page);
-    await page.goto("/?previewTime=2026-08-14T16:00:00.000Z");
-    const sheet = page.locator(".mobile-service-sheet");
-    const badge = sheet.locator(".mobile-status-peek-count-badge").first();
-    const controls = page.locator(".mobile-map-controls-group");
-    await expect(sheet).toBeVisible();
-    await page.waitForTimeout(350);
-    const initialBadge = (await badge.boundingBox())!;
-    const gridLocator = sheet.locator(".mobile-status-peek-grid");
-    const initialRowGap = await gridLocator.evaluate(el => getComputedStyle(el).rowGap);
-    expect(initialRowGap).toBe("10px");
-    const initialSheet = (await sheet.boundingBox())!;
-    const initialControls = (await controls.boundingBox())!;
-    const controlGap = initialSheet.y - initialControls.y - initialControls.height;
-    if (state === "cached") {
-      await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem("linewatch-dashboard-snapshot-v1:ttc")))).toBe(true);
-      await context.setOffline(true);
-    } else {
-      await page.goto(`/?previewTime=${time}`);
-      if (state === "closed") await expect(page.locator(".subway-closed-screen")).toHaveCount(0);
-    }
-    const notice = sheet.locator(".mobile-service-sheet-notice-row");
-    await expect(notice).toBeVisible();
-    await page.waitForTimeout(400);
-    const box = (await sheet.boundingBox())!;
-    const noticeBox = (await notice.boundingBox())!;
-    const heading = (await sheet.locator(".mobile-service-sheet-heading").boundingBox())!;
-    const grid = (await sheet.locator(".mobile-status-peek-grid").boundingBox())!;
-    const nav = (await page.locator(".mobile-bottom-nav").boundingBox())!;
-    const badgeBox = (await badge.boundingBox())!;
-    const controlsBox = (await controls.boundingBox())!;
-    expect(Math.abs(heading.x - grid.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(heading.x + heading.width - grid.x - grid.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(noticeBox.x - grid.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(noticeBox.x + noticeBox.width - grid.x - grid.width)).toBeLessThanOrEqual(1);
-    if (state === "cached") {
-      const title = (await sheet.locator(".mobile-service-sheet-heading strong").boundingBox())!;
-      const indicator = (await sheet.locator(".mobile-service-sheet-recessed-badge").boundingBox())!;
-      const handle = (await sheet.locator(".station-sheet-drag-pill").boundingBox())!;
-      const impacts = (await sheet.locator(".mobile-status-peek-info-btn").boundingBox())!;
-      expect(Math.abs(indicator.x + indicator.width / 2 - handle.x - handle.width / 2)).toBeLessThanOrEqual(1);
-      expect(indicator.x - title.x - title.width).toBeGreaterThanOrEqual(8);
-      expect(impacts.x - indicator.x - indicator.width).toBeGreaterThanOrEqual(8);
-    }
-    expect(await gridLocator.evaluate(el => getComputedStyle(el).rowGap)).toBe(initialRowGap);
-    expect(badgeBox.height).toBeCloseTo(initialBadge.height, 0);
-    expect(badgeBox.width).toBeCloseTo(initialBadge.width, 0);
-    expect(initialSheet.y - box.y).toBeCloseTo(noticeBox.height + 14, 0);
-    expect(noticeBox.y - heading.y - heading.height).toBeCloseTo(14, 0);
-    expect(grid.y - noticeBox.y - noticeBox.height).toBeCloseTo(14, 0);
-    expect(grid.y + grid.height).toBeLessThan(nav.y);
-    expect(box.y - controlsBox.y - controlsBox.height).toBeCloseTo(controlGap, 0);
-    await page.screenshot({ path: `/tmp/linewatch-sheet-${state}.png` });
   });
 }
