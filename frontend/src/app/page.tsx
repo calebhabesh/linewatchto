@@ -1,6 +1,6 @@
 import { rasterMapSource } from "./map-assets";
 import { MAP_MANIFESTS, NETWORK_MAPS, mapArtworkUrl } from "./map-manifests";
-import { lineWatchBuildLabel } from "./app-build";
+import { releaseAssetUrl } from "./app-build";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { LineWatchDevBootstrap } from "../components/LineWatchDevBootstrap";
@@ -30,7 +30,7 @@ export default async function Home() {
   return (
     <>
       <link rel="preload" as="fetch" crossOrigin="anonymous"
-        href={`${mapArtworkUrl(initialMap)}?v=${lineWatchBuildLabel}`} />
+        href={releaseAssetUrl(mapArtworkUrl(initialMap))} />
       {(["background", "foreground", "labels"] as const).map((plane) => (
         <link key={plane} rel="preload" as="image"
           media="(max-width: 767px), (pointer: coarse)"

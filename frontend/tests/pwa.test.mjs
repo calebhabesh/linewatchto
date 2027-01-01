@@ -95,11 +95,10 @@ async function serviceWorkerInstall(locationUrl = "https://linewatch.test/sw.js"
   const context = {
     URL,
     Promise,
-    Response: {
-      error: () => ({ source: "response-error" }),
-    },
+    Response,
     caches: {
       keys: async () => [],
+      has: async () => false,
       delete: async () => true,
       match: async () => undefined,
       open: async () => ({
