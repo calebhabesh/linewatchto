@@ -321,7 +321,10 @@ class GtfsRtSubwayTrainMarkerServiceTest {
 
         assertThat(first.markers()).hasSize(1);
         assertThat(second.generatedAt()).isEqualTo(now.plusSeconds(2));
-        verify(lineSegmentRepository, times(2)).findAllByOrderBySortOrderAsc();
+        assertThat(second.markers().getFirst().updatedAt()).isEqualTo(now.plusSeconds(2));
+        assertThat(second.markers().getFirst().progress()).isGreaterThan(first.markers().getFirst().progress());
+        verify(lineSegmentRepository, times(1)).findAllByOrderBySortOrderAsc();
+        verify(travelTimeRepository, times(1)).activeScheduleSignature();
     }
 
     @Test
@@ -348,8 +351,8 @@ class GtfsRtSubwayTrainMarkerServiceTest {
 
         assertThat(first.markers()).singleElement().extracting(EstimatedTrainMarker::vehicleId).isEqualTo("232");
         assertThat(second.markers()).extracting(EstimatedTrainMarker::vehicleId).containsExactlyInAnyOrder("232", "233");
-        verify(lineSegmentRepository, times(2)).findAllByOrderBySortOrderAsc();
-        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+        verify(lineSegmentRepository, times(1)).findAllByOrderBySortOrderAsc();
+        verify(travelTimeRepository, times(1)).activeScheduleSignature();
         verify(travelTimeRepository, times(1)).findSeededFallbackSegmentWeights();
         verify(travelTimeRepository, times(1)).findActiveScheduledSegmentWeights();
     }
@@ -524,6 +527,237 @@ class GtfsRtSubwayTrainMarkerServiceTest {
         verify(travelTimeRepository, times(2)).activeScheduleSignature();
         verify(travelTimeRepository, times(1)).findSeededFallbackSegmentWeights();
         verify(travelTimeRepository, times(1)).findActiveScheduledSegmentWeights();
+    }
+
+    @Test
+    void cachesStaticLineSegmentsAndSkipsScheduleSignatureRecheckWithinSixtySeconds() {
+        MutableClock mutableClock = new MutableClock(Instant.parse("2026-07-02T10:00:00Z"), ZoneOffset.UTC);
+        GtfsRtSubwayArrivalCache mutableCache = new GtfsRtSubwayArrivalCache(properties, mutableClock);
+        GtfsRtSubwayTrainMarkerService mutableService = new GtfsRtSubwayTrainMarkerService(
+            mutableCache, lineSegmentRepository, travelTimeRepository, properties, mutableClock,
+            new SubwayOperatingWindow(mutableClock)
+        );
+        stubBaySegment();
+        OffsetDateTime start = OffsetDateTime.now(mutableClock);
+
+        EstimatedTrainMarkerSnapshot last = null;
+        for (int second = 0; second < 60; second += 2) {
+            if (second > 0) {
+                mutableClock.advance(Duration.ofSeconds(2));
+            }
+            OffsetDateTime now = OffsetDateTime.now(mutableClock);
+            mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(now.minusSeconds(1), now, List.of(
+                new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", start.plusSeconds(110), null,
+                    "232", "126789", "13753", 19, 16)
+            )));
+            last = mutableService.estimatedMarkers();
+        }
+
+        assertThat(last).isNotNull();
+        assertThat(last.generatedAt()).isEqualTo(start.plusSeconds(58));
+        assertThat(last.markers()).singleElement().satisfies(marker -> {
+            assertThat(marker.segmentId()).isEqualTo("line-2-st-george-bay");
+            assertThat(marker.segmentTravelSeconds()).isEqualTo(120);
+        });
+        verify(lineSegmentRepository, times(1)).findAllByOrderBySortOrderAsc();
+        verify(travelTimeRepository, times(1)).activeScheduleSignature();
+        verify(travelTimeRepository, times(1)).findSeededFallbackSegmentWeights();
+        verify(travelTimeRepository, times(1)).findActiveScheduledSegmentWeights();
+    }
+
+    @Test
+    void rechecksScheduleSignatureAfterSixtySecondsAndReloadsWhenScheduleChanges() {
+        MutableClock mutableClock = new MutableClock(Instant.parse("2026-07-02T10:00:00Z"), ZoneOffset.UTC);
+        GtfsRtSubwayArrivalCache mutableCache = new GtfsRtSubwayArrivalCache(properties, mutableClock);
+        GtfsRtSubwayTrainMarkerService mutableService = new GtfsRtSubwayTrainMarkerService(
+            mutableCache, lineSegmentRepository, travelTimeRepository, properties, mutableClock,
+            new SubwayOperatingWindow(mutableClock)
+        );
+        stubBaySegment();
+        OffsetDateTime start = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(start.minusSeconds(1), start, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", start.plusSeconds(100), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+
+        EstimatedTrainMarkerSnapshot initial = mutableService.estimatedMarkers();
+        assertThat(initial.markers()).singleElement()
+            .extracting(EstimatedTrainMarker::segmentTravelSeconds).isEqualTo(120);
+
+        // At +59s, still within the 60s window: no signature recheck.
+        mutableClock.advance(Duration.ofSeconds(59));
+        OffsetDateTime at59s = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(at59s.minusSeconds(1), at59s, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", at59s.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        mutableService.estimatedMarkers();
+        verify(travelTimeRepository, times(1)).activeScheduleSignature();
+
+        // At +60s with unchanged signature: rechecks signature once, does not reload weights.
+        mutableClock.advance(Duration.ofSeconds(1));
+        OffsetDateTime at60s = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(at60s.minusSeconds(1), at60s, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", at60s.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        mutableService.estimatedMarkers();
+        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+        verify(travelTimeRepository, times(1)).findActiveScheduledSegmentWeights();
+
+        // Within the new 60s window (+65s), no extra signature check.
+        mutableClock.advance(Duration.ofSeconds(5));
+        OffsetDateTime at65s = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(at65s.minusSeconds(1), at65s, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", at65s.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        mutableService.estimatedMarkers();
+        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+
+        // After another 60s (+120s) with a new active schedule: reloads segment weights.
+        when(travelTimeRepository.activeScheduleSignature()).thenReturn("active-import-43");
+        when(travelTimeRepository.findActiveScheduledSegmentWeights()).thenReturn(Map.of(
+            "line-2-st-george-bay",
+            new CommuteTravelTimeRepository.SegmentTravelTime("line-2-st-george-bay", 150, 30, CommuteTravelTimeRepository.GTFS_SOURCE)
+        ));
+        mutableClock.advance(Duration.ofSeconds(55));
+        OffsetDateTime at120s = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(at120s.minusSeconds(1), at120s, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", at120s.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        EstimatedTrainMarkerSnapshot updated = mutableService.estimatedMarkers();
+
+        assertThat(updated.markers()).singleElement()
+            .extracting(EstimatedTrainMarker::segmentTravelSeconds).isEqualTo(150);
+        verify(lineSegmentRepository, times(1)).findAllByOrderBySortOrderAsc();
+        verify(travelTimeRepository, times(3)).activeScheduleSignature();
+        verify(travelTimeRepository, times(2)).findSeededFallbackSegmentWeights();
+        verify(travelTimeRepository, times(2)).findActiveScheduledSegmentWeights();
+    }
+
+    @Test
+    void rechecksScheduleSignatureWhenClockMovesBackwards() {
+        MutableClock mutableClock = new MutableClock(Instant.parse("2026-07-02T14:00:00Z"), ZoneOffset.UTC);
+        GtfsRtSubwayArrivalCache mutableCache = new GtfsRtSubwayArrivalCache(properties, mutableClock);
+        GtfsRtSubwayTrainMarkerService mutableService = new GtfsRtSubwayTrainMarkerService(
+            mutableCache, lineSegmentRepository, travelTimeRepository, properties, mutableClock,
+            new SubwayOperatingWindow(mutableClock)
+        );
+        stubBaySegment();
+        OffsetDateTime start = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(start.minusSeconds(1), start, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", start.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().fresh()).isTrue();
+
+        // Step clock backwards by 10s (e.g., NTP adjustment): forces recheck and resets checkedAt.
+        mutableClock.advance(Duration.ofSeconds(-10));
+        OffsetDateTime shifted = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(shifted.minusSeconds(1), shifted, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", shifted.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().fresh()).isTrue();
+        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+
+        // Next call 2s later is within the refreshed 60s window and does not recheck again.
+        mutableClock.advance(Duration.ofSeconds(2));
+        OffsetDateTime afterShift = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(afterShift.minusSeconds(1), afterShift, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", afterShift.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().fresh()).isTrue();
+        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+    }
+
+    @Test
+    void warmSegmentWeightsChecksScheduleSignatureImmediatelyWithinRecheckWindow() {
+        MutableClock mutableClock = new MutableClock(Instant.parse("2026-07-02T10:00:00Z"), ZoneOffset.UTC);
+        GtfsRtSubwayArrivalCache mutableCache = new GtfsRtSubwayArrivalCache(properties, mutableClock);
+        GtfsRtSubwayTrainMarkerService mutableService = new GtfsRtSubwayTrainMarkerService(
+            mutableCache, lineSegmentRepository, travelTimeRepository, properties, mutableClock,
+            new SubwayOperatingWindow(mutableClock)
+        );
+        stubBaySegment();
+        OffsetDateTime start = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(start.minusSeconds(1), start, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", start.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+
+        EstimatedTrainMarkerSnapshot first = mutableService.estimatedMarkers();
+        assertThat(first.markers()).singleElement()
+            .extracting(EstimatedTrainMarker::segmentTravelSeconds).isEqualTo(120);
+
+        when(travelTimeRepository.activeScheduleSignature()).thenReturn("active-import-43");
+        when(travelTimeRepository.findActiveScheduledSegmentWeights()).thenReturn(Map.of(
+            "line-2-st-george-bay",
+            new CommuteTravelTimeRepository.SegmentTravelTime("line-2-st-george-bay", 145, 28, CommuteTravelTimeRepository.GTFS_SOURCE)
+        ));
+
+        mutableClock.advance(Duration.ofSeconds(10));
+        mutableService.warmSegmentWeights();
+
+        mutableClock.advance(Duration.ofSeconds(2));
+        OffsetDateTime next = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(next.minusSeconds(1), next, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", next.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        EstimatedTrainMarkerSnapshot afterWarmup = mutableService.estimatedMarkers();
+
+        assertThat(afterWarmup.markers()).singleElement()
+            .extracting(EstimatedTrainMarker::segmentTravelSeconds).isEqualTo(145);
+        verify(travelTimeRepository, times(2)).activeScheduleSignature();
+        verify(travelTimeRepository, times(2)).findActiveScheduledSegmentWeights();
+    }
+
+    @Test
+    void doesNotCacheEmptyLineSegments() {
+        MutableClock mutableClock = new MutableClock(Instant.parse("2026-07-02T10:00:00Z"), ZoneOffset.UTC);
+        GtfsRtSubwayArrivalCache mutableCache = new GtfsRtSubwayArrivalCache(properties, mutableClock);
+        GtfsRtSubwayTrainMarkerService mutableService = new GtfsRtSubwayTrainMarkerService(
+            mutableCache, lineSegmentRepository, travelTimeRepository, properties, mutableClock,
+            new SubwayOperatingWindow(mutableClock)
+        );
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of());
+        when(travelTimeRepository.activeScheduleSignature()).thenReturn("active-import-42");
+        when(travelTimeRepository.findActiveScheduledSegmentWeights()).thenReturn(Map.of());
+        when(travelTimeRepository.findSeededFallbackSegmentWeights()).thenReturn(Map.of());
+
+        OffsetDateTime start = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(start.minusSeconds(1), start, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", start.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().markers()).isEmpty();
+
+        // Populate line_segments and recompute after TTL: must re-query and now place the marker.
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            segment("line-2-st-george-bay", "line-2", "st-george", "bay", 315, "eastbound")
+        ));
+        mutableClock.advance(Duration.ofSeconds(2));
+        OffsetDateTime populated = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(populated.minusSeconds(1), populated, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", populated.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().markers()).hasSize(1);
+
+        // Once populated and cached, subsequent recomputes do not re-query line_segments.
+        mutableClock.advance(Duration.ofSeconds(2));
+        OffsetDateTime cached = OffsetDateTime.now(mutableClock);
+        mutableCache.replace(new GtfsRtSubwayArrivalSnapshot(cached.minusSeconds(1), cached, List.of(
+            new GtfsRtSubwayStationArrival("bay", "line-2", "Eastbound", cached.plusSeconds(80), null,
+                "232", "126789", "13753", 19, 16)
+        )));
+        assertThat(mutableService.estimatedMarkers().markers()).hasSize(1);
+
+        verify(lineSegmentRepository, times(2)).findAllByOrderBySortOrderAsc();
     }
 
     @Test

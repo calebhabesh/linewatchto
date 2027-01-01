@@ -7,6 +7,7 @@ import com.calebhabesh.linewatch.station.LineSegmentEntity;
 import com.calebhabesh.linewatch.station.LineSegmentRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,6 +37,7 @@ public class GtfsRtSubwayTrainMarkerService {
     static final Duration PREDICTION_SLIDE_TOLERANCE = Duration.ofSeconds(90);
     private static final Duration PAST_TOLERANCE = Duration.ofSeconds(30);
     private static final Duration MARKER_SNAPSHOT_TTL = Duration.ofSeconds(1);
+    static final Duration SCHEDULE_SIGNATURE_RECHECK_INTERVAL = Duration.ofSeconds(60);
     private static final String DISCLAIMER =
         "Estimated train markers are schematic placements inferred from TTC GTFS-RT trip updates and LineWatchTO topology. They are not physical train positions.";
 
@@ -45,7 +47,8 @@ public class GtfsRtSubwayTrainMarkerService {
     private final ArrivalProperties properties;
     private final Clock clock;
     private final SubwayOperatingWindow operatingWindow;
-    private volatile WeightSnapshot weightSnapshot = new WeightSnapshot("", Map.of());
+    private volatile List<LineSegmentEntity> cachedLineSegments;
+    private volatile WeightSnapshot weightSnapshot;
     private volatile MarkerSnapshotCache markerSnapshotCache = MarkerSnapshotCache.empty();
     private volatile Map<String, RetainedMarker> retainedMarkers = Map.of();
     private Map<String, HeldPrediction> heldPredictions = Map.of();
@@ -135,7 +138,7 @@ public class GtfsRtSubwayTrainMarkerService {
         if (properties.getProvider() != ArrivalProperties.ProviderMode.LIVE) {
             return;
         }
-        segmentWeights();
+        segmentWeights(true);
     }
 
     private EstimatedTrainMarkerSnapshot computeMarkers(
@@ -143,8 +146,8 @@ public class GtfsRtSubwayTrainMarkerService {
         GtfsRtSubwayArrivalSnapshot snapshot,
         OffsetDateTime generatedAt
     ) {
-        List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
-        Map<String, SegmentTravelTime> segmentWeights = segmentWeights();
+        List<LineSegmentEntity> segments = lineSegments();
+        Map<String, SegmentTravelTime> segmentWeights = segmentWeights(false);
 
         Map<String, HeldPrediction> nextHeldPredictions = new LinkedHashMap<>();
         List<EstimatedTrainMarker> currentMarkers = groupedArrivals(snapshot.arrivals())
@@ -405,25 +408,58 @@ public class GtfsRtSubwayTrainMarkerService {
         return "forward".equals(candidate.travelDirection()) ? forward : opposite(forward);
     }
 
-    private Map<String, SegmentTravelTime> segmentWeights() {
-        String signature = normalizeIdentity(travelTimeRepository.activeScheduleSignature());
+    /**
+     * Line segments are static Flyway-seeded topology rows that do not change at runtime.
+     * An empty result is not cached so startup or empty-table tests re-read once populated.
+     */
+    private List<LineSegmentEntity> lineSegments() {
+        List<LineSegmentEntity> cached = cachedLineSegments;
+        if (cached != null) {
+            return cached;
+        }
+        List<LineSegmentEntity> loaded = lineSegmentRepository.findAllByOrderBySortOrderAsc();
+        if (loaded == null || loaded.isEmpty()) {
+            return List.of();
+        }
+        List<LineSegmentEntity> immutable = List.copyOf(loaded);
+        cachedLineSegments = immutable;
+        return immutable;
+    }
+
+    private Map<String, SegmentTravelTime> segmentWeights(boolean forceRecheck) {
+        Instant now = clock.instant();
         WeightSnapshot current = weightSnapshot;
-        if (current.signature().equals(signature)) {
+        if (!forceRecheck && isFreshWeightCheck(current, now)) {
             return current.weights();
         }
 
         synchronized (this) {
             current = weightSnapshot;
-            if (current.signature().equals(signature)) {
+            now = clock.instant();
+            if (!forceRecheck && isFreshWeightCheck(current, now)) {
+                return current.weights();
+            }
+
+            String signature = normalizeIdentity(travelTimeRepository.activeScheduleSignature());
+            if (current != null && current.signature().equals(signature)) {
+                weightSnapshot = new WeightSnapshot(current.signature(), current.weights(), now);
                 return current.weights();
             }
 
             Map<String, SegmentTravelTime> combined = new LinkedHashMap<>(emptyWhenNull(travelTimeRepository.findSeededFallbackSegmentWeights()));
             combined.putAll(emptyWhenNull(travelTimeRepository.findActiveScheduledSegmentWeights()));
-            WeightSnapshot next = new WeightSnapshot(signature, Map.copyOf(combined));
+            WeightSnapshot next = new WeightSnapshot(signature, Map.copyOf(combined), now);
             weightSnapshot = next;
             return next.weights();
         }
+    }
+
+    private boolean isFreshWeightCheck(WeightSnapshot current, Instant now) {
+        if (current == null || current.checkedAt() == null) {
+            return false;
+        }
+        Duration elapsed = Duration.between(current.checkedAt(), now);
+        return !elapsed.isNegative() && elapsed.compareTo(SCHEDULE_SIGNATURE_RECHECK_INTERVAL) < 0;
     }
 
     private int travelSeconds(LineSegmentEntity segment, Map<String, SegmentTravelTime> segmentWeights) {
@@ -551,7 +587,8 @@ public class GtfsRtSubwayTrainMarkerService {
 
     private record WeightSnapshot(
         String signature,
-        Map<String, SegmentTravelTime> weights
+        Map<String, SegmentTravelTime> weights,
+        Instant checkedAt
     ) {}
 
     private record HeldPrediction(String stationId, OffsetDateTime predictedAt) {}
