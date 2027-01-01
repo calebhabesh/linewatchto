@@ -5,6 +5,7 @@ import com.calebhabesh.linewatch.reliability.ReliabilityEpisodeSource.DisjointSp
 import com.calebhabesh.linewatch.reliability.ReliabilityEpisodeSource.ExtractedEpisode;
 import com.calebhabesh.linewatch.reliability.ReliabilityIntervalCalculator.TimeRange;
 import com.calebhabesh.linewatch.reliability.ReliabilityIntervalCalculator.WeightedInterval;
+import com.calebhabesh.linewatch.reliability.ReliabilityRangeRepository.LineInfo;
 import com.calebhabesh.linewatch.reliability.ReliabilityScheduleCapture.ServiceSpan;
 import java.time.Clock;
 import java.time.Duration;
@@ -73,13 +74,31 @@ public class ReliabilityRepository {
         LocalDate toDate,
         OffsetDateTime until
     ) {
-        OffsetDateTime since = ReliabilityObservationRollup.dayStart(fromDate);
         int version = currentMethodologyVersion();
-        LocalDate derivedThrough = derivedThrough(version, networkId);
+        return aggregateServiceDates(stationId, fromDate, toDate, until, new ReliabilityRequestReads(
+            networkId, version, derivedThrough(version, networkId), () -> linesForNetwork(networkId),
+            scheduleCapture, observationRollup));
+    }
+
+    /**
+     * As the public form, for {@code reads}' network and methodology version, reusing what the
+     * request has already read and leaving its own reads for the request's next steps.
+     */
+    ReliabilityAggregation aggregateServiceDates(
+        String stationId,
+        LocalDate fromDate,
+        LocalDate toDate,
+        OffsetDateTime until,
+        ReliabilityRequestReads reads
+    ) {
+        String networkId = reads.networkId();
+        int version = reads.version();
+        LocalDate derivedThrough = reads.derivedThrough();
+        OffsetDateTime since = ReliabilityObservationRollup.dayStart(fromDate);
         LocalDate today = LocalDate.now(clock.withZone(TORONTO_ZONE));
         LocalDate liveFloor = today.minusDays(1);
 
-        List<TimeRange> observationWindows = observationWindows(networkId, since, until);
+        List<TimeRange> observationWindows = reads.observationWindows(since, until);
         long rollingMinutes = Math.max(1, Math.round(Duration.between(since, until).toSeconds() / 60.0));
         long observedMinutes = ReliabilityIntervalCalculator.minutes(observationWindows);
         double coveragePercentage = Math.min(100.0, Math.round(observedMinutes * 1000.0 / rollingMinutes) / 10.0);
@@ -109,6 +128,7 @@ public class ReliabilityRepository {
         LocalDate liveEnd = toDate.isAfter(today) ? today : toDate;
         boolean hasLive = !liveStart.isAfter(liveEnd);
 
+        Set<LocalDate> completeDays = reads.completeScheduleDays(fromDate, toDate);
         Map<String, DayTotals> lineTotals = new LinkedHashMap<>();
         Map<String, Map<String, ClassDayTotals>> classTotalsByLine = new LinkedHashMap<>();
         Map<String, Long> breakdownMinutes = new LinkedHashMap<>();
@@ -119,17 +139,17 @@ public class ReliabilityRepository {
                 version, networkId, stationId, fromDate, derivedEnd,
                 lineTotals, classTotalsByLine, breakdownMinutes
             );
-            accumulateDerivedEpisodes(version, networkId, stationId, fromDate, derivedEnd, until, mergedEpisodes);
+            accumulateDerivedEpisodes(reads, stationId, fromDate, derivedEnd, until, completeDays, mergedEpisodes);
         }
 
         if (hasLive) {
             accumulateLiveTail(
-                version, networkId, stationId, liveStart, liveEnd, until,
+                reads, stationId, liveStart, liveEnd, until, completeDays,
                 observationWindows, lineTotals, classTotalsByLine, breakdownMinutes, mergedEpisodes
             );
         }
 
-        List<LineRecord> lines = linesForNetwork(networkId);
+        List<LineInfo> lines = reads.lines();
         Map<String, List<MergedEpisode>> episodesByLine = mergedEpisodes.values().stream()
             .collect(Collectors.groupingBy(MergedEpisode::lineId));
 
@@ -239,17 +259,15 @@ public class ReliabilityRepository {
     }
 
     private void accumulateDerivedEpisodes(
-        int version,
-        String networkId,
+        ReliabilityRequestReads reads,
         String stationId,
         LocalDate fromDate,
         LocalDate derivedEnd,
         OffsetDateTime until,
+        Set<LocalDate> completeDays,
         Map<String, MergedEpisode> mergedEpisodes
     ) {
-        List<ServiceSpan> rawSpans = scheduleCapture.serviceSpans(
-            networkId, stationId, fromDate.minusDays(1), derivedEnd);
-        Set<LocalDate> completeDays = scheduleCapture.completeScheduleDays(networkId, fromDate, derivedEnd);
+        List<ServiceSpan> rawSpans = reads.serviceSpans(stationId, fromDate.minusDays(1), derivedEnd);
         List<DisjointSpan> disjoint = ReliabilityEpisodeSource.disjointSpans(rawSpans).stream()
             .filter(span -> !span.serviceDate().isBefore(fromDate) && !span.serviceDate().isAfter(derivedEnd))
             .filter(span -> completeDays.contains(span.serviceDate()))
@@ -267,8 +285,8 @@ public class ReliabilityRepository {
         if (minStart == null || maxEnd == null) return;
 
         MapSqlParameterSource params = new MapSqlParameterSource()
-            .addValue("version", version)
-            .addValue("networkId", networkId)
+            .addValue("version", reads.version())
+            .addValue("networkId", reads.networkId())
             .addValue("rangeStart", minStart)
             .addValue("rangeEnd", maxEnd);
         String stationFilter = "";
@@ -335,23 +353,22 @@ public class ReliabilityRepository {
     }
 
     private void accumulateLiveTail(
-        int version,
-        String networkId,
+        ReliabilityRequestReads reads,
         String stationId,
         LocalDate liveStart,
         LocalDate toDate,
         OffsetDateTime until,
+        Set<LocalDate> completeDays,
         List<TimeRange> observationWindows,
         Map<String, DayTotals> lineTotals,
         Map<String, Map<String, ClassDayTotals>> classTotalsByLine,
         Map<String, Long> breakdownMinutes,
         Map<String, MergedEpisode> mergedEpisodes
     ) {
-        boolean v2 = version >= ReliabilityDerivationService.METHODOLOGY_V2;
+        boolean v2 = reads.version() >= ReliabilityDerivationService.METHODOLOGY_V2;
         List<ServiceSpan> rawSpans = (stationId == null && v2)
-            ? scheduleCapture.capturedAllSpans(networkId, liveStart.minusDays(1), toDate)
-            : scheduleCapture.serviceSpans(networkId, stationId, liveStart.minusDays(1), toDate);
-        Set<LocalDate> completeDays = scheduleCapture.completeScheduleDays(networkId, liveStart, toDate);
+            ? reads.capturedAllSpans(liveStart.minusDays(1), toDate)
+            : reads.serviceSpans(stationId, liveStart.minusDays(1), toDate);
         List<DisjointSpan> allDisjoint = ReliabilityEpisodeSource.disjointSpans(rawSpans);
 
         Map<String, Map<LocalDate, TimeRange>> liveDaySpansByLine = new LinkedHashMap<>();
@@ -384,7 +401,8 @@ public class ReliabilityRepository {
             liveSpansByLine.put(entry.getKey(), List.copyOf(entry.getValue().values()));
         }
 
-        List<ExtractedEpisode> liveExtracted = episodeSource.extract(version, networkId, stationId, minLiveStart, until);
+        List<ExtractedEpisode> liveExtracted = episodeSource.extract(
+            reads.version(), reads.networkId(), stationId, minLiveStart, until);
         List<EvaluatedEpisode> liveEvaluated = evaluate(liveExtracted, observationWindows, liveSpansByLine, until);
         Map<String, List<EvaluatedEpisode>> liveByLine = liveEvaluated.stream()
             .collect(Collectors.groupingBy(EvaluatedEpisode::lineId));
@@ -484,7 +502,7 @@ public class ReliabilityRepository {
 
     private AggregateRow buildAggregateRow(
         boolean v2,
-        LineRecord line,
+        LineInfo line,
         DayTotals totals,
         Map<String, ClassDayTotals> classTotals,
         List<MergedEpisode> episodes
@@ -659,29 +677,20 @@ public class ReliabilityRepository {
         return List.copyOf(evaluated);
     }
 
-    /** Polling coverage: final roll-ups for completed dates, raw runs only for today and unfinalized yesterday. */
-    private List<TimeRange> observationWindows(
-        String networkId,
-        OffsetDateTime since,
-        OffsetDateTime until
-    ) {
-        return observationRollup.observationWindows(networkId, since, until);
-    }
-
-    private List<LineRecord> linesForNetwork(String networkId) {
+    private List<LineInfo> linesForNetwork(String networkId) {
         return "regional".equals(networkId)
             ? RegionalNetworkCatalog.routes().stream()
-                .map(route -> new LineRecord(route.id(), route.number(), route.name()))
+                .map(route -> new LineInfo(route.id(), route.number(), route.name()))
                 .toList()
             : fetchTransitLines();
     }
 
-    private List<LineRecord> fetchTransitLines() {
+    private List<LineInfo> fetchTransitLines() {
         return jdbc.query("""
             select id, number, name from transit_lines
             where id in ('line-1', 'line-2', 'line-4', 'line-5', 'line-6')
             order by number
-            """, (rs, row) -> new LineRecord(
+            """, (rs, row) -> new LineInfo(
                 rs.getString("id"), rs.getString("number"), rs.getString("name")
             ));
     }
@@ -920,6 +929,4 @@ public class ReliabilityRepository {
             this.completed = completed;
         }
     }
-
-    private record LineRecord(String id, String number, String label) {}
 }
