@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { unregisterServiceWorkersWithoutPushSubscriptions } from "../app/push-browser-state";
 import { lineWatchBuildLabel } from "../app/app-build";
+import { otherBuildIsNewest, registerOwnWorkerOnce } from "../app/service-worker-build";
 
 export function PwaServiceWorkerRegistration() {
   useEffect(() => {
@@ -34,14 +35,16 @@ export function PwaServiceWorkerRegistration() {
       return;
     }
 
+    const registerWorker = async () => {
+      if (process.env.NODE_ENV !== "production") {
+        await navigator.serviceWorker.register("/sw.js?env=dev", { scope: "/", updateViaCache: "none" });
+      } else if (!await otherBuildIsNewest(lineWatchBuildLabel)) {
+        await registerOwnWorkerOnce(lineWatchBuildLabel);
+      }
+      // Otherwise AppUpdateBanner decides once it knows which release is live.
+    };
     const register = () => {
-      const devFlag = process.env.NODE_ENV !== "production" ? "?env=dev" : `?build=${encodeURIComponent(lineWatchBuildLabel)}`;
-      navigator.serviceWorker.register(`/sw.js${devFlag}`, {
-        scope: "/",
-        updateViaCache: "none",
-      }).then(() => {
-        requestNotificationCleanup();
-      }).catch(() => undefined);
+      registerWorker().then(requestNotificationCleanup).catch(() => undefined);
     };
 
     window.addEventListener("focus", requestNotificationCleanup);

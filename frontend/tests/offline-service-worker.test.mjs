@@ -82,8 +82,22 @@ test('offline launches prefer the cached start page over the generic bootstrap',
  const {event,pending}=launchEvent();
  assert.equal(await(await empty.cachedLaunchNavigation(event)).text(),'public shell'); await Promise.allSettled(pending);
 });
-test('deep links and other pages never use or replace the cached start page',async()=>{
- for(const path of ['/?impact=line-1','/?token=secret','/account']){
+test('notification links open the stored start page while the connection hangs, and refresh that page',async()=>{
+ for(const path of ['/?panel=delays','/?impactKind=delay&impactId=a1&targetLine=line-1&panel=delays','/?network=regional&panel=commutes&commute=c1&state=cleared','/?stop=ttc-1']){
+  const requests=[]; const w=worker(request=>{requests.push(request);return new Promise(()=>{})},new Map([['/__linewatch/launch-shell',html('cached start')]]));
+  let result; w.listeners.get('fetch')({request:{url:'https://linewatch.test'+path,method:'GET',mode:'navigate'},respondWith:p=>{result=p},waitUntil:()=>{}});
+  assert.equal(await(await result).text(),'cached start');
+  // Only the bare start page may be stored, and not with the navigation's own request.
+  assert.deepEqual(requests,['/']);
+ }
+});
+test('a notification link with nothing stored uses the network',async()=>{
+ const w=worker(async()=>html('network start'));
+ const {event,pending}=launchEvent('/?panel=delays');
+ assert.equal(await(await w.cachedLaunchNavigation(event)).text(),'network start'); await Promise.all(pending);
+});
+test('other links and pages never use or replace the cached start page',async()=>{
+ for(const path of ['/?impact=line-1','/?token=secret','/?panel=account&token=secret','/?code=x&state=y','/?panel=delays&email=a%40b.c','/?password=x','/?account_error=denied','/?linewatch-update=1','/?_rsc=1','/account']){
   const w=worker(async()=>html('network '+path),new Map([['/__linewatch/launch-shell',html('cached start')]]));
   const listeners=w.listeners; const original=listeners.get('fetch');
   let result; original({request:{url:'https://linewatch.test'+path,method:'GET',mode:'navigate'},respondWith:p=>{result=p},waitUntil:()=>{}});

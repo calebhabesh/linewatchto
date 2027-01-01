@@ -316,6 +316,35 @@ test("returning to the app writes nothing it already holds", async () => {
   assert.equal(storage.writes, 2);
 });
 
+test("an update stores its own start page before it takes over; a first visit does not ask for it", async () => {
+  const storage = cacheStorage();
+  const first = release("one");
+  await worker(storage, first).install();
+  assert.equal(first.requests.includes("/"), false);
+  const two = release("two");
+  const updated = worker(storage, two, { active: script("one") });
+  await updated.install();
+  await updated.activate();
+  const offline = worker(storage, { build: "two", fetcher: async () => { throw new TypeError("offline"); } });
+  assert.match(await (await offline.open()).text(), /^two/);
+});
+
+test("an update whose start page cannot be read still installs", async () => {
+  const storage = cacheStorage();
+  await run(storage, release("one"));
+  const two = release("two");
+  const fetcher = (request) => request === "/" ? Promise.reject(new TypeError("dropped")) : two.fetcher(request);
+  await worker(storage, { ...two, fetcher }, { active: script("one") }).install();
+  assert.ok(storage.paths("linewatch-pwa-v4-two-shell").includes("/offline"));
+});
+
+test("a changed preference also reaches the release waiting to take over", async () => {
+  const messages = [];
+  const waiting = { ...script("two"), postMessage: (message) => messages.push(message.type) };
+  await worker(cacheStorage(), release("one"), { waiting }).send({ type: "linewatch-refresh-launch-shell" });
+  assert.deepEqual(messages, ["linewatch-refresh-launch-shell"]);
+});
+
 test("a newer start page replaces the stored one only once its files are held", async () => {
   const storage = cacheStorage();
   const one = release("one");

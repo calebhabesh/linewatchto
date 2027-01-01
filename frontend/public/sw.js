@@ -79,6 +79,8 @@ self.addEventListener("install", (event) => {
     const cache = await caches.open(APP_SHELL_CACHE);
     await cache.addAll(APP_SHELL_URLS);
     await cacheOfflineDashboard(cache);
+    // An update opens from this release's own start page. Without it, the first launch asks the network.
+    if (self.registration?.active) await storeLaunchShell();
   })());
 });
 
@@ -200,8 +202,9 @@ self.addEventListener("message", (event) => {
   }
   if (event.data?.type === "linewatch-refresh-launch-shell" && !isDev) {
     // Preferences change the server-rendered start page; refresh it for the next launch.
-    const refresh = fetch("/", { credentials: "same-origin", cache: "no-store" }).then(keepLaunchShell)
-      .catch(() => undefined)
+    // A release waiting to take over stored its own copy when it was installed.
+    self.registration?.waiting?.postMessage({ type: "linewatch-refresh-launch-shell" });
+    const refresh = storeLaunchShell()
       // Background updates reload only after the next launch document is stored.
       .then(() => event.ports?.[0]?.postMessage({ type: "linewatch-refresh-launch-shell-ack" }));
     if (typeof event.waitUntil === "function") {
@@ -388,27 +391,40 @@ async function offlineNavigationFallback(request) {
   return offlineResponse || Response.error();
 }
 
-// The bare start URL is what an installed app opens. Its document carries only
-// public fixture data and visual-preference cookies (live data loads client-side),
-// so it can paint from cache while the network copy refreshes the next launch.
+// What notifications and the dashboard's own links carry. The server renders the same page for all of
+// them and the page reads them itself. Any other parameter (sign-in results, reset or verification
+// tokens, the update page's return) goes to the network.
+const DASHBOARD_LINK_PARAMS = new Set([
+  "panel", "network", "state", "impactKind", "impactId", "targetLine", "tripChangeId", "commute",
+  "line", "lineId", "station", "stop",
+]);
+
+// The start URL is what an installed app opens, and a notification opens it with a target. Its
+// document carries only public fixture data and visual-preference cookies (live data loads
+// client-side), so it can paint from cache while the network copy refreshes the next launch.
 function isLaunchNavigation(url) {
-  return url.pathname === "/" && url.search === "";
+  return url.pathname === "/" && [...url.searchParams.keys()].every((key) => DASHBOARD_LINK_PARAMS.has(key));
 }
 
 async function cachedLaunchNavigation(event) {
-  let kept;
-  const page = fetch(event.request, { signal: AbortSignal.timeout(8_000) }).then((response) => {
-    kept = keepLaunchShell(response);
-    return response;
-  });
-  event.waitUntil(page.then(() => kept).catch(() => undefined));
+  const signal = AbortSignal.timeout(8_000);
   const cached = await caches.match(LAUNCH_SHELL_KEY, { cacheName: APP_SHELL_CACHE }).catch(() => undefined);
-  if (cached) return cached;
+  if (cached) {
+    // Every link opens this same page. Chrome may send the navigation's own request to the network before
+    // the worker starts and drop it once this answers, so the refresh is a request of its own.
+    event.waitUntil(storeLaunchShell(signal));
+    return cached;
+  }
   try {
-    const response = await page;
+    const response = await fetch(event.request, { signal });
+    event.waitUntil(keepLaunchShell(response));
     if (response.status < 500) return response;
   } catch { /* Fall through to the installed public bootstrap. */ }
   return offlineNavigationFallback(event.request);
+}
+
+function storeLaunchShell(signal) {
+  return fetch("/", { credentials: "same-origin", cache: "no-store", signal }).then(keepLaunchShell).catch(() => undefined);
 }
 
 // Stores the start page for the next launch, once every file it opens with is held. After a deploy the

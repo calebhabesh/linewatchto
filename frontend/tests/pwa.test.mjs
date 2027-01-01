@@ -796,9 +796,7 @@ describe("LineWatch PWA configuration", () => {
 
   it("registers the service worker with root scope and fresh update checks", () => {
     assert.match(registrationSource, /"use client"/);
-    assert.match(registrationSource, /navigator\.serviceWorker\.register\(`\/sw\.js\$\{devFlag\}`/);
-    assert.match(registrationSource, /scope:\s*"\/"/);
-    assert.match(registrationSource, /updateViaCache:\s*"none"/);
+    assert.match(registrationSource, /navigator\.serviceWorker\.register\("\/sw\.js\?env=dev", \{ scope: "\/", updateViaCache: "none" \}\)/);
     assert.match(registrationSource, /process\.env\.NODE_ENV !== "production"/);
     assert.match(registrationSource, /NEXT_PUBLIC_LINEWATCH_ENABLE_SW/);
     assert.match(registrationSource, /unregisterServiceWorkersWithoutPushSubscriptions/);

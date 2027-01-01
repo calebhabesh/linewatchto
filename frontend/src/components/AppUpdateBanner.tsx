@@ -8,11 +8,14 @@ import {
   appUpdateNewVersion,
   appUpdateReleaseKey,
   isQuietUpdateMoment,
+  QUIET_UPDATE_SETTLE_MS,
   shouldApplyBackgroundUpdate,
   shouldShowAppUpdate,
   type AppUpdateVersion,
 } from "../app/app-update-version";
 import { reloadLineWatchAppForUpdate, reloadLineWatchAppInBackground } from "../app/local-app-reset";
+import { activateBuild, installBuild, registerOwnWorkerOnce } from "../app/service-worker-build";
+import { isAppAtRest } from "../app/update-rest-state";
 import { placeUpdateBanner, UPDATE_BANNER_SHEET_GAP } from "../app/app-update-banner-placement";
 
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -36,6 +39,22 @@ function updateCheckUrl() {
   const url = new URL("/version.json", window.location.origin);
   url.searchParams.set("t", String(Date.now()));
   return url.href;
+}
+
+/** Each build reloads a tab once per session, so a stale shell cannot loop reloads. */
+function claimBackgroundUpdate(build: string) {
+  try {
+    if (window.sessionStorage.getItem(BACKGROUND_UPDATE_TARGET_STORAGE_KEY) === build) return false;
+    window.sessionStorage.setItem(BACKGROUND_UPDATE_TARGET_STORAGE_KEY, build);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function registerOwnWorker() {
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+  registerOwnWorkerOnce(lineWatchBuildLabel).catch(() => undefined);
 }
 
 const MOBILE_SHEET_QUERY = "(max-width: 767px)";
@@ -161,25 +180,58 @@ export function AppUpdateBanner() {
   const foregroundStartedAtRef = useRef(0);
   const lastInteractionAtRef = useRef(Number.NEGATIVE_INFINITY);
 
-  const maybeApplyBackgroundUpdate = useCallback((latest: AppUpdateVersion) => {
-    if (!shouldApplyBackgroundUpdate(latest, installedVersion)) return;
-    if (document.visibilityState !== "visible") return;
-    if (!isQuietUpdateMoment({
+  const installingBuildRef = useRef<string | null>(null);
+  const downloadedBuildRef = useRef<string | null>(null);
+  const settleTimerRef = useRef<number | undefined>(undefined);
+  const switchingRef = useRef(false);
+
+  const isQuietNow = useCallback((downloaded: boolean) => document.visibilityState === "visible"
+    && isQuietUpdateMoment({
       now: Date.now(),
       foregroundStartedAt: foregroundStartedAtRef.current,
       lastInteractionAt: lastInteractionAtRef.current,
-    })) return;
+      downloaded,
+    })
+    && isAppAtRest(), []);
 
-    // Try each deployed build once per session so a stale shell cannot loop reloads.
-    const targetBuild = latest.buildLabel?.trim() ?? "";
-    try {
-      if (window.sessionStorage.getItem(BACKGROUND_UPDATE_TARGET_STORAGE_KEY) === targetBuild) return;
-      window.sessionStorage.setItem(BACKGROUND_UPDATE_TARGET_STORAGE_KEY, targetBuild);
-    } catch {
+  // Opens the downloaded release if nothing is in use. Otherwise it stays installed: the next resume
+  // tries again, and the next launch opens it anyway.
+  const switchToDownloadedBuild = useCallback(async () => {
+    const build = downloadedBuildRef.current;
+    window.clearTimeout(settleTimerRef.current);
+    if (!build || switchingRef.current || !isQuietNow(true)) return;
+    const settling = foregroundStartedAtRef.current + QUIET_UPDATE_SETTLE_MS - Date.now();
+    if (settling > 0) {
+      settleTimerRef.current = window.setTimeout(() => void switchToDownloadedBuildRef.current(), settling);
       return;
     }
-    void reloadLineWatchAppInBackground();
-  }, []);
+    switchingRef.current = true;
+    try {
+      if (await activateBuild(build) && isQuietNow(true) && claimBackgroundUpdate(build)) window.location.reload();
+    } catch {
+      // The release stays installed for the next resume or launch.
+    } finally {
+      switchingRef.current = false;
+    }
+  }, [isQuietNow]);
+  const switchToDownloadedBuildRef = useRef(switchToDownloadedBuild);
+
+  const maybeApplyBackgroundUpdate = useCallback(async (latest: AppUpdateVersion) => {
+    const build = latest.buildLabel?.trim() ?? "";
+    if (installingBuildRef.current === build) return;
+    installingBuildRef.current = build;
+    const state = await installBuild(build).catch(() => "failed" as const);
+    if (installingBuildRef.current !== build) return;
+    installingBuildRef.current = null;
+    if (state === "unsupported") {
+      if (isQuietNow(false) && claimBackgroundUpdate(build)) void reloadLineWatchAppInBackground();
+      return;
+    }
+    // A failed download is taken up again by the next check.
+    if (state === "failed") return;
+    downloadedBuildRef.current = build;
+    void switchToDownloadedBuild();
+  }, [isQuietNow, switchToDownloadedBuild]);
 
   const checkForUpdate = useCallback(async () => {
     try {
@@ -193,13 +245,17 @@ export function AppUpdateBanner() {
 
       const body = await response.json() as AppUpdateVersion;
       if (shouldShowAppUpdate(body, installedVersion)) {
+        installingBuildRef.current = null;
+        downloadedBuildRef.current = null;
         setLatestVersion(body);
+        registerOwnWorker();
         return;
       }
 
       setLatestVersion(null);
       setDismissedReleaseKey(null);
-      maybeApplyBackgroundUpdate(body);
+      if (shouldApplyBackgroundUpdate(body, installedVersion)) void maybeApplyBackgroundUpdate(body);
+      else registerOwnWorker();
       try {
         window.sessionStorage.removeItem(DISMISSED_UPDATE_RELEASE_STORAGE_KEY);
       } catch {
@@ -222,19 +278,28 @@ export function AppUpdateBanner() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         foregroundStartedAtRef.current = Date.now();
+        void switchToDownloadedBuild();
         void checkForUpdate();
       }
     };
-    const handleFocus = () => {
+    const handleCheck = () => {
       void checkForUpdate();
     };
     const handleInteraction = () => {
       lastInteractionAtRef.current = Date.now();
     };
-    const interactionEvents = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    const interactionEvents = ["pointerdown", "keydown", "wheel", "touchstart", "input"] as const;
+    // A tapped notification steers the open app through its worker.
+    const serviceWorker = "serviceWorker" in navigator ? navigator.serviceWorker : null;
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleFocus);
+    window.addEventListener("focus", handleCheck);
+    window.addEventListener("online", handleCheck);
+    serviceWorker?.addEventListener("message", handleInteraction);
+    // The browser lets the running worker finish its requests first, which a dead connection can hold up
+    // past the switch's own wait. Or another tab made the switch.
+    const handleTakeover = () => void switchToDownloadedBuild();
+    serviceWorker?.addEventListener("controllerchange", handleTakeover);
     for (const type of interactionEvents) {
       window.addEventListener(type, handleInteraction, { capture: true, passive: true });
     }
@@ -243,12 +308,16 @@ export function AppUpdateBanner() {
       window.clearTimeout(initialCheck);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("focus", handleCheck);
+      window.removeEventListener("online", handleCheck);
+      serviceWorker?.removeEventListener("message", handleInteraction);
+      serviceWorker?.removeEventListener("controllerchange", handleTakeover);
+      window.clearTimeout(settleTimerRef.current);
       for (const type of interactionEvents) {
         window.removeEventListener(type, handleInteraction, { capture: true });
       }
     };
-  }, [checkForUpdate]);
+  }, [checkForUpdate, switchToDownloadedBuild]);
 
   const handleUpdate = useCallback(() => {
     if (isUpdating) return;
