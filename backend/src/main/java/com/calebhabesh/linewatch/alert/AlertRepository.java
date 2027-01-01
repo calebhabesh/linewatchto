@@ -10,5 +10,5 @@ import java.util.List;
 public interface AlertRepository extends JpaRepository<AlertEntity, String> {
     List<AlertEntity> findByActiveTrue();
     List<AlertEntity> findByActiveTrueAndType(String type);
-    List<AlertEntity> findByActiveFalseAndTypeAndSourceIdIn(String type, Collection<String> sourceIds);
+    List<AlertEntity> findByActiveFalseAndTypeInAndSourceIdIn(Collection<String> types, Collection<String> sourceIds);
 }

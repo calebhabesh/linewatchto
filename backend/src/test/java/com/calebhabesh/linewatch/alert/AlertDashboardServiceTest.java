@@ -148,7 +148,8 @@ class AlertDashboardServiceTest {
         ReflectionTestUtils.setField(completed, "active", false);
         ReflectionTestUtils.setField(completed, "activePeriodEnd", now.minusMinutes(30));
         when(alertRepository.findByActiveTrueAndType("planned-closure")).thenReturn(List.of(parent));
-        when(alertRepository.findByActiveFalseAndTypeAndSourceIdIn("planned-closure", Set.of("child")))
+        when(alertRepository.findByActiveFalseAndTypeInAndSourceIdIn(
+                List.of("active-alert", "planned-closure"), Set.of("child")))
             .thenReturn(List.of(completed));
         when(alertActivePeriodRepository.findByAlertIds(List.of(parent.getId()))).thenReturn(Map.of(
             parent.getId(), List.of(new AlertActivePeriodRepository.AlertPeriod(
@@ -168,6 +169,42 @@ class AlertDashboardServiceTest {
         assertThat(readModel.plannedClosures()).isEmpty();
         assertThat(readModel.activeAlerts()).isEmpty();
         assertThat(readModel.segmentImpacts()).isEmpty();
+    }
+
+    @Test
+    void stillActiveEndedEarlyAlertCancelsItsPlannedClosure() {
+        when(ingestionFreshness.isDashboardFresh()).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(CLOCK);
+        AlertEntity parent = alert(
+            "ttc-route-parent", "planned-closure", "planned", "Weekend closure",
+            "Shuttle buses replace subway service.", "kipling", "jane", now.minusDays(1), "Will Operate"
+        );
+        AlertEntity endedEarly = alert(
+            "ttc-route-child", "active-alert", "suspension", "ENDED EARLY - No service",
+            "There is no subway service.", "kipling", "jane", now.minusMinutes(30), "Will Operate"
+        );
+        when(alertRepository.findByActiveTrueAndType("planned-closure")).thenReturn(List.of(parent));
+        when(alertRepository.findByActiveTrueAndType("active-alert")).thenReturn(List.of(endedEarly));
+        when(alertActivePeriodRepository.findByAlertIds(List.of(parent.getId()))).thenReturn(Map.of(
+            parent.getId(), List.of(new AlertActivePeriodRepository.AlertPeriod(
+                parent.getId(), endedEarly.getSourceId(), now.minusHours(1), now.plusHours(8), 0
+            ))
+        ));
+        when(lineSegmentRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(
+            segment("line-2-kipling-jane", "line-2", "kipling", "jane", 0)
+        ));
+
+        TtcDashboardReadModel readModel = service.createReadModel();
+        assertThat(readModel.plannedClosures()).isEmpty();
+        assertThat(readModel.activePlannedClosures()).isEmpty();
+        assertThat(readModel.activeAlerts()).isEmpty();
+        assertThat(readModel.segmentImpacts()).isEmpty();
+        assertThat(service.plannedClosures()).isEmpty();
+        assertThat(service.activeAlerts()).isEmpty();
+        assertThat(service.delays()).isEmpty();
+        assertThat(service.activeSegmentImpacts()).isEmpty();
+        assertThat(service.activeStationNodeImpacts()).isEmpty();
+        assertThat(service.dashboardVisiblePlannedClosureIds()).isEmpty();
     }
 
     @Test

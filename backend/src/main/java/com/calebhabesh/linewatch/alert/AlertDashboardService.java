@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -104,7 +105,10 @@ public class AlertDashboardService {
             return TtcDashboardReadModel.offline(now, latestRun, segments);
         }
 
-        List<AlertEntity> activeAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE).stream()
+        // Planned closures need every active alert: one that ended early is no current
+        // impact, but still cancels its occurrence of the closure.
+        List<AlertEntity> unfilteredActiveAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE);
+        List<AlertEntity> activeAlerts = unfilteredActiveAlerts.stream()
             .filter(this::isCurrentRouteImpact).toList();
         List<AlertEntity> plannedAlerts = alertRepository.findByActiveTrueAndType(PLANNED_CLOSURE_TYPE);
         List<String> plannedIds = plannedAlerts.stream().map(AlertEntity::getId).toList();
@@ -114,7 +118,7 @@ public class AlertDashboardService {
 
         List<TtcClosureProjector.ClosureProjection> closureProjections = plannedAlerts.isEmpty()
             ? List.of()
-            : projectPlannedClosures(plannedAlerts, periods, segments, now);
+            : projectPlannedClosures(plannedAlerts, () -> unfilteredActiveAlerts, periods, segments, now);
 
         List<AlertEntity> rszAlerts = activeAlerts.stream()
             .filter(a -> hasImpactKind(a, REDUCED_SPEED_ZONE_KIND))
@@ -163,7 +167,7 @@ public class AlertDashboardService {
         }
         List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
         List<AlertEntity> activeRouteAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE);
-        List<TtcClosureProjector.ClosureProjection> closureProjections = plannedClosureProjections(segments);
+        List<TtcClosureProjector.ClosureProjection> closureProjections = plannedClosureProjections(segments, () -> activeRouteAlerts);
         return computeActiveAlerts(segments, activeRouteAlerts, closureProjections);
     }
 
@@ -180,7 +184,7 @@ public class AlertDashboardService {
         }
         List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
         List<AlertEntity> activeRouteAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE);
-        return computeDelays(segments, activeRouteAlerts, plannedClosureProjections(segments));
+        return computeDelays(segments, activeRouteAlerts, plannedClosureProjections(segments, () -> activeRouteAlerts));
     }
 
     public List<ReducedSpeedZoneDto> reducedSpeedZones() {
@@ -195,13 +199,15 @@ public class AlertDashboardService {
             return List.of();
         }
         List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
-        return computeReducedSpeedZones(segments, reducedSpeedProjection(segments));
+        return computeReducedSpeedZones(segments, reducedSpeedProjection(
+            segments, alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE)));
     }
 
     private ReducedSpeedZoneProjector.Projection reducedSpeedProjection(
-        List<LineSegmentEntity> segments
+        List<LineSegmentEntity> segments,
+        List<AlertEntity> activeRouteAlerts
     ) {
-        List<AlertEntity> reducedSpeedZones = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE).stream()
+        List<AlertEntity> reducedSpeedZones = activeRouteAlerts.stream()
             .filter(alert -> hasImpactKind(alert, REDUCED_SPEED_ZONE_KIND))
             .toList();
         return reducedSpeedZoneProjector.project(reducedSpeedZones, segments);
@@ -247,6 +253,13 @@ public class AlertDashboardService {
     private List<TtcClosureProjector.ClosureProjection> plannedClosureProjections(
         List<LineSegmentEntity> segments
     ) {
+        return plannedClosureProjections(segments, () -> alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE));
+    }
+
+    private List<TtcClosureProjector.ClosureProjection> plannedClosureProjections(
+        List<LineSegmentEntity> segments,
+        Supplier<List<AlertEntity>> unfilteredActiveAlerts
+    ) {
         List<AlertEntity> sourceAlerts = alertRepository.findByActiveTrueAndType(PLANNED_CLOSURE_TYPE);
         if (sourceAlerts.isEmpty()) {
             return List.of();
@@ -256,6 +269,7 @@ public class AlertDashboardService {
             periodRepository.findByAlertIds(alertIds);
         return projectPlannedClosures(
             sourceAlerts,
+            unfilteredActiveAlerts,
             periodsByAlertId,
             segments,
             OffsetDateTime.now(clock)
@@ -263,7 +277,8 @@ public class AlertDashboardService {
     }
 
     private List<TtcClosureProjector.ClosureProjection> projectPlannedClosures(
-        List<AlertEntity> activeAlerts,
+        List<AlertEntity> plannedAlerts,
+        Supplier<List<AlertEntity>> unfilteredActiveAlerts,
         Map<String, List<AlertActivePeriodRepository.AlertPeriod>> periods,
         List<LineSegmentEntity> segments,
         OffsetDateTime now
@@ -276,20 +291,15 @@ public class AlertDashboardService {
                 }
             }
         }
-        List<AlertEntity> projectionSources = new ArrayList<>(activeAlerts);
+        List<AlertEntity> projectionSources = new ArrayList<>(plannedAlerts);
         if (!linkedSourceIds.isEmpty()) {
-            alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE).stream()
+            unfilteredActiveAlerts.get().stream()
                 .filter(alert -> linkedSourceIds.contains(alert.getSourceId()))
                 .forEach(projectionSources::add);
-            alertRepository.findByActiveFalseAndTypeAndSourceIdIn(ACTIVE_ALERT_TYPE, linkedSourceIds).stream()
-                .filter(alert -> TtcServiceState.hasEndedEarlyStatus(alert.getTitle()))
-                .forEach(projectionSources::add);
-        }
-        if (!linkedSourceIds.isEmpty()) {
             // A completed child remains authoritative for its exact occurrence even
             // after missing-poll confirmation marks the retained record inactive.
-            alertRepository.findByActiveFalseAndTypeAndSourceIdIn(PLANNED_CLOSURE_TYPE, linkedSourceIds)
-                .stream()
+            alertRepository.findByActiveFalseAndTypeInAndSourceIdIn(
+                    List.of(ACTIVE_ALERT_TYPE, PLANNED_CLOSURE_TYPE), linkedSourceIds).stream()
                 .filter(alert -> TtcServiceState.hasEndedEarlyStatus(alert.getTitle()))
                 .forEach(projectionSources::add);
         }
@@ -324,8 +334,9 @@ public class AlertDashboardService {
         }
         List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
         List<AlertEntity> activeRouteAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE);
-        List<TtcClosureProjector.ClosureProjection> closureProjections = plannedClosureProjections(segments);
-        ReducedSpeedZoneProjector.Projection reducedSpeedProjection = reducedSpeedProjection(segments);
+        List<TtcClosureProjector.ClosureProjection> closureProjections = plannedClosureProjections(segments, () -> activeRouteAlerts);
+        ReducedSpeedZoneProjector.Projection reducedSpeedProjection =
+            reducedSpeedProjection(segments, activeRouteAlerts);
         return computeSegmentImpacts(segments, activeRouteAlerts, closureProjections, reducedSpeedProjection);
     }
 
@@ -342,8 +353,10 @@ public class AlertDashboardService {
         }
         List<LineSegmentEntity> segments = lineSegmentRepository.findAllByOrderBySortOrderAsc();
         List<AlertEntity> activeRouteAlerts = alertRepository.findByActiveTrueAndType(ACTIVE_ALERT_TYPE);
-        ReducedSpeedZoneProjector.Projection reducedSpeedProjection = reducedSpeedProjection(segments);
-        return computeStationNodeImpacts(segments, activeRouteAlerts, reducedSpeedProjection, plannedClosureProjections(segments));
+        ReducedSpeedZoneProjector.Projection reducedSpeedProjection =
+            reducedSpeedProjection(segments, activeRouteAlerts);
+        return computeStationNodeImpacts(segments, activeRouteAlerts, reducedSpeedProjection,
+            plannedClosureProjections(segments, () -> activeRouteAlerts));
     }
 
     private boolean isCurrentRouteImpact(AlertEntity alert) {

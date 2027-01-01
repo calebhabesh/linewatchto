@@ -4,9 +4,13 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "transit_lines")
+// Loads the lines of many alerts in one query instead of one query per line. A join in the
+// alert queries would save that query too, but can return the alerts in another order.
+@BatchSize(size = 100)
 public class TransitLineEntity {
     @Id
     private String id;
