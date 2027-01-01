@@ -73,6 +73,31 @@ export async function waitForNetworkTransition(page: Page, network: "ttc" | "reg
 }
 
 /**
+ * Serves a minimal local MapLibre style so geographic/surface specs exercise real
+ * MapLibre/WebGL and transit overlays without remote OpenFreeMap network fetches
+ * or OSM vector-tile CPU rendering.
+ */
+export async function stubBasemapStyle(page: Page, { stubFonts = true }: { stubFonts?: boolean } = {}) {
+  await page.route("https://tiles.openfreemap.org/styles/**", (route) => route.fulfill({
+    json: {
+      version: 8,
+      sources: {},
+      glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#f1f5f9" } }],
+    },
+  }));
+  await page.route("https://tiles.openfreemap.org/planet", (route) => route.fulfill({
+    json: {},
+  }));
+  if (stubFonts) {
+    await page.route("https://tiles.openfreemap.org/fonts/**", (route) => route.fulfill({
+      body: Buffer.alloc(0),
+      contentType: "application/x-protobuf",
+    }));
+  }
+}
+
+/**
  * Presses a map position until `target` shows, for something that draws only once
  * its data arrives. A press before then reaches what is under it: a stop, which flies
  * the camera away and opens a sheet, or a line, whose card can cover the position. So

@@ -6,7 +6,7 @@ export const MAX_LANES = 8;
  * Tests that time frames, or read the CPU or GPU at rest: other tests running beside them change the answer.
  * Playwright matches this against "project file title tags".
  */
-export const ONE_AT_A_TIME = "@frame-timing|(animation-budget|map-budgets|map-parity|map-zoom-tile-memory|visual-baselines|desktop-visual-acceptance|opaque-surfaces)\\.spec\\.ts";
+export const ONE_AT_A_TIME = "@frame-timing|(animation-budget|map-budgets|map-parity|map-zoom-tile-memory|visual-baselines)\\.spec\\.ts";
 
 /** How many lanes this run has, or 0 when it uses the ordinary single app and stub. */
 export function laneCount(env = process.env) {
@@ -59,4 +59,35 @@ export function phaseArguments(args) {
     together: [...rest, ...(grep ? ["--grep", grep] : []), "--grep-invert", [invert, ONE_AT_A_TIME].filter(Boolean).join("|")],
     alone: [...rest, "--grep", both, ...(invert ? ["--grep-invert", invert] : [])],
   };
+}
+
+/**
+ * Expands `--script <name>` (or `--script=<name>`) using `package.json` scripts so CI and
+ * local runs can launch any named Playwright suite through `test:parallel` without duplicating
+ * its spec list or project flags.
+ */
+export function expandScriptArgs(args, scripts) {
+  let scriptName;
+  const rest = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--script") scriptName = args[i += 1];
+    else if (arg.startsWith("--script=")) scriptName = arg.slice("--script=".length);
+    else rest.push(arg);
+  }
+  if (!scriptName) return { args: rest, env: {} };
+
+  const command = scripts[scriptName];
+  if (!command) throw new Error(`Unknown npm script "${scriptName}"`);
+  const tokens = command.trim().split(/\s+/);
+  const env = {};
+  while (tokens.length && /^[A-Z_][A-Z0-9_]*=/.test(tokens[0])) {
+    const assignment = tokens.shift();
+    const eq = assignment.indexOf("=");
+    env[assignment.slice(0, eq)] = assignment.slice(eq + 1);
+  }
+  if (tokens[0] !== "playwright" || tokens[1] !== "test") {
+    throw new Error(`Script "${scriptName}" is not a playwright test command: ${command}`);
+  }
+  return { args: [...tokens.slice(2), ...rest], env };
 }

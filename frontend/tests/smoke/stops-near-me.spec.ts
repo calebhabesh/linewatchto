@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle } from "./test-support";
 import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 
 // Plan 14, U6: Stops Near Me with a mocked position (never a real one), and Recent Stops.
@@ -27,6 +27,7 @@ test.describe("Stops Near Me and Recent Stops", () => {
   test.beforeEach(async ({ page, request }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await page.addInitScript(() => {
       localStorage.setItem("linewatch-map-view-v1", "geographic");
       localStorage.setItem("linewatch-default-network-v1", "ttc");

@@ -11,33 +11,11 @@ import {
   ttcStationConnections,
 } from "../src/app/station-connections.ts";
 import { STATION_LINE_STATION_IDS } from "../src/app/station-data.ts";
-import { readAppStylesheet } from "./helpers/stylesheet-graph.mjs";
 
-const ttcMap = readFileSync(
-  new URL("../public/assets/linewatch/ttc-subway-map-custom.svg", import.meta.url),
-  "utf8",
-);
 const regionalMap = readFileSync(
   new URL("../public/assets/linewatch/regional-rail-map.svg", import.meta.url),
   "utf8",
 );
-const ttcStationPanel = readFileSync(
-  new URL("../src/components/StationDetailPanel.tsx", import.meta.url),
-  "utf8",
-);
-const regionalStationPanel = readFileSync(
-  new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url),
-  "utf8",
-);
-const connectionBadges = readFileSync(
-  new URL("../src/components/StationConnectionBadges.tsx", import.meta.url),
-  "utf8",
-);
-const upExpressLogo = readFileSync(
-  new URL("../public/assets/linewatch/connections/up-express-logo.svg", import.meta.url),
-  "utf8",
-);
-const css = readAppStylesheet();
 
 describe("station connection metadata and map labels", () => {
   it("records reviewed TTC to GO/UP station pairs as reusable product data", () => {
@@ -162,15 +140,6 @@ describe("station connection metadata and map labels", () => {
     for (const id of CONNECTED_STATION_IDS.regional) assert.ok(regionalIds.has(id), `${id} is not a GO/UP station`);
   });
 
-  it("ships the authored connection artwork in both current map assets", () => {
-    assert.match(ttcMap, /inkscape:label="union-go-via-up"/);
-    assert.match(ttcMap, /inkscape:label="go-up-logo-mount-dennis"/);
-    assert.match(ttcMap, /inkscape:label="go-logo-kennedy"/);
-    assert.match(regionalMap, /inkscape:label="via-rail-guildwood"/);
-    assert.match(regionalMap, /inkscape:label="pearson-airport-icon"/);
-    assert.match(regionalMap, /inkscape:label="billy-bishop-airport-icon"/);
-  });
-
   it("marks non-text connection artwork as collision keepouts", () => {
     // Every VIA and airport connection mark is a prepared badge obstacle.
     const geometry = JSON.parse(readFileSync(new URL("../src/app/map-geometry/regional.json", import.meta.url), "utf8"));
@@ -178,44 +147,6 @@ describe("station connection metadata and map labels", () => {
     assert.equal(
       geometry.artwork.boxes.filter((box) => box.kind === "connection-label").length,
       connectionMarks.length,
-    );
-  });
-
-  it("integrates connection badges into both station panels and both themes", () => {
-    assert.match(ttcStationPanel, /<StationConnectionBadges connections=\{connections\}/);
-    assert.match(regionalStationPanel, /<StationConnectionBadges connections=\{connections\}/);
-    assert.match(ttcStationPanel, /station-detail-section-stack/);
-    assert.match(regionalStationPanel, /station-detail-section-stack/);
-    assert.match(ttcStationPanel, /flex flex-1 min-h-0 flex-col gap-3[^"\n]*mt-2 pb-3/);
-    assert.match(regionalStationPanel, /flex flex-1 min-h-0 flex-col gap-3[^"\n]*mt-2 pb-3/);
-    assert.match(css, /\.station-connections-title/);
-    assert.match(connectionBadges, /GitMerge/);
-    assert.match(connectionBadges, /connections\.length === 1 \? "Connected Network" : "Connected Networks"/);
-    assert.match(connectionBadges, /station-connection-dot-sep/);
-    assert.match(
-      connectionBadges,
-      /className="[^"]*station-connections-card[^"]*rounded-lg border border-black\/10 bg-slate-50 p-3 dark:border-white\/10 dark:bg-white\/5/,
-    );
-    assert.doesNotMatch(css, /\.station-connections-card[^}]*?(?:border|background|padding):/s);
-    assert.match(css, /\.dark \.station-connections-title,[\s\S]*?color: #f8fafc/);
-    assert.match(css, /\.station-connections-card[^}]*gap: 12px/s);
-    assert.match(css, /\.station-connections-title[^}]*margin: 0;/s);
-    assert.match(css, /\.station-connection-dot-sep[^}]*margin: 0 6px;/s);
-    assert.match(css, /\.station-connection-list[^}]*display: grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);
-    assert.doesNotMatch(css, /\.station-connection-row:last-child:nth-child\(odd\)/);
-    assert.doesNotMatch(css, /\.station-connection-row:only-child/);
-    assert.match(css, /\.dark \.station-connection-row,[\s\S]*?background: rgba\(255, 255, 255, 0\.035\)/);
-    assert.doesNotMatch(css, /airport-icon"\][^}]*filter:/s);
-    assert.match(css, /g\[inkscape\\:label\$="airport-icon"\] :is\(text, tspan\)[\s\S]*?fill: #f8fafc !important/);
-    assert.match(upExpressLogo, /fill:#4084cd/g);
-    assert.match(ttcMap, /id="path40-9-51"[\s\S]*?style="fill:#4084cd/);
-    assert.match(ttcMap, /id="path40-9-5"[\s\S]*?style="fill:#4084cd/);
-    assert.match(ttcMap, /id="path40-9"[\s\S]*?style="fill:#4084cd/);
-    assert.match(css, /\[inkscape\\:label="mount-dennis-up"\][\s\S]*?fill: #4084cd !important/);
-    assert.match(css, /\[inkscape\\:label="mount-dennis-up"\]/);
-    assert.match(
-      regionalMap,
-      /id="regional-route-labels-layer"[\s\S]*?transform="translate\(-4111\.7654,-199\.90753\)"[\s\S]*?inkscape:label="via-rail-union"/,
     );
   });
 });

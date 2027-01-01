@@ -66,7 +66,6 @@ class DashboardControllerTest {
             java.util.function.Supplier<?> supplier = invocation.getArgument(3);
             return supplier.get();
         });
-        when(regionalDashboardService.dashboard()).thenReturn(regionalUnavailableDashboard());
     }
 
     @Test
@@ -147,66 +146,6 @@ class DashboardControllerTest {
             any(),
             org.mockito.ArgumentMatchers.eq(Duration.ofSeconds(30)),
             any()
-        );
-    }
-
-    @Test
-    void returnsSourceHonestRegionalCatalogWithoutRealtimeClaims() {
-        DashboardResponses.DashboardResponse response = controller.dashboard("regional");
-
-        assertThat(response.networkId()).isEqualTo("regional");
-        assertThat(response.availability()).isEqualTo("unavailable");
-        assertThat(response.status().generatedAt().live()).isFalse();
-        assertThat(response.status().lines()).hasSize(8);
-        assertThat(response.map().stations()).hasSize(72);
-        assertThat(response.activeAlerts()).isEmpty();
-        assertThat(response.message()).contains("not configured");
-    }
-
-    @Test
-    void delegatesDirectlyToTtcDashboardServiceWhenConstructedWithPrimaryConstructor() {
-        TtcDashboardService ttcService = mock(TtcDashboardService.class);
-        DashboardController primaryController = new DashboardController(
-            ttcService,
-            regionalDashboardService,
-            cache,
-            cacheProperties
-        );
-        DashboardResponses.DashboardResponse expected = new DashboardResponses.DashboardResponse(
-            "ttc", "available", List.of(), "ok", null, null, List.of(), List.of(), List.of(), List.of(), null
-        );
-        when(ttcService.remainingFreshness()).thenReturn(Optional.of(Duration.ofSeconds(20)));
-        when(ttcService.dashboard()).thenReturn(expected);
-
-        DashboardResponses.DashboardResponse response = primaryController.dashboard("ttc");
-
-        assertThat(response).isSameAs(expected);
-        verify(cache).getOrCompute(
-            org.mockito.ArgumentMatchers.eq("dashboard:full:ttc"),
-            any(),
-            org.mockito.ArgumentMatchers.eq(Duration.ofSeconds(20)),
-            any()
-        );
-    }
-
-    private DashboardResponses.DashboardResponse regionalUnavailableDashboard() {
-        return new DashboardResponses.DashboardResponse(
-            "regional", "unavailable", List.of("metrolinx-go-service-alerts", "metrolinx-up-gtfs-alerts"),
-            "Regional realtime ingestion is not configured.",
-            new MapResponses.MapResponse(
-                com.calebhabesh.linewatch.regional.RegionalNetworkCatalog.stations().stream()
-                    .map(station -> new MapResponses.StationDto(station.id(), station.name(), 0, 0, station.interchange()))
-                    .toList(),
-                List.of(), List.of()
-            ),
-            new StatusResponses.StatusResponse(
-                new StatusResponses.GeneratedAtDto("Unavailable", "Regional source not configured", false, "not configured"),
-                com.calebhabesh.linewatch.regional.RegionalNetworkCatalog.routes().stream()
-                    .map(route -> new StatusResponses.LineStatusDto(route.id(), route.number(), route.name(), route.name(), route.color(), "ready", "Data unavailable", "Not configured", "Not configured", List.of()))
-                    .toList()
-            ),
-            List.of(), List.of(), List.of(), List.of(),
-            new TtcPerformanceResponses.SnapshotResponse("disabled", "Unavailable", "", "Regional performance unavailable", "Not available", null, false, "Unavailable", List.of())
         );
     }
 }

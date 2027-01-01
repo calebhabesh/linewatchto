@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, pressMapPoint, setStubMode } from "./test-support";
+import { installDismissedTransientUi, pressMapPoint, setStubMode, stubBasemapStyle } from "./test-support";
 
 // Plan 13, S9: live GO bus positions on the GO/UP Map View, read for the area in view from
 // zoom 10 while GO Buses and the GO/UP Live GPS switch are on. The bus is on Yonge St at
@@ -87,6 +87,7 @@ test.describe("Live GO bus positions on the GO/UP Map View", () => {
     test.skip(!isMobile, "The saved Map View camera is restored on phones");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
   });
 
   test("a live GO bus opens its card with its age, route and next stop's departures", async ({ page }) => {

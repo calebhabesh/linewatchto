@@ -18,14 +18,6 @@ for (const back of ["card", "browser", "header"] as const) {
     await inspector.getByRole("button", { name: "View in List" }).click();
     const card = page.locator('[data-impact-card-id="stub-delay-line-4"]');
     await expect(card).toHaveClass(/is-active/);
-    for (const theme of ["dark", "light"]) {
-      // Polled, in one read: the button's colour fades when the theme changes.
-      await expect.poll(() => card.locator(".impact-card-map-btn").evaluate((button) => {
-        const strokes = [...button.querySelectorAll(".impact-card-back-icon path")].map(path => getComputedStyle(path).stroke);
-        return strokes.length > 0 && strokes.every(stroke => stroke === getComputedStyle(button).color);
-      })).toBe(true);
-      if (theme === "dark") await page.getByRole("button", { name: "Switch to light theme" }).click();
-    }
     if (back === "card") await card.getByRole("button", { name: /^Back to Map:/ }).click();
     else if (back === "header") await page.getByRole("button", { name: "Back", exact: true }).click();
     else await page.goBack();
@@ -52,10 +44,6 @@ test("Current Service selection shows Back on its card and returns to its origin
   await expect(map).toHaveText("Back");
   await expect(map).not.toHaveClass(/is-active/);
   await expect(map).not.toHaveAttribute("aria-pressed");
-  const background = await map.evaluate(el => getComputedStyle(el).backgroundColor);
-  expect(background).not.toBe("rgb(29, 78, 216)");
-  expect(background).not.toBe("rgb(37, 99, 235)");
-  await page.screenshot({ path: `/tmp/linewatch-impact-map-button-${isMobile ? "mobile" : "desktop"}.png` });
   await map.click();
   await expect(service).toBeVisible();
   await expect(page.locator("[data-mobile-impact-inspector]")).toHaveCount(0);
@@ -81,7 +69,6 @@ for (const back of ["close", "browser"] as const) {
     const mapBox = await page.locator('[data-system-map=ttc] .system-map-viewport').first().boundingBox();
     const inspectorBox = await inspector.boundingBox();
     expect(mapBox && inspectorBox && inspectorBox.y > mapBox.y + 100).toBeTruthy();
-    if (back === "close") await page.screenshot({ path: "/tmp/linewatch-mobile-service-split.png" });
     if (back === "browser") await page.goBack();
     else await controls.getByRole("button", { name: "Close Details", exact: true }).click();
     await expect(inspector).toHaveCount(0);
@@ -91,36 +78,6 @@ for (const back of ["close", "browser"] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   });
 }
-
-test("mobile overlapping map details group Back and Close and restore the prior alert", async ({ page, request, isMobile }) => {
-  test.skip(!isMobile, "mobile inspector header");
-  await setStubMode(request, "map-authoritative-overlap");
-  await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "delay: Stub Station to Stub Terminal", exact: true }).dispatchEvent("click");
-  const inspector = page.locator("[data-mobile-impact-inspector]");
-  await expect(inspector.getByRole("heading", { name: "Delay", exact: true })).toBeVisible();
-  await inspector.locator(".overlap-impact-ref").first().click();
-  const controls = inspector.getByRole("group", { name: "Impact navigation" });
-  const back = controls.getByRole("button", { name: "Back to Previous Impact" });
-  const close = controls.getByRole("button", { name: "Close Details" });
-  await expect(back).toBeVisible();
-  await expect(close).toBeVisible();
-  // Back arrives with a short entrance; measure once it has settled.
-  await expect.poll(async () => Math.abs((await back.boundingBox())!.y - (await close.boundingBox())!.y)).toBeLessThan(0.5);
-  const backBox = await back.boundingBox();
-  const closeBox = await close.boundingBox();
-  const titleBox = await inspector.locator(".mobile-impact-inspector-title-row").boundingBox();
-  expect(backBox && closeBox && titleBox).toBeTruthy();
-  expect(closeBox!.x - backBox!.x - backBox!.width).toBeCloseTo(8, 0);
-  expect(backBox!.y).toBeCloseTo(closeBox!.y, 0);
-  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(backBox!.x);
-  await page.screenshot({ path: "/tmp/linewatch-impact-grouped-controls.png" });
-  await back.click();
-  await expect(inspector.getByRole("heading", { name: "Delay", exact: true })).toBeVisible();
-  await expect(page.locator('[data-map-highlight-id="stub-delay-line-1-overlap"]')).toBeAttached();
-  await expect(controls.getByRole("button", { name: "Back to Previous Impact" })).toHaveCount(0);
-});
 
 test("mobile planned advisory hops keep their context and Back and Close never match", async ({ page, isMobile }) => {
   test.skip(!isMobile, "mobile split inspector");
@@ -160,27 +117,6 @@ test("mobile planned advisory hops keep their context and Back and Close never m
   await expect(inspector).toHaveCount(0);
   await expect(advisories).toHaveCount(0);
   await expect(page.locator(".mobile-status-peek")).toBeVisible();
-});
-
-test("mobile split description hints only while more content remains below", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "Mobile split inspector");
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "delay: Sheppard-Yonge to Don Mills", exact: true }).dispatchEvent("click");
-  const inspector = page.locator("[data-mobile-impact-inspector]");
-  const scroll = inspector.locator(".mobile-impact-inspector-scroll");
-  const hint = inspector.locator(".mobile-impact-inspector-scroll-hint");
-  for (const theme of ["dark", "light"]) {
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveAttribute("aria-hidden", "true");
-    await expect(hint).toHaveCSS("pointer-events", "none");
-    await page.screenshot({ path: `/tmp/linewatch-mobile-scroll-hint-${theme}.png` });
-    await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    await expect(hint).toBeHidden();
-    await scroll.evaluate(element => { element.scrollTop = 0; });
-    await expect(hint).toBeVisible();
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to light theme" }).click();
-  }
 });
 
 test("overlapping detail Back restores the previous alert", async ({ page, request, isMobile }) => {

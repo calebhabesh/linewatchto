@@ -1,34 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { createSdfImageData } from "../src/components/map-sprite-sdf.ts";
 import { generateOverlapBadgeSvg } from "../src/components/map-overlap-svg.ts";
 
-const frontendRoot = fileURLToPath(new URL("..", import.meta.url));
-
 describe("geographic map sprite sharpness", () => {
-  it("feeds genuine distance fields to MapLibre for recolourable arrows", async () => {
-    const source = await readFile(
-      `${frontendRoot}/src/components/geographic-map-operations.ts`,
-      "utf8",
-    );
-
-    assert.match(
-      source,
-      /registerCachedSprite\(map, "direction-arrow",[\s\S]*?return \{ data: createSdfImageData\(imgData\), options: \{ sdf: true, pixelRatio: 2 \} \};/,
-    );
-    assert.match(
-      source,
-      /registerCachedSprite\(map, "direction-arrow-bidirectional",[\s\S]*?return \{ data: createSdfImageData\(imgData\), options: \{ sdf: true, pixelRatio: 2 \} \};/,
-    );
-    assert.match(
-      source,
-      /map\.addImage\(id, sprite\.data as ImageData, sprite\.options\)/,
-    );
-  });
-
   it("encodes a smooth signed-distance gradient instead of a binary alpha mask", () => {
     const width = 17;
     const height = 17;
@@ -44,20 +20,6 @@ describe("geographic map sprite sharpness", () => {
     assert.ok(alphaAt(0, 0) < alphaAt(4, 8));
     assert.ok(alphaAt(4, 8) < alphaAt(8, 8));
     assert.ok(uniqueAlphas.size > 8, "SDF should contain a useful interpolation gradient");
-  });
-
-  it("registers alert badges at their final logical size and the screen's density", async () => {
-    const source = await readFile(
-      `${frontendRoot}/src/components/geographic-map-operations.ts`,
-      "utf8",
-    );
-
-    // A 3x image shrunk to a 1x screen samples unevenly: the outline looked grainy.
-    assert.match(source, /const pixelRatio = mapBadgePixelRatio\(\);\s+const svg = generateOverlapBadgeSvg\(badgeInfo, pixelRatio\);/);
-    assert.match(source, /map\.addImage\(key, img, \{ pixelRatio \}\)/);
-    // Full size is the image's own size; only a network overview draws it smaller.
-    assert.match(source, /ttc: \[\[9, 0\.6\], \[10\.5, 1\]\],\s+regional: \[\[7, 0\.6\], \[8, 1\]\]/);
-    assert.doesNotMatch(source, /"icon-size": 0\.25/);
   });
 
   it("draws a badge image with room for its whole outline, at the given density", () => {

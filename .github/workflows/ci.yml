@@ -114,7 +114,18 @@ jobs:
           cache: maven
 
       - name: Test backend
-        run: mvn -f backend/pom.xml test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v psql >/dev/null 2>&1; then
+            for number in 1 2 3 4; do
+              PGPASSWORD=linewatch_dev_password psql -h 127.0.0.1 -p 5434 -U linewatch -d postgres -v ON_ERROR_STOP=1 -q \
+                -c "CREATE DATABASE linewatch_test_$number"
+            done
+            mvn -f backend/pom.xml -Pparallel-tests test
+          else
+            mvn -f backend/pom.xml test
+          fi
 
   # The check main's merge rule requires for the backend, and the one ci-already-tested.sh reads, which
   # does not accept a skipped job. It passes without the tests only when the change cannot affect them.
@@ -147,25 +158,49 @@ jobs:
       - name: Set up Node and frontend dependencies
         uses: ./.github/actions/setup-frontend
 
-      - name: Check frontend dependency advisories
-        run: npm --prefix frontend audit --omit=dev --audit-level=high
+      - name: Run frontend checks in parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/frontend-checks"
+          run_check() {
+            local name="$1"
+            shift
+            local start=$SECONDS
+            if "$@" >"$RUNNER_TEMP/frontend-checks/$name.log" 2>&1; then
+              echo "passed  $name  $((SECONDS - start))s"
+            else
+              echo "FAILED  $name  $((SECONDS - start))s"
+              return 1
+            fi
+          }
+          declare -A pids
+          run_check audit npm --prefix frontend audit --omit=dev --audit-level=high &
+          pids[audit]=$!
+          run_check scripts npm --prefix frontend run test:scripts:all &
+          pids[scripts]=$!
+          run_check fast npm --prefix frontend run test:fast &
+          pids[fast]=$!
+          run_check typecheck npm --prefix frontend run typecheck &
+          pids[typecheck]=$!
+          run_check lint npm --prefix frontend run lint &
+          pids[lint]=$!
 
-      - name: Script tool tests
-        run: npm --prefix frontend run test:scripts:all
+          failed=0
+          for name in audit scripts fast typecheck lint; do
+            if ! wait "${pids[$name]}"; then
+              failed=1
+              echo "::group::FAILED $name"
+              cat "$RUNNER_TEMP/frontend-checks/$name.log"
+              echo "::endgroup::"
+            fi
+          done
+          exit "$failed"
 
-      - name: Fast frontend tests
-        run: npm --prefix frontend run test:fast
-
-      - name: Typecheck
-        run: npm --prefix frontend run typecheck
-
-      - name: Lint
-        run: npm --prefix frontend run lint
-
-  # The browser suites, split over runners. The API stub's state is shared, so tests cannot run side by
-  # side on one machine; each runner has its own stub, app and build. Every suite listed here runs in
-  # full: scripts/tests/ci-browser-shards.test.mjs checks that no shard is missing. When a runner takes
-  # much longer than the others, raise its suite's shard count.
+  # The browser suites, split over runners. Suites that do not time frames or CPU at rest run across two
+  # isolated lanes per runner (`test:parallel --workers=2`), each with its own stub, app and build copy;
+  # compatibility/animation-budget runners stay at 1 worker. Every suite listed here runs in full:
+  # scripts/tests/ci-browser-shards.test.mjs checks that no shard is missing.
   browser:
     name: Browser (${{ matrix.name }})
     needs: tested
@@ -176,31 +211,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: surface 2, suites: "test:surface --shard=2/6" }
-          - { name: surface 3, suites: "test:surface --shard=3/6" }
-          - { name: surface 4, suites: "test:surface --shard=4/6" }
-          - { name: surface 5, suites: "test:surface --shard=5/6" }
-          - { name: map interactions 1, suites: "test:map-interactions --shard=1/2" }
-          - { name: map interactions 2, suites: "test:map-interactions --shard=2/2" }
-          - { name: compatibility 1, suites: "test:browser-compat --shard=1/2" }
+          - { name: surface 1, suites: "test:surface --shard=1/3", workers: "2" }
+          - { name: surface 2, suites: "test:surface --shard=2/3", workers: "2" }
+          - name: drop-in, offline and surface 3
+            workers: "2"
+            suites: |
+              test:drop-in-map
+              test:offline
+              test:surface --shard=3/3
+          - name: smoke and analytics
+            workers: "2"
+            suites: |
+              test:smoke
+              test:analytics
+          - { name: map interactions, suites: "test:map-interactions", workers: "2" }
+          - { name: compatibility 1, suites: "test:browser-compat --shard=1/2", workers: "1" }
           # The two suites that need Firefox or WebKit share this runner, so only it pays for their
           # system packages. Playwright puts Chrome and Chromium in the first compatibility shard; if
           # that changes, the shard fails on a missing browser.
           - name: compatibility 2 and map fit
+            workers: "1"
             suites: |
               test:browser-compat --shard=2/2
               test:map-fit
             browsers: chromium firefox webkit
-          - name: drop-in, offline and surface 6
-            suites: |
-              test:drop-in-map
-              test:offline
-              test:surface --shard=6/6
-          - name: smoke, analytics and surface 1
-            suites: |
-              test:smoke
-              test:analytics
-              test:surface --shard=1/6
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -208,27 +242,43 @@ jobs:
       - name: Set up Node and frontend dependencies
         uses: ./.github/actions/setup-frontend
 
-      # A test build, made on each runner: at about 30 seconds it beats waiting for a shared one. The
-      # harness routes are for drop-in-map.spec.ts; production images build separately, without them
-      # (frontend/Dockerfile, scripts/prod-build-push.sh).
+      # A test build, made on each runner: start-playwright-app skips redundant tsc (checked by
+      # Frontend checks) and writes the build stamp test:parallel uses to clone per-worker lanes.
+      # Production images build separately, with full typecheck and no harness routes.
       - name: Build
-        run: npm --prefix frontend run build
+        working-directory: frontend
+        run: node scripts/start-playwright-app.mjs --build-only
         env:
           BACKEND_URL: http://127.0.0.1:4174
           NEXT_PUBLIC_LINEWATCH_API_BASE_URL: http://127.0.0.1:4174
           LINEWATCH_TEST_HARNESS: "true"
 
-      # Usually under a minute; a hung download fails fast so the job can be re-run.
-      # Chromium alone needs no system packages: the runner has them for its own Chrome. Skipping apt
-      # matters because a slow Ubuntu mirror can take over ten minutes to send Playwright's extra fonts.
-      # desktop-chrome uses the runner's own Google Chrome.
+      # Cache Playwright browser binaries keyed by Playwright version (not lockfile) so unrelated npm
+      # updates keep the cache warm and eliminate CDN download hangs.
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p 'require("./frontend/node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browsers && 'all' || 'chromium' }}-${{ steps.playwright-version.outputs.version }}
+
+      # Chromium alone needs no extra system packages (the runner already has Chrome's deps).
+      # Firefox/WebKit still need OS packages via install-deps even on a browser binary cache hit.
       - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true' || matrix.browsers != ''
         working-directory: frontend
         timeout-minutes: 10
         env:
           BROWSERS: ${{ matrix.browsers }}
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: |
-          if [[ -n "$BROWSERS" ]]; then
+          if [[ "$CACHE_HIT" == "true" ]]; then
+            npx playwright install-deps firefox webkit
+          elif [[ -n "$BROWSERS" ]]; then
             npx playwright install --with-deps $BROWSERS
           else
             npx playwright install chromium
@@ -239,17 +289,25 @@ jobs:
         env:
           LINEWATCH_PLAYWRIGHT_REUSE_BUILD: "true"
           SUITES: ${{ matrix.suites }}
+          WORKERS: ${{ matrix.workers }}
         shell: bash
         run: |
           failed=0
           while read -r suite args; do
             [[ -n "$suite" ]] || continue
-            echo "::group::$suite $args"
+            echo "::group::$suite $args (workers=${WORKERS:-1})"
             # Evidence goes in a folder per suite: Playwright empties its output folder when it starts.
-            npm --prefix frontend run "$suite" -- $args --output="$RUNNER_TEMP/browser-failures/${suite#test:}" < /dev/null || {
-              failed=1
-              echo "::error::$suite $args failed"
-            }
+            if [[ "${WORKERS:-1}" -gt 1 ]]; then
+              node frontend/scripts/run-parallel-browser-tests.mjs --script "$suite" --workers="$WORKERS" $args --output="$RUNNER_TEMP/browser-failures/${suite#test:}" < /dev/null || {
+                failed=1
+                echo "::error::$suite $args failed"
+              }
+            else
+              npm --prefix frontend run "$suite" -- $args --output="$RUNNER_TEMP/browser-failures/${suite#test:}" < /dev/null || {
+                failed=1
+                echo "::error::$suite $args failed"
+              }
+            fi
             echo "::endgroup::"
           done <<< "$SUITES"
           exit "$failed"

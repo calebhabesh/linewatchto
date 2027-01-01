@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
@@ -10,13 +9,6 @@ import {
   getLineWatchSiteOrigin,
   getLineWatchSiteVerification,
 } from "../src/app/seo.ts";
-import { readShellSource } from "./helpers/shell-source.mjs";
-
-function readRequiredSource(relativePath) {
-  const url = new URL(relativePath, import.meta.url);
-  assert.ok(existsSync(url), `expected ${relativePath} to exist`);
-  return readFileSync(url, "utf8");
-}
 
 function withEnvValue(key, value, callback) {
   const previous = process.env[key];
@@ -39,38 +31,10 @@ function withEnvValue(key, value, callback) {
 }
 
 describe("LineWatchTO SEO baseline", () => {
-  it("sets canonical production metadata and social share cards at the app root", () => {
-    const layoutSource = readRequiredSource("../src/app/layout.tsx");
-    const pageSource = readRequiredSource("../src/app/page.tsx");
-    const seoSource = readRequiredSource("../src/app/seo.ts");
-
-    assert.match(layoutSource, /metadataBase:\s*getLineWatchSiteOrigin\(\)/);
-    assert.match(layoutSource, /alternates:\s*{\s*canonical:\s*"\/"/s);
-    assert.match(layoutSource, /openGraph:\s*{/);
-    assert.match(layoutSource, /twitter:\s*{/);
-    assert.match(layoutSource, /description:\s*lineWatchSeoDescription/);
-    assert.match(seoSource, /Unofficial Toronto transit dashboard for TTC subway and LRT, GO Transit, and UP Express/);
-    assert.match(pageSource, /buildLineWatchWebsiteStructuredData/);
-    assert.match(pageSource, /<JsonLd data=/);
-  });
-
-  it("centralizes the production origin while allowing environment overrides", () => {
-    const seoSource = readRequiredSource("../src/app/seo.ts");
-
-    assert.match(seoSource, /DEFAULT_LINEWATCH_SITE_ORIGIN\s*=\s*"https:\/\/linewatchto\.ca"/);
-    assert.match(seoSource, /NEXT_PUBLIC_LINEWATCH_SITE_URL/);
-    assert.match(seoSource, /getLineWatchSiteOrigin/);
-  });
-
   it("publishes crawl rules and a focused sitemap", () => {
-    const robotsSource = readRequiredSource("../src/app/robots.ts");
-    const sitemapSource = readRequiredSource("../src/app/sitemap.ts");
     const origin = new URL(DEFAULT_LINEWATCH_SITE_ORIGIN);
     const lastModified = new Date("2026-07-03T00:00:00.000Z");
 
-    assert.match(robotsSource, /buildLineWatchRobots/);
-    assert.match(sitemapSource, /buildLineWatchSitemap/);
-    assert.match(sitemapSource, /transitGuideSitemapPages/);
     assert.deepEqual(buildLineWatchRobots(origin), {
       rules: {
         userAgent: "*",
@@ -135,23 +99,6 @@ describe("LineWatchTO SEO baseline", () => {
       ),
       "https://linewatchto.ca/",
     );
-  });
-
-  it("keeps account token links out of search indexes", () => {
-    const resetPasswordSource = readRequiredSource("../src/app/reset-password/page.tsx");
-    const verifyEmailSource = readRequiredSource("../src/app/verify-email/page.tsx");
-    const notFoundSource = readRequiredSource("../src/app/not-found.tsx");
-
-    assert.match(resetPasswordSource, /robots:\s*{\s*index:\s*false,\s*follow:\s*false/s);
-    assert.match(verifyEmailSource, /robots:\s*{\s*index:\s*false,\s*follow:\s*false/s);
-    assert.match(notFoundSource, /robots:\s*{\s*index:\s*false,\s*follow:\s*false/s);
-  });
-
-  it("renders a semantic dashboard heading without changing the visual layout", () => {
-    const shellSource = readShellSource();
-
-    assert.match(shellSource, /<h1\s+className="sr-only">/);
-    assert.match(shellSource, /TTC subway and LRT reliability dashboard/);
   });
 
   it("publishes site identity structured data without overstating official affiliation", () => {

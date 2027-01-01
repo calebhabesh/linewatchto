@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installDismissedTransientUi, setStubMode } from "./test-support";
+import { installDismissedTransientUi, setStubMode, stubBasemapStyle } from "./test-support";
 import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 
 // Plan 15, L4: View on surface notices, and phone Back on the Layers sheet.
@@ -96,6 +96,7 @@ test.describe("Notice View", () => {
   test.beforeEach(async ({ page, request, isMobile }) => {
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
   });
 
@@ -363,6 +364,7 @@ test.describe("Layers sheet and phone Back", () => {
     test.skip(!isMobile, "Phones only");
     await setStubMode(request, "seeded");
     await installDismissedTransientUi(page);
+    await stubBasemapStyle(page);
     await openMap(page, "ttc");
     const button = page.locator(".mobile-layers-toggle");
     const sheet = page.locator("[data-map-layers-sheet]");

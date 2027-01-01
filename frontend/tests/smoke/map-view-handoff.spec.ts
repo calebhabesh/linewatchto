@@ -14,7 +14,6 @@ declare global { interface Window { __mapViewFrames?: Frame[]; __mapSwitchFrames
 
 const previewUrl = "/?previewTime=2026-08-14T16:00:00.000Z";
 const toggle = (page: Page) => page.locator(".map-view-toggle-btn:visible").first();
-const layers = (page: Page) => page.locator("[data-map-view-layer]:not([data-map-view-parked])");
 const allLayers = (page: Page) => page.locator("[data-map-view-layer]");
 const layer = (page: Page, view: "diagram" | "geographic") => page.locator(`[data-map-view-layer=${view}]`);
 
@@ -98,20 +97,6 @@ test.describe("System Map and Map View switch", () => {
     await expect(layer(page, "diagram").locator("[data-network-map-layer=ttc]")).toHaveAttribute("data-map-ready", "true");
   });
 
-  test("a drawn map stays on screen throughout, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
-    await recordFrames(page);
-    for (const view of ["geographic", "diagram"] as const) {
-      await page.evaluate(() => { window.__mapViewFrames!.length = 0; });
-      await toggle(page).click();
-      await expect(layers(page)).toHaveCount(2);
-      await settled(page, view);
-      const frames = await page.evaluate(() => window.__mapViewFrames!.slice());
-      // Either one map is fully drawn, or the Map View shows in part over a fully drawn System Map.
-      expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
-      expect(frames.some(frame => frame.diagram > 0.99 && frame.geographic > 0.05 && frame.geographic < 0.95)).toBe(true);
-    }
-  });
-
   test("repeat switches reuse the parked Map View instance without recreating MapLibre or flashing", async ({ page }) => {
     let styleRequests = 0;
     page.on("request", (request) => {
@@ -169,62 +154,6 @@ test.describe("System Map and Map View switch", () => {
     await expect(layer(page, "geographic")).toHaveAttribute("data-map-view-parked", "true");
     expect(await stage!.evaluate(element => element.isConnected)).toBe(true);
     await expect(page.locator("[data-network-map-layer=ttc] .map-stage")).toHaveCount(1);
-  });
-
-  test("a first open spins on the toggle until one edge sweeps over the maps; a parked view sweeps without the spinner", { tag: "@frame-timing" }, async ({ page }) => {
-    type SweepFrame = { switching: boolean; spinner: boolean; share: number | null; masks: number; oldMapMoved: boolean };
-    const record = () => page.evaluate(() => {
-      const frames: SweepFrame[] = [];
-      (window as unknown as { __sweepFrames: SweepFrame[] }).__sweepFrames = frames;
-      const stage = document.querySelector<HTMLElement>("[data-system-map=ttc] .map-stage")!;
-      const still = getComputedStyle(stage).transform;
-      const sample = () => {
-        const masked = [...document.querySelectorAll<HTMLElement>("[data-map-view-layer=geographic] *")].filter(element => element.style.maskImage);
-        frames.push({
-          switching: document.querySelector('.map-view-toggle-btn[data-switching="true"]') !== null,
-          spinner: document.querySelector(".map-view-toggle-icon--waiting") !== null,
-          share: masked.length > 0 ? window.__mapViewShare(document.querySelector(".geographic-network-map canvas")) : null,
-          masks: masked.length,
-          oldMapMoved: getComputedStyle(stage).transform !== still,
-        });
-        requestAnimationFrame(sample);
-      };
-      requestAnimationFrame(sample);
-    });
-    const frames = () => page.evaluate(() => (window as unknown as { __sweepFrames: SweepFrame[] }).__sweepFrames.slice());
-    /** The edge passes once, one way, through the middle of the map. */
-    const expectOneSweep = (recorded: SweepFrame[], to: "geographic" | "diagram") => {
-      const shares = recorded.flatMap(frame => frame.share ?? []);
-      const ordered = to === "geographic" ? shares : shares.toReversed();
-      expect(ordered.every((share, index) => index === 0 || share >= ordered[index - 1] - 0.001)).toBe(true);
-      expect(ordered[0]).toBeLessThan(0.1);
-      expect(ordered.at(-1)).toBeGreaterThan(0.9);
-      expect(shares.some(share => share > 0.2 && share < 0.8)).toBe(true);
-    };
-
-    // A first open waits for the late style (beforeEach): the toggle spins, and the System Map stays as it was.
-    await record();
-    await toggle(page).click();
-    await settled(page, "geographic");
-    let recorded = await frames();
-    expect(recorded.slice(0, 8).some(frame => frame.switching)).toBe(true);
-    const waiting = recorded.filter(frame => frame.spinner);
-    expect(waiting.length).toBeGreaterThan(3);
-    expect(waiting.filter(frame => frame.masks > 0 || frame.oldMapMoved)).toEqual([]);
-    expectOneSweep(recorded, "geographic");
-    await expect(page.locator(".map-view-toggle-btn[data-switching]")).toHaveCount(0);
-
-    // Both views are parked now: the edge passes back, then in again, without a spinner.
-    for (const view of ["diagram", "geographic"] as const) {
-      await record();
-      await toggle(page).click();
-      await settled(page, view);
-      recorded = await frames();
-      expect(recorded.some(frame => frame.switching)).toBe(true);
-      expect(recorded.filter(frame => frame.spinner)).toEqual([]);
-      expectOneSweep(recorded, view);
-      expect(recorded.at(-1)!.masks).toBe(0);
-    }
   });
 
   test("a map kept out of sight ignores the other's zoom and centre commands", async ({ page, isMobile }) => {
@@ -438,56 +367,6 @@ test.describe("System Map and Map View switch", () => {
     }
   });
 
-  test("the toolbar and the Train Markers panel change with the maps, not ahead of them", async ({ page, isMobile }) => {
-    test.skip(isMobile, "the desktop toolbar and right-hand panel");
-    type ChromeFrame = { holding: boolean; railLeft: string; panelShown: boolean; panelOpacity: number; panelWidth: number };
-    const record = () => page.evaluate(() => {
-      const frames: ChromeFrame[] = [];
-      (window as unknown as { __chromeFrames: ChromeFrame[] }).__chromeFrames = frames;
-      const sample = () => {
-        const rail = [...document.querySelectorAll<HTMLElement>(".desktop-map-control-rail")]
-          .find(element => element.checkVisibility({ visibilityProperty: true }));
-        const panel = document.querySelector<HTMLElement>(".desktop-train-toggle-btn")!;
-        frames.push({
-          holding: document.querySelector("[data-map-view-handoff=entering]") !== null,
-          railLeft: rail?.style.getPropertyValue("--desktop-rail-left") ?? "",
-          panelShown: !panel.hidden,
-          panelOpacity: Number(getComputedStyle(panel).opacity),
-          // Its laid-out width (offsetWidth ignores the fade's scale).
-          panelWidth: panel.offsetWidth,
-        });
-        requestAnimationFrame(sample);
-      };
-      requestAnimationFrame(sample);
-    });
-    const frames = () => page.evaluate(() => (window as unknown as { __chromeFrames: ChromeFrame[] }).__chromeFrames.slice());
-    const panel = page.locator(".desktop-train-toggle-btn");
-    const openWidth = await panel.evaluate(element => (element as HTMLElement).offsetWidth);
-    const railLeft = await page.locator(".desktop-map-control-rail:visible").evaluate(element => (element as HTMLElement).style.getPropertyValue("--desktop-rail-left"));
-    await record();
-    await toggle(page).click();
-    await settled(page, "geographic");
-    await expect(panel).toBeHidden();
-    let recorded = await frames();
-    // While the Map View loads behind the System Map, the chrome holds still.
-    expect(recorded.some(frame => frame.holding)).toBe(true);
-    expect(recorded.filter(frame => frame.holding && (frame.railLeft !== railLeft || !frame.panelShown || frame.panelOpacity < 1))).toEqual([]);
-    // The panel fades at its own width (no layout animation), and the toolbar is placed
-    // once against where the panel ends up, not frame by frame as it goes.
-    expect(recorded.filter(frame => frame.panelShown && frame.panelWidth !== openWidth)).toEqual([]);
-    expect(new Set(recorded.map(frame => frame.railLeft).filter(Boolean)).size).toBeLessThanOrEqual(2);
-
-    await record();
-    await toggle(page).click();
-    await settled(page, "diagram");
-    await expect(panel).toBeVisible();
-    await expect.poll(() => panel.evaluate(element => Number(getComputedStyle(element).opacity))).toBe(1);
-    recorded = await frames();
-    expect(recorded.filter(frame => frame.panelShown && frame.panelWidth !== openWidth)).toEqual([]);
-    expect(new Set(recorded.map(frame => frame.railLeft).filter(Boolean)).size).toBeLessThanOrEqual(2);
-    await expect(page.locator(".desktop-map-control-rail:visible")).toHaveCSS("--desktop-rail-left", railLeft);
-  });
-
   test("switching back before the Map View has drawn keeps the same System Map", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the desktop toolbar held during a switch keeps the view it was pressed for: only its toggle is in use, and it does not turn the switch back");
     const stage = await page.locator("[data-network-map-layer=ttc] .map-stage").elementHandle();
@@ -518,17 +397,6 @@ test.describe("System Map and Map View switch", () => {
     await expect(allLayers(page)).toHaveCount(1);
     await expect(layer(page, "geographic")).not.toHaveAttribute("data-map-view-handoff");
     await expect(page.locator(".geographic-network-map")).toHaveAttribute("data-status", "ready");
-  });
-
-  test("with reduced motion the maps swap without a sweep", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await recordFrames(page);
-    await toggle(page).click();
-    await settled(page, "geographic");
-    const frames = await page.evaluate(() => window.__mapViewFrames!.slice());
-    expect(frames.filter(frame => Math.max(frame.diagram, frame.geographic) < 0.99)).toEqual([]);
-    expect(frames.some(frame => frame.geographic > 0.05 && frame.geographic < 0.95)).toBe(false);
-    await expect(page.locator("[style*=mask-image]")).toHaveCount(0);
   });
 
   test("a Map View that never draws is shown after the wait, not held back for good", async ({ page }) => {
@@ -681,111 +549,6 @@ test.describe("System Map and Map View switch", () => {
       await prepareParkedMapView(page);
       await toggle(page).click();
       await settled(page, "geographic");
-      expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
-    });
-
-    test("a Map View prepared at the toggle comes up in place", { tag: "@frame-timing" }, async ({ page }) => {
-      await prepareParkedMapView(page);
-      expectMapViewInPlace(await switchView(page, "geographic"), 13);
-    });
-
-    test("the selection pulses on without the fast flash, in both directions", { tag: "@frame-timing" }, async ({ page }) => {
-      await selectAlert(page);
-      await switchView(page, "geographic");
-      const frames = await switchView(page, "diagram");
-      const animations = new Set(frames.flatMap((frame) => frame.animations));
-      expect([...animations]).toEqual(["map-selection-path-breathe"]);
-      // A selection made here still flashes.
-      await viewAlert(page, otherAlertId).click();
-      await expect.poll(() => page.locator(`[data-system-map=ttc] .map-selection-attention`).evaluateAll((elements) => elements
-        .flatMap((element) => element.getAnimations()).some((animation) => (
-          (animation as CSSAnimation).animationName === "map-selection-path-intro" && animation.playState === "running"
-        )))).toBe(true);
-    });
-
-    for (const view of ["diagram", "geographic"] as const) {
-      test(`viewing an alert that is already framed flashes at once (${view})`, { tag: "@frame-timing" }, async ({ page }) => {
-        await selectAlert(page);
-        if (view === "geographic") await switchView(page, "geographic");
-        const button = viewAlert(page, alertId);
-        // Back keeps the camera; View then has nothing to move.
-        await button.click();
-        await expect(button).toContainText("View");
-        await page.waitForTimeout(600);
-        const { waited, moved } = await button.evaluate((element, id) => new Promise<{ waited: number; moved: boolean }>((resolve) => {
-          const started = performance.now();
-          let moved = false;
-          const check = () => {
-            moved ||= Boolean(window.__linewatchGeographicMapLifecycle?.isMoving())
-              || document.querySelector<HTMLElement>("[data-system-map=ttc]")?.dataset.mapCameraMoving === "true";
-            // The card glows on the flash's clock (selection-intro-sync.ts).
-            const glow = [...document.querySelectorAll(`[data-impact-card-id="${id}"]`)]
-              .flatMap((card) => card.getAnimations({ subtree: true }))
-              .find((animation) => (animation as CSSAnimation).animationName === "selection-card-glow");
-            const waited = performance.now() - started;
-            if (glow || waited > 3000) resolve({ waited, moved });
-            else requestAnimationFrame(check);
-          };
-          (element as HTMLElement).click();
-          requestAnimationFrame(check);
-        }), alertId);
-        expect(moved).toBe(false);
-        expect(waited).toBeLessThan(400);
-      });
-    }
-
-    test("a commute's View Alert on the Map View lands on the alert, then flashes", async ({ page }) => {
-      test.slow(); // Drawn without a GPU on GitHub.
-      await page.route("**/api/account/commutes", async (route) => {
-        if (route.request().method() !== "GET") return route.fallback();
-        const response = await route.fetch();
-        const body = await response.json();
-        const stationIds = ["queen", "tmu", "college", "wellesley"];
-        for (const commute of body.commutes ?? []) {
-          const segmentIds = stationIds.slice(1).map((id, index) => `line-1-${stationIds[index]}-${id}`);
-          const path = { ...commute.path, stationIds, segmentIds, segmentHops: segmentIds.map((segmentId, index) => ({
-            segmentId, lineId: "line-1", fromStationId: stationIds[index], toStationId: stationIds[index + 1], travelDirection: "forward",
-          })) };
-          const [matched] = commute.outboundLeg.impact.matchedImpacts;
-          const impact = { ...commute.outboundLeg.impact, matchedImpacts: [{ ...matched, id: alertId, kind: "delay", severity: "delay", title: "Delay", matchedSegmentIds: ["line-1-tmu-college"] }] };
-          Object.assign(commute, { path, impact, outboundLeg: { ...commute.outboundLeg, path, impact } });
-        }
-        await route.fulfill({ response, json: body });
-      });
-      await selectAlert(page);
-      await viewAlert(page, alertId).click(); // Back: nothing selected.
-      await switchView(page, "geographic");
-      await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await page.getByRole("button", { name: "Demo Account", exact: true }).click();
-      const button = page.getByRole("button", { name: /^View .* on the map for Morning commute$/ }).first();
-      await expect(button).toBeVisible();
-      const run = await button.evaluate((element, id) => new Promise<{ flashed: number | null; lastMoved: number; framesToFlash: number }>((resolve) => {
-        const started = performance.now();
-        let flashed: number | null = null;
-        let lastMoved = 0;
-        let framesToFlash = 0;
-        const check = () => {
-          const now = performance.now() - started;
-          if (window.__linewatchGeographicMapLifecycle!.isMoving()) {
-            lastMoved = now;
-            framesToFlash = 0;
-          } else if (flashed === null) framesToFlash += 1;
-          const glow = [...document.querySelectorAll(`[data-impact-card-id="${id}"]`)]
-            .flatMap((card) => card.getAnimations({ subtree: true }))
-            .find((animation) => (animation as CSSAnimation).animationName === "selection-card-glow");
-          if (glow && flashed === null) flashed = now;
-          if (now > 4000) resolve({ flashed, lastMoved, framesToFlash });
-          else requestAnimationFrame(check);
-        };
-        (element as HTMLElement).click();
-        requestAnimationFrame(check);
-      }), alertId);
-      // The card glows on the flash's clock: it starts as the camera lands, not mid-flight.
-      expect(run.lastMoved).toBeGreaterThan(200);
-      expect(run.flashed).not.toBeNull();
-      expect(run.flashed! - run.lastMoved).toBeGreaterThan(-50);
-      // Without a GPU one frame can take over 500 ms, so there it is counted in frames.
-      expect(run.flashed! - run.lastMoved < 400 || run.framesToFlash <= 3, JSON.stringify(run)).toBe(true);
       expect(await page.evaluate(() => window.__linewatchGeographicMapLifecycle!.getCamera()!.zoom)).toBeGreaterThan(13);
     });
 

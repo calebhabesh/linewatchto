@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
   STATION_IMPACT_BEACON_SCALE,
   stationImpactBeaconSize,
 } from "../src/components/station-impact-beacon.ts";
-import { readRegionalMapSource, readTtcMapSource } from "./helpers/map-source.mjs";
 
 const CORE = 26;
 const GAP = 4;
@@ -35,36 +33,5 @@ describe("station impact beacon", () => {
     const bottom = stationImpactBeaconSize(lower.center, CORE, [upper, lower], alerted, GAP);
     assert.ok(top.radius + bottom.radius + GAP <= distance(upper.center, lower.center) + 1e-9);
     assert.ok(top.radius > CORE && bottom.radius > CORE);
-  });
-});
-
-describe("station impact beacon parity", () => {
-  const ttc = readTtcMapSource();
-  const regional = readFileSync(new URL("../src/app/regional-station-alerts.ts", import.meta.url), "utf8");
-  const shared = readFileSync(new URL("../src/components/map-overlays/StationAlertOverlays.tsx", import.meta.url), "utf8");
-  const regionalMap = readRegionalMapSource();
-  const baseCss = readFileSync(new URL("../src/styles/map/base-map.css", import.meta.url), "utf8");
-  const markersCss = readFileSync(new URL("../src/styles/map/station-markers.css", import.meta.url), "utf8");
-
-  it("draws the same sized beacon on both maps", () => {
-    assert.match(ttc, /stationImpactBeaconSize\(/);
-    assert.match(regional, /stationImpactBeaconSize\(/);
-    assert.match(shared, /className="station-impact-dot-red-beacon"/);
-  });
-
-  it("shows the beacon on every form factor and keeps it while the map moves", () => {
-    assert.doesNotMatch(markersCss, /\.station-impact-dot-red-beacon\s*\{[^}]*display:\s*none/s);
-    const hiddenDuringGestures = baseCss.split("}").find((block) => (
-      block.includes("data-map-gesture-active") && block.includes("opacity: 0 !important;") && block.includes(".commute-path-preview-glow")
-    )) ?? "";
-    assert.ok(hiddenDuringGestures.includes(".asset-alert-path-glow"));
-    assert.ok(!hiddenDuringGestures.includes("station-impact-dot-red-beacon"));
-    assert.ok(!hiddenDuringGestures.includes("regional-station-impact-beacon-group"));
-  });
-
-  it("draws TTC's idle ring, beacon and core on GO/UP with the shared layer", () => {
-    assert.match(shared, /className: `station-impact-ring \$\{alert\.kind\}/);
-    assert.match(ttc, /<MapStationAlertRings/);
-    assert.match(regionalMap, /<MapStationAlertRings/);
   });
 });

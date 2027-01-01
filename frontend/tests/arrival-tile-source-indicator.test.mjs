@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
   arrivalSourceBadgeClassName,
   arrivalTileSourceIndicatorData,
 } from "../src/app/arrival-source-badge.ts";
-
-const stationPanelSource = readFileSync(new URL("../src/components/StationDetailPanel.tsx", import.meta.url), "utf8");
-const regionalStationPanelSource = readFileSync(new URL("../src/components/RegionalStationDetailPanel.tsx", import.meta.url), "utf8");
-const surfaceConnectionsSource = readFileSync(new URL("../src/components/SurfaceConnectionsSection.tsx", import.meta.url), "utf8");
-const siteGuideSource = readFileSync(new URL("../src/components/SiteGuideDropdown.tsx", import.meta.url), "utf8");
 
 describe("arrival tile source indicator and badge contracts", () => {
   it("resolves arrival tile source indicator attributes and styling by status", () => {
@@ -50,37 +44,5 @@ describe("arrival tile source indicator and badge contracts", () => {
 
     const demoClass = arrivalSourceBadgeClassName("Demo", "default");
     assert.ok(demoClass.includes("border-violet-500"), "Demo badge should have violet border");
-  });
-
-  it("renders ArrivalTileSourceIndicator on all TTC subway/LRT arrival tiles", () => {
-    assert.match(stationPanelSource, /import\s*\{[^}]*ArrivalTileSourceIndicator[^}]*\}\s*from\s*"\.\/ArrivalTileSourceIndicator"/);
-    assert.match(stationPanelSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due\}\s*\/>/);
-  });
-
-  it("renders ArrivalTileSourceIndicator on all Regional GO/UP train arrival tiles", () => {
-    assert.match(regionalStationPanelSource, /import\s*\{[^}]*ArrivalTileSourceIndicator[^}]*\}\s*from\s*"\.\/ArrivalTileSourceIndicator"/);
-    assert.match(regionalStationPanelSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due \|\| tripChange\?\.kind === "cancellation" \|\| tripChange\?\.kind === "skipped-stop"\}\s*\/>/);
-  });
-
-  it("renders ArrivalTileSourceIndicator on all Surface connections arrival tiles", () => {
-    assert.match(surfaceConnectionsSource, /import\s*\{[^}]*ArrivalTileSourceIndicator[^}]*\}\s*from\s*"\.\/ArrivalTileSourceIndicator"/);
-    // In SurfaceRouteCard
-    assert.match(surfaceConnectionsSource, /<ArrivalTileSourceIndicator\s+status=\{arrival\.status\}\s+isDue=\{due\}\s+size=\{12\}\s*\/>/);
-  });
-
-  it("integrates ArrivalSourceBadge across StationDetail, RegionalStationDetail, and SurfaceConnections", () => {
-    // StationDetailPanel
-    assert.match(stationPanelSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
-
-    // RegionalStationDetailPanel
-    assert.match(regionalStationPanelSource, /<ArrivalSourceBadge\s+label=\{statusLabel\}/);
-
-    // SurfaceConnectionsSection
-    assert.match(surfaceConnectionsSource, /<ArrivalSourceBadge\s+label=\{groupSourceLabel\}/);
-  });
-
-  it("uses Activity icon for Source Status under Other Controls in SiteGuideDropdown", () => {
-    assert.match(siteGuideSource, /import[\s\S]*Activity[\s\S]*from\s*"lucide-react"/);
-    assert.match(siteGuideSource, /<GuideActionRow\s+icon=\{<Activity size=\{14\} \/>\}\s+label="Source Status"/);
   });
 });

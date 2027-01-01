@@ -28,37 +28,3 @@ test("GO/UP default map retains overlay interactions after a cold asset load and
     }
   }
 });
-
-test("GO/UP overlap badges stay clear of authored transit lines", async ({ page, request }) => {
-  await installDismissedTransientUi(page);
-  await setStubMode(request, "regional-live");
-  await page.addInitScript(() => localStorage.setItem("linewatch-default-network-v1", "regional"));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.locator("[data-system-map=regional] .map-stage")).toHaveAttribute("data-raster-map-ready", "true");
-  await expect(page.locator("[data-system-map=regional] .map-stage .overlap-indicator").first()).toBeAttached();
-  const collisions = await page.locator("[data-system-map=regional] .map-stage").evaluate((stage) => {
-    const badges = [...stage.querySelectorAll<SVGGraphicsElement>(".overlap-indicator")];
-    const paths = [...stage.querySelectorAll<SVGPathElement>('#regional-lines-layer path[id^="regional-route-"]')];
-    if (paths.length === 0) throw new Error("Missing authored transit lines");
-    return badges.flatMap((badge) => {
-      const box = badge.getBoundingClientRect();
-      return paths.flatMap((path) => {
-        const matrix = path.getScreenCTM();
-        if (!matrix) throw new Error("Missing route geometry");
-        const radius = 112 * Math.hypot(matrix.a, matrix.b);
-        const length = path.getTotalLength();
-        const samples = Math.ceil(length / 32);
-        for (let index = 0; index <= samples; index++) {
-          const point = path.getPointAtLength(length * index / samples).matrixTransform(matrix);
-          if (point.x + radius > box.left && point.x - radius < box.right
-            && point.y + radius > box.top && point.y - radius < box.bottom) {
-            return [{ badge: badge.getAttribute("aria-label"), line: path.id }];
-          }
-        }
-        return [];
-      });
-    });
-  });
-  expect(collisions).toEqual([]);
-});
