@@ -20,6 +20,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.http.HttpStatus;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.mockito.ArgumentCaptor;
 
@@ -455,6 +458,44 @@ class AccountServiceTest {
     }
 
     @Test
+    void aReadReusesTheAccountUntilItsSessionExpiresOrIsDueForRenewal() {
+        Instant start = clock.instant();
+        AccountEntity account = AccountEntity.create("user_test", "rider@example.com", "Rider", null, false, start);
+        Clock requestClock = mock(Clock.class);
+        when(requestClock.instant()).thenReturn(start);
+        AccountSessionRequestContext context = new AccountSessionRequestContext();
+        AccountService requestService = new AccountService(
+            accountRepository, sessionRepository, passwordResetTokenRepository, passwordHasher, tokenService,
+            passwordResetEmailSender, passwordResetLinkFactory, emailVerificationService, authIdentityRepository,
+            googleIdentityVerifier, googleAuthProperties, context, requestClock, false, false, Duration.ofHours(2)
+        );
+        String tokenHash = tokenService.hashToken("raw-token");
+        when(sessionRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(
+            UserSessionEntity.create("session_test", account, tokenHash, start, start.plus(Duration.ofMinutes(90)))));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+        try {
+            context.allowAccountReuse();
+            requestService.renewSessionBeforeProtectedRequest("raw-token");
+            assertThat(requestService.requireAccount("raw-token")).isSameAs(account);
+            verify(sessionRepository, times(1)).findByTokenHash(tokenHash);
+
+            // Past half the TTL the session is read again and renewed, as it is without reuse.
+            when(requestClock.instant()).thenReturn(start.plus(Duration.ofMinutes(31)));
+            requestService.requireAccount("raw-token");
+            verify(sessionRepository, times(2)).findByTokenHash(tokenHash);
+            verify(sessionRepository, times(1)).save(any(UserSessionEntity.class));
+            assertThat(context.shouldRenewCookie()).isTrue();
+
+            when(sessionRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(
+                UserSessionEntity.create("session_test", account, tokenHash, start, start.plus(Duration.ofMinutes(90)))));
+            when(requestClock.instant()).thenReturn(start.plus(Duration.ofMinutes(90)));
+            assertThatThrownBy(() -> requestService.requireAccount("raw-token")).isInstanceOf(AccountException.class);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     void demoLoginsCreateIsolatedDisposableAccounts() {
         when(accountRepository.save(any(AccountEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(sessionRepository.save(any(UserSessionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -492,7 +533,7 @@ class AccountServiceTest {
             clock.instant(),
             clock.instant().plusSeconds(3600)
         );
-        when(sessionRepository.findByTokenHash(tokenService.hashToken("raw-token"))).thenReturn(Optional.of(session));
+        when(sessionRepository.findSessionOnlyByTokenHash(tokenService.hashToken("raw-token"))).thenReturn(Optional.of(session));
 
         service.logout("raw-token");
 

@@ -30,6 +30,9 @@ public class AccountSessionCookieInterceptor implements HandlerInterceptor {
         if (!requiresPreHandlerRenewal(request.getRequestURI())) {
             return true;
         }
+        if (canReuseAccount(request)) {
+            sessionContext.allowAccountReuse();
+        }
         String sessionToken = sessionTokenResolver.resolveSessionToken(request);
         if (sessionToken != null && accountService.renewSessionBeforeProtectedRequest(sessionToken)) {
             addRenewedCredentials(request, response, sessionToken);
@@ -52,6 +55,14 @@ public class AccountSessionCookieInterceptor implements HandlerInterceptor {
             return;
         }
         addRenewedCredentials(request, response, sessionToken);
+    }
+
+    /**
+     * Only plain reads. A request with a body can be held open by the client after this check, so its
+     * handler must check again that the session was not revoked meanwhile.
+     */
+    private boolean canReuseAccount(HttpServletRequest request) {
+        return "GET".equals(request.getMethod()) && request.getRequestURI().startsWith("/api/account/");
     }
 
     private boolean requiresPreHandlerRenewal(String requestUri) {
