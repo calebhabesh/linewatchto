@@ -31,8 +31,8 @@ flowchart TD
   end
 
   subgraph RuntimeAssets["Runtime Raster Surfaces (frontend/public/assets/linewatch/raster-maps/)"]
-    TTC_Rasters["36 TTC PNGs\n(4 planes: background, foreground, labels, badges\n× 3 themes × 3 densities)"]
-    REG_Rasters["27 Regional PNGs\n(3 planes: background, foreground, labels\n× 3 themes × 3 densities)"]
+    TTC_Rasters["36 TTC WebPs\n(4 planes: background, foreground, labels, badges\n× 3 themes × 3 densities)"]
+    REG_Rasters["27 Regional WebPs\n(3 planes: background, foreground, labels\n× 3 themes × 3 densities)"]
   end
 
   TTC_Raw --> TTC_Norm --> TTC_SVG
@@ -139,12 +139,16 @@ Raster generation is driven by [`frontend/scripts/generate-map-rasters.mjs`](../
 
 | Network | Planes | Themes | Densities | Total Variants |
 | --- | --- | --- | --- | --- |
-| **TTC** | `background`, `foreground`, `labels`, `badges` (4) | `light`, `dark`, `high-contrast` (3) | `mobile`, `balanced`, `desktop` (3) | **36 PNGs** |
-| **Regional** | `background`, `foreground`, `labels` (3) | `light`, `dark`, `high-contrast` (3) | `mobile`, `balanced`, `desktop` (3) | **27 PNGs** |
-| **Total** | | | | **63 PNGs** |
+| **TTC** | `background`, `foreground`, `labels`, `badges` (4) | `light`, `dark`, `high-contrast` (3) | `mobile`, `balanced`, `desktop` (3) | **36 WebPs** |
+| **Regional** | `background`, `foreground`, `labels` (3) | `light`, `dark`, `high-contrast` (3) | `mobile`, `balanced`, `desktop` (3) | **27 WebPs** |
+| **Total** | | | | **63 WebPs** |
 
 > [!IMPORTANT]
 > Regional does **not** have a `badges` raster plane. Its line badges/labels are handled in `foreground` and SVG overlays. The TypeScript runtime type system enforces this via discriminated unions (`RasterMapPlaneFor<"regional">`), preventing 404 requests for non-existent variants.
+
+### Format
+
+Inkscape exports each plane as PNG, and `frontend/scripts/map-raster-encoding.mjs` packs it as lossless WebP with the `sharp` version in `package-lock.json` (it comes with Next.js), then fails unless the WebP decodes to the same RGBA pixels, colour under transparent pixels included. The same drawing gives the same bytes, so its address does not change. Lossless WebP needs Chrome 32, Firefox 65 or Safari 14, all older than the app's other requirements.
 
 ### Commands
 
@@ -166,7 +170,7 @@ node frontend/scripts/generate-map-rasters.mjs --density=desktop
 
 ## 5. Output Ownership
 
-- **`frontend/public/assets/linewatch/raster-maps/*.png`**:
+- **`frontend/public/assets/linewatch/raster-maps/*.webp`**:
   - These files are **generated build outputs**, owned strictly by `generate:map-rasters`.
   - **Never hand-edit raster files**. Any visual adjustments must be made in the source SVG or CSS raster export overrides inside `generate-map-rasters.mjs`.
 - **`frontend/public/assets/linewatch/*.svg`**:
