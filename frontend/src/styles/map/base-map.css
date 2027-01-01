@@ -44,7 +44,7 @@
      the same, so Chromium stops each such restyle at the stage instead of
      restyling every artwork and overlay element under it (plan 11 phase 4).
      A shell variable the stage starts to read must leave this list. Chromium
-     ignores a pin on some page loads (about 1 in 30 for each variable), so
+     ignores a pin in some browser processes (up to 1 in 10 per variable), so
      prefer setting a variable on the elements that read it. */
   --panel: initial;
   --mobile-inspector-height: initial;

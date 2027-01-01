@@ -72,7 +72,7 @@ describe("style invalidation guardrails", () => {
     assert.deepEqual(missing, []);
   });
 
-  // Chromium ignores a pin on some page loads, so what a station opens or closes must not change on the shell.
+  // Chromium ignores a pin in some browser processes, so what a station opens or closes must not change on the shell.
   const rules = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
 
   it("never sets a variable on the shell when a station opens", () => {
