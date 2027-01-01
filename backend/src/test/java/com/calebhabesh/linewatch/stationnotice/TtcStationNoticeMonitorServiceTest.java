@@ -40,6 +40,7 @@ class TtcStationNoticeMonitorServiceTest {
 
     @Mock private TtcStationNoticeClient client;
     @Mock private TtcStationNoticeMonitorStore store;
+    @Mock private TtcStationNoticeService noticeService;
     @Captor private ArgumentCaptor<List<PageNotice>> published;
     private TtcStationNoticeMonitorProperties properties;
     private TtcStationNoticeMonitorService service;
@@ -54,7 +55,8 @@ class TtcStationNoticeMonitorServiceTest {
             new TtcStationPageNoticeParser(),
             store,
             properties,
-            CLOCK
+            CLOCK,
+            noticeService
         );
         when(store.startRun(any())).thenReturn(41L);
         when(store.findKnownStations()).thenReturn(List.of(new KnownStation("warden", "Warden")));
@@ -162,6 +164,41 @@ class TtcStationNoticeMonitorServiceTest {
 
         verify(client, never()).fetch(URI.create("https://www.ttc.ca/subway-stations/warden"));
         assertThat(completion().mappedStationPages()).isEqualTo(1);
+    }
+
+    @Test
+    void invalidatesStationNoticeCacheWhenPublishingAndSkipsInvalidationOnFailureOrSkip() {
+        when(client.fetch(WARDEN)).thenReturn(page("<p>The east entrance is closed.</p>"));
+
+        service.monitorNow();
+
+        verify(noticeService).invalidate("warden");
+    }
+
+    @Test
+    void doesNotInvalidateStationNoticeCacheWhenPageIsUnreadable() {
+        when(client.fetch(WARDEN)).thenReturn("<main><h1>Temporarily unavailable</h1></main>");
+
+        service.monitorNow();
+
+        verify(noticeService, never()).invalidate(anyString());
+    }
+
+    @Test
+    void sixArgumentConstructorWorksWithoutNoticeService() {
+        TtcStationNoticeMonitorService standalone = new TtcStationNoticeMonitorService(
+            client,
+            new TtcStationSitemapParser(),
+            new TtcStationPageNoticeParser(),
+            store,
+            properties,
+            CLOCK
+        );
+        when(client.fetch(WARDEN)).thenReturn(page("<p>The east entrance is closed.</p>"));
+
+        standalone.monitorNow();
+
+        verify(store).publish(eq("warden"), published.capture(), eq(NOW));
     }
 
     private RunCompletion completion() {
