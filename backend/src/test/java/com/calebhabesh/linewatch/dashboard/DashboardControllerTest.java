@@ -88,8 +88,8 @@ class DashboardControllerTest {
             List.of()
         );
 
-        when(mapDashboardService.getMap(any())).thenReturn(map);
-        when(statusDashboardService.getStatus(any())).thenReturn(status);
+        when(mapDashboardService.buildMap(any())).thenReturn(map);
+        when(statusDashboardService.buildStatus(any())).thenReturn(status);
         when(alertDashboardService.activeAlerts()).thenReturn(List.of());
         when(alertDashboardService.delays()).thenReturn(List.of());
         when(alertDashboardService.reducedSpeedZones()).thenReturn(List.of());
@@ -123,8 +123,8 @@ class DashboardControllerTest {
             started,
             null
         )));
-        when(mapDashboardService.getMap(any())).thenReturn(new MapResponses.MapResponse(List.of(), List.of(), List.of()));
-        when(statusDashboardService.getStatus(any())).thenReturn(new StatusResponses.StatusResponse(
+        when(mapDashboardService.buildMap(any())).thenReturn(new MapResponses.MapResponse(List.of(), List.of(), List.of()));
+        when(statusDashboardService.buildStatus(any())).thenReturn(new StatusResponses.StatusResponse(
             new StatusResponses.GeneratedAtDto("8:00 AM", "Jun 1, 2026", true, "30 seconds ago"),
             List.of()
         ));
