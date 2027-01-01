@@ -352,6 +352,25 @@ test("a newer start page replaces the stored one only once its files are held", 
   assert.ok(storage.stores.has(cacheOf("two")));
 });
 
+// The release after this one may ship its planes as WebP, and this worker is still in charge when it arrives.
+test("a start page whose maps are WebP is stored only once they are held, and they work offline", async () => {
+  const storage = cacheStorage();
+  const webp = `${MAP.replace(".png", ".webp")}?v=${"b".repeat(16)}`;
+  const two = release("two", FILES, { [webp]: "webp" });
+  await run(storage, release("one"));
+  const cut = async (request) => {
+    if (String(request.url ?? request).includes("raster-maps")) throw new TypeError("connection lost");
+    return two.fetcher(request);
+  };
+  const offline = { build: "one", fetcher: async () => { throw new TypeError("offline"); } };
+  await worker(storage, { build: "one", fetcher: cut }).open();
+  assert.doesNotMatch(await (await worker(storage, offline).open()).text(), /^two/);
+  await worker(storage, { build: "one", fetcher: two.fetcher }).open();
+  assert.match(await (await worker(storage, offline).open()).text(), /^two/);
+  assert.equal(await (await worker(storage, offline).get(webp)).text(), "webp");
+  assert.equal(await (await worker(storage, offline).get(webp.replace("-mobile", "-desktop"))).text(), "webp");
+});
+
 test("an offline page from a deploy made during the install keeps its files", async () => {
   const storage = cacheStorage();
   await run(storage, { ...release("two"), build: "one" });
