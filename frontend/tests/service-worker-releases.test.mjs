@@ -68,7 +68,7 @@ function cacheStorage() {
 }
 
 function file(url, body, { status = 200, type, age = 0 } = {}) {
-  const types = { js: "application/javascript", css: "text/css", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" };
+  const types = { js: "application/javascript", css: "text/css", png: "image/png", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2" };
   return new Response(body, { status, headers: {
     "content-type": type ?? types[url.split("?")[0].split(".").at(-1)] ?? "text/html; charset=utf-8",
     date: new Date(Date.now() - age).toUTCString(),
@@ -369,6 +369,25 @@ test("a newer start page replaces the stored one only once its files are held", 
   // Loading a third release's files must not remove those of the start page still in use.
   await worker(storage, { ...release("three"), build: "one" }).get(`${LAZY}?dpl=three`);
   assert.ok(storage.stores.has(cacheOf("two")));
+});
+
+// The release after this one may ship its planes as WebP, and this worker is still in charge when it arrives.
+test("a start page whose maps are WebP is stored only once they are held, and they work offline", async () => {
+  const storage = cacheStorage();
+  const webp = `${MAP.replace(".png", ".webp")}?v=${"b".repeat(16)}`;
+  const two = release("two", FILES, { [webp]: "webp" });
+  await run(storage, release("one"));
+  const cut = async (request) => {
+    if (String(request.url ?? request).includes("raster-maps")) throw new TypeError("connection lost");
+    return two.fetcher(request);
+  };
+  const offline = { build: "one", fetcher: async () => { throw new TypeError("offline"); } };
+  await worker(storage, { build: "one", fetcher: cut }).open();
+  assert.doesNotMatch(await (await worker(storage, offline).open()).text(), /^two/);
+  await worker(storage, { build: "one", fetcher: two.fetcher }).open();
+  assert.match(await (await worker(storage, offline).open()).text(), /^two/);
+  assert.equal(await (await worker(storage, offline).get(webp)).text(), "webp");
+  assert.equal(await (await worker(storage, offline).get(webp.replace("-mobile", "-desktop"))).text(), "webp");
 });
 
 test("an offline page from a deploy made during the install keeps its files", async () => {
