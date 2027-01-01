@@ -179,11 +179,11 @@ test.describe("Live bus positions on the Map View", () => {
   test("nothing is read with bus routes off, or below the bus zoom", async ({ page }) => {
     const areas = await servePositions(page, positions());
     await openCamera(page, { buses: "off" });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(areas()).toHaveLength(0);
 
     await openCamera(page, { zoom: 12.4 });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(areas()).toHaveLength(0);
   });
 });

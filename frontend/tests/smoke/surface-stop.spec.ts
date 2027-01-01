@@ -5,6 +5,8 @@ import { SEARCH_PLACEHOLDER } from "../../src/app/unified-search";
 // Plan 13, S3: a streetcar stop's departures, each time labelled live or scheduled.
 const STOP = { code: "100", lng: -79.400771, lat: 43.638947 };
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("Surface stop departures on the Map View", () => {
   // The Map View is drawn without a GPU on GitHub, where these take 15-35 s.
   test.describe.configure({ timeout: 60_000 });

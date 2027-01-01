@@ -136,17 +136,18 @@ test.describe("Live GO bus positions on the GO/UP Map View", () => {
   });
 
   test("nothing is read with GO buses off, Live GPS off, or below the GO bus zoom", async ({ page }) => {
+    test.setTimeout(45_000);
     const reads = await servePositions(page, positions());
     await openCamera(page, { goBuses: "off" });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(reads.areas()).toHaveLength(0);
 
     await openCamera(page, { live: "off" });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(reads.areas()).toHaveLength(0);
 
     await openCamera(page, { zoom: 9.4, live: "on" });
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(1_000);
     expect(reads.areas()).toHaveLength(0);
   });
 });

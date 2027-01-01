@@ -211,21 +211,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: drop-in, offline and surface 1
+          - name: drop-in, offline, smoke and surface 1
             workers: "2"
             suites: |
               test:drop-in-map
               test:offline
-              test:surface --shard=1/5
-          - { name: surface 2, suites: "test:surface --shard=2/5", workers: "2" }
-          - { name: surface 3, suites: "test:surface --shard=3/5", workers: "2" }
-          - { name: surface 4, suites: "test:surface --shard=4/5", workers: "2" }
-          - { name: surface 5, suites: "test:surface --shard=5/5", workers: "2" }
-          - name: smoke and analytics
+              test:smoke
+              test:surface --shard=1/6
+          - { name: surface 2, suites: "test:surface --shard=2/6", workers: "2" }
+          - { name: surface 3, suites: "test:surface --shard=3/6", workers: "2" }
+          - { name: surface 4, suites: "test:surface --shard=4/6", workers: "2" }
+          - { name: surface 5, suites: "test:surface --shard=5/6", workers: "2" }
+          - name: analytics and surface 6
             workers: "2"
             suites: |
-              test:smoke
               test:analytics
+              test:surface --shard=6/6
           - { name: map interactions 1, suites: "test:map-interactions --shard=1/2", workers: "1" }
           - { name: map interactions 2, suites: "test:map-interactions --shard=2/2", workers: "1" }
           - { name: compatibility 1, suites: "test:browser-compat --shard=1/2", workers: "1" }
